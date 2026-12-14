@@ -130,6 +130,9 @@ func _process(_delta: float) -> void:
 		var bf := level.bando.bird_factor(drone.global_position, drone.linear_velocity)
 		if bf > 0.0:
 			combo.add_continuous("Bird Buddy", (150.0 + 350.0 * bf) * _delta)
+		var mf := level.bando.murmuration_factor(drone.global_position, drone.linear_velocity)
+		if mf > 0.0:
+			combo.add_continuous("Murmuration", (300.0 + 700.0 * mf) * _delta)
 
 	# Trip-effect laten uitdoven.
 	if trip_time > 0.0:
@@ -142,6 +145,8 @@ func _process(_delta: float) -> void:
 
 	# Stofwolk beweegt mee met de drone (deeltjes zelf blijven in de wereld hangen).
 	dust.global_position = drone.global_position + drone.linear_velocity * 0.6
+	if insects != null:
+		insects.global_position = drone.global_position + Vector3(0, 0, -10.0 * level.s)
 
 	var reset := Calibration.reset_pressed()
 	if reset and not _reset_held and not done:
@@ -218,7 +223,11 @@ func _on_crash(impact: float) -> void:
 	crashes += 1
 	combo.bail()
 	Sound.play("crash", randf_range(0.9, 1.1))
-	hud.show_message("CRASH!  (%.0f km/h)" % (impact * 3.6), UI.BAD, 0.9)
+	if drone.last_hit != "":
+		hud.show_message("GERAAKT: " + drone.last_hit + "!", UI.BAD, 1.2)
+		drone.last_hit = ""
+	else:
+		hud.show_message("CRASH!  (%.0f km/h)" % (impact * 3.6), UI.BAD, 0.9)
 
 
 func _reset_to_checkpoint() -> void:
@@ -242,6 +251,9 @@ func _restart() -> void:
 
 
 func _on_gap(gap_name: String, points: int) -> void:
+	if gap_name == "Stone Dodge":
+		combo.add_trick("Stone Dodge", points)
+		return
 	gaps_cleared += 1
 	if level.trip_gaps.has(gap_name):
 		if trip_time <= 0.0:
@@ -424,5 +436,88 @@ func _build_dust() -> void:
 	mat.shader = FIREFLY_SHADER
 	quad.material = mat
 	dust.draw_pass_1 = quad
+	if level_def.get("theme", "") == "jungle":
+		_jungle_insects(pm, quad)
 	world.add_child(dust)
 	dust.global_position = drone.global_position
+
+
+## Jungle: de "stof" wordt een stroom insecten die allemaal richting de uitgang (-Z) vliegt,
+## plus een tweede zwerm grotere libellen/motten die je voorbij zoeven.
+var insects: GPUParticles3D
+
+
+func _jungle_insects(pm: ParticleProcessMaterial, quad: QuadMesh) -> void:
+	var s: float = level.s
+	pm.direction = Vector3(0, 0.05, -1)
+	pm.spread = 14.0
+	pm.initial_velocity_min = 1.2 * s
+	pm.initial_velocity_max = 3.5 * s
+	pm.gravity = Vector3.ZERO
+	pm.turbulence_influence_min = 0.05
+	pm.turbulence_influence_max = 0.15
+	pm.emission_box_extents = Vector3(level.width * 0.55, level.height * 0.45, 12.0 * s)
+	var g := Gradient.new()
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	g.offsets = PackedFloat32Array([0.0, 0.5, 0.8])
+	g.colors = PackedColorArray([Color(0.45, 1.0, 0.35), Color(0.95, 0.95, 0.3), Color(0.2, 0.95, 1.0)])
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_initial_ramp = gt
+	quad.size = Vector2.ONE * 0.028 * s
+	dust.amount = 700
+
+	# Libellen: klein meshje (lijfje + vleugels) dat met z'n lijf in de vliegrichting staat.
+	insects = GPUParticles3D.new()
+	insects.amount = 70
+	insects.lifetime = 6.0
+	insects.preprocess = 6.0
+	insects.local_coords = false
+	insects.visibility_aabb = AABB(Vector3(-14, -8, -30) * s, Vector3(28, 16, 50) * s)
+	var ip := ParticleProcessMaterial.new()
+	ip.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	ip.emission_box_extents = Vector3(level.width * 0.5, level.height * 0.4, 14.0 * s)
+	ip.direction = Vector3(0, 0, -1)
+	ip.spread = 10.0
+	ip.initial_velocity_min = 3.0 * s
+	ip.initial_velocity_max = 6.0 * s
+	ip.gravity = Vector3.ZERO
+	ip.particle_flag_align_y = true
+	ip.turbulence_enabled = true
+	ip.turbulence_noise_strength = 2.0
+	ip.turbulence_noise_scale = 1.5
+	ip.turbulence_influence_min = 0.05
+	ip.turbulence_influence_max = 0.12
+	ip.scale_min = 0.7
+	ip.scale_max = 1.3
+	var ig := Gradient.new()
+	ig.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	ig.offsets = PackedFloat32Array([0.0, 0.4, 0.75])
+	ig.colors = PackedColorArray([Color(0.2, 1.0, 0.8), Color(0.6, 1.0, 0.3), Color(0.8, 0.4, 1.0)])
+	var igt := GradientTexture1D.new()
+	igt.gradient = ig
+	ip.color_initial_ramp = igt
+	insects.process_material = ip
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var k := 0.09 * s
+	# Lijf langs Y (wordt uitgelijnd op de snelheid), vleugels dwars.
+	var tris := [
+		Vector3(0, 0.6, 0), Vector3(-0.06, -0.6, 0), Vector3(0.06, -0.6, 0),
+		Vector3(0, 0.25, 0), Vector3(-0.7, 0.35, 0.02), Vector3(-0.65, 0.1, 0.02),
+		Vector3(0, 0.25, 0), Vector3(0.65, 0.1, 0.02), Vector3(0.7, 0.35, 0.02),
+		Vector3(0, 0.05, 0), Vector3(-0.6, 0.0, 0.02), Vector3(-0.55, -0.2, 0.02),
+		Vector3(0, 0.05, 0), Vector3(0.55, -0.2, 0.02), Vector3(0.6, 0.0, 0.02),
+	]
+	for p: Vector3 in tris:
+		st.add_vertex(p * k)
+	var im := st.commit()
+	var imat := StandardMaterial3D.new()
+	imat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	imat.vertex_color_use_as_albedo = true
+	imat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	imat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	imat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	im.surface_set_material(0, imat)
+	insects.draw_pass_1 = im
+	world.add_child(insects)

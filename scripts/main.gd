@@ -17,6 +17,9 @@ func _ready() -> void:
 		_trick_test.call_deferred()
 		return
 	for a in args:
+		if a.begins_with("--jungletest="):
+			_jungle_test.call_deferred(a.trim_prefix("--jungletest="))
+			return
 		if a.begins_with("--shotbando="):
 			_bando_shots.call_deferred(a.trim_prefix("--shotbando="))
 			return
@@ -44,6 +47,7 @@ func show_menu() -> void:
 	m.open_calibration.connect(show_calibration)
 	m.open_school.connect(show_school)
 	m.open_settings.connect(show_settings)
+	m.open_bando.connect(func() -> void: start_level("bando"))
 	_swap(m)
 
 
@@ -218,6 +222,40 @@ func _bando_shots(dir: String) -> void:
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/birds_close_%d.png" % [dir, fi])
+	# De grote zwerm in beeld.
+	var mur: Murmuration = session.level.bando.murmuration
+	for k in 2:
+		var mc := mur.center()
+		var cam2 := mc + Vector3(30, -8 + k * 14, 34) * s
+		session.drone.global_transform = Transform3D(Basis.looking_at(mc - cam2, Vector3.UP), cam2)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/murmuration_%d.png" % [dir, k])
+		await tree.create_timer(2.0).timeout
+	var mf := session.level.bando.murmuration_factor(mur.center(), mur._center_vel)
+	print("murmuration midden in wolk: %.2f, hoogte %.1f" % [mf, mur.center().y / s])
+	# Controle: vliegen vogels door muren? 12 s lang elke frame de verplaatsing testen.
+	session.drone.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, 100, 60) * s)
+	var space := session.level.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.new()
+	var prevs := {}
+	var through := 0
+	var moves := 0
+	var t1 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t1 < 12000:
+		await tree.physics_frame
+		for fl: BirdFlock in session.level.bando.flocks:
+			for bd: Dictionary in fl.birds:
+				var key: int = bd.node.get_instance_id()
+				var p: Vector3 = bd.pos
+				if prevs.has(key):
+					q.from = prevs[key]
+					q.to = p
+					moves += 1
+					if prevs[key].distance_to(p) > 0.0001 and not space.intersect_ray(q).is_empty():
+						through += 1
+				prevs[key] = p
+	print("vogels door muur: %d van %d bewegingen" % [through, moves])
 	# Controle: naast een vogel meevliegen moet punten geven.
 	var f: BirdFlock = session.level.bando.flocks[2]
 	var b: Dictionary = f.birds[0]
@@ -308,4 +346,57 @@ func _screenshot_test(dir: String) -> void:
 			var img := get_viewport().get_texture().get_image()
 			img.save_png("%s/%s_%d.png" % [dir, shot[0], int(seg * 10)])
 		print("screenshots %s" % shot[0])
+	tree.quit()
+
+
+## Jungle-test: slang van dichtbij/zij, en apen die stenen gooien naar een (stilhangende) drone.
+func _jungle_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	start_level("jungle_all")
+	var session := _current as FlightSession
+	var lv := session.level
+	var s := lv.s
+	session.drone.freeze = true
+	var seg_z := func(i: int) -> float: return -8.0 * s - i * lv.seg_len
+	var views := [
+		["snake_front", Vector3(0, 2.1, seg_z.call(3) + 2.0 * s), 0.0, -5.0],
+		["snake_side", Vector3(2.2 * s, 3.4 * s, seg_z.call(3) - 7.5 * s), 60.0, -20.0],
+		["snake_inside", Vector3(0, 0, 0), 0.0, 0.0],
+		["monkeys", Vector3(0, 1.8 * s, seg_z.call(4) + 1.0 * s), 0.0, 8.0],
+	]
+	for vw in views:
+		var pos: Vector3 = vw[1]
+		if vw[0] == "snake_front":
+			pos = Vector3(0, lv.height * 0.5, seg_z.call(3) + 0.5 * s)
+		if vw[0] == "snake_inside":
+			# Net in de bek: midden van de buis, iets na het begin.
+			pos = Vector3(0, lv.height * 0.5, seg_z.call(3) - lv.seg_len * 0.55 + 3.6 * s)
+		var b := Basis.from_euler(Vector3(deg_to_rad(vw[3]), deg_to_rad(vw[2]), 0))
+		session.drone.global_transform = Transform3D(b, pos)
+		await tree.create_timer(0.6).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, vw[0]])
+	# Apen: drone hangt stil voor de apen, armed. Er moeten stenen komen en raken.
+	session.drone.armed = true
+	session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(0.25, 0, 0)), Vector3(0, lv.height * 0.4, seg_z.call(4) - 0.5 * s))
+	var monkeys := 0
+	for c in lv.get_children():
+		if c is Monkey:
+			monkeys += 1
+	var stones_seen := 0
+	var shot_taken := false
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 9000:
+		await tree.process_frame
+		var n := 0
+		for c in lv.get_children():
+			if c is Monkey.Stone:
+				n += 1
+		stones_seen = maxi(stones_seen, n)
+		if n > 0 and not shot_taken and Time.get_ticks_msec() - t0 > 1500:
+			shot_taken = true
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/stone.png" % dir)
+	print("apen: %d, max stenen tegelijk: %d, crashes door stenen: %d" % [monkeys, stones_seen, session.crashes])
 	tree.quit()

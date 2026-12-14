@@ -43,7 +43,7 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
 
 ## BANDO: Verlaten Fabriek
-Een open map om vrij rond te vliegen (staat bij de levels van tier 1, telt niet mee voor het ontgrendelen). Je hebt **3 minuten** om zoveel mogelijk punten te scoren. De map schaalt mee met je drone.
+Een open map om vrij rond te vliegen. Het is een **eigen vliegmodus**: knop **BANDO · vrij vliegen** in het hoofdmenu (net als de Trick School). Hij telt niet mee voor het ontgrendelen. Je hebt **3 minuten** om zoveel mogelijk punten te scoren. De map schaalt mee met je drone.
 - **Fabriekshal** met kapotte ramen, gaten in het dak, een slingerende kraanhaak, loopbrug, oven, lasvonken en een half dichte roldeur.
 - **Schoorstenen** met rook en knipperlichten. De grote is **hol**: vlieg onderin naar binnen en boven eruit voor *Chimney Sweep* (1500 + trip!). De omgevallen schoorsteen ligt als buis op de grond (*Pipe Dream*).
 - **Koeltoren**: hol, onderin open, boven eruit.
@@ -51,8 +51,16 @@ Een open map om vrij rond te vliegen (staat bij de levels van tier 1, telt niet 
 - **Winkelcentrum "MEGA MALL"** met gaten in het dak, een kapot glazen koepeldak (*Skylight Dive*), atrium met roltrappen, winkels met neon en een fontein met reuze neon-flamingo.
 - **Neergestort vliegtuig**: vlieg door de romp (*Fuselage Run*) en de staart.
 - **Autokerkhof** met stapels platte auto's en een kraan met magneet, **containers** om doorheen te vliegen, **watertoren**, **hoogspanningsmast** met vonkende kabel, **brandende olietank**, een **zeppelin** en **zoeklichten**.
-- **Vogels**: kraaien rond de schoorstenen, meeuwen boven de mall, een zwerm spreeuwen die een groot rondje over het terrein vliegt, en duiven op de brug en het fabrieksdak die opvliegen als je langskomt. Vlieg vlak naast een vogel in dezelfde richting voor de doorlopende trick **Bird Buddy**.
+- **Vogels**: kraaien rond de schoorstenen, meeuwen boven de mall, een zwerm spreeuwen die een groot rondje over het terrein vliegt, en duiven op de brug en het fabrieksdak die opvliegen als je langskomt. Vlieg vlak naast een vogel in dezelfde richting voor de doorlopende trick **Bird Buddy**. Vogels kijken vooruit en buigen af voor muren, daken en schoorstenen: ze vliegen nergens meer doorheen.
+- **Murmuration**: hoog boven alles (boven de zeppelin) golft een wolk van ruim 300 spreeuwen die samen uitrekt, draait en ademt. Vlieg erin mee voor de doorlopende trick **Murmuration** (meer punten dan Bird Buddy). Kom je te dichtbij, dan wijkt de zwerm voor je uit.
 - **Gouden ringen** wijzen een vloeiende lijn door de hele map.
+
+## JUNGLE (tier 5)
+Een nieuw thema dat opengaat zodra je alle levels van de **5"-tier** hebt gehaald. Een tunnel dwars door de jungle: muren van bladeren en boomstammen, een bladerdak, hangende lianen en lichtgevende paddenstoelen. De jungle schaalt mee met je drone. Levels: **Jungle Tunnel**, **Slangenkuil** (veel slangen) en **Apentempel** (veel apen).
+- **Insecten**: de hele tijd vliegen er duizenden lichtgevende insecten en libellen met je mee, allemaal dezelfde kant op: richting de uitgang.
+- **Slangen**: een slangenkop met open bek steekt uit een mosrots. De enige weg is erdoorheen: vlieg de bek in (*Snake Mouth*), door het holle S-vormige lijf en kom bij de staart weer uit (*Out The Tail*, 900 + trip).
+- **Apen** zitten op takken, rotsen en tempelrichels en **gooien stenen** naar je. Ze mikken op waar je straks bent, dus blijf bewegen. Geraakt = crash. Rakelings ontwijken = **Stone Dodge**.
+- **Takken** kris-kras door de tunnel, **lianengordijnen** die heen en weer zwaaien, een **tempelpoort** met slingerend blad en geheime zijdeurtjes, een **holle boomstam**, **vleesetende planten** die dichtklappen, een **waterval** om doorheen te vliegen, een **reuzenspinnenweb** met de spin ernaast, en **wortelbogen**.
 
 ## Trick School
 Nieuwe spelmodus (knop in het hoofdmenu). 13 lessen van Beginner tot Pro: Roll, Front/Back Flip, Yaw Spin, Juicy Flick, Barrel Roll, Power Loop, Split-S, Matty Flip, Dive, Trippy Spin, Corkscrew en Rubik's Cube.
@@ -77,7 +85,7 @@ autowrak met vuur · kettingbotsing · brandende auto · file (lane split) · bu
 ## Progressie
 - Score → credits → nieuwe onderdelen kopen in de **Garage**.
 - Haal het **scoredoel** van alle levels in een tier om de volgende tier te ontgrendelen:
-  1. Tinywhoop 65mm (1S) → 2. Whoop 75mm (2S) → 3. Toothpick 3" (4S) → 4. Freestyle 5" (6S)
+  1. Tinywhoop 65mm (1S) → 2. Whoop 75mm (2S) → 3. Toothpick 3" (4S) → 4. Freestyle 5" (6S) → 5. **Jungle** (nieuw thema)
 - In de **Garage** zie je je drone groot in 3D op een neon-platform. Rechts staan al je onderdelen als plaatjes (klik = monteren) en de shop per tier; links de stats als balkjes.
 - Elk frame heeft een eigen 3D-model naar echte drones: **whoop** (ducts + canopy), **toothpick** (dunne armen), **freestyle 5"** (true-X, TPU-antennes, LED-strips) en **race 5"** (stretched-X). Motoren, props (2/3/4-blade), batterij (grootte volgt uit mAh/cellen) en camera (nano of HD-actioncam) zie je terug op de drone.
 - Onderdelen beïnvloeden het vliegen: gewicht, thrust/gewicht, motor-respons, grip, batterijcapaciteit en spanningsval, camerahoek en FOV.
@@ -94,7 +102,10 @@ scripts/
   audio/motor_sound.gd      live motorgeluid
   gameplay/trick_lessons.gd lessen van de Trick School
   level/bando_map.gd        de open bando-map
-  level/bird_flock.gd       vogelzwermen
+  level/bird_flock.gd       vogelzwermen (met muur-ontwijking)
+  level/murmuration.gd      de grote spreeuwenwolk (MultiMesh)
+  level/jungle_obstacles.gd jungle-obstakels (slang, takken, tempel…)
+  level/monkey.gd           apen die stenen gooien
   gameplay/                 FlightSession, ComboSystem, TrickDetector, GapZone
   level/                    LevelDefs (alle levels), Level (procedurele opbouw), spinner
   ui/                       menu, garage, calibratie, HUD, resultaten,
@@ -107,7 +118,8 @@ scripts/
   ```
 - **Screenshots van menu en garage:** `godot --path . -- --shotui=<map>`
 - **Test van de nieuwe tricks:** `godot --headless --path . -- --tricktest`
-- **Screenshots van de bando-map:** `godot --path . -- --shotbando=<map>`
+- **Screenshots van de bando-map:** `godot --path . -- --shotbando=<map>` (test ook of vogels door muren vliegen)
+- **Jungle-test (slang + apen die gooien):** `godot --path . -- --jungletest=<map>`
 
 ## Look
 - De 3D-wereld wordt op lage resolutie gerenderd en scherp uitvergroot (pixel-look), met kleurstappen en dither (`shaders/pixel_post.gdshader`). F2 wisselt de pixelgrootte (1 = scherp).

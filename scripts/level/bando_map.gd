@@ -18,6 +18,7 @@ const STEEL := Color(0.3, 0.32, 0.36)
 const SODIUM := Color(1.0, 0.62, 0.25)
 
 var flocks: Array[BirdFlock] = []
+var murmuration: Murmuration
 
 
 func build_map() -> void:
@@ -824,10 +825,20 @@ func _rings() -> void:
 
 
 func _birds() -> void:
+	# De grote zwerm: honderden spreeuwen als één golvende wolk, hoog boven alles.
+	murmuration = Murmuration.new()
+	murmuration.count = 320
+	murmuration.area_center = v(0, 0, -85) * s
+	murmuration.area_size = Vector2(50, 55) * s
+	murmuration.altitude = 64.0 * s
+	murmuration.cloud_size = Vector3(18, 6, 13) * s
+	murmuration.bird_size = 0.9 * s
+	murmuration.speed = 9.0 * s
+	L.add_child(murmuration)
 	var specs := [
-		{kind = "crow", center = v(-55, 0, -112), radius = Vector2(16, 14), height = Vector2(36, 50), speed = 6.0, count = 12},
+		{kind = "crow", center = v(-55, 0, -114), radius = Vector2(24, 22), height = Vector2(44, 56), speed = 6.0, count = 12},
 		{kind = "gull", center = v(55, 0, -82), radius = Vector2(28, 24), height = Vector2(16, 24), speed = 5.0, count = 10},
-		{kind = "starling", center = v(0, 0, -80), radius = Vector2(62, 70), height = Vector2(9, 15), speed = 7.5, count = 16},
+		{kind = "starling", center = v(0, 0, -80), radius = Vector2(62, 70), height = Vector2(18, 24), speed = 7.5, count = 16},
 		{kind = "gull", center = v(-30, 0, -150), radius = Vector2(18, 18), height = Vector2(40, 46), speed = 4.5, count = 6},
 	]
 	for sp in specs:
@@ -846,7 +857,7 @@ func _birds() -> void:
 	pig.kind = "pigeon"
 	pig.center = v(0, 0, -30) * s
 	pig.radius = Vector2(30, 18) * s
-	pig.height = Vector2(13, 18) * s
+	pig.height = Vector2(14, 19) * s
 	pig.speed = 5.5 * s
 	pig.count = 18
 	pig.bird_size = 0.6 * s
@@ -916,6 +927,10 @@ func _busy(p: Vector3) -> bool:
 
 
 ## Mee vliegen met vogels: 0..1 (hoe dichtbij in dezelfde richting).
+func murmuration_factor(pos: Vector3, vel: Vector3) -> float:
+	return murmuration.buddy_factor(pos, vel) if murmuration != null else 0.0
+
+
 func bird_factor(pos: Vector3, vel: Vector3) -> float:
 	var best := 0.0
 	for f in flocks:

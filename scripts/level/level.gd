@@ -36,6 +36,9 @@ const THEMES := {
 	"bando": {floor_a = Color("1e1d22"), floor_b = Color("19181c"), wall = Color("2c2a2e"),
 		obstacle = Color("3a2e2a"), sky_top = Color("05040e"), sky_horizon = Color("3a1e2a"),
 		ambient = Color("2e2a4a"), fog = Color("1a1020")},
+	"jungle": {floor_a = Color("16211a"), floor_b = Color("131c16"), wall = Color("1a2a1c"),
+		obstacle = Color("3a2a1e"), sky_top = Color("020805"), sky_horizon = Color("0c2418"),
+		ambient = Color("1e3a34"), fog = Color("06140e"), jungle = true},
 	"quarry": {floor_a = Color("2a2220"), floor_b = Color("241d1b"), wall = Color("2e2622"),
 		obstacle = Color("2a3346"), sky_top = Color("05040c"), sky_horizon = Color("2a1a28"),
 		ambient = Color("30284a"), fog = Color("120c18")},
@@ -62,6 +65,8 @@ var _lamp_index: int = 0
 var trip_gaps: Dictionary = {}
 var sick: SickObstacles
 var bando: BandoMap
+var jungle: JungleObstacles
+var is_jungle: bool = false
 
 
 func build(d: Dictionary) -> void:
@@ -70,8 +75,9 @@ func build(d: Dictionary) -> void:
 	s = d.get("scale", 1.0)
 	indoor = d.get("indoor", true)
 	rng.seed = int(d.get("seed", 1))
-	base_width = 5.0 * s
-	base_height = (3.2 if indoor else 5.0) * s
+	is_jungle = theme.get("jungle", false)
+	base_width = (6.0 if is_jungle else 5.0) * s
+	base_height = (4.2 if is_jungle else (3.2 if indoor else 5.0)) * s
 	width = base_width
 	height = base_height
 	seg_len = 10.0 * s
@@ -94,7 +100,11 @@ func build(d: Dictionary) -> void:
 	checkpoints.append(spawn_transform)
 
 	sick = SickObstacles.new(self)
+	if is_jungle:
+		jungle = JungleObstacles.new(self)
 	var sick_queue: Array[String] = SickObstacles.KINDS.duplicate()
+	var jungle_queue: Array[String] = []
+	var focus: Array = d.get("focus", [])
 	_shuffle(sick_queue)
 	var all_sick: bool = d.get("all_sick", false)
 	var sick_chance: float = d.get("sick_chance", 0.6)
@@ -116,7 +126,24 @@ func build(d: Dictionary) -> void:
 		height = h
 		_add_checkpoint(z, i + 1)
 
-		if i > 0 and (all_sick or rng.randf() < sick_chance):
+		if is_jungle:
+			# Jungle: alleen jungle-obstakels; het "thema" van het level komt vaker terug.
+			if i == 0:
+				jungle.build("roots", z - seg_len * 0.55)
+			else:
+				if jungle_queue.is_empty():
+					jungle_queue = JungleObstacles.JUNGLE_KINDS.duplicate()
+					_shuffle(jungle_queue)
+				var jk: String = jungle_queue.pop_back()
+				if not focus.is_empty() and rng.randf() < 0.4:
+					jk = focus[rng.randi_range(0, focus.size() - 1)]
+				if jk == last_kind:
+					jk = jungle_queue.pop_back() if not jungle_queue.is_empty() else "branches"
+				if d.get("jungle_order", false):
+					jk = JungleObstacles.JUNGLE_KINDS[(i - 1) % JungleObstacles.JUNGLE_KINDS.size()]
+				jungle.build(jk, z - seg_len * 0.55)
+				last_kind = jk
+		elif i > 0 and (all_sick or rng.randf() < sick_chance):
 			# Gek obstakel uit de bibliotheek (elk obstakel één keer, daarna opnieuw schudden).
 			if sick_queue.is_empty():
 				sick_queue = SickObstacles.KINDS.duplicate()
@@ -315,6 +342,9 @@ func progress(z: float) -> float:
 
 ## Een stuk gang van z0 naar z1 (z1 < z0) met vloer, muren, plafond, lampen en neon.
 func _room(z0: float, z1: float, w: float, h: float) -> void:
+	if is_jungle:
+		_jungle_room(z0, z1, w, h)
+		return
 	var length := z0 - z1
 	var mid := (z0 + z1) * 0.5
 	# Vloer in twee tegels (afwisselende kleur geeft snelheidsgevoel).
@@ -364,19 +394,176 @@ func _room(z0: float, z1: float, w: float, h: float) -> void:
 ## Overgang tussen twee segmenten met een ander formaat: dichtmaken met panelen.
 func _transition(z: float, w1: float, h1: float, w2: float, h2: float) -> void:
 	var t := 0.2 * s
+	var accent := Color(0.3, 1.0, 0.55) if is_jungle else YELLOW
 	if not is_equal_approx(w1, w2):
 		var wmin := minf(w1, w2)
 		var wmax := maxf(w1, w2)
 		var hmax := maxf(h1, h2)
 		for side in [-1.0, 1.0]:
 			_box(Vector3(side * (wmin + wmax) * 0.25, hmax * 0.5, z), Vector3((wmax - wmin) * 0.5 + 0.2 * s, hmax, t), theme.wall)
-			_neon_box(Vector3(side * wmin * 0.5, hmax * 0.5, z), Vector3(0.04 * s, hmax, t * 1.2), YELLOW, 1.2, false)
+			_neon_box(Vector3(side * wmin * 0.5, hmax * 0.5, z), Vector3(0.04 * s, hmax, t * 1.2), accent, 1.2, false)
 	if indoor and not is_equal_approx(h1, h2):
 		var hmin := minf(h1, h2)
 		var hmax2 := maxf(h1, h2)
 		var w := minf(w1, w2)
 		_box(Vector3(0, (hmin + hmax2) * 0.5, z), Vector3(w + 0.4 * s, hmax2 - hmin, t), theme.wall)
-		_neon_box(Vector3(0, hmin, z), Vector3(w, 0.04 * s, t * 1.2), YELLOW, 1.2, false)
+		_neon_box(Vector3(0, hmin, z), Vector3(w, 0.04 * s, t * 1.2), accent, 1.2, false)
+
+
+## Jungle-tunnel: mossige vloer, muren van bladeren en boomstammen, een bladerdak,
+## hangende lianen en lichtgevende paddenstoelen in plaats van neonlampen.
+const JUNGLE_GLOW := [Color(0.2, 1.0, 0.85), Color(0.4, 1.0, 0.3), Color(0.75, 0.35, 1.0)]
+
+
+func _jungle_room(z0: float, z1: float, w: float, h: float) -> void:
+	var length := z0 - z1
+	var mid := (z0 + z1) * 0.5
+	var deco := RandomNumberGenerator.new()
+	deco.seed = int(z0 * 13.0) + rng.seed
+	var tiles := maxi(1, int(round(length / (seg_len * 0.5))))
+	var tl := length / tiles
+	for i in tiles:
+		var col: Color = theme.floor_a if (int(-z0 / tl) + i) % 2 == 0 else theme.floor_b
+		_box(Vector3(0, -0.1 * s, z0 - (i + 0.5) * tl), Vector3(w + 0.4 * s, 0.2 * s, tl), col)
+	# Muren + bladerdak (dicht, je kunt er niet uit).
+	var leaf_dark := Color("143018")
+	for side in [-1.0, 1.0]:
+		_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 0.5, mid), Vector3(0.2 * s, h, length), theme.wall)
+	var ceiling := _box(Vector3(0, h + 0.1 * s, mid), Vector3(w + 0.4 * s, 0.2 * s, length), leaf_dark)
+	(ceiling.get_child(1) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var leaf_cols := [Color("1f5a2a"), Color("2a6e2e"), Color("174a26"), Color("3a7a2a")]
+	var bark := Color("3a2a1e")
+	# Boomstammen tegen de muren (half in de muur, dus de gang blijft vrij).
+	var zz := z0 - deco.randf_range(0.5, 2.0) * s
+	while zz > z1 + 0.5 * s:
+		var side := -1.0 if deco.randf() < 0.5 else 1.0
+		var r := deco.randf_range(0.35, 0.6) * s
+		_jcyl(Vector3(side * (w * 0.5 + r * 0.2), h * 0.5, zz), r, h, bark.darkened(deco.randf_range(0.0, 0.3)), true)
+		# Wortels aan de voet
+		for k in 3:
+			var ang := deco.randf_range(-0.8, 0.8)
+			var root := _jbox(Vector3(side * (w * 0.5 - r * 0.6), 0.12 * s, zz + ang * r * 1.5),
+				Vector3(r * 1.6, 0.18 * s, 0.14 * s), bark, false)
+			root.rotation = Vector3(0, ang, side * 0.35)
+		zz -= deco.randf_range(2.0, 4.0) * s
+	# Bladerclusters op de muren en onder het dak (alleen beeld).
+	var n_leaf := int(length / s * 1.6)
+	for i in n_leaf:
+		var lz := deco.randf_range(z1, z0)
+		var on_roof := deco.randf() < 0.45
+		var pos: Vector3
+		var sz := Vector3.ONE * deco.randf_range(0.5, 1.2) * s
+		if on_roof:
+			pos = Vector3(deco.randf_range(-w * 0.5, w * 0.5), h - sz.y * 0.15, lz)
+			sz.y *= 0.4
+		else:
+			var side2 := -1.0 if deco.randf() < 0.5 else 1.0
+			pos = Vector3(side2 * (w * 0.5 + 0.05 * s), deco.randf_range(0.2, 1.0) * h, lz)
+			sz.x *= 0.35
+		_jleaf(pos, sz, leaf_cols[deco.randi_range(0, leaf_cols.size() - 1)])
+	# Hangende lianen (alleen beeld, langs de randen zodat het midden vrij blijft).
+	for i in int(length / s * 0.9):
+		var vx := deco.randf_range(0.25, 0.48) * w * (-1.0 if deco.randf() < 0.5 else 1.0)
+		var vl := deco.randf_range(0.2, 0.55) * h
+		var vine := _jbox(Vector3(vx, h - vl * 0.5, deco.randf_range(z1, z0)),
+			Vector3(0.03 * s, vl, 0.03 * s), Color("2f5a22"), false)
+		vine.rotation.z = deco.randf_range(-0.12, 0.12)
+		if deco.randf() < 0.35:
+			_neon_box(vine.position + Vector3(0, -vl * 0.5, 0), Vector3(0.07, 0.07, 0.07) * s,
+				JUNGLE_GLOW[deco.randi_range(0, 2)], 3.0, false)
+	# Gloeiende wortels onderlangs de muur (in plaats van neonstrips).
+	for side in [-1.0, 1.0]:
+		_neon_box(Vector3(side * (w * 0.5 - 0.02 * s), 0.08 * s, mid), Vector3(0.04 * s, 0.04 * s, length),
+			JUNGLE_GLOW[0] if side < 0 else JUNGLE_GLOW[1], 1.0)
+	# Lichtgevende paddenstoelen als lampen, om en om links/rechts.
+	var n_lamps := maxi(1, int(round(length / (seg_len * 0.5))))
+	for i in n_lamps:
+		var lz2 := z0 - (i + 0.5) * length / n_lamps
+		var side3 := -1.0 if _lamp_index % 2 == 0 else 1.0
+		var col: Color = JUNGLE_GLOW[_lamp_index % 3]
+		_mushroom_lamp(Vector3(side3 * (w * 0.5 - 0.35 * s), 0, lz2), col, h)
+		_lamp_index += 1
+
+
+func _mushroom_lamp(pos: Vector3, col: Color, h: float) -> void:
+	for k in 3:
+		var off := Vector3((k - 1) * 0.18 * s * -signf(pos.x), 0, (k - 1) * 0.22 * s)
+		var stem_h := (0.35 + 0.18 * float(k % 2)) * s
+		_jbox(pos + off + Vector3(0, stem_h * 0.5, 0), Vector3(0.06 * s, stem_h, 0.06 * s), Color(0.85, 0.85, 0.75), false)
+		var cap := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = (0.16 + 0.05 * float(k == 1)) * s
+		sm.height = sm.radius
+		sm.is_hemisphere = true
+		sm.radial_segments = 10
+		sm.rings = 4
+		sm.material = _neon(col, 3.0)
+		cap.mesh = sm
+		cap.position = pos + off + Vector3(0, stem_h, 0)
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(cap)
+	var light := OmniLight3D.new()
+	light.position = pos + Vector3(-signf(pos.x) * 0.3 * s, 0.6 * s, 0)
+	light.light_color = col
+	light.light_energy = 2.6
+	light.omni_range = maxf(h * 1.2, 2.5 * s)
+	light.omni_attenuation = 1.3
+	add_child(light)
+
+
+func _jcyl(pos: Vector3, r: float, h: float, col: Color, collide: bool) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r * 0.8
+	cm.bottom_radius = r
+	cm.height = h
+	cm.radial_segments = 10
+	cm.material = _mat(col)
+	mi.mesh = cm
+	if not collide:
+		mi.position = pos
+		add_child(mi)
+		return
+	var body := StaticBody3D.new()
+	body.position = pos
+	var cs := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = r
+	shape.height = h
+	cs.shape = shape
+	body.add_child(cs)
+	body.add_child(mi)
+	add_child(body)
+
+
+func _jbox(pos: Vector3, size: Vector3, col: Color, collide: bool) -> Node3D:
+	if collide:
+		return _box(pos, size, col)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = _mat(col)
+	mi.mesh = bm
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+func _jleaf(pos: Vector3, size: Vector3, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 7
+	sm.rings = 3
+	sm.material = _mat(col)
+	mi.mesh = sm
+	mi.position = pos
+	mi.scale = size
+	mi.rotation.y = pos.z
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
 
 func _lamp(pos: Vector3, col: Color, h: float) -> void:

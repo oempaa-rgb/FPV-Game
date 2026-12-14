@@ -184,6 +184,23 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		- v * v.length() * _drag / mass) * dt + state.total_gravity * dt
 
 
+## Geraakt door iets dat beweegt (steen van een aap…): telt als crash, met een duw.
+var last_hit: String = ""
+
+
+func hit(dir: Vector3, strength: float, what: String = "") -> void:
+	if _crash_cooldown > 0.0 or not armed:
+		return
+	_crash_cooldown = 1.0
+	last_hit = what
+	if crash_recovery:
+		recovering = RECOVERY_TIME
+	var d := dir.normalized() if dir.length() > 0.001 else Vector3.BACK
+	apply_central_impulse(d * strength * mass)
+	apply_torque_impulse(Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * mass * 0.02)
+	crashed.emit(strength)
+
+
 func _process(delta: float) -> void:
 	var spin := (motor_output * 300.0 + (8.0 if armed else 0.0)) * delta
 	for i in _props.size():

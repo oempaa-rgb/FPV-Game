@@ -109,6 +109,7 @@ func _make_sfx() -> void:
 	_sfx["crash"] = _wav(_crash())
 	_sfx["gap"] = _wav(_whoosh(0.45))
 	_sfx["trip"] = _wav(_trip())
+	_sfx["monkey"] = _wav(_monkey())
 
 
 ## notes: [[freq, start_s, dur_s], ...]
@@ -156,6 +157,28 @@ func _sweep(f0: float, f1: float, dur: float, amp: float) -> PackedFloat32Array:
 		ph = fmod(ph + f / RATE, 1.0)
 		lp += (ph * 2.0 - 1.0 - lp) * 0.25
 		buf[i] = lp * amp * (1.0 - t) * minf(1.0, i / 100.0)
+	return buf
+
+
+## Aap: "oe-oe-AA!" (drie korte kreetjes met vibrato).
+func _monkey() -> PackedFloat32Array:
+	var calls := [[0.0, 0.11, 520.0, 820.0], [0.15, 0.11, 560.0, 880.0], [0.3, 0.28, 950.0, 560.0]]
+	var dur := 0.62
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	for c: Array in calls:
+		var i0 := int(float(c[0]) * RATE)
+		var cn := int(float(c[1]) * RATE)
+		var ph := 0.0
+		for i in cn:
+			var t := float(i) / cn
+			var f: float = lerpf(c[2], c[3], t) * (1.0 + 0.04 * sin(t * 90.0))
+			ph = fmod(ph + f / RATE, 1.0)
+			var w := sin(ph * TAU) + 0.5 * sin(ph * TAU * 2.0) + 0.25 * sin(ph * TAU * 3.0)
+			var env := minf(1.0, t * 12.0) * (1.0 - t) * (1.0 - t * 0.3)
+			if i0 + i < n:
+				buf[i0 + i] += w * env * 0.22
 	return buf
 
 

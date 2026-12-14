@@ -24,6 +24,11 @@ var _rng := RandomNumberGenerator.new()
 
 static var _mesh_cache: Dictionary = {}
 
+## Vogels kijken ~10x per seconde vooruit met een straal: zit er een muur, dak of
+## schoorsteen in de weg, dan buigen ze af (omhoog en langs de muur).
+const RAY_INTERVAL := 0.1
+var _ray := PhysicsRayQueryParameters3D.new()
+
 
 func _ready() -> void:
 	_rng.seed = hash(kind) + count
@@ -42,6 +47,8 @@ func _ready() -> void:
 		else:
 			b.pos = _path_pos(b.u, b.off)
 		b.vel = Vector3.ZERO
+		b.avoid = Vector3.ZERO
+		b.ray_t = _rng.randf() * RAY_INTERVAL
 		birds.append(b)
 
 
@@ -173,7 +180,7 @@ func _process(delta: float) -> void:
 					b.vel = (away.normalized() + Vector3.UP * 1.2).normalized() * speed * 0.8
 			"startle":
 				b.timer += delta
-				b.vel += Vector3.UP * delta * speed * 0.3
+				b.vel += Vector3.UP * delta * speed * 0.3 + b.avoid * delta * 3.0
 				b.pos += b.vel * delta
 				if b.timer > 1.6:
 					b.state = "join"
@@ -182,11 +189,13 @@ func _process(delta: float) -> void:
 				b.u += speed / avg_r * delta
 				var target := _path_pos(b.u, b.off + Vector3(sin(_t * 0.3 + b.phase), sin(_t * 0.5 + b.phase), cos(_t * 0.4 + b.phase)) * 0.3)
 				var k := 3.0 if b.state == "fly" else 1.2
-				var desired: Vector3 = (target - b.pos) * k
+				var desired: Vector3 = (target - b.pos) * k + b.avoid
 				b.vel = b.vel.lerp(desired, 1.0 - exp(-delta * 3.0))
 				b.pos += b.vel * delta
 				if b.state == "join" and b.pos.distance_to(target) < bird_size * 4.0:
 					b.state = "fly"
+		if b.state != "perched":
+			_avoid_walls(b, delta)
 		node.position = b.pos
 		var vel: Vector3 = b.vel
 		if b.state != "perched" and vel.length() > 0.05:
@@ -205,6 +214,51 @@ func _process(delta: float) -> void:
 			flap = deg_to_rad(-75.0)  # gevouwen
 		for w: Node3D in b.wings:
 			w.rotation.z = flap * float(w.get_meta("side"))
+
+
+## Kijk vooruit; bij een obstakel een ontwijk-stuur opbouwen en nooit door de muur heen schuiven.
+func _avoid_walls(b: Dictionary, delta: float) -> void:
+	var vel: Vector3 = b.vel
+	var spd := vel.length()
+	b.avoid = (b.avoid as Vector3) * exp(-delta * 1.5)
+	if spd < 0.05:
+		return
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return
+	var dir := vel / spd
+	var look := maxf(speed * 1.3, bird_size * 5.0)
+	b.ray_t -= delta
+	if b.ray_t <= 0.0:
+		b.ray_t = RAY_INTERVAL
+		var hit := _cast(space, b.pos, b.pos + dir * look)
+		if not hit.is_empty():
+			var n: Vector3 = hit.normal
+			var closeness: float = 1.0 - b.pos.distance_to(hit.position) / look
+			# Langs de muur glijden + ervan weg + omhoog.
+			var slide: Vector3 = dir - n * dir.dot(n)
+			var steer: Vector3 = slide * 0.6 + n * 0.9 + Vector3.UP * 0.6
+			b.avoid = steer.normalized() * speed * (1.5 + 3.0 * closeness)
+	# Harde check voor deze stap (pos is al verplaatst): nooit door geometrie heen.
+	var step := vel * delta
+	var prev: Vector3 = b.pos - step
+	var near := _cast(space, prev, b.pos + dir * bird_size * 0.6)
+	if not near.is_empty():
+		var n2: Vector3 = near.normal
+		b.vel = vel - n2 * vel.dot(n2) + n2 * spd * 0.3
+		var to: Vector3 = prev + (b.vel as Vector3) * delta
+		var again := _cast(space, prev, to + n2 * bird_size * 0.3)
+		b.pos = prev if not again.is_empty() else to
+		b.avoid = (n2 + Vector3.UP * 0.7).normalized() * speed * 3.0
+
+
+func _cast(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dictionary:
+	_ray.from = from
+	_ray.to = to
+	_ray.collide_with_areas = false
+	if _drone != null and _drone is CollisionObject3D:
+		_ray.exclude = [(_drone as CollisionObject3D).get_rid()]
+	return space.intersect_ray(_ray)
 
 
 ## Hoe dicht vlieg je bij een vogel, in de vliegrichting mee? 0 = niet, 1 = vleugel aan vleugel.

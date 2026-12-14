@@ -8,6 +8,7 @@ signal open_garage
 signal open_calibration
 signal open_school
 signal open_settings
+signal open_bando
 
 var showroom: DroneShowroom
 
@@ -57,6 +58,13 @@ func _ready() -> void:
 	_accent_button(school, UI.BLUE, false)
 	school.disabled = err != ""
 	left.add_child(school)
+	var bbest: int = GameState.best_scores.get("bando", 0)
+	var bando := UI.button("🏭  BANDO  ·  vrij vliegen" + ("   (best %d)" % bbest if bbest > 0 else ""),
+		func() -> void: open_bando.emit(), 20)
+	_accent_button(bando, Color("c25bff"), false)
+	bando.disabled = err != ""
+	bando.tooltip_text = "Verlaten fabrieksterrein: 3 minuten vrij vliegen, vogels, gaten en tricks"
+	left.add_child(bando)
 	left.add_child(UI.button("GARAGE  ·  drone bouwen", func() -> void: open_garage.emit(), 22))
 	var row := UI.hbox(8)
 	var cal := UI.button("ZENDER", func() -> void: open_calibration.emit(), 18)
