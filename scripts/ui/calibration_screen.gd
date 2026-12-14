@@ -41,6 +41,8 @@ var _axis_bars: Array[ProgressBar] = []
 var _axis_labels: Array[Label] = []
 var _channel_bars: Dictionary = {}
 var _status: Label
+var _manual: Dictionary = {}  # kanaal -> {"axis": OptionButton, "invert": CheckBox}
+var _updating_manual: bool = false
 
 
 func _ready() -> void:
@@ -100,12 +102,21 @@ func _ready() -> void:
 	btns.add_child(_next_btn)
 	btns.add_child(UI.button("Wis calibratie", func() -> void:
 		Calibration.clear_calibration()
+		mapping = {}
+		_refresh_manual()
 		_update_status()))
 	btns.add_child(UI.button("Terug", func() -> void: back.emit()))
 	vb.add_child(btns)
 
 	vb.add_child(HSeparator.new())
+	vb.add_child(_manual_rows())
+	vb.add_child(HSeparator.new())
 	vb.add_child(_rates_row())
+	if Calibration.is_calibrated():
+		mapping = Calibration.channels.duplicate(true)
+		if Calibration.transmitter_connected():
+			device = Calibration.device
+	_refresh_manual()
 	_set_step(Step.PICK)
 
 
@@ -119,6 +130,71 @@ func _bar(lo: float, hi: float) -> ProgressBar:
 	fill.bg_color = UI.ACCENT
 	b.add_theme_stylebox_override("fill", fill)
 	return b
+
+
+## Handmatig corrigeren: per kanaal de as kiezen en eventueel omkeren.
+func _manual_rows() -> Control:
+	var box := VBoxContainer.new()
+	box.add_child(UI.label("Handmatig corrigeren (wordt direct opgeslagen)", 18, UI.DIM))
+	var row := UI.hbox(14)
+	for ch in Calibration.CHANNELS:
+		row.add_child(UI.label(ch.capitalize(), 16))
+		var opt := OptionButton.new()
+		opt.add_item("–", -1)
+		for i in MAX_AXES:
+			opt.add_item("As %d" % i, i)
+		var chk := CheckBox.new()
+		chk.text = "Omkeren"
+		opt.item_selected.connect(func(_idx: int) -> void: _on_manual_changed(ch))
+		chk.toggled.connect(func(_on: bool) -> void: _on_manual_changed(ch))
+		row.add_child(opt)
+		row.add_child(chk)
+		_manual[ch] = {"axis": opt, "invert": chk}
+	box.add_child(row)
+	return box
+
+
+func _refresh_manual() -> void:
+	_updating_manual = true
+	for ch in Calibration.CHANNELS:
+		var opt: OptionButton = _manual[ch]["axis"]
+		var chk: CheckBox = _manual[ch]["invert"]
+		if mapping.has(ch):
+			opt.select(opt.get_item_index(int(mapping[ch]["axis"])))
+			chk.button_pressed = bool(mapping[ch]["invert"])
+		else:
+			opt.select(0)
+			chk.button_pressed = false
+	_updating_manual = false
+
+
+func _on_manual_changed(ch: String) -> void:
+	if _updating_manual:
+		return
+	if device < 0:
+		device = _selected_device()
+		if device < 0:
+			_instr.text = "Kies eerst je zender bovenaan."
+			_refresh_manual()
+			return
+	var opt: OptionButton = _manual[ch]["axis"]
+	var chk: CheckBox = _manual[ch]["invert"]
+	var a := opt.get_selected_id()
+	if a < 0:
+		mapping.erase(ch)
+	else:
+		var had := mapping.has(ch) and int(mapping[ch]["axis"]) == a
+		mapping[ch] = {
+			"axis": a,
+			"min": mapping[ch]["min"] if had else (mins[a] if a < mins.size() and mins[a] < -0.2 else -1.0),
+			"max": mapping[ch]["max"] if had else (maxs[a] if a < maxs.size() and maxs[a] > 0.2 else 1.0),
+			"center": mapping[ch]["center"] if had else (rest[a] if a < rest.size() and ch != "throttle" else 0.0),
+			"invert": chk.button_pressed,
+		}
+	if mapping.size() == Calibration.CHANNELS.size():
+		Calibration.set_calibration(device, mapping.duplicate(true))
+		_update_status()
+		_instr.text = "Aangepast en opgeslagen. Controleer de kanaalbalken."
 
 
 func _rates_row() -> Control:
@@ -214,11 +290,15 @@ func _on_next() -> void:
 				maxs.append(_axis(i))
 			_set_step(Step.RANGE)
 		Step.RANGE:
+			# Pas nu zijn alle assen bewogen en geeft Godot echte waardes;
+			# daarom meten we de ruststand hier opnieuw.
+			for i in MAX_AXES:
+				rest[i] = _axis(i)
 			mapping = {}
 			detect_index = 0
 			_set_step(Step.DETECT)
 		Step.DONE:
-			Calibration.set_calibration(device, mapping)
+			Calibration.set_calibration(device, mapping.duplicate(true))
 			_update_status()
 			_instr.text = "Opgeslagen! Je kunt nu vliegen met je zender."
 			_next_btn.visible = false
@@ -283,6 +363,9 @@ func _capture(axis: int) -> void:
 	var ch: String = info.channel
 	var value := _axis(axis)
 	var invert := value < rest[axis]
+	if ch == "throttle":
+		# Omhoog moet 1 zijn: ligt de waarde dichter bij het minimum, dan omkeren.
+		invert = absf(value - mins[axis]) < absf(value - maxs[axis])
 	mapping[ch] = {
 		"axis": axis,
 		"min": mins[axis],
@@ -290,9 +373,6 @@ func _capture(axis: int) -> void:
 		"center": rest[axis],
 		"invert": invert,
 	}
-	if ch == "throttle":
-		# Rustpositie van throttle is "omlaag"; omhoog moet 1 worden.
-		mapping[ch]["invert"] = value < rest[axis]
 	detect_index += 1
 	if detect_index >= DETECT_STEPS.size():
 		# Min/max nog één keer bijwerken met alles wat we gezien hebben.
@@ -301,6 +381,7 @@ func _capture(axis: int) -> void:
 			mapping[c]["min"] = mins[a]
 			mapping[c]["max"] = maxs[a]
 		_set_step(Step.DONE)
+		_refresh_manual()
 	else:
 		_set_step(Step.DETECT)
 		_instr.text = "✓ %s = as %d.  Laat de stick los.\n%s" % [ch, axis, DETECT_STEPS[detect_index].text]
@@ -320,8 +401,9 @@ func _update_channel_preview() -> void:
 func _preview_value(ch: String) -> float:
 	var c: Dictionary = mapping[ch]
 	var raw := _axis(int(c["axis"]))
-	var lo: float = minf(c["min"], mins[int(c["axis"])])
-	var hi: float = maxf(c["max"], maxs[int(c["axis"])])
+	var a := int(c["axis"])
+	var lo: float = minf(c["min"], mins[a]) if a < mins.size() else float(c["min"])
+	var hi: float = maxf(c["max"], maxs[a]) if a < maxs.size() else float(c["max"])
 	var invert: bool = c["invert"]
 	if ch == "throttle":
 		var t := inverse_lerp(lo, hi, raw) if hi > lo else 0.0
