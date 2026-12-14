@@ -15,10 +15,11 @@ const LEAF := Color("2a6e2e")
 const LEAF_DARK := Color("174a26")
 const BARK := Color("3f2c1e")
 const MOSS := Color("2f5a22")
-const STONE := Color("4a4a42")
-const CYAN := Color(0.2, 1.0, 0.85)
-const LIME := Color(0.45, 1.0, 0.3)
-const VIOLET := Color(0.75, 0.35, 1.0)
+const STONE := Color("4a4232")
+## Kleurverdeling jungle: 60% groen, 30% oranje/bruin, 10% blauw.
+const LIME := Color(0.35, 1.0, 0.3)  # groen (60%)
+const VIOLET := Color(1.0, 0.5, 0.12)  # oranje (30%) – oude naam, nu oranje
+const CYAN := Color(0.25, 0.6, 1.0)  # blauw (10%)
 
 
 func build(kind: String, z: float) -> void:
@@ -65,6 +66,12 @@ func grp_in(parent: Node3D, pos: Vector3, anim: Dictionary) -> Node3D:
 	return n
 
 
+## Willekeurige gloeikleur volgens 60/30/10 (groen/oranje/blauw).
+func jglow() -> Color:
+	var r := rng.randf()
+	return LIME if r < 0.6 else (VIOLET if r < 0.9 else CYAN)
+
+
 func glow_shroom(pos: Vector3, size: float, c: Color) -> void:
 	part(L, "cyl", pos + v(0, size * 0.4, 0), v(size * 0.25, size * 0.8, 0), mat(Color(0.85, 0.85, 0.75)), Vector3.ZERO, false)
 	part(L, "hemi", pos + v(0, size * 0.8, 0), v(size, size, 0), neon(c, 3.0), Vector3.ZERO, false)
@@ -102,7 +109,7 @@ func _o_branches(z: float) -> void:
 			var along := v(cos(deg_to_rad(tilt)) * t, sin(deg_to_rad(tilt)) * t, 0)
 			leaves(g, along + v(0, d * 0.6, 0), rng.randf_range(0.5, 0.9))
 		if rng.randf() < 0.6:
-			part(g, "box", v(0, d * 0.5, 0), v(len_ * 0.5, 0.03, d * 0.6), neon(pick([CYAN, LIME]), 1.6), v(0, 0, tilt), false)
+			part(g, "box", v(0, d * 0.5, 0), v(len_ * 0.5, 0.03, d * 0.6), neon(jglow(), 1.6), v(0, 0, tilt), false)
 	light(v(0, H * 0.5, z), LIME, 1.2, 6.0)
 	gap("Branch Threader", 350, v(0, H * 0.5, z), v(W * 0.95, H * 0.95, 7.5))
 
@@ -121,8 +128,8 @@ func _o_vine_curtain(z: float) -> void:
 			for j in 3:
 				part(g, "sphere", v(0.06, -vl * (0.25 + j * 0.25), 0), v(0.22, 0.12, 0), mat(LEAF), v(0, 0, 30.0), false)
 			if rng.randf() < 0.4:
-				part(g, "sphere", v(0, -vl, 0), v(0.14, 0.14, 0), neon(pick([CYAN, VIOLET, LIME]), 3.0), Vector3.ZERO, false)
-	light(v(0, H * 0.6, z), CYAN, 1.2, 6.0)
+				part(g, "sphere", v(0, -vl, 0), v(0.14, 0.14, 0), neon(jglow(), 3.0), Vector3.ZERO, false)
+	light(v(0, H * 0.6, z), LIME, 1.2, 6.0)
 	gap("Vine Swinger", 350, v(0, H * 0.45, z), v(W * 0.95, H * 0.9, 6.5))
 
 
@@ -135,9 +142,9 @@ func _o_snake(z: float) -> void:
 	var A := minf(W * 0.5 - r - 0.4, 1.2) * (1.0 if rng.randf() < 0.5 else -1.0)
 	var B := minf(H * 0.5 - r - 0.2, 0.5)
 	var z0 := z + length * 0.5
-	var body_a := mat(pick([Color("2f7a3a"), Color("6a7a1a"), Color("2a5a6a")]), 0.5)
-	var body_b := mat(Color("c8b440"), 0.5)
-	var belly := neon(pick([LIME, CYAN, Color(1.0, 0.8, 0.2)]), 1.4)
+	var body_a := mat(pick([Color("2f7a3a"), Color("4a6a1a"), Color("6a4220")]), 0.5)
+	var body_b := mat(Color("b8641e"), 0.5)
+	var belly := neon(jglow(), 1.4)
 	var path := func(t: float) -> Vector3:
 		return v(A * sin(TAU * t) * sin(PI * t), y0 + B * (1.0 - cos(TAU * t)) * 0.5, z0 - length * t)
 	var segs := 14
@@ -173,12 +180,12 @@ func _o_snake(z: float) -> void:
 		part(up_jaw, "cone", v(ex * 0.8, -0.25, r * 1.9), v(0.16, 0.5, 0), mat(WHITE, 0.2), v(180, 0, 0), false)
 	var lo_jaw := grp(v(0, y0 - r, z0), Vector3.ZERO, {"mode": "swing", "axis": Vector3.RIGHT, "amount": 0.08, "speed": 2.0, "phase": PI})
 	part(lo_jaw, "box", v(0, -0.18, r * 0.95), v(hx * 1.9, 0.36, r * 2.0), head_m, v(16, 0, 0))
-	part(lo_jaw, "box", v(0, 0.02, r * 0.9), v(hx * 1.5, 0.04, r * 1.8), mat(Color(0.85, 0.25, 0.35)), v(16, 0, 0), false)
+	part(lo_jaw, "box", v(0, 0.02, r * 0.9), v(hx * 1.5, 0.04, r * 1.8), mat(Color(0.63, 0.27, 0.12)), v(16, 0, 0), false)
 	# Gespleten tong
 	var tongue := grp(v(0, y0 - r * 0.7, z0 + r * 2.0), Vector3.ZERO, {"mode": "swing", "axis": Vector3.UP, "amount": 0.4, "speed": 5.0}, false)
-	part(tongue, "box", v(0, 0, 0.4), v(0.06, 0.03, 0.8), neon(Color(1.0, 0.2, 0.35), 2.0), Vector3.ZERO, false)
+	part(tongue, "box", v(0, 0, 0.4), v(0.06, 0.03, 0.8), neon(Color(1.0, 0.45, 0.1), 2.0), Vector3.ZERO, false)
 	for sx in [-1.0, 1.0]:
-		part(tongue, "box", v(sx * 0.08, 0, 0.9), v(0.04, 0.03, 0.3), neon(Color(1.0, 0.2, 0.35), 2.0), v(0, sx * 25.0, 0), false)
+		part(tongue, "box", v(sx * 0.08, 0, 0.9), v(0.04, 0.03, 0.3), neon(Color(1.0, 0.45, 0.1), 2.0), v(0, sx * 25.0, 0), false)
 	light(v(0, y0, z0 + r * 2.5), Color(1.0, 0.85, 0.2), 1.6, 4.0)
 	# Ratel op de staart (buitenkant, botst niet)
 	var tail: Vector3 = path.call(1.0)
@@ -247,7 +254,7 @@ func _o_temple_gate(z: float) -> void:
 		var gy := rng.randf_range(0.3, H - 0.3)
 		if absf(gx) < dw * 0.7 and gy < dh + 0.2:
 			continue
-		part(L, "box", v(gx, gy, z + t * 0.5 + 0.01), v(0.2, 0.2, 0.02), neon(pick([CYAN, LIME, VIOLET]), 2.5), v(0, 0, 45), false)
+		part(L, "box", v(gx, gy, z + t * 0.5 + 0.01), v(0.2, 0.2, 0.02), neon(jglow(), 2.5), v(0, 0, 45), false)
 	# Slingerend blad achter de middendeur
 	var blade := grp(v(0, dh, z - t * 0.5 - 0.6), Vector3.ZERO, {"mode": "swing", "axis": Vector3.FORWARD, "amount": 0.9, "speed": 1.6})
 	part(blade, "box", v(0, -dh * 0.35, 0), v(0.06, dh * 0.7, 0.06), mat(Color(0.3, 0.3, 0.32)))
@@ -281,9 +288,9 @@ func _o_hollow_log(z: float) -> void:
 	# Gloeiende paddenstoelen binnenin en op de stam
 	for k in 6:
 		var a := rng.randf_range(-0.5, 0.5) + PI * 1.5
-		part(g, "hemi", v(cos(a) * r * 0.95, sin(a) * r * 0.95, rng.randf_range(-3.0, 3.0)), v(0.2, 0.2, 0), neon(pick([CYAN, VIOLET]), 3.0), v(180, 0, 0), false)
+		part(g, "hemi", v(cos(a) * r * 0.95, sin(a) * r * 0.95, rng.randf_range(-3.0, 3.0)), v(0.2, 0.2, 0), neon(jglow(), 3.0), v(180, 0, 0), false)
 	for k in 4:
-		glow_shroom(v(x + rng.randf_range(-r, r) * 0.6, y + r + 0.1, z + rng.randf_range(-3.0, 3.0)), 0.25, pick([CYAN, LIME, VIOLET]))
+		glow_shroom(v(x + rng.randf_range(-r, r) * 0.6, y + r + 0.1, z + rng.randf_range(-3.0, 3.0)), 0.25, jglow())
 	light(v(x, y, z), VIOLET, 1.2, r * 4.0)
 	gap("Log Ride", 450, v(x, y, z - 3.9), v(r * 1.6, r * 1.6, 0.5))
 
@@ -307,12 +314,12 @@ func _o_carnivore(z: float) -> void:
 			part(base, "box", v(0, 0.05, 0), v(0.3, 0.04, 0.9), mat(LEAF), v(0, lf * 60.0, 0), false)
 		for jaw_side in [-1.0, 1.0]:
 			var jaw := grp_in(base, v(0, sz * 0.8, 0), {"mode": "swing", "axis": Vector3.FORWARD, "amount": 0.45, "speed": 2.2, "phase": 0.0 if jaw_side < 0 else PI})
-			var jm := mat(Color(0.75, 0.2, 0.25), 0.5)
+			var jm := mat(Color(0.7, 0.33, 0.12), 0.5)
 			part(jaw, "box", v(jaw_side * 0.3, 0.32, 0), v(0.08, 0.7, 0.8), jm, v(0, 0, -jaw_side * 30.0))
 			for tth in 5:
 				part(jaw, "cone", v(jaw_side * 0.47, 0.66, -0.32 + tth * 0.16), v(0.05, 0.22, 0), mat(Color(0.9, 1.0, 0.6)), v(0, 0, -jaw_side * 30.0), false)
-		part(base, "sphere", v(0, sz * 0.8 + 0.2, 0), v(0.15, 0.15, 0), neon(Color(1.0, 0.3, 0.4), 3.0), Vector3.ZERO, false)
-	light(v(0, H * 0.4, z), Color(1.0, 0.3, 0.4), 1.4, 6.0)
+		part(base, "sphere", v(0, sz * 0.8 + 0.2, 0), v(0.15, 0.15, 0), neon(VIOLET, 3.0), Vector3.ZERO, false)
+	light(v(0, H * 0.4, z), VIOLET, 1.4, 6.0)
 	gap("Fly Trap", 400, v(0, H * 0.5, z), v(W * 0.95, H * 0.9, 7.5))
 
 
@@ -340,7 +347,7 @@ func _o_spider_web(z: float) -> void:
 	# Enorm spinnenweb met een gat in het midden; de spin zit op de muur.
 	var c := v(rng.randf_range(-0.2, 0.2) * W, H * rng.randf_range(0.42, 0.58), z)
 	var hole := minf(minf(W, H) * 0.16, 0.8)
-	var silk := neon(Color(0.85, 0.95, 1.0), 1.2)
+	var silk := neon(Color(0.8, 1.0, 0.72), 1.2)
 	var n := 12
 	for k in n:
 		var a := TAU * k / n + 0.2
@@ -371,12 +378,12 @@ func _o_spider_web(z: float) -> void:
 	part(sp, "sphere", Vector3.ZERO, v(0.8, 0.6, 0), mat(Color(0.12, 0.08, 0.1), 0.4))
 	part(sp, "sphere", v(0, 0.05, 0.45), v(0.45, 0.4, 0), mat(Color(0.15, 0.1, 0.12), 0.4))
 	for ex in [-0.1, 0.0, 0.1]:
-		part(sp, "sphere", v(ex, 0.15, 0.66), v(0.08, 0.08, 0), neon(RED, 4.0), Vector3.ZERO, false)
+		part(sp, "sphere", v(ex, 0.15, 0.66), v(0.08, 0.08, 0), neon(VIOLET, 4.0), Vector3.ZERO, false)
 	for leg in 8:
 		var lx := -1.0 if leg < 4 else 1.0
 		var lz := -0.3 + (leg % 4) * 0.2
 		part(sp, "box", v(lx * 0.5, 0.15, lz), v(0.7, 0.05, 0.05), mat(Color(0.12, 0.08, 0.1)), v(0, (leg % 4 - 1.5) * 15.0, lx * -35.0), false)
-	light(c + v(0, 0, 0.8), Color(0.8, 0.9, 1.0), 1.6, 5.0)
+	light(c + v(0, 0, 0.8), LIME, 1.6, 5.0)
 	gap("Web Slinger", 550, c, v(hole * 1.6, hole * 1.6, 0.5), true)
 
 
@@ -389,6 +396,6 @@ func _o_roots(z: float) -> void:
 		part(L, "torus", v(x, 0, zz), v(R * 2.0, 0, 0.4), mat(BARK.darkened(0.1), 0.9), v(90, 0, rng.randf_range(-10, 10)))
 		for j in 4:
 			var a := rng.randf_range(0.3, PI - 0.3)
-			part(L, "box", v(x + cos(a) * (R - 0.2), sin(a) * (R - 0.2), zz + 0.2), v(0.25, 0.03, 0.03), neon(pick([CYAN, LIME]), 2.0), v(0, 0, rad_to_deg(a)), false)
-		glow_shroom(v(x + R * 0.9 * (1.0 if x < 0 else -1.0), 0, zz), 0.4, pick([CYAN, VIOLET, LIME]))
+			part(L, "box", v(x + cos(a) * (R - 0.2), sin(a) * (R - 0.2), zz + 0.2), v(0.25, 0.03, 0.03), neon(jglow(), 2.0), v(0, 0, rad_to_deg(a)), false)
+		glow_shroom(v(x + R * 0.9 * (1.0 if x < 0 else -1.0), 0, zz), 0.4, jglow())
 	gap("Root Canal", 250, v(0, H * 0.35, z), v(W * 0.95, H * 0.7, 7.0))

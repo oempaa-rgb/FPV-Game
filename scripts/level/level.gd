@@ -38,7 +38,7 @@ const THEMES := {
 		ambient = Color("2e2a4a"), fog = Color("1a1020")},
 	"jungle": {floor_a = Color("16211a"), floor_b = Color("131c16"), wall = Color("1a2a1c"),
 		obstacle = Color("3a2a1e"), sky_top = Color("020805"), sky_horizon = Color("0c2418"),
-		ambient = Color("1e3a34"), fog = Color("06140e"), jungle = true},
+		ambient = Color("24381c"), fog = Color("07140a"), jungle = true},
 	"quarry": {floor_a = Color("2a2220"), floor_b = Color("241d1b"), wall = Color("2e2622"),
 		obstacle = Color("2a3346"), sky_top = Color("05040c"), sky_horizon = Color("2a1a28"),
 		ambient = Color("30284a"), fog = Color("120c18")},
@@ -412,7 +412,14 @@ func _transition(z: float, w1: float, h1: float, w2: float, h2: float) -> void:
 
 ## Jungle-tunnel: mossige vloer, muren van bladeren en boomstammen, een bladerdak,
 ## hangende lianen en lichtgevende paddenstoelen in plaats van neonlampen.
-const JUNGLE_GLOW := [Color(0.2, 1.0, 0.85), Color(0.4, 1.0, 0.3), Color(0.75, 0.35, 1.0)]
+## Jungle-kleuren: 60% groen, 30% oranje/bruin, 10% blauw.
+const JUNGLE_GLOW := [Color(0.35, 1.0, 0.3), Color(1.0, 0.5, 0.12), Color(0.25, 0.6, 1.0)]
+const JUNGLE_LAMP_ORDER := [0, 1, 0, 0, 1, 0, 2, 0, 1, 0]
+
+
+func _jglow(r: RandomNumberGenerator) -> Color:
+	var x := r.randf()
+	return JUNGLE_GLOW[0] if x < 0.6 else (JUNGLE_GLOW[1] if x < 0.9 else JUNGLE_GLOW[2])
 
 
 func _jungle_room(z0: float, z1: float, w: float, h: float) -> void:
@@ -470,17 +477,17 @@ func _jungle_room(z0: float, z1: float, w: float, h: float) -> void:
 		vine.rotation.z = deco.randf_range(-0.12, 0.12)
 		if deco.randf() < 0.35:
 			_neon_box(vine.position + Vector3(0, -vl * 0.5, 0), Vector3(0.07, 0.07, 0.07) * s,
-				JUNGLE_GLOW[deco.randi_range(0, 2)], 3.0, false)
+				_jglow(deco), 3.0, false)
 	# Gloeiende wortels onderlangs de muur (in plaats van neonstrips).
 	for side in [-1.0, 1.0]:
 		_neon_box(Vector3(side * (w * 0.5 - 0.02 * s), 0.08 * s, mid), Vector3(0.04 * s, 0.04 * s, length),
-			JUNGLE_GLOW[0] if side < 0 else JUNGLE_GLOW[1], 1.0)
+			JUNGLE_GLOW[0], 1.0)
 	# Lichtgevende paddenstoelen als lampen, om en om links/rechts.
 	var n_lamps := maxi(1, int(round(length / (seg_len * 0.5))))
 	for i in n_lamps:
 		var lz2 := z0 - (i + 0.5) * length / n_lamps
 		var side3 := -1.0 if _lamp_index % 2 == 0 else 1.0
-		var col: Color = JUNGLE_GLOW[_lamp_index % 3]
+		var col: Color = JUNGLE_GLOW[JUNGLE_LAMP_ORDER[_lamp_index % 10]]
 		_mushroom_lamp(Vector3(side3 * (w * 0.5 - 0.35 * s), 0, lz2), col, h)
 		_lamp_index += 1
 

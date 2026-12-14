@@ -459,8 +459,9 @@ func _jungle_insects(pm: ParticleProcessMaterial, quad: QuadMesh) -> void:
 	pm.emission_box_extents = Vector3(level.width * 0.55, level.height * 0.45, 12.0 * s)
 	var g := Gradient.new()
 	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
-	g.offsets = PackedFloat32Array([0.0, 0.5, 0.8])
-	g.colors = PackedColorArray([Color(0.45, 1.0, 0.35), Color(0.95, 0.95, 0.3), Color(0.2, 0.95, 1.0)])
+	# 60% groen, 30% oranje, 10% blauw
+	g.offsets = PackedFloat32Array([0.0, 0.6, 0.9])
+	g.colors = PackedColorArray([Color(0.4, 1.0, 0.3), Color(1.0, 0.5, 0.12), Color(0.25, 0.6, 1.0)])
 	var gt := GradientTexture1D.new()
 	gt.gradient = g
 	pm.color_initial_ramp = gt
@@ -492,8 +493,8 @@ func _jungle_insects(pm: ParticleProcessMaterial, quad: QuadMesh) -> void:
 	ip.scale_max = 1.3
 	var ig := Gradient.new()
 	ig.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
-	ig.offsets = PackedFloat32Array([0.0, 0.4, 0.75])
-	ig.colors = PackedColorArray([Color(0.2, 1.0, 0.8), Color(0.6, 1.0, 0.3), Color(0.8, 0.4, 1.0)])
+	ig.offsets = PackedFloat32Array([0.0, 0.6, 0.9])
+	ig.colors = PackedColorArray([Color(0.4, 1.0, 0.3), Color(1.0, 0.5, 0.12), Color(0.25, 0.6, 1.0)])
 	var igt := GradientTexture1D.new()
 	igt.gradient = ig
 	ip.color_initial_ramp = igt
