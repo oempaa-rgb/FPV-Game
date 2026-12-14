@@ -18,6 +18,8 @@ const TIER_NAMES := {
 const LEVELS: Array[Dictionary] = [
 	{id = "t1_living", name = "Woonkamer Run", tier = 1, seed = 11, segments = 12,
 		scale = 1.0, indoor = true, theme = "home", goal = 4000, par = 40.0},
+	{id = "t1_fever", name = "Koortsdroom (alle 60 gekke obstakels)", tier = 1, seed = 666, segments = 61,
+		scale = 1.0, indoor = true, theme = "home", goal = 40000, par = 180.0, all_sick = true, sick_order = true, bonus = true},
 	{id = "t1_garage", name = "Rommelige Garage", tier = 1, seed = 23, segments = 16,
 		scale = 1.0, indoor = true, theme = "garage", goal = 7000, par = 55.0},
 	{id = "t2_gym", name = "Gymzaal", tier = 2, seed = 37, segments = 14,

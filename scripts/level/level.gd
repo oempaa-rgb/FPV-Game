@@ -55,6 +55,9 @@ var finish_z: float
 var rng := RandomNumberGenerator.new()
 var _mats: Dictionary = {}
 var _lamp_index: int = 0
+## Gaps die een trip veroorzaken (gevuld door SickObstacles).
+var trip_gaps: Dictionary = {}
+var sick: SickObstacles
 
 
 func build(d: Dictionary) -> void:
@@ -80,6 +83,11 @@ func build(d: Dictionary) -> void:
 	spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.15 * s, -1.0 * s))
 	checkpoints.append(spawn_transform)
 
+	sick = SickObstacles.new(self)
+	var sick_queue: Array[String] = SickObstacles.KINDS.duplicate()
+	_shuffle(sick_queue)
+	var all_sick: bool = d.get("all_sick", false)
+	var sick_chance: float = d.get("sick_chance", 0.6)
 	var main_kinds := ["window", "window", "bar", "pillars", "table", "tunnel", "spinner",
 		"race_gate", "slalom", "slalom", "split_s", "ladder"]
 	var size_steps := [0.8, 1.0, 1.0, 1.25, 1.5]
@@ -98,14 +106,25 @@ func build(d: Dictionary) -> void:
 		height = h
 		_add_checkpoint(z, i + 1)
 
-		var kind: String = main_kinds[rng.randi_range(0, main_kinds.size() - 1)]
-		while kind == last_kind:
-			kind = main_kinds[rng.randi_range(0, main_kinds.size() - 1)]
-		last_kind = kind
-		_add_obstacle(kind, z - seg_len * 0.55)
-		# Vaak nog een losse race-gate vóór het obstakel.
-		if i > 0 and kind not in ["race_gate", "slalom", "ladder"] and rng.randf() < 0.6:
-			_race_gate(z - seg_len * 0.18, 0.9)
+		if i > 0 and (all_sick or rng.randf() < sick_chance):
+			# Gek obstakel uit de bibliotheek (elk obstakel één keer, daarna opnieuw schudden).
+			if sick_queue.is_empty():
+				sick_queue = SickObstacles.KINDS.duplicate()
+				_shuffle(sick_queue)
+			var sk: String = sick_queue.pop_back()
+			if all_sick and d.has("sick_order"):
+				sk = SickObstacles.KINDS[(i - 1) % SickObstacles.KINDS.size()]
+			sick.build(sk, z - seg_len * 0.55)
+			last_kind = sk
+		else:
+			var kind: String = main_kinds[rng.randi_range(0, main_kinds.size() - 1)]
+			while kind == last_kind:
+				kind = main_kinds[rng.randi_range(0, main_kinds.size() - 1)]
+			last_kind = kind
+			_add_obstacle(kind, z - seg_len * 0.55)
+			# Vaak nog een losse race-gate vóór het obstakel.
+			if i > 0 and kind not in ["race_gate", "slalom", "ladder"] and rng.randf() < 0.6:
+				_race_gate(z - seg_len * 0.18, 0.9)
 		prev_w = w
 		prev_h = h
 		z -= seg_len
@@ -118,6 +137,14 @@ func build(d: Dictionary) -> void:
 	_add_finish(finish_z)
 	if not indoor:
 		_outdoor_scenery(-finish_z + 12.0 * s)
+
+
+func _shuffle(arr: Array) -> void:
+	for i in range(arr.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp: Variant = arr[i]
+		arr[i] = arr[j]
+		arr[j] = tmp
 
 
 func respawn_transform() -> Transform3D:

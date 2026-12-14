@@ -119,6 +119,8 @@ func record_result(level_id: String, score: int, finished: bool) -> Dictionary:
 
 func _tier_complete(tier: int) -> bool:
 	for l in LevelDefs.for_tier(tier):
+		if l.get("bonus", false):
+			continue  # bonuslevels tellen niet mee voor het ontgrendelen
 		if not goals_reached.has(l.id):
 			return false
 	return true

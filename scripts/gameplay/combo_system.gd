@@ -25,11 +25,13 @@ var multiplier: int = 0
 var entries: PackedStringArray = []
 var counts: Dictionary = {}
 var timer: float = 0.0
+## Puntenvermenigvuldiger (bijv. 2× tijdens een trip).
+var point_mult: float = 1.0
 
 
 func add_trick(trick_name: String, points: int) -> void:
 	var n: int = counts.get(trick_name, 0)
-	var value := maxf(points * pow(REPEAT_FACTOR, n), points * MIN_REPEAT_VALUE)
+	var value := maxf(points * pow(REPEAT_FACTOR, n), points * MIN_REPEAT_VALUE) * point_mult
 	counts[trick_name] = n + 1
 	base += value
 	multiplier += 1
@@ -46,7 +48,7 @@ func add_continuous(label: String, points: float) -> void:
 		counts[label] = 1
 		multiplier += 1
 		entries.append(label)
-	base += points
+	base += points * point_mult
 	active = true
 	timer = COMBO_WINDOW
 	_emit_changed()

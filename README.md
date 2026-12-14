@@ -39,6 +39,13 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 - **Combo:** elke trick verhoogt de multiplier. Binnen 2,5 s een nieuwe trick doen houdt de combo levend. Dezelfde trick herhalen levert steeds minder op. Een crash kost je de hele combo.
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
 
+## Gekke obstakels (60 stuks)
+Ongeveer 60% van de segmenten krijgt een obstakel uit `scripts/level/sick_obstacles.gd`. In het bonuslevel **Koortsdroom** zie je ze alle 60 achter elkaar:
+
+autowrak met vuur · kettingbotsing · brandende auto · file (lane split) · bus op z'n zij · reuzen-etalagebenen op hakken · kikkerbek met klappende kaak · glitterwaterval · psychedelische paddenstoelen · ring van ogen die je volgen · discobal · lava lamps · regenboogtunnel · tandenpoort · donut · badeend · wasmachine · pinball-bumpers (stuiteren!) · crushers · slingerbijlen · laser limbo · UFO met trekstraal · schedel (oogkassen) · slang · kwallen · tv-muur · fruitautomaat · bandenbrand · winkelwagentjes · neon palmbomen · draaiende lp · peace-hand · cactussen · pizza · reuzenrad · hamsterwiel · smiley · caleidoscoop · bubbels · zandworm · sleutelgat · zandloper · piñata · boombox · schaakstukken · dominostenen · guillotine · tollen · bowling · tandwielen · pionnen · graffitibogen · monstertruckbanden · wormgat · zwart gat · reuzenkat · rave-bos · stalactieten · kraken · liftdeuren
+
+**Trip:** door een paddenstoel, kikkerbek, lava lamp, regenboogtunnel, caleidoscoop, UFO-straal, wormgat of zwart gat vliegen geeft 6 seconden een psychedelisch beeld én 2× punten.
+
 ## Progressie
 - Score → credits → nieuwe onderdelen kopen in de **Garage**.
 - Haal het **scoredoel** van alle levels in een tier om de volgende tier te ontgrendelen:

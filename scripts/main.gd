@@ -108,6 +108,14 @@ func _screenshot_test(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var tree := get_tree()
 	var shots := [["t1_living", [0.5, 2.5, 5.5]], ["t1_garage", [3.5, 8.5]], ["t3_park", [2.5]]]
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shotlevel="):
+			# --shotlevel=t1_fever:1,2,3  (segmentnummers)
+			var parts := arg.trim_prefix("--shotlevel=").split(":")
+			var segs := []
+			for n in parts[1].split(","):
+				segs.append(float(n))
+			shots = [[parts[0], segs]]
 	for shot in shots:
 		start_level(shot[0])
 		var session := _current as FlightSession

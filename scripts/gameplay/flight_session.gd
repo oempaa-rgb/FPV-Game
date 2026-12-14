@@ -37,6 +37,9 @@ var timer_running: bool = false
 var crashes: int = 0
 var gaps_cleared: int = 0
 var done: bool = false
+## Trip-effect: tijd die nog over is (s). Tijdens een trip tellen punten dubbel.
+var trip_time: float = 0.0
+const TRIP_DURATION := 6.0
 var _reset_held: bool = false
 
 
@@ -95,6 +98,15 @@ func _process(_delta: float) -> void:
 	hud.set_time(run_time)
 	hud.set_osd(drone)
 	hud.set_progress(level.progress(drone.global_position.z))
+
+	# Trip-effect laten uitdoven.
+	if trip_time > 0.0:
+		trip_time = maxf(0.0, trip_time - _delta)
+		if trip_time == 0.0:
+			combo.point_mult = 1.0
+			hud.add_feed("Trip voorbij")
+	var trip_amount := clampf(trip_time / 1.5, 0.0, 1.0)
+	(view_container.material as ShaderMaterial).set_shader_parameter("trip", trip_amount)
 
 	# Stofwolk beweegt mee met de drone (deeltjes zelf blijven in de wereld hangen).
 	dust.global_position = drone.global_position + drone.linear_velocity * 0.6
@@ -158,6 +170,11 @@ func _restart() -> void:
 
 func _on_gap(gap_name: String, points: int) -> void:
 	gaps_cleared += 1
+	if level.trip_gaps.has(gap_name):
+		if trip_time <= 0.0:
+			hud.show_message("TRIPPING!  2× punten", Color(1.0, 0.4, 0.9), 1.5)
+		trip_time = TRIP_DURATION
+		combo.point_mult = 2.0
 	combo.add_trick("Gap: " + gap_name, points)
 
 

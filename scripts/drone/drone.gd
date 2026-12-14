@@ -45,6 +45,7 @@ var _props: Array[Node3D] = []
 
 func setup(b: DroneBuild) -> void:
 	build = b
+	add_to_group("drone")
 	mass = b.mass_kg()
 	_max_thrust = b.max_thrust_n()
 	_drag = b.drag()
