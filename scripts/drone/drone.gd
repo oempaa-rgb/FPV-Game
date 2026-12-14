@@ -197,54 +197,12 @@ func _build_shape_and_visual() -> void:
 	box.size = Vector3(s * 0.85, s * 0.3, s * 0.85)
 	shape.shape = box
 	add_child(shape)
-
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.12, 0.12, 0.14)
-	var accent := StandardMaterial3D.new()
-	accent.albedo_color = Color(0.09, 0.09, 0.1)  # carbon; zichtbaar in beeld bij whoops
-	var prop_mat := StandardMaterial3D.new()
-	prop_mat.albedo_color = Color(0.2, 0.8, 1.0, 0.6)
-	prop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(s * 0.3, s * 0.12, s * 0.45)
-	bm.material = body_mat
-	body.mesh = bm
-	add_child(body)
-
-	var arm_off := s * 0.33
-	var prop_r := s * (0.17 if build.part("frame").ducted else 0.2)
-	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var pos := Vector3(corner.x * arm_off, 0.0, corner.y * arm_off)
-		if build.part("frame").ducted:
-			var duct := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = prop_r
-			tm.outer_radius = prop_r * 1.15
-			tm.material = accent
-			duct.mesh = tm
-			duct.position = pos
-			add_child(duct)
-		else:
-			var arm := MeshInstance3D.new()
-			var am := BoxMesh.new()
-			am.size = Vector3(s * 0.06, s * 0.04, arm_off * 1.45)
-			am.material = accent
-			arm.mesh = am
-			arm.position = pos * 0.5
-			arm.rotation.y = atan2(pos.x, pos.z)
-			add_child(arm)
-		var prop := MeshInstance3D.new()
-		var pm := CylinderMesh.new()
-		pm.top_radius = prop_r * 0.95
-		pm.bottom_radius = prop_r * 0.95
-		pm.height = s * 0.01
-		pm.material = prop_mat
-		prop.mesh = pm
-		prop.position = pos + Vector3(0, s * 0.06, 0)
-		add_child(prop)
-		_props.append(prop)
+	# Visueel model uit de echte onderdelen (zie DroneModel).
+	var model := DroneModel.build(build)
+	model.position.y = -s * 0.05
+	add_child(model)
+	for p in model.get_meta("props", []):
+		_props.append(p)
 
 
 func _build_camera() -> void:

@@ -50,6 +50,8 @@ autowrak met vuur · kettingbotsing · brandende auto · file (lane split) · bu
 - Score → credits → nieuwe onderdelen kopen in de **Garage**.
 - Haal het **scoredoel** van alle levels in een tier om de volgende tier te ontgrendelen:
   1. Tinywhoop 65mm (1S) → 2. Whoop 75mm (2S) → 3. Toothpick 3" (4S) → 4. Freestyle 5" (6S)
+- In de **Garage** zie je je drone groot in 3D op een neon-platform. Rechts staan al je onderdelen als plaatjes (klik = monteren) en de shop per tier; links de stats als balkjes.
+- Elk frame heeft een eigen 3D-model naar echte drones: **whoop** (ducts + canopy), **toothpick** (dunne armen), **freestyle 5"** (true-X, TPU-antennes, LED-strips) en **race 5"** (stretched-X). Motoren, props (2/3/4-blade), batterij (grootte volgt uit mAh/cellen) en camera (nano of HD-actioncam) zie je terug op de drone.
 - Onderdelen beïnvloeden het vliegen: gewicht, thrust/gewicht, motor-respons, grip, batterijcapaciteit en spanningsval, camerahoek en FOV.
 
 ## Projectstructuur
@@ -59,15 +61,18 @@ scripts/
   autoload/game_state.gd    credits, onderdelen, build, scores, rates (opslaan)
   parts/                    DronePart, PartsCatalog (alle onderdelen), DroneBuild (stats)
   drone/drone.gd            acro flight model, motoren, batterij, crashdetectie
+  drone/drone_model.gd      3D-model van de drone, opgebouwd uit de onderdelen
   gameplay/                 FlightSession, ComboSystem, TrickDetector, GapZone
   level/                    LevelDefs (alle levels), Level (procedurele opbouw), spinner
-  ui/                       menu, garage, calibratie, HUD, resultaten
+  ui/                       menu, garage, calibratie, HUD, resultaten,
+                            drone_showroom (3D-achtergrond), part_thumbs (plaatjes)
 ```
 - **Balans aanpassen:** waardes van onderdelen in `parts_catalog.gd`, levels in `level_defs.gd`, trickpunten in `trick_detector.gd`.
 - **Testvlucht zonder scherm:**
   ```bash
   godot --headless --path . -- --smoke
   ```
+- **Screenshots van menu en garage:** `godot --path . -- --shotui=<map>`
 
 ## Look
 - De 3D-wereld wordt op lage resolutie gerenderd en scherp uitvergroot (pixel-look), met kleurstappen en dither (`shaders/pixel_post.gdshader`). F2 wisselt de pixelgrootte (1 = scherp).

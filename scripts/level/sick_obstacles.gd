@@ -314,23 +314,199 @@ func wall_hole(z: float, hole_c: Vector2, hole_size: Vector2, m: Material, t: fl
 
 ## Auto met een holle cabine (je kunt door de ramen vliegen).
 ## Geeft het midden van de cabine terug (in whoop-coördinaten).
-func car(pos: Vector3, rot_deg: Vector3, col: Color, burnt: bool = false) -> Vector3:
+## Gedetailleerde (wrak)auto. Lengte langs lokale z (voorkant = -z), breedte x.
+## De cabine is hol: je vliegt er dwars doorheen door de zijramen.
+## Geeft het midden van de cabine terug (whoop-meters, wereld).
+## debris = losse rommel op de grond (wiel, olie, glas); uit voor auto's die niet op de vloer staan.
+func car(pos: Vector3, rot_deg: Vector3, col: Color, burnt: bool = false, debris: bool = true) -> Vector3:
 	var g := grp(pos, rot_deg)
-	var body := mat(col.darkened(0.5) if burnt else col, 0.5)
+	var B := Basis.from_euler(rot_deg * (PI / 180.0))
+	var to_w := func(lp: Vector3) -> Vector3: return pos + B * lp
+	var paint := col.darkened(0.45) if burnt else col
+	var body := mat(paint, 0.35 if not burnt else 0.8)
+	var body2 := mat(paint.darkened(0.15), 0.5)
 	var dark := mat(BLACK)
-	part(g, "box", v(0, 0.35, 0), v(1.0, 0.36, 2.2), body)
-	part(g, "box", v(0, 0.98, 0.05), v(0.95, 0.06, 1.0), body)
-	for px in [-0.44, 0.44]:
-		for pz in [-0.45, 0.55]:
-			part(g, "box", v(px, 0.77, pz), v(0.07, 0.38, 0.07), body)
-	for wx in [-0.52, 0.52]:
+	var trim := mat(Color(0.1, 0.1, 0.12), 0.4)
+	var rust := mat(RUST, 1.0)
+	var soot := mat(Color(0.03, 0.03, 0.03), 1.0)
+	var chr := chrome()
+	var win := glass(Color(0.5, 0.7, 0.9), 0.25)
+	var crack := neon(Color(0.75, 0.85, 1.0), 0.35)
+	var head_on := neon(Color(1.0, 0.95, 0.75), 3.0)
+	var tail_on := neon(RED, 2.5)
+	var dead := mat(Color(0.15, 0.15, 0.17), 0.2)
+	var crumple := func(amount: float) -> Vector3:
+		if not burnt:
+			return Vector3.ZERO
+		return v(rng.randf_range(-amount, amount), rng.randf_range(-amount, amount), rng.randf_range(-amount, amount))
+
+	# --- Onderkant / carrosserie ---
+	part(g, "box", v(0, 0.3, 0.0), v(1.0, 0.26, 2.12), body)
+	part(g, "box", v(0, 0.16, 0), v(0.9, 0.06, 1.9), dark, Vector3.ZERO, false)  # bodemplaat
+	# Dorpels
+	for sx in [-1, 1]:
+		part(g, "box", v(sx * 0.49, 0.19, 0.05), v(0.04, 0.06, 1.2), trim, Vector3.ZERO, false)
+	# Spatborden / wielkasten (uitstulpend)
+	for wx in [-1, 1]:
 		for wz in [-0.72, 0.72]:
-			part(g, "cyl", v(wx, 0.2, wz), v(0.38, 0.14, 0), dark, v(0, 0, 90))
-	if not burnt:
-		for hx in [-0.32, 0.32]:
-			part(g, "box", v(hx, 0.38, -1.11), v(0.18, 0.08, 0.02), neon(YELLOW, 3.0), Vector3.ZERO, false)
-			part(g, "box", v(hx, 0.4, 1.11), v(0.2, 0.06, 0.02), neon(RED, 2.5), Vector3.ZERO, false)
-	return pos + Basis.from_euler(rot_deg * (PI / 180.0)) * v(0, 0.77, 0.05)
+			part(g, "box", v(wx * 0.5, 0.42, wz), v(0.06, 0.06, 0.56), body2, crumple.call(8.0), false)
+			part(g, "box", v(wx * 0.5, 0.29, wz), v(0.07, 0.22, 0.48), dark, Vector3.ZERO, false)
+
+	# --- Motorkap (bij wrak opgevouwen tot een knik) ---
+	if burnt:
+		part(g, "box", v(0, 0.5, -0.97), v(0.96, 0.05, 0.34), body, v(16 + rng.randf_range(-4, 6), 0, rng.randf_range(-5, 5)))
+		part(g, "box", v(0, 0.52, -0.64), v(0.96, 0.05, 0.36), body, v(-12 + rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)))
+		part(g, "box", v(0, 0.45, -0.8), v(0.7, 0.1, 0.5), soot, Vector3.ZERO, false)  # zwartgeblakerd motorblok
+	else:
+		part(g, "box", v(0, 0.46, -0.79), v(0.96, 0.05, 0.64), body, v(-3, 0, 0))
+		part(g, "box", v(0, 0.49, -0.79), v(0.02, 0.01, 0.6), body2, v(-3, 0, 0), false)  # vouw in de kap
+	# Kofferbak + spoilertje
+	part(g, "box", v(0, 0.47, 0.84), v(0.96, 0.08, 0.5), body, crumple.call(5.0))
+	part(g, "box", v(0, 0.53, 1.06), v(0.9, 0.03, 0.08), trim, v(10, 0, 0), false)
+	# Taille van de cabine
+	part(g, "box", v(0, 0.47, 0.05), v(1.0, 0.08, 1.12), body)
+
+	# --- Stijlen, dak en ramen (cabine blijft hol) ---
+	for sx in [-1, 1]:
+		part(g, "box", v(sx * 0.45, 0.76, -0.5), v(0.06, 0.5, 0.06), body, v(28, 0, 0) + crumple.call(4.0))  # A-stijl
+		part(g, "box", v(sx * 0.45, 0.76, 0.62), v(0.06, 0.5, 0.06), body, v(-26, 0, 0) + crumple.call(4.0))  # C-stijl
+	var roof_rot := v(rng.randf_range(-3, 3), 0, rng.randf_range(-4, 4)) if burnt else Vector3.ZERO
+	part(g, "box", v(0, 0.99, 0.06), v(0.92, 0.05, 0.86), body, roof_rot)
+	part(g, "box", v(0, 1.0, 0.06), v(0.8, 0.02, 0.7), body2, roof_rot, false)
+	if burnt:
+		part(g, "sphere", v(rng.randf_range(-0.2, 0.2), 1.0, rng.randf_range(-0.1, 0.25)), v(0.4, 0.06, 0), soot, Vector3.ZERO, false)  # deuk
+	for sx in [-1, 1]:
+		part(g, "box", v(sx * 0.4, 1.03, 0.06), v(0.03, 0.03, 0.8), chr, roof_rot, false)  # dakrails
+	# Voorruit (met barsten) en achterruit
+	var ws := Node3D.new()
+	ws.position = v(0, 0.76, -0.5) * s
+	ws.rotation_degrees = Vector3(28, 0, 0)
+	g.add_child(ws)
+	part(ws, "box", Vector3.ZERO, v(0.84, 0.5, 0.012), win, Vector3.ZERO, false)
+	if burnt:
+		var cc := v(rng.randf_range(-0.2, 0.2), rng.randf_range(-0.05, 0.12), -0.008)
+		for i in 9:
+			var ang := rng.randf_range(0, 180)
+			var ln := rng.randf_range(0.12, 0.36)
+			var off := Vector3(cos(deg_to_rad(ang)), sin(deg_to_rad(ang)), 0) * ln * 0.5
+			part(ws, "box", cc + off, v(ln, 0.006, 0.004), crack, v(0, 0, ang), false)
+		part(ws, "torus", cc, v(0.12, 0, 0.008), crack, v(90, 0, 0), false)
+	part(g, "box", v(0, 0.76, 0.62), v(0.84, 0.48, 0.012), win, v(-26, 0, 0), false)
+	# Dashboard en stuur (geen botsing, zodat de doorgang vrij blijft)
+	part(g, "box", v(0, 0.58, -0.5), v(0.86, 0.1, 0.18), trim, Vector3.ZERO, false)
+	part(g, "torus", v(-0.22, 0.68, -0.4), v(0.18, 0, 0.025), dark, v(60, 0, 0), false)
+	for sx in [-0.22, 0.22]:
+		part(g, "box", v(sx, 0.55, -0.05), v(0.32, 0.06, 0.3), mat(Color(0.2, 0.08, 0.06)), Vector3.ZERO, false)
+	part(g, "box", v(0, 0.55, 0.42), v(0.8, 0.06, 0.25), mat(Color(0.2, 0.08, 0.06)), Vector3.ZERO, false)
+
+	# --- Deuren ---
+	var open_side := 1 if rng.randf() < 0.5 else -1
+	for sx in [-1, 1]:
+		for dz in [-0.42, 0.1, 0.56]:
+			if burnt and sx == open_side and dz == -0.42:
+				continue
+			part(g, "box", v(sx * 0.502, 0.32, dz), v(0.008, 0.26, 0.012), dark, Vector3.ZERO, false)
+		for hz in [-0.25, 0.28]:
+			part(g, "box", v(sx * 0.505, 0.4, hz), v(0.015, 0.025, 0.09), chr, Vector3.ZERO, false)
+	if burnt:
+		# Openhangende voordeur aan zijn scharnier
+		var hinge := Node3D.new()
+		hinge.position = v(open_side * 0.5, 0.0, -0.42) * s
+		hinge.rotation_degrees = Vector3(0, -open_side * rng.randf_range(40, 70), rng.randf_range(-4, 4))
+		g.add_child(hinge)
+		part(hinge, "box", v(open_side * 0.03, 0.34, 0.26), v(0.05, 0.3, 0.5), body)
+		part(hinge, "box", v(open_side * 0.01, 0.34, 0.26), v(0.02, 0.28, 0.46), trim, Vector3.ZERO, false)  # binnenpaneel
+		part(hinge, "box", v(open_side * 0.03, 0.72, 0.5), v(0.03, 0.42, 0.03), body, v(-20, 0, 0), false)  # raamframe
+		part(hinge, "box", v(open_side * 0.03, 0.88, 0.3), v(0.03, 0.03, 0.4), body, Vector3.ZERO, false)
+	# Spiegels (eentje hangt eraf)
+	for sx in [-1, 1]:
+		var droop := v(0, 0, sx * 70) if burnt and sx != open_side else Vector3.ZERO
+		part(g, "box", v(sx * 0.56, 0.6, -0.5), v(0.1, 0.07, 0.04), body2, droop, false)
+		part(g, "box", v(sx * 0.56, 0.6, -0.475), v(0.08, 0.05, 0.01), chr, droop, false)
+
+	# --- Voorkant: grille, lampen, bumper, kenteken ---
+	part(g, "box", v(0, 0.33, -1.075), v(0.52, 0.14, 0.03), dark, Vector3.ZERO, false)
+	for i in 4:
+		part(g, "box", v(0, 0.28 + i * 0.033, -1.09), v(0.5, 0.008, 0.01), chr, Vector3.ZERO, false)
+	for hx in [-1, 1]:
+		var broken: bool = burnt and hx == open_side
+		part(g, "box", v(hx * 0.36, 0.38, -1.075), v(0.2, 0.09, 0.03), dead if broken else head_on, crumple.call(10.0), false)
+		part(g, "box", v(hx * 0.36, 0.3, -1.08), v(0.12, 0.03, 0.02), neon(ORANGE, 1.5) if not broken else dead, Vector3.ZERO, false)
+	var fb_rot := v(0, rng.randf_range(-8, 8), open_side * rng.randf_range(12, 22)) if burnt else Vector3.ZERO
+	var fb_pos := v(open_side * 0.04, 0.2 - (0.06 if burnt else 0.0), -1.13)
+	part(g, "box", fb_pos, v(1.04, 0.11, 0.08), trim, fb_rot)
+	part(g, "box", fb_pos + v(0, 0, -0.045), v(0.26, 0.07, 0.01), mat(WHITE, 0.4), fb_rot, false)
+	part(g, "box", fb_pos + v(0, 0, -0.05), v(0.2, 0.025, 0.005), dark, fb_rot, false)
+	# --- Achterkant ---
+	for tx in [-1, 1]:
+		var broken: bool = burnt and tx != open_side
+		part(g, "box", v(tx * 0.36, 0.4, 1.075), v(0.22, 0.08, 0.03), dead if broken else tail_on, Vector3.ZERO, false)
+	part(g, "box", v(0, 0.22, 1.12), v(1.04, 0.11, 0.08), trim, crumple.call(5.0))
+	part(g, "box", v(0, 0.36, 1.08), v(0.26, 0.07, 0.01), mat(Color(1.0, 0.8, 0.15), 0.4), Vector3.ZERO, false)
+	part(g, "box", v(0, 0.36, 1.087), v(0.2, 0.025, 0.005), dark, Vector3.ZERO, false)
+	part(g, "cyl", v(0.3, 0.15, 1.14), v(0.06, 0.12, 0), chr, v(90, 0, 0), false)  # uitlaat
+
+	# --- Wielen: band, chromen velg met spaken, naaf ---
+	var wheel_spots := []
+	for wx in [-1, 1]:
+		for wz in [-0.72, 0.72]:
+			wheel_spots.append(v(wx * 0.48, 0.19, wz))
+	var lost := rng.randi_range(0, 3) if burnt and debris else -1
+	for i in wheel_spots.size():
+		var wp: Vector3 = wheel_spots[i]
+		if i == lost:
+			part(g, "cyl", wp + v(0, 0.05, 0), v(0.1, 0.06, 0), dark, v(0, 0, 90), false)  # kale as
+			continue
+		var tilt := v(rng.randf_range(-6, 6), 0, 90 + rng.randf_range(-8, 8)) if burnt else v(0, 0, 90)
+		_wheel(g, wp, tilt, dark, chr, signf(wp.x))
+	if lost >= 0:
+		var lx: float = (-1.0 if lost < 2 else 1.0) * rng.randf_range(0.8, 1.05)
+		_wheel(g, v(lx, 0.07, rng.randf_range(-0.9, 0.9)), v(rng.randf_range(-10, 10), rng.randf_range(0, 90), rng.randf_range(-8, 8)), dark, chr, 1.0)
+
+	# --- Schade: roest, roet, rook, vonken, olie, glas ---
+	if burnt:
+		for i in 7:
+			var sx: float = 1.0 if rng.randf() < 0.5 else -1.0
+			part(g, "box", v(sx * 0.505, rng.randf_range(0.22, 0.44), rng.randf_range(-1.0, 1.0)),
+				v(0.006, rng.randf_range(0.05, 0.14), rng.randf_range(0.08, 0.3)), rust if i % 2 == 0 else soot, Vector3.ZERO, false)
+		for i in 4:
+			part(g, "box", v(rng.randf_range(-0.4, 0.4), 0.527, rng.randf_range(0.65, 1.0)),
+				v(rng.randf_range(0.1, 0.25), 0.005, rng.randf_range(0.08, 0.2)), rust, Vector3.ZERO, false)
+		var engine: Vector3 = to_w.call(v(0, 0.6, -0.8))
+		particles(engine, v(0.2, 0.05, 0.2), 40, 3.0, v(0, 0.25, 0), Vector2(0.15, 0.35),
+			[Color(0.12, 0.12, 0.15), Color(0.09, 0.09, 0.12), Color(0.16, 0.13, 0.13)], 0.08, 25.0)
+		var spark_side := open_side * 0.36
+		particles(to_w.call(v(spark_side, 0.38, -1.1)), v(0.03, 0.03, 0.03), 30, 0.5, v(0, -3.0, 0), Vector2(0.6, 1.4),
+			[YELLOW, ORANGE, WHITE], 0.02, 60.0, (B * Vector3(0, 0.5, -1)).normalized())
+		light(engine, ORANGE, 0.8, 1.6)
+	if burnt and debris:
+		var oil := StandardMaterial3D.new()
+		oil.albedo_color = Color(0.01, 0.01, 0.015)
+		oil.metallic = 0.9
+		oil.roughness = 0.05
+		var ow: Vector3 = to_w.call(v(rng.randf_range(-0.2, 0.2), 0, -0.6))
+		part(L, "cyl", v(ow.x, 0.004, ow.z), v(rng.randf_range(1.0, 1.5), 0.006, 0), oil, Vector3.ZERO, false)
+		part(L, "cyl", v(ow.x + 0.5, 0.004, ow.z + 0.3), v(0.5, 0.006, 0), oil, Vector3.ZERO, false)
+		for i in 14:
+			var sp: Vector3 = to_w.call(v(rng.randf_range(-1.0, 1.0), 0, rng.randf_range(-1.4, 0.2)))
+			part(L, "box", v(sp.x, 0.008, sp.z), v(rng.randf_range(0.03, 0.08), 0.008, rng.randf_range(0.02, 0.06)),
+				win, v(0, rng.randf_range(0, 180), 0), false)
+	return pos + B * v(0, 0.77, 0.05)
+
+
+func _wheel(parent: Node3D, p: Vector3, rot: Vector3, tire_m: Material, rim_m: Material, side: float) -> void:
+	var w := Node3D.new()
+	w.position = p * s
+	w.rotation_degrees = rot
+	parent.add_child(w)
+	# lokale y = as van het wiel
+	part(w, "cyl", Vector3.ZERO, v(0.38, 0.14, 0), tire_m)
+	part(w, "torus", v(0, 0.0, 0), v(0.39, 0, 0.05), tire_m, Vector3.ZERO, false)
+	var face := -side * 0.072
+	part(w, "cyl", v(0, face, 0), v(0.24, 0.01, 0), rim_m, Vector3.ZERO, false)
+	part(w, "cyl", v(0, face * 1.08, 0), v(0.07, 0.015, 0), mat(Color(0.2, 0.2, 0.22), 0.3), Vector3.ZERO, false)
+	for k in 5:
+		part(w, "box", v(0, face * 1.04, 0), v(0.025, 0.008, 0.22), rim_m, v(0, k * 36.0, 0), false)
 
 
 func free_x(margin: float) -> float:
@@ -349,7 +525,7 @@ func _o_car_wreck(z: float) -> void:
 func _o_car_pileup(z: float) -> void:
 	var a := car(v(-W * 0.25, 0, z), v(0, 80, 0), pick(CAR_COLORS), true)
 	var b := car(v(W * 0.25, 0, z + 0.5), v(0, 100, 0), pick(CAR_COLORS), true)
-	var c := car(v(0, 1.05, z - 0.2), v(0, 95, 180), pick(CAR_COLORS), true)
+	var c := car(v(0, 1.05, z - 0.2), v(0, 95, 180), pick(CAR_COLORS), true, false)
 	gap("Pile-Up", 500, a, v(0.6, 0.35, 0.6))
 	gap("Pile-Up", 500, b, v(0.6, 0.35, 0.6))
 	gap("Upside Down Cabin", 700, c + v(0, -0.15, 0), v(0.6, 0.3, 0.6))

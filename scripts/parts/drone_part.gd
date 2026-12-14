@@ -27,6 +27,16 @@ const SIZE_LABELS := {
 @export var size_class: String = ""
 @export var description: String = ""
 
+@export_group("Uiterlijk")
+## Hoofdkleur (bell van de motor, wrap van de batterij, canopy/TPU van het frame, propkleur…).
+@export var color: Color = Color(0.1, 0.1, 0.12)
+## Tweede kleur (accenten, standoffs, LEDs).
+@export var accent: Color = Color(1.0, 0.45, 0.12)
+## Frame: whoop, toothpick, freestyle, race. Camera: fpv, hd.
+@export var style: String = ""
+## Props: aantal bladen.
+@export var blades: int = 3
+
 @export_group("Frame")
 ## Luchtweerstand-coëfficiënt (N per (m/s)^2).
 @export var drag: float = 0.01

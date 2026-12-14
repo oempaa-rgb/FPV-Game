@@ -14,6 +14,9 @@ func _ready() -> void:
 		_smoke_test.call_deferred()
 		return
 	for a in args:
+		if a.begins_with("--shotui="):
+			_ui_screenshot_test.call_deferred(a.trim_prefix("--shotui="))
+			return
 		if a.begins_with("--shot="):
 			_screenshot_test.call_deferred(a.trim_prefix("--shot="))
 			return
@@ -100,6 +103,35 @@ func _smoke_test() -> void:
 	session.combo.land()
 	print("Eindscore: %d, crashes: %d" % [session.combo.score, session.crashes])
 	Calibration.override_sticks = {}
+	tree.quit()
+
+
+## Screenshots van menu en garage (voor ontwikkeling).
+func _ui_screenshot_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	var save := func(name: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, name])
+	show_menu()
+	await tree.create_timer(1.5).timeout
+	await save.call("menu")
+	show_garage()
+	await tree.create_timer(4.0).timeout
+	await save.call("garage")
+	# Een paar builds in de showroom
+	var g := _current as Garage
+	var demo := {
+		"75": {frame = "frame_75", motors = "mot_1103", props = "prop_40_4b", battery = "bat_2s_450", camera = "cam_micro"},
+		"3in": {frame = "frame_3in", motors = "mot_1404", props = "prop_3in_bi", battery = "bat_4s_650", camera = "cam_hd"},
+		"5in": {frame = "frame_5in", motors = "mot_2306", props = "prop_5in_tri", battery = "bat_6s_1300", camera = "cam_hd"},
+		"race": {frame = "frame_5in_race", motors = "mot_2207", props = "prop_5in_hp", battery = "bat_6s_1100", camera = "cam_micro"},
+	}
+	for k: String in demo:
+		g.showroom.set_build(DroneBuild.from_ids(demo[k]))
+		await tree.create_timer(1.0).timeout
+		await save.call("show_" + k)
+	print("ui screenshots klaar, thumbs: %d" % PartThumbs.cache.size())
 	tree.quit()
 
 

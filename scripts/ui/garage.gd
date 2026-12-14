@@ -1,92 +1,121 @@
 class_name Garage
 extends Control
-## Drone bouwen: onderdelen kiezen en nieuwe onderdelen kopen.
+## Garage: je drone staat groot in beeld. Links de stats, rechts al je onderdelen
+## (met plaatjes) en de shop. Klik een onderdeel om het te monteren.
 
 signal back
 
-var _content: VBoxContainer
+const CARD_THUMB := 72
+
+var showroom: DroneShowroom
+var thumbs: PartThumbs
+var _stats_box: VBoxContainer
+var _list: VBoxContainer
+var _credits_label: Label
+var _rects: Dictionary = {}  # part id -> Array[TextureRect]
+var _scroll_pos: int = 0
+var _scroll: ScrollContainer
 
 
 func _ready() -> void:
-	_rebuild()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = UI.theme()
+	showroom = DroneShowroom.new()
+	showroom.view_offset = 0.12
+	add_child(showroom)
+	thumbs = PartThumbs.new()
+	add_child(thumbs)
+	thumbs.thumb_ready.connect(_on_thumb)
+	_vignette()
+
+	# ---------- Links: stats ----------
+	var left := UI.side_panel(self, true, 360.0)
+	var hb := UI.hbox(10)
+	hb.add_child(UI.neon_label("GARAGE", 46, UI.ACCENT))
+	left.add_child(hb)
+	_credits_label = UI.label("", 20, UI.YELLOW)
+	left.add_child(_credits_label)
+	_stats_box = VBoxContainer.new()
+	_stats_box.add_theme_constant_override("separation", 8)
+	_stats_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(_stats_box)
+	left.add_child(UI.button("◀  TERUG", func() -> void: back.emit(), 22))
+
+	# ---------- Rechts: onderdelen + shop ----------
+	var right := UI.side_panel(self, false, 560.0)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right.add_child(_scroll)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 6)
+	_scroll.add_child(_list)
+
+	_refresh()
 
 
-func _rebuild() -> void:
-	for c in get_children():
-		c.queue_free()
-	var vb := UI.screen(self, 1100.0)
-	vb.add_child(UI.label("GARAGE", 44, UI.ACCENT))
-	vb.add_child(UI.label("Credits: %d" % GameState.credits, 22, Color("ffe066")))
-
-	var cols := UI.hbox(30)
-	vb.add_child(cols)
-
-	# --- Links: huidige build ---
-	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 480
-	left.add_theme_constant_override("separation", 8)
-	cols.add_child(left)
-	left.add_child(UI.label("Jouw drone", 26))
-	for slot in DronePart.SLOTS:
-		var row := UI.hbox()
-		var l := UI.label(DronePart.SLOT_LABELS[slot], 18, UI.DIM)
-		l.custom_minimum_size.x = 100
-		row.add_child(l)
-		var opt := OptionButton.new()
-		opt.custom_minimum_size.x = 340
-		opt.add_theme_font_size_override("font_size", 18)
-		var current: String = GameState.build_ids.get(slot, "")
-		var ids: Array[String] = []
-		for p in PartsCatalog.for_slot(slot):
-			if GameState.owns(p.id):
-				var tag := "" if p.size_class == "" else "  [%s]" % p.size_label()
-				opt.add_item(p.display_name + tag)
-				ids.append(p.id)
-				if p.id == current:
-					opt.select(ids.size() - 1)
-		opt.item_selected.connect(func(idx: int) -> void:
-			GameState.equip(ids[idx])
-			_rebuild.call_deferred())
-		row.add_child(opt)
-		left.add_child(row)
-
+func _refresh() -> void:
 	var build := GameState.current_build()
+	showroom.set_build(build)
+	_credits_label.text = "◆ %d credits" % GameState.credits
+	_fill_stats(build)
+	_fill_list(build)
+
+
+func _fill_stats(build: DroneBuild) -> void:
+	for c in _stats_box.get_children():
+		c.queue_free()
+	var frame := build.part("frame")
+	_stats_box.add_child(UI.label(frame.display_name if frame != null else "geen frame", 20))
+	if frame != null and frame.description != "":
+		var d := UI.label(frame.description, 14, UI.DIM)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_stats_box.add_child(d)
 	var err := build.validate()
-	left.add_child(HSeparator.new())
 	if err != "":
-		var el := UI.label("⚠ " + err, 18, UI.BAD)
+		var el := UI.label("⚠ " + err, 16, UI.BAD)
 		el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		left.add_child(el)
-	else:
-		var stats := [
-			"Gewicht: %.0f g" % (build.mass_kg() * 1000.0),
-			"Max thrust: %.0f g" % (build.max_thrust_n() / DroneBuild.GRAVITY * 1000.0),
-			"Thrust/gewicht: %.1f : 1" % build.twr(),
-			"Vliegtijd (zweven): ±%d:%02d" % [int(build.est_flight_time_s() / 60.0), int(build.est_flight_time_s()) % 60],
-			"Camera: %d° FOV, %d° tilt" % [int(build.camera_fov()), int(build.camera_tilt())],
-			"Crashbestendig tot: %.0f km/h" % (build.crash_speed() * 3.6),
-		]
-		for s: String in stats:
-			left.add_child(UI.label(s, 18))
+		_stats_box.add_child(el)
+		return
+	var grams := build.mass_kg() * 1000.0
+	var twr := build.twr()
+	var ft := build.est_flight_time_s()
+	var agility := build.angular_response()
+	var top := sqrt(build.max_thrust_n() / maxf(build.drag(), 0.0001)) * 3.6
+	var crash := build.crash_speed() * 3.6
+	_stats_box.add_child(UI.stat_bar("Gewicht", "%.0f g" % grams, 1.0 - log(grams / 15.0) / log(60.0), UI.BLUE))
+	_stats_box.add_child(UI.stat_bar("Thrust / gewicht", "%.1f : 1" % twr, twr / 14.0, UI.ACCENT))
+	_stats_box.add_child(UI.stat_bar("Topsnelheid", "±%.0f km/h" % top, top / 180.0, Color("ff4d6d")))
+	_stats_box.add_child(UI.stat_bar("Wendbaarheid", "%.0f" % agility, (agility - 20.0) / 50.0, UI.YELLOW))
+	_stats_box.add_child(UI.stat_bar("Vliegtijd", "%d:%02d" % [int(ft / 60.0), int(ft) % 60], ft / 360.0, UI.GOOD))
+	_stats_box.add_child(UI.stat_bar("Crashbestendig", "%.0f km/h" % crash, crash / 50.0, Color("c25bff")))
+	_stats_box.add_child(UI.label("Camera %d° FOV · %d° tilt" % [int(build.camera_fov()), int(build.camera_tilt())], 14, UI.DIM))
 
-	var row_btn := UI.hbox()
-	row_btn.add_child(UI.button("Terug", func() -> void: back.emit()))
-	left.add_child(row_btn)
 
-	# --- Rechts: shop ---
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(right)
-	right.add_child(UI.label("Shop", 26))
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 520)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 6)
-	scroll.add_child(list)
+func _fill_list(build: DroneBuild) -> void:
+	_scroll_pos = _scroll.scroll_vertical
+	for c in _list.get_children():
+		c.queue_free()
+	_rects.clear()
+	var want: Array[String] = []
 
+	_list.add_child(UI.neon_label("JOUW BUILD", 26, UI.BLUE))
+	for slot in DronePart.SLOTS:
+		_list.add_child(UI.label(DronePart.SLOT_LABELS[slot].to_upper(), 14, UI.DIM))
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 6)
+		flow.add_theme_constant_override("v_separation", 6)
+		_list.add_child(flow)
+		var current: String = GameState.build_ids.get(slot, "")
+		for p in PartsCatalog.for_slot(slot):
+			if not GameState.owns(p.id):
+				continue
+			flow.add_child(_owned_card(p, p.id == current, build))
+			want.append(p.id)
+
+	_list.add_child(MainMenu._spacer(8))
+	_list.add_child(UI.neon_label("SHOP", 26, UI.YELLOW))
 	var parts: Array = PartsCatalog.all().values()
 	parts.sort_custom(func(a: DronePart, b: DronePart) -> bool:
 		if a.tier != b.tier:
@@ -101,26 +130,141 @@ func _rebuild() -> void:
 		if p.tier != last_tier:
 			last_tier = p.tier
 			var locked := p.tier > GameState.unlocked_tier
-			list.add_child(UI.label("Tier %d – %s%s" % [p.tier, LevelDefs.TIER_NAMES.get(p.tier, ""),
-				"  🔒" if locked else ""], 20, UI.DIM if locked else UI.TEXT))
-		var r := UI.hbox()
-		var info := VBoxContainer.new()
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.add_child(UI.label("%s  (%s)" % [p.display_name, p.slot_label()], 18))
-		var detail := p.stat_line()
-		if p.description != "":
-			detail += "  –  " + p.description
-		var dl := UI.label(detail, 14, UI.DIM)
-		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.add_child(dl)
-		r.add_child(info)
-		var buy := UI.button("%d cr" % p.price, _buy.bind(p.id), 16)
-		buy.custom_minimum_size.x = 110
-		buy.disabled = not GameState.can_buy(p.id)
-		r.add_child(buy)
-		list.add_child(r)
+			_list.add_child(UI.label("TIER %d · %s%s" % [p.tier, LevelDefs.TIER_NAMES.get(p.tier, ""),
+				"  🔒" if locked else ""], 18, UI.DIM if locked else UI.ACCENT))
+		_list.add_child(_shop_card(p))
+		want.append(p.id)
+
+	thumbs.request(want)
+	_restore_scroll.call_deferred()
+
+
+func _restore_scroll() -> void:
+	_scroll.scroll_vertical = _scroll_pos
+
+
+## Klein kaartje met plaatje van een onderdeel dat je hebt. Klik = monteren.
+func _owned_card(p: DronePart, equipped: bool, build: DroneBuild) -> Control:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(122, 128)
+	b.tooltip_text = "%s\n%s" % [p.display_name, p.stat_line()]
+	var sb := (UI.theme().get_stylebox("normal", "Button") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	if equipped:
+		sb.border_color = UI.ACCENT
+		sb.bg_color = Color(0.2, 0.09, 0.04)
+		sb.shadow_color = Color(UI.ACCENT, 0.35)
+		sb.shadow_size = 6
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+	b.pressed.connect(_equip.bind(p.id))
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.offset_top = 4
+	vb.offset_left = 4
+	vb.offset_right = -4
+	vb.add_theme_constant_override("separation", 0)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(vb)
+	var tr := _thumb_rect(p.id, 84)
+	tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(tr)
+	var n := UI.label(p.display_name, 12, UI.TEXT if equipped else UI.DIM)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	n.custom_minimum_size.x = 112
+	n.max_lines_visible = 2
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(n)
+	if equipped:
+		var tag := UI.label("GEMONTEERD", 10, UI.ACCENT)
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(tag)
+	return b
+
+
+## Brede kaart in de shop: plaatje, naam, stats, koopknop.
+func _shop_card(p: DronePart) -> Control:
+	var locked := p.tier > GameState.unlocked_tier
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.075, 0.1, 0.9)
+	sb.border_color = Color(0.2, 0.22, 0.3) if not locked else Color(0.12, 0.12, 0.15)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(8)
+	pc.add_theme_stylebox_override("panel", sb)
+	var row := UI.hbox(10)
+	pc.add_child(row)
+	var tr := _thumb_rect(p.id, CARD_THUMB)
+	if locked:
+		tr.modulate = Color(0.35, 0.35, 0.4)
+	row.add_child(tr)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 0)
+	var head := UI.hbox(6)
+	head.add_child(UI.label(p.display_name, 17, UI.TEXT if not locked else UI.DIM))
+	head.add_child(UI.label(p.slot_label().to_upper(), 11, UI.ACCENT if not locked else UI.DIM))
+	info.add_child(head)
+	var detail := p.stat_line()
+	if p.description != "":
+		detail += "  –  " + p.description
+	var dl := UI.label(detail, 13, UI.DIM)
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(dl)
+	row.add_child(info)
+	var buy := UI.button("◆ %d" % p.price, _buy.bind(p.id), 16)
+	buy.custom_minimum_size = Vector2(104, 40)
+	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	buy.disabled = not GameState.can_buy(p.id)
+	if locked:
+		buy.text = "🔒"
+	row.add_child(buy)
+	return pc
+
+
+func _thumb_rect(id: String, s: int) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.custom_minimum_size = Vector2(s, s)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if PartThumbs.cache.has(id):
+		tr.texture = PartThumbs.cache[id]
+	if not _rects.has(id):
+		_rects[id] = []
+	_rects[id].append(tr)
+	return tr
+
+
+func _on_thumb(id: String, tex: Texture2D) -> void:
+	for tr in _rects.get(id, []):
+		if is_instance_valid(tr):
+			(tr as TextureRect).texture = tex
+
+
+func _equip(id: String) -> void:
+	GameState.equip(id)
+	_refresh.call_deferred()
 
 
 func _buy(id: String) -> void:
 	if GameState.buy(id):
-		_rebuild.call_deferred()
+		_refresh.call_deferred()
+
+
+func _vignette() -> void:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.28, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(0, 0, 0, 0.7), Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.8)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 4
+	var tr := TextureRect.new()
+	tr.texture = gt
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(tr)
