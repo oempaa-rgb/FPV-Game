@@ -1,0 +1,386 @@
+extends Node
+## Alle geluid, volledig in code gemaakt (geen audiobestanden nodig):
+## - korte effecten (tricks, combo, crash, gaps, knoppen…) als AudioStreamWAV
+## - een synthwave-loop als muziek (wordt bij het opstarten in een thread gerenderd)
+## - het motorgeluid zit in MotorSound (scripts/audio/motor_sound.gd)
+##
+## Gebruik: Sound.play("trick"), Sound.play("crash", 0.9)
+
+const RATE := 22050
+const BUSES := ["Music", "SFX", "Motor"]
+
+var _sfx: Dictionary = {}
+var _players: Array[AudioStreamPlayer] = []
+var _next_player: int = 0
+var music_player: AudioStreamPlayer
+var _thread: Thread
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.seed = 1234
+	_setup_buses()
+	apply_volumes()
+	_make_sfx()
+	for i in 12:
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		_players.append(p)
+	music_player = AudioStreamPlayer.new()
+	music_player.bus = "Music"
+	add_child(music_player)
+	_thread = Thread.new()
+	_thread.start(_render_music)
+
+
+func _exit_tree() -> void:
+	if _thread != null and _thread.is_started():
+		_thread.wait_to_finish()
+
+
+func _setup_buses() -> void:
+	for n: String in BUSES:
+		if AudioServer.get_bus_index(n) == -1:
+			AudioServer.add_bus()
+			var idx := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(idx, n)
+			AudioServer.set_bus_send(idx, "Master")
+	var sfx := AudioServer.get_bus_index("SFX")
+	if AudioServer.get_bus_effect_count(sfx) == 0:
+		var rv := AudioEffectReverb.new()
+		rv.room_size = 0.45
+		rv.wet = 0.12
+		rv.dry = 1.0
+		AudioServer.add_bus_effect(sfx, rv)
+	var mus := AudioServer.get_bus_index("Music")
+	if AudioServer.get_bus_effect_count(mus) == 0:
+		var rv2 := AudioEffectReverb.new()
+		rv2.room_size = 0.7
+		rv2.wet = 0.22
+		AudioServer.add_bus_effect(mus, rv2)
+	var master := AudioServer.get_bus_index("Master")
+	if AudioServer.get_bus_effect_count(master) == 0:
+		var lim := AudioEffectHardLimiter.new()
+		AudioServer.add_bus_effect(master, lim)
+
+
+## Volumes uit GameState toepassen op de bussen.
+func apply_volumes() -> void:
+	_vol("Master", GameState.vol_master)
+	_vol("Music", GameState.vol_music)
+	_vol("SFX", GameState.vol_sfx)
+	_vol("Motor", GameState.vol_motor)
+
+
+func _vol(bus: String, v: float) -> void:
+	var idx := AudioServer.get_bus_index(bus)
+	if idx < 0:
+		return
+	AudioServer.set_bus_mute(idx, v <= 0.001)
+	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.001)))
+
+
+func play(sfx_name: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
+	if not _sfx.has(sfx_name):
+		return
+	var p := _players[_next_player]
+	_next_player = (_next_player + 1) % _players.size()
+	p.stream = _sfx[sfx_name]
+	p.pitch_scale = pitch
+	p.volume_db = volume_db
+	p.play()
+
+
+# ================================================================ effecten
+
+func _make_sfx() -> void:
+	_sfx["click"] = _wav(_tone([[1500.0, 0.0, 0.035]], "sine", 0.5, 0.001, 60.0))
+	_sfx["trick"] = _wav(_tone([[1318.5, 0.0, 0.09], [1975.5, 0.07, 0.16]], "pulse", 0.5, 0.002, 18.0))
+	_sfx["land"] = _wav(_tone([[523.3, 0.0, 0.5], [659.3, 0.06, 0.5], [784.0, 0.12, 0.55], [1046.5, 0.18, 0.7]], "tri", 0.4, 0.004, 5.0))
+	_sfx["ding"] = _wav(_tone([[1046.5, 0.0, 0.4], [1568.0, 0.0, 0.4], [2093.0, 0.05, 0.35]], "sine", 0.4, 0.002, 8.0))
+	_sfx["checkpoint"] = _wav(_tone([[1318.5, 0.0, 0.25], [1975.5, 0.08, 0.3]], "sine", 0.35, 0.002, 9.0))
+	_sfx["arm"] = _wav(_tone([[880.0, 0.0, 0.07], [880.0, 0.12, 0.07]], "pulse", 0.25, 0.002, 2.0))
+	_sfx["fanfare"] = _wav(_tone([
+		[523.3, 0.0, 0.14], [659.3, 0.12, 0.14], [784.0, 0.24, 0.14], [1046.5, 0.36, 0.9],
+		[659.3, 0.36, 0.9], [784.0, 0.36, 0.9]], "pulse", 0.28, 0.004, 2.5))
+	_sfx["bail"] = _wav(_sweep(420.0, 70.0, 0.45, 0.35))
+	_sfx["crash"] = _wav(_crash())
+	_sfx["gap"] = _wav(_whoosh(0.45))
+	_sfx["trip"] = _wav(_trip())
+
+
+## notes: [[freq, start_s, dur_s], ...]
+func _tone(notes: Array, wave: String, amp: float, attack: float, decay: float) -> PackedFloat32Array:
+	var total := 0.0
+	for n in notes:
+		total = maxf(total, float(n[1]) + float(n[2]) + 0.05)
+	var buf := PackedFloat32Array()
+	buf.resize(int(total * RATE))
+	for n in notes:
+		var f: float = n[0]
+		var i0 := int(float(n[1]) * RATE)
+		var ln := int(float(n[2]) * RATE)
+		var ph := 0.0
+		for i in ln:
+			var t := float(i) / RATE
+			var env := minf(1.0, t / attack) * exp(-t * decay) * minf(1.0, float(ln - i) / 200.0)
+			ph = fmod(ph + f / RATE, 1.0)
+			buf[i0 + i] += _osc(wave, ph) * env * amp
+	return buf
+
+
+func _osc(wave: String, ph: float) -> float:
+	match wave:
+		"sine":
+			return sin(ph * TAU)
+		"tri":
+			return 4.0 * absf(ph - 0.5) - 1.0
+		"saw":
+			return ph * 2.0 - 1.0
+		"pulse":
+			return 0.6 if ph < 0.3 else -0.4
+	return 0.0
+
+
+func _sweep(f0: float, f1: float, dur: float, amp: float) -> PackedFloat32Array:
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var ph := 0.0
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / n
+		var f := f0 * pow(f1 / f0, t) * (1.0 + 0.08 * sin(t * 40.0))
+		ph = fmod(ph + f / RATE, 1.0)
+		lp += (ph * 2.0 - 1.0 - lp) * 0.25
+		buf[i] = lp * amp * (1.0 - t) * minf(1.0, i / 100.0)
+	return buf
+
+
+func _crash() -> PackedFloat32Array:
+	var dur := 0.7
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var lp := 0.0
+	var ph := 0.0
+	var metal := [523.0, 1187.0, 1931.0, 2771.0]
+	for i in n:
+		var t := float(i) / RATE
+		var noise := _rng.randf_range(-1.0, 1.0)
+		lp += (noise - lp) * (0.5 * exp(-t * 4.0) + 0.05)
+		var thump_f := 40.0 + 90.0 * exp(-t * 25.0)
+		ph = fmod(ph + thump_f / RATE, 1.0)
+		var thump := sin(ph * TAU) * exp(-t * 9.0)
+		var clank := 0.0
+		for m: float in metal:
+			clank += sin(t * m * TAU) * 0.25
+		clank *= exp(-t * 14.0)
+		buf[i] = (lp * 0.9 * exp(-t * 6.0) + thump * 0.8 + clank * 0.35) * 0.7
+	return buf
+
+
+func _whoosh(dur: float) -> PackedFloat32Array:
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := float(i) / n
+		var env := sin(t * PI) * sin(t * PI)
+		var cut := 0.03 + 0.25 * env
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * cut
+		lp2 += (lp - lp2) * cut
+		buf[i] = lp2 * env * 1.6
+	return buf
+
+
+func _trip() -> PackedFloat32Array:
+	var dur := 1.0
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var ph1 := 0.0
+	var ph2 := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var f := 300.0 + 500.0 * t + 120.0 * sin(t * 22.0)
+		ph1 = fmod(ph1 + f / RATE, 1.0)
+		ph2 = fmod(ph2 + f * 1.505 / RATE, 1.0)
+		var env := minf(1.0, t * 20.0) * (1.0 - t / dur)
+		buf[i] = (sin(ph1 * TAU) + 0.5 * sin(ph2 * TAU)) * env * 0.3
+	return buf
+
+
+static func _to_wav(buf: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(buf.size() * 2)
+	for i in buf.size():
+		data.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = data
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = buf.size()
+	return w
+
+
+func _wav(buf: PackedFloat32Array) -> AudioStreamWAV:
+	return _to_wav(buf)
+
+
+# ================================================================ muziek
+# Synthwave-loop, 100 BPM, Am – F – C – G (elk 2 maten), 8 maten.
+
+const BPM := 100.0
+const CHORDS := [
+	[57, 60, 64],  # Am  (A C E)
+	[53, 57, 60],  # F   (F A C)
+	[48, 52, 55],  # C   (C E G)
+	[55, 59, 62],  # G   (G B D)
+]
+const LEAD := [  # [stap (16e), lengte (16en), midi] — tweede helft van de loop
+	[64, 6, 76], [70, 2, 74], [72, 8, 72], [80, 4, 71], [84, 4, 72], [88, 8, 74],
+	[96, 6, 76], [102, 2, 79], [104, 8, 76], [112, 4, 74], [116, 4, 72], [120, 8, 71],
+]
+
+
+static func _midi(m: float) -> float:
+	return 440.0 * pow(2.0, (m - 69.0) / 12.0)
+
+
+func _render_music() -> void:
+	var step := 60.0 / BPM / 4.0
+	var steps := 128
+	var n := int(steps * step * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var sstep := int(step * RATE)
+
+	for bar2 in 4:
+		var chord: Array = CHORDS[bar2]
+		var c0 := bar2 * 32 * sstep
+		# Pad: lange, zachte akkoorden met wat detune.
+		_pad(buf, c0, 32 * sstep, chord)
+		for st in 32:
+			var at := c0 + st * sstep
+			# Bas: 8sten, grondtoon met octaafsprongen.
+			if st % 2 == 0:
+				var bm: float = chord[0] - 24 + (12 if st % 8 == 6 else 0)
+				_pluck(buf, at, int(sstep * 1.8), _midi(bm), "saw", 0.22, 6.0, 0.18)
+			# Arpeggio: 16en door het akkoord, twee octaven omhoog.
+			var arp: float = chord[[0, 1, 2, 1][st % 4]] + 12 + (12 if (st / 4) % 2 == 1 else 0)
+			_pluck(buf, at, int(sstep * 0.95), _midi(arp), "pulse", 0.07, 14.0, 0.3)
+			# Drums
+			var beat := st % 16
+			if beat == 0 or beat == 8:
+				_kick(buf, at)
+			if beat == 4 or beat == 12:
+				_snare(buf, at, rng)
+			if st % 2 == 0:
+				_hat(buf, at, rng, 0.05 if st % 4 == 0 else 0.03)
+	for l in LEAD:
+		_pluck(buf, int(l[0]) * sstep, int(l[1]) * sstep, _midi(l[2]), "lead", 0.11, 1.2, 0.12)
+
+	for i in n:
+		buf[i] = tanh(buf[i] * 1.3) * 0.8
+	var wav := _to_wav(buf, true)
+	_music_ready.call_deferred(wav)
+
+
+func _music_ready(wav: AudioStreamWAV) -> void:
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
+	music_player.stream = wav
+	music_player.play()
+
+
+func _pluck(buf: PackedFloat32Array, at: int, length: int, f: float, wave: String, amp: float, decay: float, cut: float) -> void:
+	var ph := 0.0
+	var ph2 := 0.0
+	var lp := 0.0
+	var n := buf.size()
+	for i in length:
+		var idx := at + i
+		if idx >= n:
+			break
+		var t := float(i) / RATE
+		var env := minf(1.0, t * 300.0) * exp(-t * decay) * minf(1.0, float(length - i) / 300.0)
+		ph = fmod(ph + f / RATE, 1.0)
+		var s: float
+		if wave == "lead":
+			ph2 = fmod(ph2 + f * 1.006 / RATE, 1.0)
+			var vib := 1.0 + 0.004 * sin(t * 33.0)
+			s = (ph * 2.0 - 1.0) * 0.5 + (fmod(ph2 * vib, 1.0) * 2.0 - 1.0) * 0.5
+		elif wave == "saw":
+			s = ph * 2.0 - 1.0
+		else:
+			s = 1.0 if ph < 0.25 else -0.35
+		lp += (s - lp) * cut
+		buf[idx] += lp * env * amp
+
+
+func _pad(buf: PackedFloat32Array, at: int, length: int, chord: Array) -> void:
+	var fs := PackedFloat32Array()
+	for m in chord:
+		fs.append(_midi(m))
+		fs.append(_midi(m) * 1.007)
+	var phs := PackedFloat32Array()
+	phs.resize(fs.size())
+	var lp := 0.0
+	for i in length:
+		var idx := at + i
+		if idx >= buf.size():
+			break
+		var s := 0.0
+		for k in fs.size():
+			phs[k] = fmod(phs[k] + fs[k] / RATE, 1.0)
+			s += phs[k] * 2.0 - 1.0
+		var t := float(i) / length
+		lp += (s - lp) * (0.03 + 0.02 * sin(t * PI))
+		var env := minf(1.0, t * 6.0) * minf(1.0, (1.0 - t) * 10.0)
+		buf[idx] += lp * env * 0.035
+
+
+func _kick(buf: PackedFloat32Array, at: int) -> void:
+	var ph := 0.0
+	for i in int(0.3 * RATE):
+		var idx := at + i
+		if idx >= buf.size():
+			break
+		var t := float(i) / RATE
+		ph = fmod(ph + (45.0 + 110.0 * exp(-t * 30.0)) / RATE, 1.0)
+		buf[idx] += sin(ph * TAU) * exp(-t * 9.0) * 0.5
+
+
+func _snare(buf: PackedFloat32Array, at: int, rng: RandomNumberGenerator) -> void:
+	var lp := 0.0
+	for i in int(0.22 * RATE):
+		var idx := at + i
+		if idx >= buf.size():
+			break
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.45
+		buf[idx] += (lp * exp(-t * 16.0) * 0.32 + sin(t * 190.0 * TAU) * exp(-t * 30.0) * 0.2)
+
+
+func _hat(buf: PackedFloat32Array, at: int, rng: RandomNumberGenerator, amp: float) -> void:
+	var prev := 0.0
+	for i in int(0.05 * RATE):
+		var idx := at + i
+		if idx >= buf.size():
+			break
+		var t := float(i) / RATE
+		var nz := rng.randf_range(-1.0, 1.0)
+		buf[idx] += (nz - prev) * exp(-t * 70.0) * amp
+		prev = nz

@@ -205,11 +205,16 @@ func _build_shape_and_visual() -> void:
 		_props.append(p)
 
 
+## Camerahoek live aanpassen (graden uptilt).
+func set_camera_angle(deg: float) -> void:
+	camera.rotation_degrees.x = deg
+
+
 func _build_camera() -> void:
 	var s := build.size_m()
 	camera = Camera3D.new()
 	camera.position = Vector3(0.0, s * 0.08, -s * 0.25)
-	camera.rotation_degrees.x = build.camera_tilt()
+	camera.rotation_degrees.x = GameState.camera_angle_for(build)
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	# Echte FPV-camera's hebben fisheye; een rechtlijnige projectie met dezelfde
 	# FOV oogt te uitgerekt, dus we schalen hem iets terug.

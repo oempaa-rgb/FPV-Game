@@ -16,13 +16,16 @@ Een arcade FPV-dronegame in **Godot 4.6**. Je vliegt door lineaire levels vol ob
 | Reset naar checkpoint | – | Y | R |
 | Level herstarten | | | Backspace |
 | Pixelgrootte wisselen | | | F2 |
+| Camerahoek ±5° | | | [ / ] (of Page Up / Page Down) |
 | Menu | | | Esc |
 
 **Armen:** zet de throttle helemaal omlaag. Dat moet ook na een reset naar een checkpoint.
 
 **Crash recovery staat aan:** na een harde klap zet de drone zichzelf kort recht en vlieg je door (je combo ben je wel kwijt). Lig je op je kop op de grond, geef dan gas: turtle mode draait je om.
 
-De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV-quad. Rates (Betaflight "Actual") stel je in op het calibratiescherm.
+De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV-quad.
+
+**Instellingen** (knop in het hoofdmenu): camerahoek (uptilt, -10° t/m 60°, of automatisch volgens het camera-onderdeel) met een tekening van wat de hoek doet, volumes (totaal, muziek, effecten, motoren), rates (Betaflight "Actual": center, max, expo) en pixelgrootte.
 
 ## Zender kalibreren
 1. Sluit je zender (EdgeTX/OpenTX) via USB aan en kies **USB Joystick (HID)**.
@@ -33,11 +36,24 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 3. Controleer de kanaalbalken en klik **Opslaan**.
 
 ## Gameplay
-- **Tricks:** Front Flip, Back Flip, Power Loop (langzame back flip met gas), Roll, Barrel Roll (roll met snelheid), 360 Yaw, Corkscrew (flip + roll tegelijk).
+- **Tricks:** Front Flip, Back Flip, Power Loop (langzame back flip met gas), Roll, Barrel Roll (roll met snelheid), 360 Yaw, Corkscrew (flip + roll tegelijk), Juicy Flick (halve roll heen en terug), Split-S (halve roll + halve backflip, andere kant op), Matty Flip (halve backflip, stoppen op je kop, gasstoot omlaag), Trippy Spin (yaw spin ondersteboven), Dive (recht naar beneden en optrekken), Rubik's Cube (drie kwartslagen op drie assen).
 - **Doorlopende tricks:** Ground Skim, Wall Ride, Ceiling Rub (rakelings langs vloer, muur of plafond met snelheid), Inverted (ondersteboven vliegen).
 - **Gates & gaps:** losse neon race-gates, Slalom (3 gates zigzag), Split-S (hoog en dan duiken), High/Low Road, Window Shopping, Thread the Needle, Limbo, Under the Table, Tunnel Vision, Blender.
 - **Combo:** elke trick verhoogt de multiplier. Binnen 2,5 s een nieuwe trick doen houdt de combo levend. Dezelfde trick herhalen levert steeds minder op. Een crash kost je de hele combo.
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
+
+## Trick School
+Nieuwe spelmodus (knop in het hoofdmenu). 13 lessen van Beginner tot Pro: Roll, Front/Back Flip, Yaw Spin, Juicy Flick, Barrel Roll, Power Loop, Split-S, Matty Flip, Dive, Trippy Spin, Corkscrew en Rubik's Cube.
+- Elke les heeft uitleg, stap-voor-stap stickbewegingen (Mode 2), een tip en een **animatie** met twee bewegende sticks en een drone die precies laat zien wat er gebeurt.
+- **Oefenen** gebeurt in de Trick Arena: een open plein met een loop-poort, een duiktoren, een hoge stang en gates. Het lespaneel rechtsboven telt hoe vaak je de trick goed doet; haal je het doel, dan krijg je credits.
+- **Vrij vliegen** = de arena in zonder les.
+- De arena schaalt mee met je drone (whoop t/m 5").
+
+## Geluid
+Alles wordt in code gemaakt, er zijn geen audiobestanden:
+- **Motorgeluid** live uit de motoren: kleine whoop-motoren janken hoog, 5"-motoren brommen lager; plus propwash en wind bij snelheid.
+- **Effecten** voor tricks (toonhoogte stijgt met je combo), combo geland, combo kwijt, crash, gap, checkpoint, armen, trip en finish.
+- **Muziek:** een synthwave-loop (Am–F–C–G, 100 BPM) die bij het opstarten wordt gegenereerd.
 
 ## Gekke obstakels (60 stuks)
 Ongeveer 60% van de segmenten krijgt een obstakel uit `scripts/level/sick_obstacles.gd`. In het bonuslevel **Koortsdroom** zie je ze alle 60 achter elkaar:
@@ -62,6 +78,9 @@ scripts/
   parts/                    DronePart, PartsCatalog (alle onderdelen), DroneBuild (stats)
   drone/drone.gd            acro flight model, motoren, batterij, crashdetectie
   drone/drone_model.gd      3D-model van de drone, opgebouwd uit de onderdelen
+  autoload/sound.gd         alle geluidseffecten + muziek (procedureel)
+  audio/motor_sound.gd      live motorgeluid
+  gameplay/trick_lessons.gd lessen van de Trick School
   gameplay/                 FlightSession, ComboSystem, TrickDetector, GapZone
   level/                    LevelDefs (alle levels), Level (procedurele opbouw), spinner
   ui/                       menu, garage, calibratie, HUD, resultaten,
@@ -73,6 +92,7 @@ scripts/
   godot --headless --path . -- --smoke
   ```
 - **Screenshots van menu en garage:** `godot --path . -- --shotui=<map>`
+- **Test van de nieuwe tricks:** `godot --headless --path . -- --tricktest`
 
 ## Look
 - De 3D-wereld wordt op lage resolutie gerenderd en scherp uitvergroot (pixel-look), met kleurstappen en dither (`shaders/pixel_post.gdshader`). F2 wisselt de pixelgrootte (1 = scherp).
@@ -82,6 +102,5 @@ scripts/
 ## Volgende stappen (ideeën)
 - Fisheye-shader voor een echte FPV-cameralook
 - Handgebouwde levels en eigen 3D-modellen
-- Geluid: motorgeluid op basis van throttle/rpm, combo-geluiden
 - Ghost-replay en leaderboards
 - Meer tricks: Matty Flip, Juicy Flick, Rubik's Cube

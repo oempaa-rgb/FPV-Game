@@ -13,6 +13,9 @@ func _ready() -> void:
 	if "--smoke" in args:
 		_smoke_test.call_deferred()
 		return
+	if "--tricktest" in args:
+		_trick_test.call_deferred()
+		return
 	for a in args:
 		if a.begins_with("--shotui="):
 			_ui_screenshot_test.call_deferred(a.trim_prefix("--shotui="))
@@ -36,7 +39,36 @@ func show_menu() -> void:
 	m.level_selected.connect(start_level)
 	m.open_garage.connect(show_garage)
 	m.open_calibration.connect(show_calibration)
+	m.open_school.connect(show_school)
+	m.open_settings.connect(show_settings)
 	_swap(m)
+
+
+func show_school() -> void:
+	var t := TrickSchool.new()
+	t.start_lesson.connect(start_lesson)
+	t.free_practice.connect(start_lesson.bind(""))
+	t.back.connect(show_menu)
+	_swap(t)
+
+
+func show_settings() -> void:
+	var st := SettingsScreen.new()
+	st.back.connect(show_menu)
+	_swap(st)
+
+
+## Trick School: oefenen in de arena. Leeg id = vrij vliegen.
+func start_lesson(lesson_id: String) -> void:
+	var build := GameState.current_build()
+	if not build.is_valid():
+		show_garage()
+		return
+	var session := FlightSession.new()
+	session.setup(TrickLessons.arena_def(build), build, TrickLessons.get_lesson(lesson_id) if lesson_id != "" else {})
+	session.quit_requested.connect(show_school)
+	_swap(session)
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
 
 func show_garage() -> void:
@@ -106,6 +138,41 @@ func _smoke_test() -> void:
 	tree.quit()
 
 
+## Test voor de samengestelde tricks in de arena (voor ontwikkeling).
+func _trick_test() -> void:
+	start_lesson("split_s")
+	var session := _current as FlightSession
+	var tree := get_tree()
+	var seen: Array[String] = []
+	session.combo.trick_performed.connect(func(n: String, _p: int) -> void: seen.append(n))
+	await tree.create_timer(0.3).timeout
+	var tests := {
+		"Juicy Flick": [[0.6, {"throttle": 0.7}], [0.25, {"throttle": 0.3, "roll": 1.0}], [0.25, {"throttle": 0.3, "roll": -1.0}], [0.5, {"throttle": 0.5}]],
+		"Split-S": [[0.8, {"throttle": 0.75}], [0.4, {"throttle": 0.6, "pitch": 0.6}], [0.25, {"throttle": 0.3, "roll": 1.0}], [0.08, {"throttle": 0.2}], [0.3, {"throttle": 0.1, "pitch": -1.0}], [0.6, {"throttle": 0.7}]],
+		"Rubik's Cube": [[0.8, {"throttle": 0.7}], [0.12, {"throttle": 0.4, "roll": 1.0}], [0.1, {"throttle": 0.4}], [0.12, {"throttle": 0.4, "pitch": 1.0}], [0.1, {"throttle": 0.4}], [0.12, {"throttle": 0.4, "yaw": 1.0}], [0.5, {"throttle": 0.5}]],
+		"Trippy Spin": [[1.0, {"throttle": 0.8}], [0.25, {"throttle": 0.2, "roll": 1.0}], [0.6, {"throttle": 0.0, "yaw": 1.0}], [0.25, {"throttle": 0.2, "roll": 1.0}], [0.6, {"throttle": 0.8}]],
+		"Matty Flip": [[0.6, {"throttle": 0.8}], [0.08, {"throttle": 0.8, "pitch": 0.6}], [0.7, {"throttle": 0.8}], [0.24, {"throttle": 0.0, "pitch": -1.0}], [0.6, {"throttle": 1.0}], [0.3, {"throttle": 0.4}]],
+		"Dive": [[1.2, {"throttle": 1.0}], [0.9, {"throttle": 0.3}], [0.11, {"throttle": 0.0, "pitch": 1.0}], [0.9, {"throttle": 0.0}], [0.1, {"throttle": 0.6, "pitch": -1.0}], [0.6, {"throttle": 1.0}]],
+	}
+	for trick: String in tests:
+		session.drone.reset_to(session.level.spawn_transform)
+		session.tricks.reset()
+		Calibration.override_sticks = {"throttle": 0.0}
+		await tree.create_timer(0.3).timeout
+		seen.clear()
+		for ph in tests[trick]:
+			Calibration.override_sticks = ph[1]
+			await tree.create_timer(ph[0]).timeout
+			if OS.is_debug_build() and "--trickdebug" in OS.get_cmdline_user_args():
+				var d := session.drone
+				print("   %s pos=%s v=%s fwd=%s" % [ph[1], d.global_position.snapped(Vector3.ONE * 0.01),
+					d.linear_velocity.snapped(Vector3.ONE * 0.01), (-d.global_basis.z).snapped(Vector3.ONE * 0.01)])
+		print("%-14s -> %s %s" % [trick, "OK " if trick in seen else "MIS", seen])
+	print("lessen: %d, arena-nodes: %d" % [session.lesson_reps, session.level.get_child_count()])
+	Calibration.override_sticks = {}
+	tree.quit()
+
+
 ## Screenshots van menu en garage (voor ontwikkeling).
 func _ui_screenshot_test(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -131,7 +198,32 @@ func _ui_screenshot_test(dir: String) -> void:
 		g.showroom.set_build(DroneBuild.from_ids(demo[k]))
 		await tree.create_timer(1.0).timeout
 		await save.call("show_" + k)
-	print("ui screenshots klaar, thumbs: %d" % PartThumbs.cache.size())
+	show_school()
+	await tree.create_timer(1.3).timeout
+	await save.call("school")
+	(_current as TrickSchool)._select("matty_flip")
+	await tree.create_timer(1.1).timeout
+	await save.call("school_matty")
+	show_settings()
+	await tree.create_timer(0.5).timeout
+	await save.call("settings")
+	start_lesson("power_loop")
+	var session := _current as FlightSession
+	session.drone.freeze = true
+	session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(0.1, 0, 0)), Vector3(0, 1.8, -1.5) * session.level.s)
+	await tree.create_timer(1.0).timeout
+	await save.call("arena")
+	session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(-0.35, 0.9, 0)), Vector3(8, 6.0, -4) * session.level.s)
+	await tree.create_timer(0.8).timeout
+	await save.call("arena2")
+	var t0 := Time.get_ticks_msec()
+	while Sound.music_player.stream == null and Time.get_ticks_msec() - t0 < 30000:
+		await tree.process_frame
+	if Sound.music_player.stream != null:
+		(Sound.music_player.stream as AudioStreamWAV).save_to_wav(dir + "/muziek.wav")
+		for n in ["trick", "land", "crash", "gap", "fanfare", "bail"]:
+			(Sound._sfx[n] as AudioStreamWAV).save_to_wav("%s/sfx_%s.wav" % [dir, n])
+	print("ui screenshots klaar, thumbs: %d, muziek klaar na %d ms" % [PartThumbs.cache.size(), Time.get_ticks_msec()])
 	tree.quit()
 
 

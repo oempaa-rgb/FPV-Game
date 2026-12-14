@@ -6,6 +6,8 @@ extends Control
 signal level_selected(level_id: String)
 signal open_garage
 signal open_calibration
+signal open_school
+signal open_settings
 
 var showroom: DroneShowroom
 
@@ -51,9 +53,21 @@ func _ready() -> void:
 	left.add_child(fly)
 	if next != "":
 		left.add_child(UI.label("volgende: " + LevelDefs.get_level(next).name, 14, UI.DIM))
+	var school := UI.button("🎓  TRICK SCHOOL", func() -> void: open_school.emit(), 22)
+	_accent_button(school, UI.BLUE, false)
+	school.disabled = err != ""
+	left.add_child(school)
 	left.add_child(UI.button("GARAGE  ·  drone bouwen", func() -> void: open_garage.emit(), 22))
-	left.add_child(UI.button("ZENDER KALIBREREN", func() -> void: open_calibration.emit(), 22))
-	left.add_child(UI.button("AFSLUITEN", func() -> void: get_tree().quit(), 18))
+	var row := UI.hbox(8)
+	var cal := UI.button("ZENDER", func() -> void: open_calibration.emit(), 18)
+	cal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cal.tooltip_text = "Zender kalibreren"
+	row.add_child(cal)
+	var st := UI.button("INSTELLINGEN", func() -> void: open_settings.emit(), 18)
+	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(st)
+	left.add_child(row)
+	left.add_child(UI.button("AFSLUITEN", func() -> void: get_tree().quit(), 16))
 
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -86,7 +100,7 @@ func _ready() -> void:
 		list.add_child(_spacer(4))
 
 	# ---------- Onder: besturing ----------
-	var hint := UI.label("Toetsenbord: W/S gas · A/D yaw · pijlen pitch/roll · R reset · Backspace herstart · F2 pixels · Esc menu", 14, UI.DIM, 4)
+	var hint := UI.label("Toetsenbord: W/S gas · A/D yaw · pijlen pitch/roll · R reset · Backspace herstart · F2 pixels · [ ] camerahoek · Esc menu", 14, UI.DIM, 4)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hint.offset_top = -30

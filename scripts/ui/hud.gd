@@ -14,6 +14,10 @@ var osd_right: Label
 var throttle_bar: ProgressBar
 var progress_bar: ProgressBar
 var _message_time: float = 0.0
+var _root: Control
+var _lesson_panel: PanelContainer
+var _lesson_count: Label
+var _lesson_dots: HBoxContainer
 
 
 func _ready() -> void:
@@ -22,6 +26,7 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	_root = root
 
 	score_label = UI.label("0", 40, UI.TEXT, 8)
 	score_label.position = Vector2(30, 20)
@@ -78,6 +83,64 @@ func _ready() -> void:
 	var cross := UI.label("+", 26, Color(1, 1, 1, 0.5))
 	_place(cross, Control.PRESET_CENTER, Vector2(-8, -18), Vector2(0, 0))
 	root.add_child(cross)
+
+
+func set_progress_visible(v: bool) -> void:
+	progress_bar.visible = v
+
+
+func set_time_visible(v: bool) -> void:
+	time_label.visible = v
+
+
+## Lespaneel rechtsboven (Trick School).
+func show_lesson(title: String, steps: Array, reps: int) -> void:
+	_lesson_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.035, 0.06, 0.72)
+	sb.border_color = Color(UI.ACCENT, 0.7)
+	sb.border_width_left = 4
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(14)
+	_lesson_panel.add_theme_stylebox_override("panel", sb)
+	_place(_lesson_panel, Control.PRESET_TOP_RIGHT, Vector2(-430, 24), Vector2(400, 0))
+	_lesson_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_lesson_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	_lesson_panel.add_child(vb)
+	vb.add_child(UI.label("TRICK SCHOOL", 13, UI.ACCENT))
+	vb.add_child(UI.label(title, 28, UI.YELLOW, 4))
+	var i := 1
+	for st: String in steps:
+		var l := UI.label("%d. %s" % [i, st], 14, UI.TEXT, 3)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 370
+		vb.add_child(l)
+		i += 1
+	_lesson_dots = UI.hbox(6)
+	for k in reps:
+		_lesson_dots.add_child(UI.label("○", 26, UI.DIM, 3))
+	vb.add_child(_lesson_dots)
+	_lesson_count = UI.label("0 / %d" % reps, 16, UI.DIM, 3)
+	vb.add_child(_lesson_count)
+	vb.add_child(UI.label("Esc = terug naar de school · R = reset", 12, UI.DIM, 3))
+
+
+func set_lesson_progress(n: int, total: int) -> void:
+	if _lesson_count == null:
+		return
+	_lesson_count.text = "%d / %d" % [n, total]
+	for k in _lesson_dots.get_child_count():
+		var l := _lesson_dots.get_child(k) as Label
+		l.text = "●" if k < n else "○"
+		l.add_theme_color_override("font_color", UI.YELLOW if k < n else UI.DIM)
+
+
+func lesson_complete() -> void:
+	if _lesson_count != null:
+		_lesson_count.text = "✔ GELEERD — oefen gerust verder"
+		_lesson_count.add_theme_color_override("font_color", UI.GOOD)
 
 
 ## Zet een control vast aan een hoek/rand met offset en grootte.

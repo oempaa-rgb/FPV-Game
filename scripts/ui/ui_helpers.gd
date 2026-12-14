@@ -31,6 +31,7 @@ static func theme() -> Theme:
 		t.set_stylebox("normal", type, normal)
 		t.set_stylebox("hover", type, hover)
 		t.set_stylebox("pressed", type, pressed)
+		t.set_stylebox("hover_pressed", type, pressed)
 		t.set_stylebox("disabled", type, disabled)
 		t.set_stylebox("focus", type, focus)
 		t.set_color("font_color", type, TEXT)
@@ -133,6 +134,7 @@ static func button(text: String, callback: Callable, size: int = 22) -> Button:
 	b.add_theme_font_size_override("font_size", size)
 	b.custom_minimum_size = Vector2(0, size * 2.0)
 	b.pressed.connect(callback)
+	b.pressed.connect(func() -> void: Sound.play("click"))
 	return b
 
 

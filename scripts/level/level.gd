@@ -71,6 +71,9 @@ func build(d: Dictionary) -> void:
 	width = base_width
 	height = base_height
 	seg_len = 10.0 * s
+	if d.get("arena", false):
+		_build_arena()
+		return
 	var segments: int = d.get("segments", 10)
 	var start_len := 8.0 * s
 	finish_z = -(start_len + segments * seg_len)
@@ -137,6 +140,141 @@ func build(d: Dictionary) -> void:
 	_add_finish(finish_z)
 	if not indoor:
 		_outdoor_scenery(-finish_z + 12.0 * s)
+
+
+## Open oefenarena voor de Trick School: loop-poort, duiktoren, gates en veel ruimte.
+func _build_arena() -> void:
+	var A := 40.0 * s  # breedte/diepte
+	var H := 14.0 * s
+	width = A
+	height = H * 0.5
+	finish_z = -1000000.0
+	var cz := -A * 0.5 + 2.0 * s  # midden van de arena
+	# Vloer met neon-raster (Tron) voor oriëntatie.
+	_box(Vector3(0, -0.1 * s, cz), Vector3(A, 0.2 * s, A), theme.floor_a)
+	var step := 4.0 * s
+	var x := -A * 0.5 + step
+	while x < A * 0.5 - 0.1 * s:
+		_neon_box(Vector3(x, 0.004 * s, cz), Vector3(0.04 * s, 0.008 * s, A), BLUE.darkened(0.3), 0.7)
+		_neon_box(Vector3(0, 0.004 * s, cz + x), Vector3(A, 0.008 * s, 0.04 * s), ORANGE.darkened(0.4), 0.5)
+		x += step
+	# Lage muren rondom met neon, en onzichtbare grenzen hoger op.
+	for side in [-1.0, 1.0]:
+		_box(Vector3(side * A * 0.5, 1.0 * s, cz), Vector3(0.3 * s, 2.0 * s, A), theme.wall)
+		_box(Vector3(0, 1.0 * s, cz + side * A * 0.5), Vector3(A, 2.0 * s, 0.3 * s), theme.wall)
+		_neon_box(Vector3(side * (A * 0.5 - 0.16 * s), 2.0 * s, cz), Vector3(0.04 * s, 0.04 * s, A), BLUE if side < 0 else ORANGE, 2.0)
+		_neon_box(Vector3(0, 2.0 * s, cz + side * (A * 0.5 - 0.16 * s)), Vector3(A, 0.04 * s, 0.04 * s), YELLOW, 1.4)
+		_invisible_box(Vector3(side * A * 0.5, H, cz), Vector3(0.3 * s, H * 2.0, A))
+		_invisible_box(Vector3(0, H, cz + side * A * 0.5), Vector3(A, H * 2.0, 0.3 * s))
+	_invisible_box(Vector3(0, H * 2.0, cz), Vector3(A, 0.3 * s, A))
+	# Lampen rondom
+	for i in 8:
+		var a := i * TAU / 8.0
+		var p := Vector3(sin(a) * A * 0.45, 3.0 * s, cz + cos(a) * A * 0.45)
+		var l := OmniLight3D.new()
+		l.position = p
+		l.light_color = [BLUE, ORANGE, YELLOW, BLUE][i % 4]
+		l.light_energy = 5.0
+		l.omni_range = A * 0.6
+		l.omni_attenuation = 0.9
+		add_child(l)
+		_neon_box(p, Vector3(0.3, 0.3, 0.3) * s, l.light_color, 4.0, false)
+
+	# Extra licht bij de belangrijke obstakels.
+	for lp in [[Vector3(0, 5.0, -8.0), ORANGE], [Vector3(-8.0, 6.0, -20.0), BLUE], [Vector3(9.0, 7.5, -22.0), YELLOW],
+			[Vector3(0, 9.0, -18.0), Color(0.7, 0.75, 1.0)]]:
+		var el := OmniLight3D.new()
+		el.position = lp[0] * s
+		el.light_color = lp[1]
+		el.light_energy = 4.0
+		el.omni_range = 12.0 * s
+		el.omni_attenuation = 0.8
+		add_child(el)
+
+	# Startplatform
+	_box(Vector3(0, 0.02 * s, -1.0 * s), Vector3(1.2 * s, 0.04 * s, 1.2 * s), theme.obstacle)
+	_neon_frame_flat(Vector3(0, 0.045 * s, -1.0 * s), 1.2 * s, ORANGE)
+	spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.15 * s, -1.0 * s))
+	checkpoints.append(spawn_transform)
+
+	# 1. Loop-poort (power loops, matty flips): grote zwevende poort op een paal.
+	var lz := -10.0 * s
+	_gate_frame(Vector3(0, 2.6 * s, lz), Vector2(3.0, 2.6) * s, ORANGE)
+	_gap("Loop Gate", 300, Vector3(0, 2.6 * s, lz), Vector3(3.0, 2.6, 0.4) * s)
+	_label_bar(Vector3(0, 4.9 * s, lz), "LOOP")
+
+	# 2. Duiktoren (dives, split-S): hoge toren met neon-randen en een platform erop.
+	var tp := Vector3(-11.0 * s, 0, -22.0 * s)
+	var th := 9.0 * s
+	_box(tp + Vector3(0, th * 0.5, 0), Vector3(3.0 * s, th, 3.0 * s), theme.wall.lightened(0.05))
+	for cx in [-1.0, 1.0]:
+		for czz in [-1.0, 1.0]:
+			_neon_box(tp + Vector3(cx * 1.5 * s, th * 0.5, czz * 1.5 * s), Vector3(0.06 * s, th, 0.06 * s), BLUE, 2.2)
+	for k in 4:
+		_neon_box(tp + Vector3(1.52 * s, th * (0.2 + k * 0.2), 0), Vector3(0.02 * s, 0.4 * s, 1.6 * s), YELLOW.darkened(0.2), 1.4)
+	_neon_frame_flat(tp + Vector3(0, th + 0.02 * s, 0), 2.8 * s, ORANGE)
+	_label_bar(tp + Vector3(0, th + 1.6 * s, 0), "DIVE")
+
+	# 3. Hoge stang tussen twee palen (split-S / trippy spins eronder door).
+	var bz := -24.0 * s
+	for px in [5.0, 13.0]:
+		_box(Vector3(px * s, 3.0 * s, bz), Vector3(0.3 * s, 6.0 * s, 0.3 * s), theme.obstacle)
+	_neon_box(Vector3(9.0 * s, 6.0 * s, bz), Vector3(8.3 * s, 0.15 * s, 0.15 * s), YELLOW, 2.4, true)
+	_gap("Under The Bar", 250, Vector3(9.0 * s, 3.0 * s, bz), Vector3(7.5, 5.5, 0.4) * s)
+
+	# 4. Een paar gates op verschillende hoogtes, in een rondje.
+	var gates := [
+		[Vector3(10.0, 1.2, -8.0), Vector2(1.6, 1.2), BLUE],
+		[Vector3(13.0, 4.0, -15.0), Vector2(1.6, 1.6), ORANGE],
+		[Vector3(-6.0, 1.0, -31.0), Vector2(1.6, 1.2), BLUE],
+		[Vector3(-13.0, 3.5, -10.0), Vector2(1.8, 1.4), YELLOW],
+		[Vector3(3.0, 7.0, -30.0), Vector2(2.0, 2.0), ORANGE],
+	]
+	for g in gates:
+		var gp: Vector3 = g[0] * s
+		_gate_frame(gp, g[1] * s, g[2])
+		_gap("Arena Gate", 150, gp, Vector3(g[1].x, g[1].y, 0.4) * s)
+
+	# 5. Laag 'tafel'-blok om rakelings over te skimmen.
+	_box(Vector3(8.0 * s, 0.4 * s, -33.0 * s), Vector3(6.0 * s, 0.8 * s, 2.0 * s), theme.obstacle)
+	_neon_box(Vector3(8.0 * s, 0.81 * s, -33.0 * s), Vector3(6.0 * s, 0.02 * s, 0.05 * s), BLUE, 2.0)
+
+	# Skyline rondom
+	var deco := RandomNumberGenerator.new()
+	deco.seed = 99
+	for i in 26:
+		var a := i * TAU / 26.0 + deco.randf_range(-0.05, 0.05)
+		var r := A * deco.randf_range(0.75, 1.2)
+		var bw := deco.randf_range(3.0, 7.0) * s
+		var bh := deco.randf_range(6.0, 26.0) * s
+		var bp := Vector3(sin(a) * r, bh * 0.5, cz + cos(a) * r)
+		_box(bp, Vector3(bw, bh, bw), theme.wall.darkened(deco.randf_range(0.3, 0.6)), false)
+		for k in deco.randi_range(3, 9):
+			var c := YELLOW if deco.randf() < 0.5 else (ORANGE if deco.randf() < 0.6 else BLUE)
+			var wp := bp + Vector3(deco.randf_range(-0.4, 0.4) * bw, deco.randf_range(-0.45, 0.45) * bh, 0)
+			wp += (Vector3(0, 0, cz) - Vector3(bp.x, 0, bp.z)).normalized() * (bw * 0.5 + 0.02 * s)
+			_neon_box(wp, Vector3(0.35, 0.35, 0.35) * s, c.darkened(0.25), 1.4, false)
+	_box(Vector3(0, -0.4 * s, cz), Vector3(A * 3.0, 0.2 * s, A * 3.0), theme.floor_b.darkened(0.4), false)
+
+
+## Een zwevend neon-bordje met een woord, opgebouwd uit blokjes (3x5 pixelfont).
+func _label_bar(center: Vector3, word: String) -> void:
+	const FONT := {
+		"L": ["100", "100", "100", "100", "111"], "O": ["111", "101", "101", "101", "111"],
+		"P": ["111", "101", "111", "100", "100"], "D": ["110", "101", "101", "101", "110"],
+		"I": ["111", "010", "010", "010", "111"], "V": ["101", "101", "101", "101", "010"],
+		"E": ["111", "100", "111", "100", "111"],
+	}
+	var px := 0.26 * s
+	var total := word.length() * 4 * px - px
+	for ci in word.length():
+		var rows: Array = FONT.get(word[ci], [])
+		for r in rows.size():
+			for c in 3:
+				if String(rows[r])[c] == "1":
+					var pos := center + Vector3(-total * 0.5 + (ci * 4 + c) * px, (2 - r) * px, 0)
+					_neon_box(pos, Vector3(px * 0.9, px * 0.9, px * 0.3), YELLOW, 3.0, false)
+					_neon_box(pos + Vector3(0, 0, 0.05 * s), Vector3(px * 0.9, px * 0.9, px * 0.3), YELLOW, 3.0, false)
 
 
 func _shuffle(arr: Array) -> void:

@@ -21,6 +21,12 @@ const DUST_COLORS := [
 
 var level_def: Dictionary
 var build: DroneBuild
+## Trick School: de les die je oefent (leeg = gewone run of vrij vliegen).
+var lesson: Dictionary = {}
+var lesson_reps: int = 0
+var lesson_done: bool = false
+var arena: bool = false
+var motor_sound: MotorSound
 var level: Level
 var drone: Drone
 var hud: HUD
@@ -43,9 +49,11 @@ const TRIP_DURATION := 6.0
 var _reset_held: bool = false
 
 
-func setup(def: Dictionary, b: DroneBuild) -> void:
+func setup(def: Dictionary, b: DroneBuild, the_lesson: Dictionary = {}) -> void:
 	level_def = def
 	build = b
+	lesson = the_lesson
+	arena = def.get("arena", false)
 
 
 func _ready() -> void:
@@ -57,7 +65,9 @@ func _ready() -> void:
 	level.build(level_def)
 	level.finished.connect(_on_finished)
 	level.gap_cleared.connect(_on_gap)
-	level.checkpoint_reached.connect(func(_i: int) -> void: hud.add_feed("Checkpoint"))
+	level.checkpoint_reached.connect(func(_i: int) -> void:
+		hud.add_feed("Checkpoint")
+		Sound.play("checkpoint"))
 
 	drone = Drone.new()
 	drone.setup(build)
@@ -79,9 +89,19 @@ func _ready() -> void:
 	hud = HUD.new()
 	add_child(hud)
 	combo.combo_changed.connect(hud.set_combo)
-	combo.trick_performed.connect(func(n: String, p: int) -> void: hud.add_feed("%s  +%d" % [n, p]))
+	combo.trick_performed.connect(_on_trick)
 	combo.combo_landed.connect(_on_combo_landed)
 	combo.combo_bailed.connect(_on_combo_bailed)
+
+	motor_sound = MotorSound.new()
+	motor_sound.setup(drone)
+	add_child(motor_sound)
+
+	if arena:
+		hud.set_progress_visible(false)
+		hud.set_time_visible(false)
+	if not lesson.is_empty():
+		hud.show_lesson(lesson.title, lesson.steps, lesson.reps)
 
 	hud.show_message("Throttle omlaag om te armen", UI.TEXT, 0.0)
 	if not build.is_valid():
@@ -132,12 +152,52 @@ func _unhandled_input(event: InputEvent) -> void:
 				GameState.save_game()
 				_apply_pixel_size()
 				hud.add_feed("Pixelgrootte: %d" % GameState.pixel_size)
+			KEY_PAGEUP, KEY_BRACKETRIGHT, KEY_KP_ADD, KEY_EQUAL:
+				_change_camera_angle(5)
+			KEY_PAGEDOWN, KEY_BRACKETLEFT, KEY_KP_SUBTRACT, KEY_MINUS:
+				_change_camera_angle(-5)
+
+
+## Camerahoek (uptilt) aanpassen tijdens het vliegen; wordt bewaard.
+func _change_camera_angle(step: int) -> void:
+	var cur := int(round(GameState.camera_angle_for(build)))
+	GameState.camera_angle = clampi(cur + step, GameState.CAMERA_ANGLE_MIN, GameState.CAMERA_ANGLE_MAX)
+	GameState.save_game()
+	drone.set_camera_angle(GameState.camera_angle)
+	hud.show_message("Camerahoek %d°" % GameState.camera_angle, UI.BLUE, 0.8)
+	Sound.play("click", 1.0 + step * 0.03)
+
+
+func _on_trick(n: String, p: int) -> void:
+	hud.add_feed("%s  +%d" % [n, p])
+	if n.begins_with("Gap: "):
+		Sound.play("gap")
+	else:
+		Sound.play("trick", 1.0 + 0.07 * mini(combo.entries.size(), 10))
+	if lesson.is_empty() or lesson_done:
+		return
+	if n in lesson.tricks:
+		lesson_reps += 1
+		hud.set_lesson_progress(lesson_reps, lesson.reps)
+		if lesson_reps >= int(lesson.reps):
+			lesson_done = true
+			var reward := GameState.complete_lesson(lesson.id, int(lesson.reward))
+			Sound.play("fanfare")
+			var msg := "%s GELEERD!" % lesson.title.to_upper()
+			if reward > 0:
+				msg += "  +%d credits" % reward
+			hud.show_message(msg, UI.GOOD, 3.0)
+			hud.lesson_complete()
+		else:
+			Sound.play("ding", 1.0 + lesson_reps * 0.05)
+			hud.show_message("%s!  %d / %d" % [lesson.title, lesson_reps, lesson.reps], UI.YELLOW, 1.2)
 
 
 func _on_armed_changed(is_armed: bool) -> void:
 	if is_armed:
 		hud.show_message("GO!", UI.GOOD, 0.8)
 		timer_running = true
+		Sound.play("arm")
 
 
 func _on_crash(impact: float) -> void:
@@ -145,6 +205,7 @@ func _on_crash(impact: float) -> void:
 		return
 	crashes += 1
 	combo.bail()
+	Sound.play("crash", randf_range(0.9, 1.1))
 	hud.show_message("CRASH!  (%.0f km/h)" % (impact * 3.6), UI.BAD, 0.9)
 
 
@@ -173,12 +234,15 @@ func _on_gap(gap_name: String, points: int) -> void:
 	if level.trip_gaps.has(gap_name):
 		if trip_time <= 0.0:
 			hud.show_message("TRIPPING!  2× punten", Color(1.0, 0.4, 0.9), 1.5)
+			Sound.play("trip")
 		trip_time = TRIP_DURATION
 		combo.point_mult = 2.0
 	combo.add_trick("Gap: " + gap_name, points)
 
 
 func _on_combo_landed(points: int, entries: PackedStringArray) -> void:
+	if entries.size() >= 2:
+		Sound.play("land", 1.0 if entries.size() < 5 else 1.12)
 	if entries.size() >= 3:
 		hud.show_message("%d-trick combo!  +%d" % [entries.size(), points], Color("ffd23f"), 1.2)
 
@@ -186,6 +250,7 @@ func _on_combo_landed(points: int, entries: PackedStringArray) -> void:
 func _on_combo_bailed(lost: int) -> void:
 	if lost > 0:
 		hud.add_feed("Combo kwijt (-%d)" % lost)
+		Sound.play("bail")
 
 
 func _on_finished() -> void:
@@ -193,6 +258,7 @@ func _on_finished() -> void:
 		return
 	done = true
 	combo.land()
+	Sound.play("fanfare")
 	var par: float = level_def.get("par", 60.0)
 	var time_bonus := int(maxf(0.0, par - run_time) * 100.0)
 	var clean_bonus := 1500 if crashes == 0 else 0
