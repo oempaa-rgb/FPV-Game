@@ -1,0 +1,67 @@
+# FPV Trick Run
+
+Een arcade FPV-dronegame in **Godot 4.6**. Je vliegt door lineaire levels vol obstakels, doet tricks voor combo's (zoals in Tony Hawk), verdient credits en bouwt je drone steeds verder uit: van een 65mm-tinywhoop tot een 5" freestyle quad.
+
+## Starten
+1. Open Godot 4.6 of nieuwer, klik **Import** en kies `project.godot` in deze map.
+2. Druk op **F5** (Play).
+
+## Besturing
+| | Zender (aanbevolen) | Gamepad (Mode 2) | Toetsenbord |
+|---|---|---|---|
+| Throttle | linker stick op/neer | linker stick op/neer | W / S (blijft staan), Shift = vol, X = dicht |
+| Yaw | linker stick links/rechts | linker stick links/rechts | A / D |
+| Pitch | rechter stick op/neer | rechter stick op/neer | ↑ / ↓ |
+| Roll | rechter stick links/rechts | rechter stick links/rechts | ← / → |
+| Reset naar checkpoint | – | Y | R |
+| Level herstarten | | | Backspace |
+| Menu | | | Esc |
+
+**Armen:** zet de throttle helemaal omlaag. Dat moet ook na elke crash of reset.
+
+De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV-quad. Rates (Betaflight "Actual") stel je in op het calibratiescherm.
+
+## Zender kalibreren
+1. Sluit je zender (EdgeTX/OpenTX) via USB aan en kies **USB Joystick (HID)**.
+2. Ga naar **Zender kalibreren** in het menu en volg de stappen:
+   - sticks loslaten, throttle omlaag
+   - beide sticks rondjes draaien (min/max)
+   - per kanaal één stick naar één kant houden; de as en de richting worden automatisch herkend
+3. Controleer de kanaalbalken en klik **Opslaan**.
+
+## Gameplay
+- **Tricks:** Front Flip, Back Flip, Power Loop (langzame back flip met gas), Roll, Barrel Roll (roll met snelheid), 360 Yaw, Corkscrew (flip + roll tegelijk).
+- **Doorlopende tricks:** Ground Skim, Wall Ride, Ceiling Rub (rakelings langs vloer, muur of plafond met snelheid), Inverted (ondersteboven vliegen).
+- **Gaps:** gele zones, bijvoorbeeld Window Shopping, Thread the Needle, Limbo, Under the Table, Tunnel Vision, Blender.
+- **Combo:** elke trick verhoogt de multiplier. Binnen 2,5 s een nieuwe trick doen houdt de combo levend. Dezelfde trick herhalen levert steeds minder op. Een crash kost je de hele combo.
+- **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
+
+## Progressie
+- Score → credits → nieuwe onderdelen kopen in de **Garage**.
+- Haal het **scoredoel** van alle levels in een tier om de volgende tier te ontgrendelen:
+  1. Tinywhoop 65mm (1S) → 2. Whoop 75mm (2S) → 3. Toothpick 3" (4S) → 4. Freestyle 5" (6S)
+- Onderdelen beïnvloeden het vliegen: gewicht, thrust/gewicht, motor-respons, grip, batterijcapaciteit en spanningsval, camerahoek en FOV.
+
+## Projectstructuur
+```
+scripts/
+  autoload/calibration.gd   input: zender/gamepad/toetsenbord + calibratie
+  autoload/game_state.gd    credits, onderdelen, build, scores, rates (opslaan)
+  parts/                    DronePart, PartsCatalog (alle onderdelen), DroneBuild (stats)
+  drone/drone.gd            acro flight model, motoren, batterij, crashdetectie
+  gameplay/                 FlightSession, ComboSystem, TrickDetector, GapZone
+  level/                    LevelDefs (alle levels), Level (procedurele opbouw), spinner
+  ui/                       menu, garage, calibratie, HUD, resultaten
+```
+- **Balans aanpassen:** waardes van onderdelen in `parts_catalog.gd`, levels in `level_defs.gd`, trickpunten in `trick_detector.gd`.
+- **Testvlucht zonder scherm:**
+  ```bash
+  godot --headless --path . -- --smoke
+  ```
+
+## Volgende stappen (ideeën)
+- Fisheye-shader voor een echte FPV-cameralook
+- Handgebouwde levels en eigen 3D-modellen
+- Geluid: motorgeluid op basis van throttle/rpm, combo-geluiden
+- Ghost-replay en leaderboards
+- Meer tricks: Matty Flip, Juicy Flick, Rubik's Cube

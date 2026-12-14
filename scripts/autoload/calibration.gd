@@ -1,0 +1,218 @@
+extends Node
+## Stick-input voor de drone.
+##
+## Bronnen, in volgorde van voorkeur:
+##   1. RC-zender via USB (EdgeTX/OpenTX joystick) met eigen calibratie
+##   2. Gamepad (Mode 2: links = throttle/yaw, rechts = pitch/roll)
+##   3. Toetsenbord (om snel te testen)
+##
+## Alle sticks komen eruit als: throttle 0..1, yaw/pitch/roll -1..1
+##   pitch +1 = stick naar voren (neus omlaag), roll +1 = rechts, yaw +1 = rechts.
+
+const SAVE_PATH := "user://calibration.cfg"
+const CHANNELS: Array[String] = ["throttle", "yaw", "pitch", "roll"]
+
+enum Source { KEYBOARD, GAMEPAD, TRANSMITTER }
+
+## Gekalibreerde zender (-1 = geen).
+var device: int = -1
+var device_name: String = ""
+## kanaal -> { "axis": int, "min": float, "max": float, "center": float, "invert": bool }
+var channels: Dictionary = {}
+var deadzone: float = 0.02
+## Joystick-knop (AUX-switch) voor resetten naar checkpoint. -1 = niet ingesteld.
+var reset_button: int = -1
+
+## Voor tests/automatisering: als niet leeg, vervangt dit alle input.
+var override_sticks: Dictionary = {}
+
+var _kb_throttle: float = 0.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load()
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+
+
+func is_calibrated() -> bool:
+	return device_name != "" and channels.size() == CHANNELS.size()
+
+
+func transmitter_connected() -> bool:
+	return is_calibrated() and device in Input.get_connected_joypads() \
+		and Input.get_joy_name(device) == device_name
+
+
+func active_source() -> Source:
+	if transmitter_connected():
+		return Source.TRANSMITTER
+	if not Input.get_connected_joypads().is_empty():
+		return Source.GAMEPAD
+	return Source.KEYBOARD
+
+
+func source_label() -> String:
+	match active_source():
+		Source.TRANSMITTER:
+			return "Zender: %s" % device_name
+		Source.GAMEPAD:
+			return "Gamepad: %s" % Input.get_joy_name(Input.get_connected_joypads()[0])
+	return "Toetsenbord"
+
+
+## Leest de sticks. delta is nodig voor de toetsenbord-throttle (die oploopt).
+func get_sticks(delta: float) -> Dictionary:
+	if not override_sticks.is_empty():
+		return {
+			"throttle": float(override_sticks.get("throttle", 0.0)),
+			"yaw": float(override_sticks.get("yaw", 0.0)),
+			"pitch": float(override_sticks.get("pitch", 0.0)),
+			"roll": float(override_sticks.get("roll", 0.0)),
+		}
+	if transmitter_connected():
+		return {
+			"throttle": read_channel("throttle"),
+			"yaw": read_channel("yaw"),
+			"pitch": read_channel("pitch"),
+			"roll": read_channel("roll"),
+		}
+	var s := _keyboard_sticks(delta)
+	var pads := Input.get_connected_joypads()
+	if not pads.is_empty():
+		var g := _gamepad_sticks(pads[0])
+		# Gamepad wint als hij bewogen wordt, anders toetsenbord.
+		if absf(g.yaw) + absf(g.pitch) + absf(g.roll) > 0.05 or g.throttle > 0.02:
+			return g
+	return s
+
+
+## Eén gekalibreerd kanaal uitlezen.
+func read_channel(channel: String) -> float:
+	var c: Dictionary = channels[channel]
+	var v: float = Input.get_joy_axis(device, int(c["axis"]))
+	var lo: float = c["min"]
+	var hi: float = c["max"]
+	var invert: bool = c["invert"]
+	if channel == "throttle":
+		var t := inverse_lerp(lo, hi, v) if not is_equal_approx(lo, hi) else 0.0
+		if invert:
+			t = 1.0 - t
+		return clampf(t, 0.0, 1.0)
+	var center: float = c["center"]
+	var out := 0.0
+	if v >= center:
+		out = (v - center) / maxf(hi - center, 0.001)
+	else:
+		out = (v - center) / maxf(center - lo, 0.001)
+	if invert:
+		out = -out
+	out = clampf(out, -1.0, 1.0)
+	if absf(out) < deadzone:
+		return 0.0
+	# Deadzone eruit schalen zodat er geen sprong is.
+	return signf(out) * (absf(out) - deadzone) / (1.0 - deadzone)
+
+
+func reset_pressed() -> bool:
+	if Input.is_physical_key_pressed(KEY_R):
+		return true
+	if transmitter_connected() and reset_button >= 0:
+		return Input.is_joy_button_pressed(device, reset_button)
+	for pad in Input.get_connected_joypads():
+		if pad != device and Input.is_joy_button_pressed(pad, JOY_BUTTON_Y):
+			return true
+	return false
+
+
+func set_calibration(dev: int, new_channels: Dictionary) -> void:
+	device = dev
+	device_name = Input.get_joy_name(dev)
+	channels = new_channels
+	save()
+
+
+func clear_calibration() -> void:
+	device = -1
+	device_name = ""
+	channels = {}
+	save()
+
+
+func save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("device", "name", device_name)
+	cfg.set_value("device", "index", device)
+	cfg.set_value("device", "deadzone", deadzone)
+	cfg.set_value("device", "reset_button", reset_button)
+	for ch in channels:
+		cfg.set_value("channels", ch, channels[ch])
+	cfg.save(SAVE_PATH)
+
+
+func _load() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		return
+	device_name = cfg.get_value("device", "name", "")
+	device = cfg.get_value("device", "index", -1)
+	deadzone = cfg.get_value("device", "deadzone", 0.02)
+	reset_button = cfg.get_value("device", "reset_button", -1)
+	channels = {}
+	if cfg.has_section("channels"):
+		for ch in cfg.get_section_keys("channels"):
+			channels[ch] = cfg.get_value("channels", ch)
+	_resolve_device()
+
+
+## Joystick-nummers kunnen veranderen; zoek de zender op naam terug.
+func _resolve_device() -> void:
+	if device_name == "":
+		return
+	for pad in Input.get_connected_joypads():
+		if Input.get_joy_name(pad) == device_name:
+			device = pad
+			return
+
+
+func _on_joy_connection_changed(_dev: int, _connected: bool) -> void:
+	_resolve_device()
+
+
+func _keyboard_sticks(delta: float) -> Dictionary:
+	# W/S: throttle omhoog/omlaag (blijft staan), Shift = vol gas, X = gas dicht
+	if Input.is_physical_key_pressed(KEY_W):
+		_kb_throttle += delta * 0.8
+	if Input.is_physical_key_pressed(KEY_S):
+		_kb_throttle -= delta * 0.8
+	if Input.is_physical_key_pressed(KEY_X):
+		_kb_throttle = 0.0
+	_kb_throttle = clampf(_kb_throttle, 0.0, 1.0)
+	var thr := 1.0 if Input.is_physical_key_pressed(KEY_SHIFT) else _kb_throttle
+	return {
+		"throttle": thr,
+		"yaw": _axis(KEY_A, KEY_D),
+		"pitch": _axis(KEY_DOWN, KEY_UP),
+		"roll": _axis(KEY_LEFT, KEY_RIGHT),
+	}
+
+
+func _axis(neg: Key, pos: Key) -> float:
+	return (1.0 if Input.is_physical_key_pressed(pos) else 0.0) \
+		- (1.0 if Input.is_physical_key_pressed(neg) else 0.0)
+
+
+func _gamepad_sticks(pad: int) -> Dictionary:
+	var dz := 0.08
+	return {
+		"throttle": clampf((1.0 - Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y)) * 0.5, 0.0, 1.0),
+		"yaw": _dz(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X), dz),
+		"pitch": _dz(-Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y), dz),
+		"roll": _dz(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), dz),
+	}
+
+
+func _dz(v: float, dz: float) -> float:
+	if absf(v) < dz:
+		return 0.0
+	return signf(v) * (absf(v) - dz) / (1.0 - dz)

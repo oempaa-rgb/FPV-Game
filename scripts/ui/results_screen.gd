@@ -1,0 +1,48 @@
+class_name ResultsScreen
+extends Control
+## Resultaat na een run.
+
+signal retry
+signal back_to_menu
+signal open_garage
+
+var result: Dictionary
+var reward: Dictionary
+
+
+func setup(r: Dictionary, rw: Dictionary) -> void:
+	result = r
+	reward = rw
+
+
+func _ready() -> void:
+	var vb := UI.screen(self, 560.0)
+	var level := LevelDefs.get_level(result.level_id)
+	vb.add_child(UI.label(level.name, 40, UI.ACCENT))
+	vb.add_child(UI.label("Score: %d" % result.score, 34))
+	if reward.new_best:
+		vb.add_child(UI.label("Nieuw record!", 22, Color("ffe066")))
+	var reached: bool = reward.goal_reached
+	vb.add_child(UI.label("Doel %d: %s" % [level.goal, "gehaald ★" if reached else "niet gehaald"], 22,
+		UI.GOOD if reached else UI.BAD))
+	vb.add_child(HSeparator.new())
+	var lines := [
+		"Tijd: %s  (par %s)" % [UI.format_time(result.time), UI.format_time(level.par)],
+		"Tijdbonus: +%d" % result.time_bonus,
+		"Zonder crash: +%d" % result.clean_bonus,
+		"Crashes: %d" % result.crashes,
+		"Gaps: %d" % result.gaps,
+		"Beste combo: %d" % result.best_combo,
+	]
+	for line: String in lines:
+		vb.add_child(UI.label(line, 20, UI.DIM))
+	vb.add_child(HSeparator.new())
+	vb.add_child(UI.label("+%d credits  (totaal %d)" % [reward.credits, GameState.credits], 24, UI.GOOD))
+	if int(reward.tier_unlocked) > 0:
+		vb.add_child(UI.label("Tier %d ontgrendeld: %s! Nieuwe onderdelen in de garage." % [
+			reward.tier_unlocked, LevelDefs.TIER_NAMES.get(int(reward.tier_unlocked), "")], 22, Color("ffe066")))
+	var row := UI.hbox()
+	row.add_child(UI.button("Opnieuw", func() -> void: retry.emit()))
+	row.add_child(UI.button("Garage", func() -> void: open_garage.emit()))
+	row.add_child(UI.button("Menu", func() -> void: back_to_menu.emit()))
+	vb.add_child(row)

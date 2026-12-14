@@ -1,0 +1,34 @@
+; Engine configuration file.
+; Godot 4.6
+
+config_version=5
+
+[application]
+
+config/name="FPV Trick Run"
+config/description="Arcade FPV drone game: lineaire levels, tricks & combo's, onderdelen bouwen en upgraden."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
+
+[autoload]
+
+Calibration="*res://scripts/autoload/calibration.gd"
+GameState="*res://scripts/autoload/game_state.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/vsync/vsync_mode=0
+
+[physics]
+
+common/physics_ticks_per_second=240
+common/max_physics_steps_per_frame=16
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=2
