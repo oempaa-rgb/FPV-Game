@@ -53,7 +53,7 @@ func setup(def: Dictionary, b: DroneBuild, the_lesson: Dictionary = {}) -> void:
 	level_def = def
 	build = b
 	lesson = the_lesson
-	arena = def.get("arena", false)
+	arena = def.get("arena", false) or def.get("open", false)
 
 
 func _ready() -> void:
@@ -99,7 +99,7 @@ func _ready() -> void:
 
 	if arena:
 		hud.set_progress_visible(false)
-		hud.set_time_visible(false)
+		hud.set_time_visible(level_def.has("time_limit"))
 	if not lesson.is_empty():
 		hud.show_lesson(lesson.title, lesson.steps, lesson.reps)
 
@@ -111,13 +111,25 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if timer_running and not done:
 		run_time += delta
+		if level_def.has("time_limit") and run_time >= float(level_def.time_limit):
+			run_time = float(level_def.time_limit)
+			_on_finished()
 
 
 func _process(_delta: float) -> void:
 	hud.set_score(combo.score)
-	hud.set_time(run_time)
+	if level_def.has("time_limit"):
+		hud.set_time(maxf(0.0, float(level_def.time_limit) - run_time))
+	else:
+		hud.set_time(run_time)
 	hud.set_osd(drone)
 	hud.set_progress(level.progress(drone.global_position.z))
+
+	# Mee vliegen met de vogels (bando-map).
+	if level.bando != null and drone.armed and not done:
+		var bf := level.bando.bird_factor(drone.global_position, drone.linear_velocity)
+		if bf > 0.0:
+			combo.add_continuous("Bird Buddy", (150.0 + 350.0 * bf) * _delta)
 
 	# Trip-effect laten uitdoven.
 	if trip_time > 0.0:
@@ -263,7 +275,7 @@ func _on_finished() -> void:
 	var time_bonus := int(maxf(0.0, par - run_time) * 100.0)
 	var clean_bonus := 1500 if crashes == 0 else 0
 	combo.add_bonus(time_bonus + clean_bonus)
-	hud.show_message("FINISH!", UI.GOOD, 0.0)
+	hud.show_message("TIJD OM!" if level_def.has("time_limit") else "FINISH!", UI.GOOD, 0.0)
 	drone.input_enabled = false
 	var result := {
 		"level_id": level_def.id,
@@ -345,7 +357,7 @@ func _build_environment() -> void:
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_light_color = th.fog
 	env.fog_light_energy = 1.0
-	env.fog_density = 0.045 / s
+	env.fog_density = float(level_def.get("fog_density", 0.045)) / s
 	env.fog_sky_affect = 0.6
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -355,7 +367,7 @@ func _build_environment() -> void:
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-50.0, 25.0, 0.0)
 	moon.light_color = Color(0.55, 0.65, 1.0)
-	moon.light_energy = 0.25
+	moon.light_energy = float(level_def.get("moon", 0.25))
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 40.0 * s
 	world.add_child(moon)

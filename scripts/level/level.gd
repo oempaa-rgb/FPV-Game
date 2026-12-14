@@ -33,6 +33,9 @@ const THEMES := {
 	"park": {floor_a = Color("1a2422"), floor_b = Color("16201e"), wall = Color("262a30"),
 		obstacle = Color("3a2a3c"), sky_top = Color("02040c"), sky_horizon = Color("1a1c38"),
 		ambient = Color("23304c"), fog = Color("0a0e1c")},
+	"bando": {floor_a = Color("1e1d22"), floor_b = Color("19181c"), wall = Color("2c2a2e"),
+		obstacle = Color("3a2e2a"), sky_top = Color("05040e"), sky_horizon = Color("3a1e2a"),
+		ambient = Color("2e2a4a"), fog = Color("1a1020")},
 	"quarry": {floor_a = Color("2a2220"), floor_b = Color("241d1b"), wall = Color("2e2622"),
 		obstacle = Color("2a3346"), sky_top = Color("05040c"), sky_horizon = Color("2a1a28"),
 		ambient = Color("30284a"), fog = Color("120c18")},
@@ -58,6 +61,7 @@ var _lamp_index: int = 0
 ## Gaps die een trip veroorzaken (gevuld door SickObstacles).
 var trip_gaps: Dictionary = {}
 var sick: SickObstacles
+var bando: BandoMap
 
 
 func build(d: Dictionary) -> void:
@@ -73,6 +77,9 @@ func build(d: Dictionary) -> void:
 	seg_len = 10.0 * s
 	if d.get("arena", false):
 		_build_arena()
+		return
+	if d.get("bando", false):
+		_build_bando()
 		return
 	var segments: int = d.get("segments", 10)
 	var start_len := 8.0 * s
@@ -140,6 +147,17 @@ func build(d: Dictionary) -> void:
 	_add_finish(finish_z)
 	if not indoor:
 		_outdoor_scenery(-finish_z + 12.0 * s)
+
+
+## Open bando-map (zie BandoMap).
+func _build_bando() -> void:
+	width = 30.0 * s
+	height = 16.0 * s
+	finish_z = -1000000.0
+	spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.3 * s, 8.0 * s))
+	checkpoints.append(spawn_transform)
+	bando = BandoMap.new(self)
+	bando.build_map()
 
 
 ## Open oefenarena voor de Trick School: loop-poort, duiktoren, gates en veel ruimte.

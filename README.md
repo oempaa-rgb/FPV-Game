@@ -42,6 +42,18 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 - **Combo:** elke trick verhoogt de multiplier. Binnen 2,5 s een nieuwe trick doen houdt de combo levend. Dezelfde trick herhalen levert steeds minder op. Een crash kost je de hele combo.
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
 
+## BANDO: Verlaten Fabriek
+Een open map om vrij rond te vliegen (staat bij de levels van tier 1, telt niet mee voor het ontgrendelen). Je hebt **3 minuten** om zoveel mogelijk punten te scoren. De map schaalt mee met je drone.
+- **Fabriekshal** met kapotte ramen, gaten in het dak, een slingerende kraanhaak, loopbrug, oven, lasvonken en een half dichte roldeur.
+- **Schoorstenen** met rook en knipperlichten. De grote is **hol**: vlieg onderin naar binnen en boven eruit voor *Chimney Sweep* (1500 + trip!). De omgevallen schoorsteen ligt als buis op de grond (*Pipe Dream*).
+- **Koeltoren**: hol, onderin open, boven eruit.
+- **Ingestorte snelweg**: één stuk ligt als helling op de grond, één stuk ontbreekt (*Mind The Gap*), auto's balanceren op de rand en er hangt er één bevroren in de lucht.
+- **Winkelcentrum "MEGA MALL"** met gaten in het dak, een kapot glazen koepeldak (*Skylight Dive*), atrium met roltrappen, winkels met neon en een fontein met reuze neon-flamingo.
+- **Neergestort vliegtuig**: vlieg door de romp (*Fuselage Run*) en de staart.
+- **Autokerkhof** met stapels platte auto's en een kraan met magneet, **containers** om doorheen te vliegen, **watertoren**, **hoogspanningsmast** met vonkende kabel, **brandende olietank**, een **zeppelin** en **zoeklichten**.
+- **Vogels**: kraaien rond de schoorstenen, meeuwen boven de mall, een zwerm spreeuwen die een groot rondje over het terrein vliegt, en duiven op de brug en het fabrieksdak die opvliegen als je langskomt. Vlieg vlak naast een vogel in dezelfde richting voor de doorlopende trick **Bird Buddy**.
+- **Gouden ringen** wijzen een vloeiende lijn door de hele map.
+
 ## Trick School
 Nieuwe spelmodus (knop in het hoofdmenu). 13 lessen van Beginner tot Pro: Roll, Front/Back Flip, Yaw Spin, Juicy Flick, Barrel Roll, Power Loop, Split-S, Matty Flip, Dive, Trippy Spin, Corkscrew en Rubik's Cube.
 - Elke les heeft uitleg, stap-voor-stap stickbewegingen (Mode 2), een tip en een **animatie** met twee bewegende sticks en een drone die precies laat zien wat er gebeurt.
@@ -81,6 +93,8 @@ scripts/
   autoload/sound.gd         alle geluidseffecten + muziek (procedureel)
   audio/motor_sound.gd      live motorgeluid
   gameplay/trick_lessons.gd lessen van de Trick School
+  level/bando_map.gd        de open bando-map
+  level/bird_flock.gd       vogelzwermen
   gameplay/                 FlightSession, ComboSystem, TrickDetector, GapZone
   level/                    LevelDefs (alle levels), Level (procedurele opbouw), spinner
   ui/                       menu, garage, calibratie, HUD, resultaten,
@@ -93,6 +107,7 @@ scripts/
   ```
 - **Screenshots van menu en garage:** `godot --path . -- --shotui=<map>`
 - **Test van de nieuwe tricks:** `godot --headless --path . -- --tricktest`
+- **Screenshots van de bando-map:** `godot --path . -- --shotbando=<map>`
 
 ## Look
 - De 3D-wereld wordt op lage resolutie gerenderd en scherp uitvergroot (pixel-look), met kleurstappen en dither (`shaders/pixel_post.gdshader`). F2 wisselt de pixelgrootte (1 = scherp).

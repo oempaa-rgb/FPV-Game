@@ -17,6 +17,9 @@ func _ready() -> void:
 		_trick_test.call_deferred()
 		return
 	for a in args:
+		if a.begins_with("--shotbando="):
+			_bando_shots.call_deferred(a.trim_prefix("--shotbando="))
+			return
 		if a.begins_with("--shotui="):
 			_ui_screenshot_test.call_deferred(a.trim_prefix("--shotui="))
 			return
@@ -89,8 +92,11 @@ func start_level(level_id: String) -> void:
 		show_garage()
 		return
 	_last_level = level_id
+	var def := LevelDefs.get_level(level_id).duplicate()
+	if def.get("scale_by_build", false):
+		def.scale = TrickLessons.TIER_SCALE.get(build.tier(), 1.0)
 	var session := FlightSession.new()
-	session.setup(LevelDefs.get_level(level_id), build)
+	session.setup(def, build)
 	session.run_finished.connect(show_results)
 	session.quit_requested.connect(show_menu)
 	_swap(session)
@@ -170,6 +176,55 @@ func _trick_test() -> void:
 		print("%-14s -> %s %s" % [trick, "OK " if trick in seen else "MIS", seen])
 	print("lessen: %d, arena-nodes: %d" % [session.lesson_reps, session.level.get_child_count()])
 	Calibration.override_sticks = {}
+	tree.quit()
+
+
+## Screenshots van de bando-map vanaf een paar standpunten (voor ontwikkeling).
+func _bando_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	start_level("bando")
+	var session := _current as FlightSession
+	session.drone.freeze = true
+	var s := session.level.s
+	var views := [
+		["overview", Vector3(0, 30, 20), -10.0, -20.0],
+		["factory", Vector3(-40, 8, -40), 25.0, -5.0],
+		["factory_in", Vector3(-62, 6, -60), -10.0, 5.0],
+		["chimney", Vector3(-45, 20, -85), 20.0, 15.0],
+		["chimney_in", Vector3(-55, 3, -106), 0.0, 85.0],
+		["bridge", Vector3(-20, 4, -14), -30.0, 5.0],
+		["mall", Vector3(55, 4, -38), 0.0, 3.0],
+		["mall_in", Vector3(48, 8, -68), -20.0, -10.0],
+		["skylight", Vector3(55, 22, -70), 0.0, -60.0],
+		["plane", Vector3(6, 3, -55), 0.0, 0.0],
+		["junkyard", Vector3(-20, 6, -125), -110.0, -8.0],
+		["cooling", Vector3(-10, 25, -120), 30.0, 0.0],
+		["birds", Vector3(20, 12, -20), 0.0, 5.0],
+	]
+	for vw in views:
+		var b := Basis.from_euler(Vector3(deg_to_rad(vw[3]), deg_to_rad(vw[2]), 0))
+		session.drone.global_transform = Transform3D(b, vw[1] * s)
+		await tree.create_timer(0.7).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, vw[0]])
+	for fi in [0, 2]:
+		var fl: BirdFlock = session.level.bando.flocks[fi]
+		var bd: Dictionary = fl.birds[1]
+		var bp: Vector3 = bd.pos
+		var bv: Vector3 = (bd.vel as Vector3).normalized()
+		var cam := bp - bv * 2.5 * s + Vector3(0.6, 0.5, 0) * s
+		session.drone.global_transform = Transform3D(Basis.looking_at(bp - cam, Vector3.UP), cam)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/birds_close_%d.png" % [dir, fi])
+	# Controle: naast een vogel meevliegen moet punten geven.
+	var f: BirdFlock = session.level.bando.flocks[2]
+	var b: Dictionary = f.birds[0]
+	var fac := session.level.bando.bird_factor(b.pos + Vector3(0.5, 0, 0) * s, b.vel)
+	var away := session.level.bando.bird_factor(b.pos + Vector3(0, 30, 0) * s, b.vel)
+	print("bird buddy naast vogel: %.2f, ver weg: %.2f, vogelsnelheid %.1f" % [fac, away, (b.vel as Vector3).length()])
+	print("bando shots klaar, nodes: %d" % session.level.get_child_count())
 	tree.quit()
 
 
