@@ -54,4 +54,4 @@ func _ready() -> void:
 			r.add_child(UI.label(status, 18, UI.GOOD if reached else UI.DIM))
 			list.add_child(r)
 
-	vb.add_child(UI.label("Toetsenbord: W/S gas · A/D yaw · pijlen pitch/roll · R reset · Backspace herstart · Esc menu", 15, UI.DIM))
+	vb.add_child(UI.label("Toetsenbord: W/S gas · A/D yaw · pijlen pitch/roll · R reset · Backspace herstart · F2 pixelgrootte · Esc menu", 15, UI.DIM))

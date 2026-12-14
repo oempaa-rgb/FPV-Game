@@ -6,11 +6,18 @@ extends RigidBody3D
 ## - Er is geen auto-level: loslaten = blijven hangen in de huidige stand.
 ## - Throttle stuurt de motoren met vertraging (spool-up), thrust langs de lokale Y-as.
 ## - Batterij raakt leeg en de spanning zakt in (minder thrust).
+## - Crash recovery: na een harde klap zet de drone zichzelf kort recht en vliegt door.
+## - Turtle mode: op z'n kop op de grond + gas geven = automatisch omdraaien.
 
 signal crashed(impact_speed: float)
 signal armed_changed(is_armed: bool)
+signal recovered(kind: String)
 
 const ARM_THROTTLE := 0.05
+## Thrust = output^THRUST_EXPO. Lager = meer punch onderin de throttle.
+const THRUST_EXPO := 1.3
+const RECOVERY_TIME := 0.45
+const TURTLE_DELAY := 0.25
 
 var build: DroneBuild
 var armed: bool = false
@@ -20,6 +27,9 @@ var motor_output: float = 0.0
 var used_mah: float = 0.0
 var camera: Camera3D
 var touching: bool = false
+var recovering: float = 0.0
+var crash_recovery: bool = true
+var _turtle_time: float = 0.0
 
 var _max_thrust: float
 var _drag: float
@@ -100,6 +110,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var impact := (state.linear_velocity - _prev_velocity).length()
 		if impact > _crash_speed:
 			_crash_cooldown = 1.0
+			if crash_recovery:
+				recovering = RECOVERY_TIME
 			crashed.emit.call_deferred(impact)
 
 	# --- Input ---
@@ -117,7 +129,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var charge := battery_charge()
 	# Spanning zakt in naarmate de lipo leeg raakt; helemaal leeg = nog maar 45%.
 	var sag := 0.45 + 0.55 * sqrt(charge) if charge > 0.0 else 0.3
-	var thrust := pow(motor_output, 1.5) * _max_thrust * sag
+	var thrust := pow(motor_output, THRUST_EXPO) * _max_thrust * sag
 	state.apply_central_force(state.transform.basis.y * thrust)
 
 	# --- Luchtweerstand ---
@@ -126,10 +138,33 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	# --- Batterij ---
 	if armed:
-		used_mah += (_max_amps * pow(motor_output, 1.5) + 0.3) * dt / 3.6
+		used_mah += (_max_amps * pow(motor_output, THRUST_EXPO) + 0.3) * dt / 3.6
 
+	# --- Turtle mode: op z'n kop op de grond + gas = omdraaien ---
+	var up := state.transform.basis.y
+	if armed and crash_recovery and touching and up.y < -0.2 and v.length() < 1.5 and throttle > 0.15:
+		_turtle_time += dt
+		if _turtle_time > TURTLE_DELAY:
+			_turtle_time = 0.0
+			recovering = RECOVERY_TIME
+			state.linear_velocity += Vector3.UP * 2.2 * sqrt(build.size_m() / 0.085)
+			recovered.emit.call_deferred("turtle")
+	else:
+		_turtle_time = 0.0
+
+	# --- Crash recovery: automatisch rechtzetten ---
+	if recovering > 0.0:
+		recovering -= dt
+		var axis := up.cross(Vector3.UP)
+		var angle := up.angle_to(Vector3.UP)
+		var level_w := Vector3.ZERO
+		if axis.length() > 0.001:
+			level_w = axis.normalized() * angle * 14.0
+		elif angle > 3.0:
+			level_w = state.transform.basis.z * 14.0  # precies op z'n kop: om de roll-as
+		state.angular_velocity = state.angular_velocity.lerp(level_w, 1.0 - exp(-dt * 25.0))
 	# --- Rate mode: sticks -> gewenste draaisnelheid ---
-	if armed:
+	elif armed:
 		var r: Dictionary = GameState.rates
 		var c: float = r["center"]
 		var m: float = r["max"]
@@ -165,7 +200,7 @@ func _build_shape_and_visual() -> void:
 	var body_mat := StandardMaterial3D.new()
 	body_mat.albedo_color = Color(0.12, 0.12, 0.14)
 	var accent := StandardMaterial3D.new()
-	accent.albedo_color = Color(1.0, 0.35, 0.1)
+	accent.albedo_color = Color(0.09, 0.09, 0.1)  # carbon; zichtbaar in beeld bij whoops
 	var prop_mat := StandardMaterial3D.new()
 	prop_mat.albedo_color = Color(0.2, 0.8, 1.0, 0.6)
 	prop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

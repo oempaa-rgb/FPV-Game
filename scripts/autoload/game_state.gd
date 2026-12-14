@@ -10,7 +10,11 @@ var build_ids: Dictionary = {}  # slot -> part id
 var best_scores: Dictionary = {}  # level id -> int
 var goals_reached: Dictionary = {}  # level id -> true
 ## Betaflight "Actual rates" (graden/s), gelijk voor roll/pitch/yaw.
-var rates: Dictionary = {"center": 180.0, "max": 670.0, "expo": 0.5}
+const DEFAULT_RATES := {"center": 240.0, "max": 950.0, "expo": 0.4}
+const OLD_DEFAULT_RATES := {"center": 180.0, "max": 670.0, "expo": 0.5}
+var rates: Dictionary = DEFAULT_RATES.duplicate()
+## Grootte van de beeldpixels (1 = scherp, 3-4 = retro pixel-look).
+var pixel_size: int = 3
 
 
 func _ready() -> void:
@@ -129,6 +133,7 @@ func save_game() -> void:
 	cfg.set_value("player", "best_scores", best_scores)
 	cfg.set_value("player", "goals_reached", goals_reached)
 	cfg.set_value("settings", "rates", rates)
+	cfg.set_value("settings", "pixel_size", pixel_size)
 	cfg.save(SAVE_PATH)
 
 
@@ -143,6 +148,9 @@ func load_game() -> bool:
 	best_scores = cfg.get_value("player", "best_scores", {})
 	goals_reached = cfg.get_value("player", "goals_reached", {})
 	rates = cfg.get_value("settings", "rates", rates)
+	if rates == OLD_DEFAULT_RATES:
+		rates = DEFAULT_RATES.duplicate()  # oude, tragere standaard-rates bijwerken
+	pixel_size = cfg.get_value("settings", "pixel_size", pixel_size)
 	# Onderdelen die niet meer bestaan opruimen.
 	owned.assign(owned.filter(func(id: String) -> bool: return PartsCatalog.get_part(id) != null))
 	if not current_build().is_valid():

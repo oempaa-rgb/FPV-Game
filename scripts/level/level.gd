@@ -2,9 +2,10 @@ class_name Level
 extends Node3D
 ## Bouwt een lineair level procedureel op uit een level-definitie (zie LevelDefs).
 ##
-## Het level is een lange gang richting -Z, opgedeeld in segmenten.
-## Elk segment heeft een checkpoint aan het begin en een obstakel in het midden.
-## Obstakels hebben vaak een optionele "gap" voor bonuspunten.
+## Het level is een lange route richting -Z, opgedeeld in segmenten.
+## Elk segment heeft een eigen breedte/hoogte (smalle gangen, brede hallen),
+## een checkpoint aan het begin, een hoofdobstakel en vaak een extra race-gate.
+## Sfeer: late-night drive – donker, neonlampen in blauw/oranje/geel.
 
 signal finished
 signal checkpoint_reached(index: int)
@@ -12,24 +13,38 @@ signal gap_cleared(gap_name: String, points: int)
 
 const SPINNER_SCRIPT := preload("res://scripts/level/spinner.gd")
 
+const BLUE := Color(0.25, 0.55, 1.0)
+const ORANGE := Color(1.0, 0.45, 0.12)
+const YELLOW := Color(1.0, 0.85, 0.2)
+
 const THEMES := {
-	"home": {floor_a = Color("c9a27a"), floor_b = Color("b48c66"), wall = Color("e8e1d4"),
-		obstacle = Color("5b8bd9"), accent = Color("ff7a3d"), sky_top = Color("8fc6ff"), sky_horizon = Color("fff1d6")},
-	"garage": {floor_a = Color("7d7f85"), floor_b = Color("6d6f75"), wall = Color("a9a59b"),
-		obstacle = Color("d94f3d"), accent = Color("f2c230"), sky_top = Color("9fb7d0"), sky_horizon = Color("e6e2d8")},
-	"gym": {floor_a = Color("d8a35b"), floor_b = Color("c9934c"), wall = Color("dfe6ee"),
-		obstacle = Color("2e9e6a"), accent = Color("e8423f"), sky_top = Color("a3d3ff"), sky_horizon = Color("f2f7fb")},
-	"concrete": {floor_a = Color("8e8f91"), floor_b = Color("7f8082"), wall = Color("a3a4a6"),
-		obstacle = Color("e0b12f"), accent = Color("3ab6e0"), sky_top = Color("6f9fd8"), sky_horizon = Color("d8e4ef")},
-	"park": {floor_a = Color("6fae4f"), floor_b = Color("63a045"), wall = Color("c7c2b5"),
-		obstacle = Color("e05b8c"), accent = Color("4fc3e8"), sky_top = Color("4c8fe0"), sky_horizon = Color("cfe6ff")},
-	"quarry": {floor_a = Color("c09a6b"), floor_b = Color("b08a5c"), wall = Color("a8865e"),
-		obstacle = Color("3c6fd1"), accent = Color("f06a2b"), sky_top = Color("5a95db"), sky_horizon = Color("f3dcc0")},
+	"home": {floor_a = Color("2a2232"), floor_b = Color("251e2c"), wall = Color("2c2838"),
+		obstacle = Color("3b3450"), sky_top = Color("04050c"), sky_horizon = Color("1d1530"),
+		ambient = Color("2a2f55"), fog = Color("0c0d1e")},
+	"garage": {floor_a = Color("1d1f25"), floor_b = Color("191a1f"), wall = Color("2a2c33"),
+		obstacle = Color("3a2f33"), sky_top = Color("03040a"), sky_horizon = Color("181a2c"),
+		ambient = Color("262c48"), fog = Color("0a0c18")},
+	"gym": {floor_a = Color("2e2320"), floor_b = Color("281e1b"), wall = Color("262a36"),
+		obstacle = Color("1f3a36"), sky_top = Color("04060d"), sky_horizon = Color("1a1a30"),
+		ambient = Color("2a3050"), fog = Color("0b0d1c")},
+	"concrete": {floor_a = Color("1c1d21"), floor_b = Color("18191c"), wall = Color("27282d"),
+		obstacle = Color("33302a"), sky_top = Color("02030a"), sky_horizon = Color("1c1830"),
+		ambient = Color("242a45"), fog = Color("0a0b18")},
+	"park": {floor_a = Color("1a2422"), floor_b = Color("16201e"), wall = Color("262a30"),
+		obstacle = Color("3a2a3c"), sky_top = Color("02040c"), sky_horizon = Color("1a1c38"),
+		ambient = Color("23304c"), fog = Color("0a0e1c")},
+	"quarry": {floor_a = Color("2a2220"), floor_b = Color("241d1b"), wall = Color("2e2622"),
+		obstacle = Color("2a3346"), sky_top = Color("05040c"), sky_horizon = Color("2a1a28"),
+		ambient = Color("30284a"), fog = Color("120c18")},
 }
 
 var def: Dictionary
 var theme: Dictionary
 var s: float = 1.0
+var indoor: bool = true
+## Basismaten; width/height hieronder zijn die van het segment dat nu gebouwd wordt.
+var base_width: float
+var base_height: float
 var width: float
 var height: float
 var seg_len: float
@@ -39,41 +54,70 @@ var last_checkpoint: int = 0
 var finish_z: float
 var rng := RandomNumberGenerator.new()
 var _mats: Dictionary = {}
+var _lamp_index: int = 0
 
 
 func build(d: Dictionary) -> void:
 	def = d
 	theme = THEMES.get(d.get("theme", "home"), THEMES["home"])
 	s = d.get("scale", 1.0)
+	indoor = d.get("indoor", true)
 	rng.seed = int(d.get("seed", 1))
-	width = 4.0 * s
-	height = (2.6 if d.get("indoor", true) else 4.0) * s
+	base_width = 5.0 * s
+	base_height = (3.2 if indoor else 5.0) * s
+	width = base_width
+	height = base_height
 	seg_len = 10.0 * s
 	var segments: int = d.get("segments", 10)
 	var start_len := 8.0 * s
 	finish_z = -(start_len + segments * seg_len)
-	var total_len := -finish_z + 6.0 * s
 
-	_build_shell(total_len)
-
-	# Startplatform
-	_box(Vector3(0, 0.02 * s, -1.0 * s), Vector3(1.2 * s, 0.04 * s, 1.2 * s), theme.accent)
+	# Startgebied + achterwand
+	_room(3.0 * s, -start_len, base_width, base_height)
+	_box(Vector3(0, base_height * 0.5, 3.1 * s), Vector3(base_width, base_height, 0.2 * s), theme.wall)
+	_box(Vector3(0, 0.02 * s, -1.0 * s), Vector3(1.2 * s, 0.04 * s, 1.2 * s), theme.obstacle)
+	_neon_frame_flat(Vector3(0, 0.045 * s, -1.0 * s), 1.2 * s, ORANGE)
 	spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.15 * s, -1.0 * s))
 	checkpoints.append(spawn_transform)
 
+	var main_kinds := ["window", "window", "bar", "pillars", "table", "tunnel", "spinner",
+		"race_gate", "slalom", "slalom", "split_s", "ladder"]
+	var size_steps := [0.8, 1.0, 1.0, 1.25, 1.5]
+	var height_steps := [0.9, 1.0, 1.15, 1.35] if indoor else [1.0, 1.0, 1.3]
+	var prev_w := base_width
+	var prev_h := base_height
 	var z := -start_len
-	var kinds := ["gate", "gate", "gate", "bar", "bar", "pillars", "pillars", "table", "table", "tunnel", "spinner"]
 	var last_kind := ""
 	for i in segments:
+		# Elk segment een eigen formaat (behalve het eerste: rustig beginnen).
+		var w: float = base_width * (1.0 if i == 0 else size_steps[rng.randi_range(0, size_steps.size() - 1)])
+		var h: float = base_height * (1.0 if i == 0 else height_steps[rng.randi_range(0, height_steps.size() - 1)])
+		_transition(z, prev_w, prev_h, w, h)
+		_room(z, z - seg_len, w, h)
+		width = w
+		height = h
 		_add_checkpoint(z, i + 1)
-		var kind: String = kinds[rng.randi_range(0, kinds.size() - 1)]
-		if kind == last_kind:
-			kind = kinds[rng.randi_range(0, kinds.size() - 1)]
+
+		var kind: String = main_kinds[rng.randi_range(0, main_kinds.size() - 1)]
+		while kind == last_kind:
+			kind = main_kinds[rng.randi_range(0, main_kinds.size() - 1)]
 		last_kind = kind
-		_add_obstacle(kind, z - seg_len * 0.5)
+		_add_obstacle(kind, z - seg_len * 0.55)
+		# Vaak nog een losse race-gate vóór het obstakel.
+		if i > 0 and kind not in ["race_gate", "slalom", "ladder"] and rng.randf() < 0.6:
+			_race_gate(z - seg_len * 0.18, 0.9)
+		prev_w = w
+		prev_h = h
 		z -= seg_len
 
+	# Finish-stuk
+	_transition(z, prev_w, prev_h, base_width, base_height)
+	width = base_width
+	height = base_height
+	_room(z, finish_z - 6.0 * s, base_width, base_height)
 	_add_finish(finish_z)
+	if not indoor:
+		_outdoor_scenery(-finish_z + 12.0 * s)
 
 
 func respawn_transform() -> Transform3D:
@@ -84,53 +128,111 @@ func progress(z: float) -> float:
 	return clampf(z / finish_z, 0.0, 1.0)
 
 
-# ------------------------------------------------------------------ opbouw
+# ------------------------------------------------------------------ ruimtes
 
-func _build_shell(total_len: float) -> void:
-	var tile := seg_len * 0.5
-	var n := int(ceil(total_len / tile)) + 2
-	for i in n:
-		var col: Color = theme.floor_a if i % 2 == 0 else theme.floor_b
-		_box(Vector3(0, -0.1 * s, 3.0 * s - (i + 0.5) * tile), Vector3(width + 0.4 * s, 0.2 * s, tile), col)
-	var mid_z := 3.0 * s - total_len * 0.5
-	var wall_h := height if def.get("indoor", true) else height * 1.0
+## Een stuk gang van z0 naar z1 (z1 < z0) met vloer, muren, plafond, lampen en neon.
+func _room(z0: float, z1: float, w: float, h: float) -> void:
+	var length := z0 - z1
+	var mid := (z0 + z1) * 0.5
+	# Vloer in twee tegels (afwisselende kleur geeft snelheidsgevoel).
+	var tiles := maxi(1, int(round(length / (seg_len * 0.5))))
+	var tl := length / tiles
+	for i in tiles:
+		var col: Color = theme.floor_a if (int(-z0 / tl) + i) % 2 == 0 else theme.floor_b
+		_box(Vector3(0, -0.1 * s, z0 - (i + 0.5) * tl), Vector3(w + 0.4 * s, 0.2 * s, tl), col)
+	# Wegmarkering: gele streepjes in het midden, witte zijlijnen.
+	var dash := 1.2 * s
+	var zz := z0 - dash * 0.5
+	while zz > z1 + dash * 0.5:
+		_neon_box(Vector3(0, 0.003 * s, zz), Vector3(0.08 * s, 0.006 * s, dash * 0.6), YELLOW, 0.6)
+		zz -= dash * 1.6
 	for side in [-1.0, 1.0]:
-		_box(Vector3(side * (width * 0.5 + 0.1 * s), wall_h * 0.5, mid_z), Vector3(0.2 * s, wall_h, total_len), theme.wall)
-		# Accentstrepen op de muur voor snelheidsgevoel.
-		for i in int(total_len / (seg_len * 0.5)):
-			_box(Vector3(side * (width * 0.5 - 0.005 * s), wall_h * 0.15, 3.0 * s - i * seg_len * 0.5),
-				Vector3(0.02 * s, wall_h * 0.06, seg_len * 0.12), theme.accent, false)
-	# Achterwand
-	_box(Vector3(0, height * 0.5, 3.1 * s), Vector3(width, height, 0.2 * s), theme.wall)
-	if def.get("indoor", true):
-		var ceiling := _box(Vector3(0, height + 0.1 * s, mid_z), Vector3(width + 0.4 * s, 0.2 * s, total_len), theme.wall)
+		_box(Vector3(side * (w * 0.5 - 0.25 * s), 0.003 * s, mid), Vector3(0.05 * s, 0.006 * s, length),
+			Color(0.55, 0.55, 0.6), false)
+	# Muren
+	for side in [-1.0, 1.0]:
+		_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 0.5, mid), Vector3(0.2 * s, h, length), theme.wall)
+		# Neonstrip onderlangs de muur: links blauw, rechts oranje.
+		_neon_box(Vector3(side * (w * 0.5 - 0.01 * s), 0.12 * s, mid), Vector3(0.03 * s, 0.03 * s, length),
+			BLUE if side < 0 else ORANGE, 1.6)
+	if indoor:
+		var ceiling := _box(Vector3(0, h + 0.1 * s, mid), Vector3(w + 0.4 * s, 0.2 * s, length), theme.wall)
 		(ceiling.get_child(1) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# Lampen
-		for i in int(total_len / seg_len):
-			var lamp := OmniLight3D.new()
-			lamp.position = Vector3(0, height * 0.85, -i * seg_len)
-			lamp.omni_range = seg_len * 0.9
-			lamp.light_energy = 1.2
-			add_child(lamp)
 	else:
-		# Onzichtbare grens boven de muren zodat je de route niet afsnijdt.
+		# Onzichtbare grens zodat je de route niet over de muren afsnijdt.
 		for side in [-1.0, 1.0]:
-			_invisible_box(Vector3(side * (width * 0.5 + 0.1 * s), height * 2.0, mid_z), Vector3(0.2 * s, height * 2.0, total_len))
-		_invisible_box(Vector3(0, height * 3.0, mid_z), Vector3(width, 0.2 * s, total_len))
-		# Decor buiten de gang, voor diepte.
-		var deco_rng := RandomNumberGenerator.new()
-		deco_rng.seed = rng.seed + 1
-		for i in int(total_len / (seg_len * 0.4)):
-			var side := -1.0 if i % 2 == 0 else 1.0
-			var h := deco_rng.randf_range(1.0, 4.0) * height
-			var w := deco_rng.randf_range(0.5, 1.5) * width
-			_box(Vector3(side * (width * 0.5 + w * 0.5 + deco_rng.randf_range(1.0, 6.0) * s), h * 0.5,
-				3.0 * s - i * seg_len * 0.4), Vector3(w, h, w), theme.wall.darkened(deco_rng.randf_range(0.0, 0.3)))
-		_box(Vector3(0, -0.3 * s, mid_z), Vector3(width * 30.0, 0.2 * s, total_len * 1.5), theme.floor_b.darkened(0.1))
+			_invisible_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 2.0, mid), Vector3(0.2 * s, h * 2.0, length))
+		_invisible_box(Vector3(0, h * 3.0, mid), Vector3(w, 0.2 * s, length))
+	# Lampen om en om links/rechts, kleuren wisselen (blauw / oranje / soms geel).
+	var n_lamps := maxi(1, int(round(length / (seg_len * 0.5))))
+	for i in n_lamps:
+		var lz := z0 - (i + 0.5) * length / n_lamps
+		var side := -1.0 if _lamp_index % 2 == 0 else 1.0
+		var col := BLUE
+		match _lamp_index % 5:
+			1, 3:
+				col = ORANGE
+			4:
+				col = YELLOW if rng.randf() < 0.5 else BLUE
+		_lamp(Vector3(side * (w * 0.5 - 0.05 * s), h * 0.8, lz), col, h)
+		_lamp_index += 1
+
+
+## Overgang tussen twee segmenten met een ander formaat: dichtmaken met panelen.
+func _transition(z: float, w1: float, h1: float, w2: float, h2: float) -> void:
+	var t := 0.2 * s
+	if not is_equal_approx(w1, w2):
+		var wmin := minf(w1, w2)
+		var wmax := maxf(w1, w2)
+		var hmax := maxf(h1, h2)
+		for side in [-1.0, 1.0]:
+			_box(Vector3(side * (wmin + wmax) * 0.25, hmax * 0.5, z), Vector3((wmax - wmin) * 0.5 + 0.2 * s, hmax, t), theme.wall)
+			_neon_box(Vector3(side * wmin * 0.5, hmax * 0.5, z), Vector3(0.04 * s, hmax, t * 1.2), YELLOW, 1.2, false)
+	if indoor and not is_equal_approx(h1, h2):
+		var hmin := minf(h1, h2)
+		var hmax2 := maxf(h1, h2)
+		var w := minf(w1, w2)
+		_box(Vector3(0, (hmin + hmax2) * 0.5, z), Vector3(w + 0.4 * s, hmax2 - hmin, t), theme.wall)
+		_neon_box(Vector3(0, hmin, z), Vector3(w, 0.04 * s, t * 1.2), YELLOW, 1.2, false)
+
+
+func _lamp(pos: Vector3, col: Color, h: float) -> void:
+	var light := OmniLight3D.new()
+	light.position = pos + Vector3(-signf(pos.x) * 0.3 * s, -0.1 * s, 0)
+	light.light_color = col
+	light.light_energy = 2.8
+	light.omni_range = maxf(h * 1.3, 2.5 * s)
+	light.omni_attenuation = 1.4
+	light.shadow_enabled = false
+	add_child(light)
+	_neon_box(pos, Vector3(0.06 * s, 0.08 * s, 0.6 * s), col, 4.0, false)
+
+
+func _outdoor_scenery(total_len: float) -> void:
+	# Donkere gebouwen met verlichte ramen langs de route.
+	var deco := RandomNumberGenerator.new()
+	deco.seed = rng.seed + 1
+	var z := 3.0 * s
+	while z > -total_len:
+		for side in [-1.0, 1.0]:
+			var bw := deco.randf_range(0.6, 1.6) * base_width
+			var bh := deco.randf_range(1.2, 4.0) * base_height
+			var gap := deco.randf_range(1.5, 8.0) * s
+			var x: float = side * (base_width * 0.8 + bw * 0.5 + gap)
+			_box(Vector3(x, bh * 0.5, z), Vector3(bw, bh, bw), theme.wall.darkened(deco.randf_range(0.2, 0.5)), false)
+			var face_x: float = x - side * (bw * 0.5 + 0.01 * s)
+			for k in deco.randi_range(2, 7):
+				var wy := deco.randf_range(0.1, 0.9) * bh
+				var wz := z + deco.randf_range(-0.4, 0.4) * bw
+				var c := YELLOW if deco.randf() < 0.5 else (ORANGE if deco.randf() < 0.6 else BLUE)
+				_neon_box(Vector3(face_x, wy, wz), Vector3(0.02 * s, 0.35 * s, 0.25 * s), c.darkened(0.2), 1.5, false)
+		z -= deco.randf_range(0.5, 1.0) * base_width * 1.6
+	_box(Vector3(0, -0.3 * s, -total_len * 0.5), Vector3(base_width * 40.0, 0.2 * s, total_len * 1.6),
+		theme.floor_b.darkened(0.3), false)
 
 
 func _add_checkpoint(z: float, index: int) -> void:
-	checkpoints.append(Transform3D(Basis.IDENTITY, Vector3(0, 0.15 * s, z)))
+	checkpoints.append(Transform3D(Basis.IDENTITY, Vector3(0, 0.15 * s, z - 0.6 * s)))
 	var area := Area3D.new()
 	area.position = Vector3(0, height * 0.5, z)
 	area.monitorable = false
@@ -149,10 +251,13 @@ func _add_checkpoint(z: float, index: int) -> void:
 func _add_finish(z: float) -> void:
 	var post_w := 0.25 * s
 	for i in 8:
-		var col := Color.WHITE if i % 2 == 0 else Color(0.1, 0.1, 0.1)
+		var col := YELLOW if i % 2 == 0 else Color(0.05, 0.05, 0.06)
 		var y := (i + 0.5) * height / 8.0
-		_box(Vector3(-width * 0.5 + post_w * 0.5, y, z), Vector3(post_w, height / 8.0, post_w), col, false)
-		_box(Vector3(width * 0.5 - post_w * 0.5, y, z), Vector3(post_w, height / 8.0, post_w), col, false)
+		for side in [-1.0, 1.0]:
+			if i % 2 == 0:
+				_neon_box(Vector3(side * (width * 0.5 - post_w * 0.5), y, z), Vector3(post_w, height / 8.0, post_w), col, 2.0, false)
+			else:
+				_box(Vector3(side * (width * 0.5 - post_w * 0.5), y, z), Vector3(post_w, height / 8.0, post_w), col, false)
 	var area := Area3D.new()
 	area.position = Vector3(0, height * 0.5, z)
 	area.monitorable = false
@@ -165,14 +270,15 @@ func _add_finish(z: float) -> void:
 	area.body_entered.connect(func(body: Node3D) -> void:
 		if body is Drone:
 			finished.emit())
-	# Eindmuur na de finish
 	_box(Vector3(0, height * 0.5, z - 5.5 * s), Vector3(width, height, 0.2 * s), theme.wall)
 
 
+# ------------------------------------------------------------------ obstakels
+
 func _add_obstacle(kind: String, z: float) -> void:
 	match kind:
-		"gate":
-			_gate(z)
+		"window":
+			_window_wall(z)
 		"bar":
 			_bar(z)
 		"pillars":
@@ -183,20 +289,78 @@ func _add_obstacle(kind: String, z: float) -> void:
 			_tunnel(z)
 		"spinner":
 			_spinner(z)
+		"race_gate":
+			_race_gate(z, 1.0)
+			_race_gate(z - seg_len * 0.3, 1.0)
+		"slalom":
+			_slalom(z)
+		"split_s":
+			_split_s(z)
+		"ladder":
+			_ladder(z)
 
 
 ## Muur over de hele gang met een raam erin. Je moet erdoor.
-func _gate(z: float) -> void:
-	var hw := rng.randf_range(0.8, 1.3) * s
-	var hh := rng.randf_range(0.7, 1.1) * s
+func _window_wall(z: float) -> void:
+	var hw := rng.randf_range(0.9, 1.5) * s
+	var hh := rng.randf_range(0.8, 1.2) * s
 	var cx := rng.randf_range(-width * 0.5 + hw * 0.5 + 0.2 * s, width * 0.5 - hw * 0.5 - 0.2 * s)
 	var cy := rng.randf_range(hh * 0.5 + 0.2 * s, height - hh * 0.5 - 0.2 * s)
 	var t := 0.15 * s
 	_wall_with_hole(z, Vector2(cx, cy), Vector2(hw, hh), t, theme.obstacle)
-	# Kleine ramen zijn meer punten waard.
 	var pts := int(600.0 / (hw * hh / (s * s)))
-	_gap("Window Shopping" if hw * hh > 1.0 * s * s else "Thread the Needle", clampi(pts, 400, 900),
+	_gap("Window Shopping" if hw * hh > 1.2 * s * s else "Thread the Needle", clampi(pts, 400, 900),
 		Vector3(cx, cy, z), Vector3(hw * 0.9, hh * 0.9, t * 3.0))
+
+
+## Losse race-gate (vierkant neon frame) ergens in de gang. Blokkeert de gang niet.
+func _race_gate(z: float, size_mult: float) -> void:
+	var gw := rng.randf_range(1.0, 1.4) * s * size_mult
+	var gh := gw * rng.randf_range(0.8, 1.0)
+	var cx := rng.randf_range(-width * 0.5 + gw * 0.5 + 0.3 * s, width * 0.5 - gw * 0.5 - 0.3 * s)
+	var cy := rng.randf_range(gh * 0.5 + 0.15 * s, height - gh * 0.5 - 0.2 * s)
+	var col := BLUE if rng.randf() < 0.6 else (ORANGE if rng.randf() < 0.75 else YELLOW)
+	_gate_frame(Vector3(cx, cy, z), Vector2(gw, gh), col)
+	_gap("Gate", 300, Vector3(cx, cy, z), Vector3(gw * 0.85, gh * 0.85, 0.3 * s))
+
+
+## Drie gates zigzag: links, rechts, links (of andersom).
+func _slalom(z: float) -> void:
+	var gw := 1.1 * s
+	var side := -1.0 if rng.randf() < 0.5 else 1.0
+	for i in 3:
+		var cx := side * (width * 0.5 - gw * 0.5 - 0.4 * s) * 0.75
+		var cy := rng.randf_range(0.35, 0.6) * height
+		var gz := z + seg_len * 0.3 - i * seg_len * 0.3
+		_gate_frame(Vector3(cx, cy, gz), Vector2(gw, gw), [BLUE, ORANGE, BLUE][i])
+		_gap("Slalom", 350, Vector3(cx, cy, gz), Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
+		side = -side
+
+
+## Split-S: hoge gate, daarna meteen een lage gate (duiken!).
+func _split_s(z: float) -> void:
+	var gw := 1.2 * s
+	var cx := rng.randf_range(-width * 0.2, width * 0.2)
+	var hi_y := height - gw * 0.5 - 0.2 * s
+	var lo_y := gw * 0.5 + 0.15 * s
+	_gate_frame(Vector3(cx, hi_y, z + seg_len * 0.15), Vector2(gw, gw), ORANGE)
+	_gate_frame(Vector3(cx, lo_y, z - seg_len * 0.2), Vector2(gw, gw), YELLOW)
+	_gap("Split-S High", 350, Vector3(cx, hi_y, z + seg_len * 0.15), Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
+	_gap("Split-S Dive", 500, Vector3(cx, lo_y, z - seg_len * 0.2), Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
+	# Balk ertussen dwingt je over de top.
+	_box(Vector3(cx, height * 0.5, z), Vector3(gw * 1.6, 0.15 * s, 0.15 * s), theme.obstacle)
+
+
+## Twee gates boven elkaar in één wand: kies hoog of laag.
+func _ladder(z: float) -> void:
+	var gw := 1.1 * s
+	var cx := rng.randf_range(-width * 0.5 + gw, width * 0.5 - gw)
+	var lo := Vector2(cx, gw * 0.5 + 0.15 * s)
+	var hi := Vector2(cx, minf(height - gw * 0.5 - 0.2 * s, lo.y + gw * 1.5))
+	_gate_frame(Vector3(lo.x, lo.y, z), Vector2(gw, gw), BLUE)
+	_gate_frame(Vector3(hi.x, hi.y, z), Vector2(gw, gw), ORANGE)
+	_gap("Low Road", 300, Vector3(lo.x, lo.y, z), Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
+	_gap("High Road", 400, Vector3(hi.x, hi.y, z), Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
 
 
 ## Horizontale balk: erover of eronder (onder = gap).
@@ -204,17 +368,21 @@ func _bar(z: float) -> void:
 	var y := rng.randf_range(0.35, 0.6) * height
 	var t := 0.18 * s
 	_box(Vector3(0, y, z), Vector3(width, t, t), theme.obstacle)
+	_neon_box(Vector3(0, y - t * 0.5, z + t * 0.5), Vector3(width, 0.03 * s, 0.03 * s), ORANGE, 2.0, false)
 	_gap("Limbo", 450, Vector3(0, (y - t * 0.5) * 0.5, z), Vector3(width * 0.95, y - t * 0.5, t * 3.0))
 
 
 ## Een paar pilaren om omheen te slalommen.
 func _pillars(z: float) -> void:
-	var n := rng.randi_range(3, 5)
+	var n := rng.randi_range(3, 6)
 	for i in n:
 		var r := rng.randf_range(0.12, 0.25) * s
 		var x := rng.randf_range(-width * 0.5 + r + 0.3 * s, width * 0.5 - r - 0.3 * s)
 		var pz := z + rng.randf_range(-seg_len * 0.3, seg_len * 0.3)
 		_cylinder(Vector3(x, height * 0.5, pz), r, height, theme.obstacle)
+		# Neonring rond de pilaar
+		_neon_box(Vector3(x, height * 0.35, pz), Vector3(r * 2.1, 0.04 * s, r * 2.1),
+			BLUE if i % 2 == 0 else ORANGE, 2.0, false)
 
 
 ## Tafel / brug: optioneel eronder door voor punten.
@@ -225,19 +393,20 @@ func _table(z: float) -> void:
 	var cx := rng.randf_range(-width * 0.5 + tw * 0.5, width * 0.5 - tw * 0.5)
 	var top_t := 0.06 * s
 	_box(Vector3(cx, ty, z), Vector3(tw, top_t, td), theme.obstacle)
+	_neon_box(Vector3(cx, ty - top_t * 0.6, z + td * 0.5), Vector3(tw, 0.03 * s, 0.03 * s), YELLOW, 1.8, false)
 	var leg := 0.06 * s
 	for lx in [-1.0, 1.0]:
 		for lz in [-1.0, 1.0]:
 			_box(Vector3(cx + lx * (tw * 0.5 - leg), ty * 0.5, z + lz * (td * 0.5 - leg)),
-				Vector3(leg, ty, leg), theme.accent)
-	var gap_name := "Under the Table" if def.get("indoor", true) else "Under the Bridge"
+				Vector3(leg, ty, leg), theme.wall)
+	var gap_name := "Under the Table" if indoor else "Under the Bridge"
 	_gap(gap_name, 550, Vector3(cx, ty * 0.45, z), Vector3(tw - leg * 2.5, ty * 0.85, td))
 
 
-## Optionele tunnel naast de route.
+## Tunnel aan de zijkant: ruim genoeg om met snelheid doorheen te knallen.
 func _tunnel(z: float) -> void:
-	var tw := 0.9 * s
-	var th := 0.8 * s
+	var tw := 1.7 * s
+	var th := minf(1.4 * s, height * 0.6)
 	var tl := rng.randf_range(3.0, 5.0) * s
 	var cx := (width * 0.5 - tw * 0.5 - 0.15 * s) * (-1.0 if rng.randf() < 0.5 else 1.0)
 	var cy := th * 0.5 + 0.05 * s
@@ -245,6 +414,15 @@ func _tunnel(z: float) -> void:
 	_box(Vector3(cx, cy + th * 0.5 + t * 0.5, z), Vector3(tw + t * 2.0, t, tl), theme.obstacle)
 	_box(Vector3(cx - tw * 0.5 - t * 0.5, cy, z), Vector3(t, th, tl), theme.obstacle)
 	_box(Vector3(cx + tw * 0.5 + t * 0.5, cy, z), Vector3(t, th, tl), theme.obstacle)
+	# Neon-ingang en lichtjes binnenin.
+	_gate_frame(Vector3(cx, cy, z + tl * 0.5), Vector2(tw, th), ORANGE, false)
+	_gate_frame(Vector3(cx, cy, z - tl * 0.5), Vector2(tw, th), BLUE, false)
+	var light := OmniLight3D.new()
+	light.position = Vector3(cx, cy + th * 0.3, z)
+	light.light_color = ORANGE
+	light.light_energy = 1.5
+	light.omni_range = tl * 0.7
+	add_child(light)
 	_gap("Tunnel Vision", 650, Vector3(cx, cy, z), Vector3(tw * 0.9, th * 0.9, tl))
 
 
@@ -267,7 +445,7 @@ func _spinner(z: float) -> void:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = box.size
-		bm.material = _mat(theme.accent)
+		bm.material = _neon(ORANGE, 1.5)
 		mi.mesh = bm
 		mi.rotation.z = angle
 		body.add_child(mi)
@@ -288,29 +466,62 @@ func _wall_with_hole(z: float, c: Vector2, size: Vector2, t: float, col: Color) 
 	_box(Vector3((x1 + right) * 0.5, height * 0.5, z), Vector3(right - x1, height, t), col)
 	_box(Vector3(c.x, y0 * 0.5, z), Vector3(size.x, y0, t), col)
 	_box(Vector3(c.x, (y1 + height) * 0.5, z), Vector3(size.x, height - y1, t), col)
-	# Rand om het raam
-	var f := 0.04 * s
-	_box(Vector3(c.x, y0, z), Vector3(size.x, f, t * 1.4), theme.accent, false)
-	_box(Vector3(c.x, y1, z), Vector3(size.x, f, t * 1.4), theme.accent, false)
-	_box(Vector3(x0, c.y, z), Vector3(f, size.y, t * 1.4), theme.accent, false)
-	_box(Vector3(x1, c.y, z), Vector3(f, size.y, t * 1.4), theme.accent, false)
+	_gate_frame(Vector3(c.x, c.y, z), size, YELLOW, false)
+
+
+## Neon frame (4 balken). collide = false voor alleen visueel.
+func _gate_frame(center: Vector3, size: Vector2, col: Color, collide: bool = true) -> void:
+	var b := 0.07 * s
+	var d := 0.07 * s
+	var pieces := [
+		[Vector3(0, size.y * 0.5 + b * 0.5, 0), Vector3(size.x + b * 2.0, b, d)],
+		[Vector3(0, -size.y * 0.5 - b * 0.5, 0), Vector3(size.x + b * 2.0, b, d)],
+		[Vector3(-size.x * 0.5 - b * 0.5, 0, 0), Vector3(b, size.y, d)],
+		[Vector3(size.x * 0.5 + b * 0.5, 0, 0), Vector3(b, size.y, d)],
+	]
+	for p in pieces:
+		_neon_box(center + p[0], p[1], col, 2.6, collide)
+	# Pootje naar de grond als de gate zweeft (alleen bij losse gates).
+	if collide and center.y - size.y * 0.5 - b > 0.05 * s:
+		var foot_h := center.y - size.y * 0.5 - b
+		_box(Vector3(center.x, foot_h * 0.5, center.z), Vector3(b * 0.6, foot_h, b * 0.6), theme.obstacle)
+
+
+func _neon_frame_flat(center: Vector3, size: float, col: Color) -> void:
+	var b := 0.04 * s
+	_neon_box(center + Vector3(0, 0, size * 0.5), Vector3(size, b * 0.3, b), col, 2.0, false)
+	_neon_box(center + Vector3(0, 0, -size * 0.5), Vector3(size, b * 0.3, b), col, 2.0, false)
+	_neon_box(center + Vector3(size * 0.5, 0, 0), Vector3(b, b * 0.3, size), col, 2.0, false)
+	_neon_box(center + Vector3(-size * 0.5, 0, 0), Vector3(b, b * 0.3, size), col, 2.0, false)
 
 
 func _gap(gap_name: String, pts: int, pos: Vector3, size: Vector3) -> void:
 	var g := GapZone.new()
 	g.position = pos
 	add_child(g)
-	g.setup(gap_name, pts, size)
+	g.setup(gap_name, pts, size, false)
 	g.gap_cleared.connect(func(n: String, p: int) -> void: gap_cleared.emit(n, p))
 
 
 func _box(pos: Vector3, size: Vector3, col: Color, collide: bool = true) -> Node3D:
+	return _mesh_box(pos, size, _mat(col), collide)
+
+
+func _neon_box(pos: Vector3, size: Vector3, col: Color, energy: float, collide: bool = false) -> Node3D:
+	var n := _mesh_box(pos, size, _neon(col, energy), collide)
+	var mi := (n.get_child(1) if collide else n) as MeshInstance3D
+	if mi != null:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n
+
+
+func _mesh_box(pos: Vector3, size: Vector3, mat: Material, collide: bool) -> Node3D:
 	if size.x <= 0.001 or size.y <= 0.001 or size.z <= 0.001:
 		return Node3D.new()
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
-	bm.material = _mat(col)
+	bm.material = mat
 	mi.mesh = bm
 	if not collide:
 		mi.position = pos
@@ -353,6 +564,7 @@ func _cylinder(pos: Vector3, r: float, h: float, col: Color) -> void:
 	cm.top_radius = r
 	cm.bottom_radius = r
 	cm.height = h
+	cm.radial_segments = 12
 	cm.material = _mat(col)
 	mi.mesh = cm
 	body.add_child(mi)
@@ -364,6 +576,19 @@ func _mat(col: Color) -> StandardMaterial3D:
 	if not _mats.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
-		m.roughness = 0.85
+		m.roughness = 0.7
+		m.metallic_specular = 0.6
+		_mats[key] = m
+	return _mats[key]
+
+
+func _neon(col: Color, energy: float) -> StandardMaterial3D:
+	var key := "neon_%s_%.2f" % [col.to_html(), energy]
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = energy * 0.55  # niet te fel, anders wordt neon wit
 		_mats[key] = m
 	return _mats[key]

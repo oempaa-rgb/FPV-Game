@@ -15,9 +15,12 @@ Een arcade FPV-dronegame in **Godot 4.6**. Je vliegt door lineaire levels vol ob
 | Roll | rechter stick links/rechts | rechter stick links/rechts | ← / → |
 | Reset naar checkpoint | – | Y | R |
 | Level herstarten | | | Backspace |
+| Pixelgrootte wisselen | | | F2 |
 | Menu | | | Esc |
 
-**Armen:** zet de throttle helemaal omlaag. Dat moet ook na elke crash of reset.
+**Armen:** zet de throttle helemaal omlaag. Dat moet ook na een reset naar een checkpoint.
+
+**Crash recovery staat aan:** na een harde klap zet de drone zichzelf kort recht en vlieg je door (je combo ben je wel kwijt). Lig je op je kop op de grond, geef dan gas: turtle mode draait je om.
 
 De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV-quad. Rates (Betaflight "Actual") stel je in op het calibratiescherm.
 
@@ -32,7 +35,7 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 ## Gameplay
 - **Tricks:** Front Flip, Back Flip, Power Loop (langzame back flip met gas), Roll, Barrel Roll (roll met snelheid), 360 Yaw, Corkscrew (flip + roll tegelijk).
 - **Doorlopende tricks:** Ground Skim, Wall Ride, Ceiling Rub (rakelings langs vloer, muur of plafond met snelheid), Inverted (ondersteboven vliegen).
-- **Gaps:** gele zones, bijvoorbeeld Window Shopping, Thread the Needle, Limbo, Under the Table, Tunnel Vision, Blender.
+- **Gates & gaps:** losse neon race-gates, Slalom (3 gates zigzag), Split-S (hoog en dan duiken), High/Low Road, Window Shopping, Thread the Needle, Limbo, Under the Table, Tunnel Vision, Blender.
 - **Combo:** elke trick verhoogt de multiplier. Binnen 2,5 s een nieuwe trick doen houdt de combo levend. Dezelfde trick herhalen levert steeds minder op. Een crash kost je de hele combo.
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
 
@@ -58,6 +61,11 @@ scripts/
   ```bash
   godot --headless --path . -- --smoke
   ```
+
+## Look
+- De 3D-wereld wordt op lage resolutie gerenderd en scherp uitvergroot (pixel-look), met kleurstappen en dither (`shaders/pixel_post.gdshader`). F2 wisselt de pixelgrootte (1 = scherp).
+- Late-night sfeer: donkere ruimtes, neon in blauw/oranje/geel, nachtmist en gloeiend stof/vuurvliegjes (60% blauw, 30% oranje, 10% geel).
+- Elk segment van een level heeft een eigen formaat: smalle gangen en brede, hoge hallen wisselen elkaar af.
 
 ## Volgende stappen (ideeën)
 - Fisheye-shader voor een echte FPV-cameralook

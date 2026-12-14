@@ -67,13 +67,14 @@ func drag() -> float:
 
 ## Hoe snel de motoren op throttle reageren (1/s).
 func motor_response() -> float:
-	return part("motors").response * part("props").response_mult
+	# Arcade: motoren spoelen veel sneller op dan echt, voor een "poppy" gevoel.
+	return part("motors").response * part("props").response_mult * 2.2
 
 
 ## Hoe strak de drone de gevraagde draaisnelheid volgt (1/s).
 ## Meer thrust per gewicht en grip = strakker.
 func angular_response() -> float:
-	return clampf(8.0 + 2.2 * twr(), 10.0, 40.0) * part("props").grip
+	return clampf(18.0 + 4.0 * twr(), 22.0, 70.0) * part("props").grip
 
 
 func crash_speed() -> float:
@@ -94,8 +95,8 @@ func battery_mah() -> float:
 
 ## Geschatte vliegtijd in seconden bij zweven.
 func est_flight_time_s() -> float:
-	var hover_out := pow(1.0 / maxf(twr(), 1.01), 2.0 / 3.0)
-	var amps := max_amps() * pow(hover_out, 1.5) + 0.3
+	var hover_out := pow(1.0 / maxf(twr(), 1.01), 1.0 / Drone.THRUST_EXPO)
+	var amps := max_amps() * pow(hover_out, Drone.THRUST_EXPO) + 0.3
 	return battery_mah() / amps * 3.6
 
 

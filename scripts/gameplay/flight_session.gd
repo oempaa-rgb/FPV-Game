@@ -1,11 +1,23 @@
 class_name FlightSession
-extends Node3D
+extends Node
 ## Eén run door een level: bouwt level + drone + HUD en regelt crash/reset/finish.
+##
+## De 3D-wereld wordt in een SubViewport op lage resolutie gerenderd en daarna
+## scherp uitvergroot (pixel-look), met een posterize/dither-shader erover.
+## De HUD blijft op volle resolutie.
 
 signal run_finished(result: Dictionary)
 signal quit_requested
 
-const CRASH_RESET_DELAY := 1.2
+const PIXEL_SHADER := preload("res://shaders/pixel_post.gdshader")
+const FIREFLY_SHADER := preload("res://shaders/firefly.gdshader")
+
+## Vuurvliegjes/stof: 60% blauw, 30% oranje, 10% fel geel.
+const DUST_COLORS := [
+	[0.0, Color(0.25, 0.55, 1.0)],
+	[0.6, Color(1.0, 0.45, 0.12)],
+	[0.9, Color(1.0, 0.92, 0.25)],
+]
 
 var level_def: Dictionary
 var build: DroneBuild
@@ -14,6 +26,11 @@ var drone: Drone
 var hud: HUD
 var combo: ComboSystem
 var tricks: TrickDetector
+
+var world: Node3D
+var view_container: SubViewportContainer
+var viewport: SubViewport
+var dust: GPUParticles3D
 
 var run_time: float = 0.0
 var timer_running: bool = false
@@ -29,10 +46,11 @@ func setup(def: Dictionary, b: DroneBuild) -> void:
 
 
 func _ready() -> void:
+	_build_viewport()
 	_build_environment()
 
 	level = Level.new()
-	add_child(level)
+	world.add_child(level)
 	level.build(level_def)
 	level.finished.connect(_on_finished)
 	level.gap_cleared.connect(_on_gap)
@@ -40,11 +58,14 @@ func _ready() -> void:
 
 	drone = Drone.new()
 	drone.setup(build)
-	add_child(drone)
+	world.add_child(drone)
 	drone.global_transform = level.spawn_transform
 	drone.crashed.connect(_on_crash)
+	drone.recovered.connect(func(_k: String) -> void: hud.add_feed("Turtle mode"))
 	drone.armed_changed.connect(_on_armed_changed)
 	drone.camera.current = true
+
+	_build_dust()
 
 	combo = ComboSystem.new()
 	add_child(combo)
@@ -75,12 +96,14 @@ func _process(_delta: float) -> void:
 	hud.set_osd(drone)
 	hud.set_progress(level.progress(drone.global_position.z))
 
+	# Stofwolk beweegt mee met de drone (deeltjes zelf blijven in de wereld hangen).
+	dust.global_position = drone.global_position + drone.linear_velocity * 0.6
+
 	var reset := Calibration.reset_pressed()
 	if reset and not _reset_held and not done:
 		_reset_to_checkpoint()
 	_reset_held = reset
 
-	# Uit het level gevallen of ver weg geschoten: terug naar checkpoint.
 	if drone.global_position.y < -5.0 * level.s and not done:
 		_reset_to_checkpoint()
 
@@ -89,8 +112,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		quit_requested.emit()
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if (event as InputEventKey).physical_keycode == KEY_BACKSPACE:
-			_restart()
+		match (event as InputEventKey).physical_keycode:
+			KEY_BACKSPACE:
+				_restart()
+			KEY_F2:
+				GameState.pixel_size = GameState.pixel_size % 5 + 1
+				GameState.save_game()
+				_apply_pixel_size()
+				hud.add_feed("Pixelgrootte: %d" % GameState.pixel_size)
 
 
 func _on_armed_changed(is_armed: bool) -> void:
@@ -104,11 +133,7 @@ func _on_crash(impact: float) -> void:
 		return
 	crashes += 1
 	combo.bail()
-	hud.show_message("CRASH!  (%.0f km/h)" % (impact * 3.6), UI.BAD, CRASH_RESET_DELAY)
-	drone.input_enabled = false
-	await get_tree().create_timer(CRASH_RESET_DELAY).timeout
-	if not done and is_inside_tree():
-		_reset_to_checkpoint()
+	hud.show_message("CRASH!  (%.0f km/h)" % (impact * 3.6), UI.BAD, 0.9)
 
 
 func _reset_to_checkpoint() -> void:
@@ -138,7 +163,7 @@ func _on_gap(gap_name: String, points: int) -> void:
 
 func _on_combo_landed(points: int, entries: PackedStringArray) -> void:
 	if entries.size() >= 3:
-		hud.show_message("%d-trick combo!  +%d" % [entries.size(), points], Color("ffe066"), 1.2)
+		hud.show_message("%d-trick combo!  +%d" % [entries.size(), points], Color("ffd23f"), 1.2)
 
 
 func _on_combo_bailed(lost: int) -> void:
@@ -172,31 +197,137 @@ func _on_finished() -> void:
 	run_finished.emit(result)
 
 
+# ------------------------------------------------------------------ opbouw
+
+func _build_viewport() -> void:
+	view_container = SubViewportContainer.new()
+	view_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	view_container.stretch = true
+	view_container.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	view_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = PIXEL_SHADER
+	view_container.material = mat
+	add_child(view_container)
+
+	viewport = SubViewport.new()
+	viewport.msaa_3d = Viewport.MSAA_DISABLED
+	viewport.use_hdr_2d = false
+	viewport.positional_shadow_atlas_size = 1024
+	view_container.add_child(viewport)
+
+	world = Node3D.new()
+	viewport.add_child(world)
+	_apply_pixel_size()
+
+
+func _apply_pixel_size() -> void:
+	var px := clampi(GameState.pixel_size, 1, 6)
+	view_container.stretch_shrink = px
+	var mat := view_container.material as ShaderMaterial
+	mat.set_shader_parameter("pixel_size", float(px))
+	mat.set_shader_parameter("dither_strength", 0.0 if px == 1 else 0.55)
+	mat.set_shader_parameter("color_levels", 64.0 if px == 1 else 20.0)
+
+
 func _build_environment() -> void:
 	var th: Dictionary = Level.THEMES.get(level_def.get("theme", "home"), Level.THEMES["home"])
+	var s: float = level_def.get("scale", 1.0)
 	var env := Environment.new()
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = th.sky_top
 	sky_mat.sky_horizon_color = th.sky_horizon
 	sky_mat.ground_horizon_color = th.sky_horizon
-	sky_mat.ground_bottom_color = Color(0.25, 0.25, 0.28)
+	sky_mat.ground_bottom_color = Color(0.01, 0.01, 0.02)
+	sky_mat.sun_angle_max = 0.0
+	sky_mat.sky_energy_multiplier = 0.6
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 1.1 if level_def.get("indoor", true) else 0.8
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = th.ambient
+	env.ambient_light_energy = 1.6
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.1
+	# Neon-gloed
 	env.glow_enabled = true
-	env.glow_intensity = 0.4
-	env.ssao_enabled = true
+	env.glow_intensity = 0.9
+	env.glow_strength = 1.1
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 0.85
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	# Nachtmist
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = th.fog
+	env.fog_light_energy = 1.0
+	env.fog_density = 0.045 / s
+	env.fog_sky_affect = 0.6
 	var we := WorldEnvironment.new()
 	we.environment = env
-	add_child(we)
+	world.add_child(we)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55.0, 30.0, 0.0)
-	sun.light_energy = 1.1
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0 * float(level_def.get("scale", 1.0))
-	add_child(sun)
+	# Maanlicht: zwak en blauw.
+	var moon := DirectionalLight3D.new()
+	moon.rotation_degrees = Vector3(-50.0, 25.0, 0.0)
+	moon.light_color = Color(0.55, 0.65, 1.0)
+	moon.light_energy = 0.25
+	moon.shadow_enabled = true
+	moon.directional_shadow_max_distance = 40.0 * s
+	world.add_child(moon)
+
+
+func _build_dust() -> void:
+	var s: float = level.s
+	dust = GPUParticles3D.new()
+	dust.amount = 450
+	dust.lifetime = 5.0
+	dust.preprocess = 5.0
+	dust.local_coords = false
+	dust.fixed_fps = 30
+	dust.visibility_aabb = AABB(Vector3(-12, -6, -16) * s, Vector3(24, 12, 32) * s)
+
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(level.width * 0.6, level.height * 0.5, 8.0 * s)
+	pm.direction = Vector3.UP
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.02 * s
+	pm.initial_velocity_max = 0.12 * s
+	pm.gravity = Vector3(0, 0.04 * s, 0)  # stof stijgt langzaam op, als vonken
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 1.0
+	pm.turbulence_noise_scale = 2.0
+	pm.turbulence_influence_min = 0.02
+	pm.turbulence_influence_max = 0.08
+	pm.scale_min = 0.6
+	pm.scale_max = 1.4
+
+	# Kleurverdeling: constant gradient = willekeurige keuze per deeltje.
+	var g := Gradient.new()
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	g.offsets = PackedFloat32Array([DUST_COLORS[0][0], DUST_COLORS[1][0], DUST_COLORS[2][0]])
+	g.colors = PackedColorArray([DUST_COLORS[0][1], DUST_COLORS[1][1], DUST_COLORS[2][1]])
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_initial_ramp = gt
+
+	# Fade in/uit + lichte flikkering.
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.15, 0.4, 0.5, 0.6, 0.85, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.8),
+		Color(1, 1, 1, 0.35), Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0)])
+	var ft := GradientTexture1D.new()
+	ft.gradient = fade
+	pm.color_ramp = ft
+	dust.process_material = pm
+
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 0.022 * s
+	var mat := ShaderMaterial.new()
+	mat.shader = FIREFLY_SHADER
+	quad.material = mat
+	dust.draw_pass_1 = quad
+	world.add_child(dust)
+	dust.global_position = drone.global_position

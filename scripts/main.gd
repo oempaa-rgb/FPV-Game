@@ -1,16 +1,22 @@
 extends Node
 ## Schakelt tussen schermen: menu, garage, calibratie, vliegen, resultaat.
 ##
-## Start met `-- --smoke` (na de Godot-argumenten) voor een automatische testvlucht.
+## Start met `-- --smoke` (na de Godot-argumenten) voor een automatische testvlucht,
+## of `-- --shot=<map>` voor screenshots van een paar levels.
 
 var _current: Node
 var _last_level: String = ""
 
 
 func _ready() -> void:
-	if "--smoke" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if "--smoke" in args:
 		_smoke_test.call_deferred()
 		return
+	for a in args:
+		if a.begins_with("--shot="):
+			_screenshot_test.call_deferred(a.trim_prefix("--shot="))
+			return
 	show_menu()
 
 
@@ -94,4 +100,25 @@ func _smoke_test() -> void:
 	session.combo.land()
 	print("Eindscore: %d, crashes: %d" % [session.combo.score, session.crashes])
 	Calibration.override_sticks = {}
+	tree.quit()
+
+
+## Zet de drone op een paar plekken in een paar levels en slaat screenshots op (voor ontwikkeling).
+func _screenshot_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	var shots := [["t1_living", [0.5, 2.5, 5.5]], ["t1_garage", [3.5, 8.5]], ["t3_park", [2.5]]]
+	for shot in shots:
+		start_level(shot[0])
+		var session := _current as FlightSession
+		session.drone.freeze = true
+		for seg: float in shot[1]:
+			var lv := session.level
+			var z := -8.0 * lv.s - seg * lv.seg_len
+			session.drone.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, lv.base_height * 0.35, z))
+			await tree.create_timer(0.6).timeout
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image()
+			img.save_png("%s/%s_%d.png" % [dir, shot[0], int(seg * 10)])
+		print("screenshots %s" % shot[0])
 	tree.quit()
