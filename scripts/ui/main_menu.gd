@@ -9,6 +9,8 @@ signal open_calibration
 signal open_school
 signal open_settings
 signal open_bando
+signal open_free
+signal open_scores
 
 var showroom: DroneShowroom
 
@@ -20,6 +22,8 @@ func _ready() -> void:
 
 	showroom = DroneShowroom.new()
 	showroom.view_offset = 0.05
+	showroom.interactive = true
+	showroom.day = GameState.day_mode
 	add_child(showroom)
 	showroom.set_build(build)
 	_vignette()
@@ -58,13 +62,11 @@ func _ready() -> void:
 	_accent_button(school, UI.BLUE, false)
 	school.disabled = err != ""
 	left.add_child(school)
-	var bbest: int = GameState.best_scores.get("bando", 0)
-	var bando := UI.button("🏭  BANDO  ·  vrij vliegen" + ("   (best %d)" % bbest if bbest > 0 else ""),
-		func() -> void: open_bando.emit(), 20)
-	_accent_button(bando, Color("c25bff"), false)
-	bando.disabled = err != ""
-	bando.tooltip_text = "Verlaten fabrieksterrein: 3 minuten vrij vliegen, vogels, gaten en tricks"
-	left.add_child(bando)
+	var free := UI.button("🌍  VRIJ VLIEGEN  ·  bando, school, utopia…", func() -> void: open_free.emit(), 19)
+	_accent_button(free, Color("c25bff"), false)
+	free.disabled = err != ""
+	free.tooltip_text = "Open maps zonder tijd en zonder lege accu. Met een race-optie per map."
+	left.add_child(free)
 	left.add_child(UI.button("GARAGE  ·  drone bouwen", func() -> void: open_garage.emit(), 22))
 	var row := UI.hbox(8)
 	var cal := UI.button("ZENDER", func() -> void: open_calibration.emit(), 18)
@@ -75,6 +77,20 @@ func _ready() -> void:
 	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(st)
 	left.add_child(row)
+	var row2 := UI.hbox(8)
+	var sb := UI.button("🏆 SCOREBORD", func() -> void: open_scores.emit(), 18)
+	sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row2.add_child(sb)
+	var dn := UI.button("☀ DAG" if GameState.day_mode else "☾ NACHT", func() -> void: pass, 18)
+	dn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dn.tooltip_text = "Kies of je overdag of 's nachts vliegt"
+	dn.pressed.connect(func() -> void:
+		GameState.day_mode = not GameState.day_mode
+		GameState.save_game()
+		dn.text = "☀ DAG" if GameState.day_mode else "☾ NACHT"
+		showroom.set_day(GameState.day_mode))
+	row2.add_child(dn)
+	left.add_child(row2)
 	left.add_child(UI.button("AFSLUITEN", func() -> void: get_tree().quit(), 16))
 
 	var fill := Control.new()
@@ -106,6 +122,18 @@ func _ready() -> void:
 		for l in LevelDefs.for_tier(tier):
 			list.add_child(_level_card(l, unlocked))
 		list.add_child(_spacer(4))
+
+	# ---------- Midden onder: live sticks ----------
+	var sv := LiveSticks.new()
+	sv.showroom = showroom
+	sv.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	sv.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	sv.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	sv.offset_left = -170
+	sv.offset_right = 170
+	sv.offset_top = -196
+	sv.offset_bottom = -62
+	add_child(sv)
 
 	# ---------- Onder: besturing ----------
 	var hint := UI.label("Toetsenbord: W/S gas · A/D yaw · pijlen pitch/roll · R reset · Backspace herstart · F2 pixels · [ ] camerahoek · Esc menu", 14, UI.DIM, 4)
@@ -229,3 +257,47 @@ static func _spacer(h: float) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size.y = h
 	return c
+
+
+## Twee sticks (Mode 2) die live meebewegen, met in woorden wat de drone nu doet.
+class LiveSticks:
+	extends Control
+
+	var showroom: DroneShowroom
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(_d: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		if showroom == null:
+			return
+		var st: Dictionary = showroom.sticks
+		var font := ThemeDB.fallback_font
+		var w := size.x
+		var g := 70.0
+		var y0 := 8.0
+		var pos_l := Vector2(w * 0.5 - 90.0 - g * 0.5, y0)
+		var pos_r := Vector2(w * 0.5 + 90.0 - g * 0.5, y0)
+		_gimbal(pos_l, g, float(st.yaw), float(st.throttle) * 2.0 - 1.0, "GAS / YAW")
+		_gimbal(pos_r, g, float(st.roll), float(st.pitch), "PITCH / ROLL")
+		var txt := showroom.action_text()
+		if txt == "":
+			txt = "beweeg je sticks: de drone doet het voor"
+		var col := UI.ACCENT if showroom.active else UI.DIM
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 15).x
+		draw_string(font, Vector2((w - tw) * 0.5, y0 + g + 40.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)
+
+	func _gimbal(p: Vector2, g: float, x: float, y: float, title: String) -> void:
+		draw_rect(Rect2(p, Vector2(g, g)), Color(0, 0, 0, 0.45))
+		draw_rect(Rect2(p, Vector2(g, g)), Color(UI.BLUE, 0.7), false, 2.0)
+		draw_line(p + Vector2(g * 0.5, 4), p + Vector2(g * 0.5, g - 4), Color(1, 1, 1, 0.12))
+		draw_line(p + Vector2(4, g * 0.5), p + Vector2(g - 4, g * 0.5), Color(1, 1, 1, 0.12))
+		var c := p + Vector2(g * 0.5, g * 0.5) + Vector2(x, -y) * (g * 0.42)
+		draw_line(p + Vector2(g * 0.5, g * 0.5), c, Color(UI.ACCENT, 0.6), 2.0)
+		draw_circle(c, 6.0, UI.ACCENT)
+		var font := ThemeDB.fallback_font
+		var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, -1, 12).x
+		draw_string(font, p + Vector2((g - tw) * 0.5, g + 16.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UI.DIM)

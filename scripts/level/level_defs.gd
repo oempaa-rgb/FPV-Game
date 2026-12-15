@@ -49,11 +49,23 @@ const LEVELS: Array[Dictionary] = [
 
 ## Losse vlieg-maps (eigen knop in het menu, tellen niet mee voor tiers).
 const FREE_MAPS: Array[Dictionary] = [
-	{id = "bando", name = "BANDO: Verlaten Fabriek", tier = 1, seed = 13, segments = 0,
+	{id = "bando", name = "Bando: Verlaten Fabriek", icon = "🏭", color = Color("c25bff"), tier = 1, seed = 13, segments = 0,
 		scale = 1.0, scale_by_build = true, indoor = false, theme = "bando", goal = 15000, par = 0.0,
-		bando = true, open = true, time_limit = 180.0, fog_density = 0.012, moon = 0.55, bonus = true, free = true},
+		bando = true, open = true, fog_density = 0.010, moon = 0.55, bonus = true, free = true,
+		blurb = "Enorm fabrieksterrein: schoorstenen, mall, ingestorte brug, vliegtuigwrak, kantoortoren met 10 ramen boven elkaar, spoorwegemplacement en parkeergarage. Vogels en een grote zwerm."},
+	{id = "school", name = "School", icon = "🏫", color = Color("3fa9ff"), tier = 1, seed = 17, segments = 0,
+		scale = 1.0, scale_by_build = true, indoor = false, theme = "concrete", goal = 12000, par = 0.0,
+		map = "school", open = true, fog_density = 0.008, moon = 0.5, bonus = true, free = true,
+		blurb = "Schoolgebouw met lange gangen, klaslokalen, trappenhuis, gymzaal met basketbalring, aula en schoolplein met vlaggenmast. Op de gevel: een ramen-ladder."},
+	{id = "living", name = "Huiskamer", icon = "🛋", color = Color("ff7a3d"), tier = 1, seed = 19, segments = 0,
+		scale = 1.0, scale_by_build = true, indoor = true, theme = "home", goal = 8000, par = 0.0,
+		map = "living", open = true, fog_density = 0.01, moon = 0.2, bonus = true, free = true,
+		blurb = "Je eigen woonkamer en keuken vol race-gates: onder de bank, door de boekenkast, rond de lamp en door het kattenluik. Perfect voor een tinywhoop."},
+	{id = "utopia", name = "Utopia", icon = "🌅", color = Color("ffd23f"), tier = 1, seed = 23, segments = 0,
+		scale = 1.0, scale_by_build = true, indoor = false, theme = "park", goal = 15000, par = 0.0,
+		map = "utopia", open = true, fog_density = 0.004, moon = 0.5, bonus = true, free = true, time_of_day = "sunrise",
+		blurb = "Een lange vallei bij zonsopgang: meer, watervallen, rotsbogen, reuzenbomen en heel veel verschillende vogels: zwanen, papegaaien, adelaars, zwaluwen en flamingo's."},
 ]
-
 
 ## Alleen voor testen/screenshots (staan nergens in het menu).
 const DEBUG_LEVELS: Array[Dictionary] = [

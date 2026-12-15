@@ -5,6 +5,7 @@ extends Node
 ## of `-- --shot=<map>` voor screenshots van een paar levels.
 
 var _current: Node
+var _last_race: bool = false
 var _last_level: String = ""
 
 
@@ -20,6 +21,9 @@ func _ready() -> void:
 		if a.begins_with("--jungletest="):
 			_jungle_test.call_deferred(a.trim_prefix("--jungletest="))
 			return
+		if a.begins_with("--shotmap="):
+			var mp := a.trim_prefix("--shotmap=").split(":")
+			_map_shots.call_deferred(mp[0], mp[1], mp.size() > 2)
 		if a.begins_with("--shotbando="):
 			_bando_shots.call_deferred(a.trim_prefix("--shotbando="))
 			return
@@ -48,7 +52,22 @@ func show_menu() -> void:
 	m.open_school.connect(show_school)
 	m.open_settings.connect(show_settings)
 	m.open_bando.connect(func() -> void: start_level("bando"))
+	m.open_free.connect(show_free)
+	m.open_scores.connect(show_scores)
 	_swap(m)
+
+
+func show_free() -> void:
+	var f := FreeFlyScreen.new()
+	f.start_map.connect(func(id: String, race: bool) -> void: start_level(id, race))
+	f.back.connect(show_menu)
+	_swap(f)
+
+
+func show_scores() -> void:
+	var sb := ScoreBoard.new()
+	sb.back.connect(show_menu)
+	_swap(sb)
 
 
 func show_school() -> void:
@@ -90,7 +109,7 @@ func show_calibration() -> void:
 	_swap(c)
 
 
-func start_level(level_id: String) -> void:
+func start_level(level_id: String, race: bool = false) -> void:
 	var build := GameState.current_build()
 	if not build.is_valid():
 		show_garage()
@@ -99,19 +118,22 @@ func start_level(level_id: String) -> void:
 	var def := LevelDefs.get_level(level_id).duplicate()
 	if def.get("scale_by_build", false):
 		def.scale = TrickLessons.TIER_SCALE.get(build.tier(), 1.0)
+	def.race = race
+	_last_race = race
 	var session := FlightSession.new()
 	session.setup(def, build)
 	session.run_finished.connect(show_results)
-	session.quit_requested.connect(show_menu)
+	session.quit_requested.connect(show_free if def.get("free", false) else show_menu)
 	_swap(session)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
 
 func show_results(result: Dictionary) -> void:
-	var reward := GameState.record_result(result.level_id, result.score, result.finished)
+	var reward := GameState.record_result(result.level_id, result.score, result.finished,
+		{"time": result.get("time", 0.0), "crashes": result.get("crashes", 0)})
 	var r := ResultsScreen.new()
 	r.setup(result, reward)
-	r.retry.connect(func() -> void: start_level(_last_level))
+	r.retry.connect(func() -> void: start_level(_last_level, _last_race))
 	r.back_to_menu.connect(show_menu)
 	r.open_garage.connect(show_garage)
 	_swap(r)
@@ -180,6 +202,56 @@ func _trick_test() -> void:
 		print("%-14s -> %s %s" % [trick, "OK " if trick in seen else "MIS", seen])
 	print("lessen: %d, arena-nodes: %d" % [session.lesson_reps, session.level.get_child_count()])
 	Calibration.override_sticks = {}
+	tree.quit()
+
+
+## Screenshots van een vrije map (school/living/utopia). race = met race-gates.
+func _map_shots(id: String, dir: String, race: bool) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	start_level(id, race)
+	var session := _current as FlightSession
+	session.drone.freeze = true
+	var s := session.level.s
+	var views: Array = {
+		"school": [
+			["overview", Vector3(0, 25, 30), 0.0, -25.0], ["front", Vector3(-10, 5, -8), 20.0, 5.0],
+			["hall", Vector3(-33, 2, -33.5), -90.0, 0.0], ["class", Vector3(-15, 1.6, -27), 150.0, -5.0],
+			["gym", Vector3(46, 5, -12), 0.0, -10.0], ["tower", Vector3(-30, 8, -2), 30.0, 10.0],
+			["playground", Vector3(8, 5, 16), 20.0, -15.0],
+		],
+		"living": [
+			["start", Vector3(0, 0.6, 9.5), 0.0, -5.0], ["couch", Vector3(0.5, 0.25, 4.5), 180.0, 0.0],
+			["shelf", Vector3(1.2, 1.3, 6.0), -90.0, 0.0], ["fan", Vector3(-2, 1.4, 7), -20.0, 10.0],
+			["kitchen", Vector3(-3.2, 1.2, -1.0), -10.0, -10.0], ["catflap", Vector3(3.15, 0.3, -0.8), 0.0, 0.0],
+		],
+		"utopia": [
+			["start", Vector3(0, 3, 10), 0.0, 0.0], ["arch", Vector3(-14, 5, -45), 0.0, 0.0],
+			["temple", Vector3(20, 6, -100), 30.0, -5.0], ["lake", Vector3(0, 8, -130), 0.0, -10.0],
+			["falls", Vector3(0, 10, -235), 0.0, 5.0], ["behind", Vector3(-10, 4, -270), -90.0, 0.0],
+			["plateau", Vector3(0, 40, -290), 20.0, -10.0], ["tree", Vector3(-30, 33, -325), 0.0, 0.0],
+			["high", Vector3(0, 60, 0), 0.0, -15.0],
+		],
+	}.get(id, [])
+	for vw in views:
+		var b := Basis.from_euler(Vector3(deg_to_rad(vw[3]), deg_to_rad(vw[2]), 0))
+		session.drone.global_transform = Transform3D(b, vw[1] * s)
+		await tree.create_timer(0.7).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, vw[0]])
+	if session.level.bando.flocks.size() > 0:
+		for fi in range(0, session.level.bando.flocks.size(), 3):
+			var fl: BirdFlock = session.level.bando.flocks[fi]
+			var bd: Dictionary = fl.birds[0]
+			var bp: Vector3 = bd.pos
+			var bv: Vector3 = bd.vel
+			bv = bv.normalized() if bv.length() > 0.01 else Vector3.FORWARD
+			var cam := bp - bv * 2.5 * s * fl.bird_size / s + Vector3(0.6, 0.5, 0) * s * fl.bird_size / s
+			session.drone.global_transform = Transform3D(Basis.looking_at(bp - cam, Vector3.UP), cam)
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/bird_%s_%d.png" % [dir, fl.kind, fi])
+	print("%s: nodes %d, race gates %d, flocks %d, s %.2f" % [id, session.level.get_child_count(), session.level.race_gates.size(), session.level.bando.flocks.size(), s])
 	tree.quit()
 
 

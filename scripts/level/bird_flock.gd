@@ -6,7 +6,7 @@ extends Node3D
 ##
 ## Alle maten in wereld-eenheden (dus al met de levelschaal vermenigvuldigd).
 
-var kind: String = "crow"  # crow, gull, pigeon, starling
+var kind: String = "crow"  # crow, gull, pigeon, starling, swan, parrot, eagle, swallow, flamingo, dove
 var center := Vector3.ZERO
 var radius := Vector2(10, 10)  # x- en z-straal van het ovaal
 var height := Vector2(10, 14)  # min/max vlieghoogte
@@ -38,7 +38,8 @@ func _ready() -> void:
 		b.phase = _rng.randf() * TAU
 		b.u = float(i) / count * TAU + _rng.randf_range(-0.2, 0.2)
 		b.off = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1))
-		b.flap = _rng.randf_range(9.0, 13.0) if kind != "gull" else _rng.randf_range(5.0, 7.0)
+		var fr: Vector2 = _spec("flap", Vector2(9, 13))
+		b.flap = _rng.randf_range(fr.x, fr.y)
 		b.state = "perched" if perched and i < perch_points.size() else "fly"
 		if b.state == "perched":
 			b.pos = perch_points[i]
@@ -52,8 +53,36 @@ func _ready() -> void:
 		birds.append(b)
 
 
+## Per soort: lijf-grootte, spanwijdte, vleugelslag (min/max) en of hij zweeft.
+const SPECIES := {
+	"gull": {size = 1.4, span = 1.05, flap = Vector2(5, 7), glide = true},
+	"swan": {size = 2.0, span = 1.2, flap = Vector2(3.5, 4.5), glide = false, neck = 0.45},
+	"eagle": {size = 2.3, span = 1.5, flap = Vector2(2.5, 3.5), glide = true},
+	"parrot": {size = 0.9, span = 0.8, flap = Vector2(11, 14), glide = false},
+	"swallow": {size = 0.6, span = 1.0, flap = Vector2(14, 18), glide = false},
+	"flamingo": {size = 1.6, span = 1.0, flap = Vector2(4.5, 6), glide = false, neck = 0.6, legs = true},
+	"dove": {size = 0.9, span = 0.8, flap = Vector2(9, 12), glide = false},
+}
+
+
+func _spec(key: String, def: Variant) -> Variant:
+	return SPECIES.get(kind, {}).get(key, def)
+
+
 func _colors() -> Array:
 	match kind:
+		"swan":
+			return [Color(0.97, 0.97, 0.99), Color(0.9, 0.9, 0.93), Color(1.0, 0.45, 0.1)]
+		"eagle":
+			return [Color(0.32, 0.2, 0.1), Color(0.22, 0.14, 0.08), Color(1.0, 0.8, 0.1)]
+		"parrot":
+			return [Color(0.1, 0.75, 0.25), [Color(0.9, 0.12, 0.1), Color(0.1, 0.4, 1.0), Color(1.0, 0.8, 0.1)][_rng.randi() % 3], Color(1.0, 0.85, 0.2)]
+		"swallow":
+			return [Color(0.08, 0.12, 0.3), Color(0.05, 0.08, 0.22), Color(0.85, 0.35, 0.2)]
+		"flamingo":
+			return [Color(1.0, 0.5, 0.6), Color(1.0, 0.38, 0.5), Color(0.15, 0.12, 0.12)]
+		"dove":
+			return [Color(0.98, 0.98, 1.0), Color(0.88, 0.9, 0.95), Color(1.0, 0.7, 0.5)]
 		"gull":
 			return [Color(0.85, 0.86, 0.9), Color(0.35, 0.36, 0.4), Color(1.0, 0.75, 0.2)]
 		"pigeon":
@@ -112,7 +141,7 @@ func _eye_mat() -> StandardMaterial3D:
 
 func _make_bird() -> Dictionary:
 	var col: Array = _colors()
-	var S := bird_size * (1.4 if kind == "gull" else 1.0)
+	var S := bird_size * float(_spec("size", 1.0))
 	var root := Node3D.new()
 	var body := _mesh("sphere", Vector3(0.28, 0.24, 0.75) * S, col[0])
 	root.add_child(body)
@@ -137,7 +166,22 @@ func _make_bird() -> Dictionary:
 	tail.position = Vector3(0, 0.0, 0.45) * S
 	root.add_child(tail)
 	var wings: Array[Node3D] = []
-	var span := 0.75 if kind != "gull" else 1.05
+	var span: float = _spec("span", 0.75)
+	# Lange hals (zwaan, flamingo) en poten (flamingo) – steken naar voren/achteren
+	var neck: float = _spec("neck", 0.0)
+	if neck > 0.0:
+		var nk := _mesh("box", Vector3(0.07, 0.07, neck) * S, col[0])
+		nk.position = Vector3(0, 0.08, -0.38 - neck * 0.5) * S
+		root.add_child(nk)
+		head.position = Vector3(0, 0.1, -0.42 - neck) * S
+		beak.position = Vector3(0, 0.08, -0.58 - neck) * S
+		for c in root.get_children():
+			if c is MeshInstance3D and (c as MeshInstance3D).mesh is SphereMesh and c != body and c != head:
+				c.position.z -= neck * S
+	if _spec("legs", false):
+		var lg := _mesh("box", Vector3(0.04, 0.04, 0.7) * S, col[0].darkened(0.2))
+		lg.position = Vector3(0, -0.02, 0.7) * S
+		root.add_child(lg)
 	for side in [-1.0, 1.0]:
 		var pivot := Node3D.new()
 		pivot.position = Vector3(side * 0.1, 0.05, -0.05) * S
@@ -205,7 +249,7 @@ func _process(delta: float) -> void:
 		# Vleugels
 		var flap := 0.0
 		if flapping:
-			var glide := kind == "gull" and sin(_t * 0.7 + b.phase) > -0.2
+			var glide: bool = _spec("glide", false) and sin(_t * 0.7 + b.phase) > -0.2
 			if glide:
 				flap = deg_to_rad(8.0)
 			else:

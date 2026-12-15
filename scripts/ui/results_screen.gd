@@ -23,17 +23,24 @@ func _ready() -> void:
 	if reward.new_best:
 		vb.add_child(UI.label("Nieuw record!", 22, Color("ffe066")))
 	var reached: bool = reward.goal_reached
-	vb.add_child(UI.label("Doel %d: %s" % [level.goal, "gehaald ★" if reached else "niet gehaald"], 22,
-		UI.GOOD if reached else UI.BAD))
+	if result.get("race", false):
+		vb.add_child(UI.label("Race-tijd: %s" % UI.format_time(result.race_time), 30, UI.YELLOW))
+		var best: float = GameState.race_times.get(result.level_id, 0.0)
+		vb.add_child(UI.label("NIEUW RACE-RECORD!" if result.get("race_record", false) else "record: %s" % UI.format_time(best), 22,
+			Color("ffe066") if result.get("race_record", false) else UI.DIM))
+	elif not result.get("free", false):
+		vb.add_child(UI.label("Doel %d: %s" % [level.goal, "gehaald ★" if reached else "niet gehaald"], 22,
+			UI.GOOD if reached else UI.BAD))
 	vb.add_child(HSeparator.new())
 	var lines := [
-		"Tijd: %s  (par %s)" % [UI.format_time(result.time), UI.format_time(level.par)],
-		"Tijdbonus: +%d" % result.time_bonus,
-		"Zonder crash: +%d" % result.clean_bonus,
+		"Tijd: %s" % UI.format_time(result.time) + ("" if result.get("free", false) else "  (par %s)" % UI.format_time(level.par)),
 		"Crashes: %d" % result.crashes,
 		"Gaps: %d" % result.gaps,
 		"Beste combo: %d" % result.best_combo,
 	]
+	if not result.get("free", false):
+		lines.insert(1, "Tijdbonus: +%d" % result.time_bonus)
+		lines.insert(2, "Zonder crash: +%d" % result.clean_bonus)
 	for line: String in lines:
 		vb.add_child(UI.label(line, 20, UI.DIM))
 	vb.add_child(HSeparator.new())

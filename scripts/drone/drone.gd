@@ -138,7 +138,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	state.apply_central_force(-v * v.length() * _drag)
 
 	# --- Batterij ---
-	if armed:
+	if armed and not infinite_battery:
 		used_mah += (_max_amps * pow(motor_output, THRUST_EXPO) + 0.3) * dt / 3.6
 
 	# --- Turtle mode: op z'n kop op de grond + gas = omdraaien ---
@@ -186,6 +186,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 ## Geraakt door iets dat beweegt (steen van een aap…): telt als crash, met een duw.
 var last_hit: String = ""
+## Vrij vliegen: de accu raakt niet leeg.
+var infinite_battery: bool = false
 
 
 func hit(dir: Vector3, strength: float, what: String = "") -> void:

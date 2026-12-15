@@ -11,10 +11,10 @@ const JUNGLE_KINDS: Array[String] = [
 	"carnivore", "waterfall", "spider_web", "roots",
 ]
 
-const LEAF := Color("2a6e2e")
-const LEAF_DARK := Color("174a26")
+const LEAF := Color("3a9a32")
+const LEAF_DARK := Color("1f6e2a")
 const BARK := Color("3f2c1e")
-const MOSS := Color("2f5a22")
+const MOSS := Color("3f8a2a")
 const STONE := Color("4a4232")
 ## Kleurverdeling jungle: 60% groen, 30% oranje/bruin, 10% blauw.
 const LIME := Color(0.35, 1.0, 0.3)  # groen (60%)
@@ -33,7 +33,7 @@ func build(kind: String, z: float) -> void:
 
 ## Bladerbol (alleen beeld).
 func leaves(parent: Node3D, pos: Vector3, size: float) -> void:
-	part(parent, "sphere", pos, v(size, size * 0.55, 0), mat(pick([LEAF, LEAF_DARK, Color("3a7a2a")]), 0.9), v(0, rng.randf() * 180.0, 0), false)
+	part(parent, "sphere", pos, v(size, size * 0.55, 0), mat(pick([LEAF, LEAF_DARK, Color("5ab83a"), Color("2f8a2a")]), 0.9), v(0, rng.randf() * 180.0, 0), false)
 
 
 ## Holle buis langs lokale Z (midden = origin), gemaakt van latten met kiertjes ertussen.

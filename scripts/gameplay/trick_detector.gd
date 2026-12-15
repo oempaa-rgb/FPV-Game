@@ -19,6 +19,7 @@ const POINTS := {
 	"360 Yaw": 300,
 	"Corkscrew": 500,
 	"Split-S": 450,
+	"Reverse Split-S": 500,
 	"Matty Flip": 550,
 	"Juicy Flick": 350,
 	"Rubik's Cube": 700,
@@ -168,6 +169,16 @@ func _on_half(axis: int, sg: float, basis: Basis) -> void:
 				_give("Juicy Flick")
 				_halves.clear()
 				return
+	# Reverse Split-S: halve loop omhoog (op je kop, andere kant op) en dan een halve roll: hoger uit.
+	if axis == 2:
+		for e: Dictionary in _halves:
+			if int(e.axis) == 0 and float(e.sign) > 0.0 and _time - float(e.t) < 1.3:
+				var up_now := basis.y.y > 0.3
+				var hv := Vector3(drone.linear_velocity.x, 0, drone.linear_velocity.z)
+				if up_now and hv.length() > drone.build.size_m() * 6.0:
+					_give("Reverse Split-S")
+					_halves.clear()
+					return
 	# Pitch naar achteren (neus omhoog) = +X.
 	if axis == 0 and sg > 0.0:
 		var prev_roll: Dictionary = {}

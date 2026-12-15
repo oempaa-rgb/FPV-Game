@@ -42,6 +42,10 @@ func build_map() -> void:
 	_blimp()
 	_searchlights()
 	_rings()
+	_office_tower()
+	_rail_yard()
+	_parking_deck()
+	_south_lights()
 	_birds()
 	_scatter()
 
@@ -197,7 +201,7 @@ func window_wall(p0: Vector3, p1: Vector3, h: float, win_y: float, win_h: float,
 # =================================================================== terrein
 
 func _ground() -> void:
-	bx(L, v(0, -0.25, -85), v(200, 0.5, 210), mat(ASPHALT, 0.9))
+	bx(L, v(0, -0.25, -155), v(200, 0.5, 350), mat(ASPHALT, 0.9))
 	# Betonnen vlakken en gras/onkruid
 	for i in 30:
 		var c := v(rng.randf_range(-90, 90), 0.01, rng.randf_range(-180, 10))
@@ -213,7 +217,7 @@ func _ground() -> void:
 		part(L, "cyl", v(rng.randf_range(-85, 85), 0.03, rng.randf_range(-175, 5)), v(rng.randf_range(2, 7), 0.02, 0), puddle, Vector3.ZERO, false)
 	# Wegmarkering: hoofdweg van start naar achteren
 	var z := 6.0
-	while z > -180.0:
+	while z > -320.0:
 		bx(L, v(0, 0.02, z), v(0.25, 0.02, 2.5), neon(YELLOW, 0.5), Vector3.ZERO, false)
 		z -= 6.0
 	# Startplatform
@@ -228,14 +232,15 @@ func _perimeter() -> void:
 	var fence := glass(Color(0.4, 0.45, 0.5), 0.12)
 	var post := mat(STEEL)
 	for side in [-1.0, 1.0]:
-		bx(L, v(side * 95, 2, -85), v(0.1, 4, 200), fence)
-		bx(L, v(0, 2, -85 + side * 100), v(190, 4, 0.1), fence)
-		for k in 21:
+		bx(L, v(side * 95, 2, -155), v(0.1, 4, 340), fence)
+		bx(L, v(0, 2, -155 + side * 170), v(190, 4, 0.1), fence)
+		for k in 35:
 			part(L, "cyl", v(side * 95, 2, 15 - k * 10), v(0.2, 4, 0), post)
-			part(L, "cyl", v(-95 + k * 9.5, 2, -85 + side * 100), v(0.2, 4, 0), post)
-		_wall_inv(v(side * 95, 60, -85), v(1, 120, 200))
-		_wall_inv(v(0, 60, -85 + side * 100), v(190, 120, 1))
-	_wall_inv(v(0, 110, -85), v(190, 1, 200))
+		for k in 21:
+			part(L, "cyl", v(-95 + k * 9.5, 2, -155 + side * 170), v(0.2, 4, 0), post)
+		_wall_inv(v(side * 95, 60, -155), v(1, 120, 340))
+		_wall_inv(v(0, 60, -155 + side * 170), v(190, 120, 1))
+	_wall_inv(v(0, 110, -155), v(190, 1, 340))
 
 
 func _wall_inv(pos: Vector3, size: Vector3) -> void:
@@ -689,6 +694,147 @@ func _containers() -> void:
 	bx(L, v(70, 2.4, -152), v(cw, ch, cl), mat(cols[0]), v(35, 10, 0))
 
 
+# =================================================================== zuidelijk deel (uitbreiding)
+
+## Uitgebrande kantoortoren: alleen de schil staat nog, binnen is hij hol.
+## De voorgevel heeft 10 ramen boven elkaar: de ultieme Split-S ladder.
+func _office_tower() -> void:
+	var c := v(40, 0, -235)
+	var tw := 16.0
+	var td := 12.0
+	var th := 30.0
+	var wall := CONCRETE.lightened(0.05)
+	var zf := c.z + td * 0.5
+	L.window_ladder(v(c.x, 0, zf) * s, tw * s, th * s, 10, wall, c.x * s, 2.0)
+	# Zijmuren en achterwand met rijen (dichte) ramen die gloeien
+	for side in [-1.0, 1.0]:
+		bx(L, c + v(side * tw * 0.5, th * 0.5, 0), v(0.4, th, td), mat(wall))
+		for fl in 9:
+			for k in 3:
+				bx(L, c + v(side * (tw * 0.5 + 0.21), 2.5 + fl * 3.0, -td * 0.35 + k * td * 0.35), v(0.02, 1.2, 1.8),
+					neon(pick([SODIUM, BLUE, Color(0.3, 0.3, 0.35)]), 0.8), Vector3.ZERO, false)
+	bx(L, c + v(0, th * 0.5, -td * 0.5), v(tw, th, 0.4), mat(wall))
+	# Losse vloerresten binnen (alleen langs de achterwand, zodat de schacht vrij blijft)
+	for fl in 4:
+		bx(L, c + v(rng.randf_range(-3, 3), 6.0 + fl * 6.0, -td * 0.5 + 1.2), v(tw * 0.6, 0.3, 2.0), mat(CONCRETE_D))
+	# Dak half open + antenne
+	bx(L, c + v(-tw * 0.25, th, 0), v(tw * 0.5, 0.4, td), mat(CONCRETE_D))
+	part(L, "cyl", c + v(-tw * 0.3, th + 6.0, -2), v(0.3, 12, 0), mat(STEEL))
+	bx(L, c + v(-tw * 0.3, th + 12.0, -2), v(0.4, 0.4, 0.4), neon(RED, 4.0), Vector3.ZERO, false)
+	letters(L, c + v(-5.5, th - 3.0, td * 0.5 + 0.3), "OFFICE", 0.9, BLUE)
+	lamp(c + v(0, 8, 0), Color(0.5, 0.7, 1.0), 2.5, 16.0)
+	lamp(c + v(0, 22, 0), SODIUM, 2.5, 16.0)
+	lamp(c + v(0, 6, td * 0.5 + 6), SODIUM, 3.0, 20.0)
+	gapr("Tower Top Drop", 900, c + v(tw * 0.25, th, 0), v(tw * 0.45, 1.0, td * 0.8), v(-90, 0, 0), false, true)
+
+
+## Spoorwegemplacement: sporen, open goederenwagons, locomotief, seinbrug en een treintunnel.
+func _rail_yard() -> void:
+	var rail := mat(STEEL, 0.4)
+	var sleeper := mat(Color(0.22, 0.16, 0.1))
+	for t in 4:
+		var x := -70.0 + t * 9.0
+		for side in [-0.75, 0.75]:
+			bx(L, v(x + side, 0.12, -255), v(0.12, 0.15, 130), rail, Vector3.ZERO, false)
+		var z := -192.0
+		while z > -318.0:
+			bx(L, v(x, 0.04, z), v(2.4, 0.08, 0.3), sleeper, Vector3.ZERO, false)
+			z -= 1.2
+	# Wagons: sommige open aan beide kanten (doorvliegen), sommige omgevallen
+	var cols := [Color(0.45, 0.18, 0.1), Color(0.15, 0.25, 0.4), Color(0.3, 0.3, 0.3), Color(0.5, 0.35, 0.1)]
+	for t in 4:
+		var x := -70.0 + t * 9.0
+		var z := -205.0 - t * 6.0
+		for k in rng.randi_range(2, 4):
+			var col: Color = cols[(t + k) % cols.size()]
+			var wl := 12.0
+			var g := sub(L, v(x, 2.6, z))
+			if (t + k) % 2 == 0:
+				# Open wagon (deuren aan de korte kanten weg): door de hele trein heen vliegen
+				bx(g, v(0, 1.4, 0), v(3.0, 0.15, wl), mat(col))
+				bx(g, v(0, -1.4, 0), v(3.0, 0.15, wl), mat(col))
+				bx(g, v(-1.5, 0, 0), v(0.12, 2.8, wl), mat(col))
+				bx(g, v(1.5, 0, 0), v(0.12, 2.8, wl), mat(col))
+				bx(g, v(1.56, 0, 0), v(0.02, 2.0, 2.4), neon(pick([PINK, BLUE, YELLOW]), 1.2), Vector3.ZERO, false)  # graffiti
+				gapr("Boxcar Run", 400, v(x, 2.6, z), v(2.6, 2.4, wl - 0.6), Vector3.ZERO, true)
+			else:
+				bx(g, Vector3.ZERO, v(3.0, 2.9, wl), mat(col))
+			for wz in [-wl * 0.35, wl * 0.35]:
+				for side in [-1.0, 1.0]:
+					part(g, "cyl", v(side * 0.75, -1.9, wz), v(0.9, 0.25, 0), mat(Color(0.1, 0.1, 0.1)), v(0, 0, 90), false)
+			z -= wl + 1.2
+	# Omgevallen wagon
+	bx(L, v(-35, 1.5, -290), v(3.0, 2.9, 12.0), mat(cols[0]), v(0, 25, 80))
+	# Locomotief
+	var loco := sub(L, v(-43, 2.8, -300))
+	bx(loco, v(0, 0, 0), v(3.2, 3.2, 14), mat(Color(0.75, 0.6, 0.1), 0.5))
+	bx(loco, v(0, 2.2, 4.5), v(3.0, 1.3, 4.0), mat(Color(0.2, 0.2, 0.22)))
+	bx(loco, v(0, 0.5, 7.02), v(1.0, 0.6, 0.05), neon(Color(1.0, 0.95, 0.8), 4.0), Vector3.ZERO, false)
+	# Seinbrug over de sporen (gap eronder door en ertussen)
+	for x in [-76.0, -36.0]:
+		part(L, "cyl", v(x, 4.5, -240), v(0.4, 9, 0), mat(STEEL))
+	bx(L, v(-56, 9.0, -240), v(42, 0.6, 0.6), mat(STEEL))
+	for k in 4:
+		bx(L, v(-70 + k * 9.0, 8.2, -240), v(0.6, 1.0, 0.4), mat(Color(0.1, 0.1, 0.1)), Vector3.ZERO, false)
+		bx(L, v(-70 + k * 9.0, 8.4, -239.78), v(0.25, 0.25, 0.05), neon(RED if k % 2 == 0 else GREEN, 4.0), Vector3.ZERO, false)
+	gapr("Signal Bridge", 300, v(-56, 9.9, -240), v(40, 1.0, 1.0))
+	# Treintunnel: halve buis, vlieg er helemaal doorheen
+	tube(L, v(-61, 0, -300), v(90, 0, 0), 6.0, 24.0, 16, 0.5, mat(CONCRETE_D), [1, 2, 3, 4, 5, 6, 7])
+	lamp(v(-61, 4, -300), SODIUM, 2.0, 12.0)
+	for k in 6:
+		bx(L, v(-61 + (k % 2 - 0.5) * 9.0, 4.5, -290 - k * 4.0), v(0.1, 0.3, 0.6), neon(SODIUM, 3.0), Vector3.ZERO, false)
+	gapr("Train Tunnel", 600, v(-61, 3, -312.5), v(9, 5, 1.0))
+	lamp(v(-55, 10, -215), SODIUM, 3.0, 22.0)
+	lamp(v(-55, 10, -270), Color(0.5, 0.7, 1.0), 3.0, 22.0)
+
+
+## Parkeergarage van 4 lagen: tussen de vloeren door, en de hellingen omhoog.
+func _parking_deck() -> void:
+	var c := v(60, 0, -285)
+	var pw := 34.0
+	var pd := 30.0
+	var fl_h := 4.0
+	for lvl in 4:
+		var y := lvl * fl_h
+		if lvl > 0:
+			# Vloer met een groot gat (vide) voor verticale lijnen
+			holey_slab(c.x - pw * 0.5, c.x + pw * 0.5, c.z + pd * 0.5, c.z - pd * 0.5, y, 4.0, 0.06 if lvl < 3 else 0.2,
+				mat(CONCRETE), y - fl_h, [], Rect2(c.x - 4, c.z - 4, 8, 8))
+		# Kolommen
+		for ix in 4:
+			for iz in 4:
+				var px := c.x - pw * 0.5 + 2 + ix * (pw - 4) / 3.0
+				var pz := c.z - pd * 0.5 + 2 + iz * (pd - 4) / 3.0
+				if absf(px - c.x) < 5 and absf(pz - c.z) < 5:
+					continue
+				bx(L, v(px, y + fl_h * 0.5, pz), v(0.7, fl_h, 0.7), mat(CONCRETE_D))
+		# Lage borstwering met neon
+		bx(L, v(c.x, y + 0.5 + (0.2 if lvl > 0 else 0.0), c.z + pd * 0.5), v(pw, 0.9, 0.25), mat(CONCRETE_D))
+		bx(L, v(c.x, y + 1.0, c.z + pd * 0.5 + 0.14), v(pw, 0.06, 0.02), neon(pick([BLUE, ORANGE, YELLOW]), 2.0), Vector3.ZERO, false)
+		lamp(v(c.x, y + fl_h - 0.6, c.z), pick([Color(0.6, 0.8, 1.0), SODIUM]), 2.0, 14.0)
+		gapr("Level %d Scrape" % (lvl + 1), 250 + lvl * 100, v(c.x, y + fl_h * 0.5 + 0.2, c.z + pd * 0.5), v(pw - 2, fl_h - 1.0, 1.0))
+	# Dakvloer
+	holey_slab(c.x - pw * 0.5, c.x + pw * 0.5, c.z + pd * 0.5, c.z - pd * 0.5, 4 * fl_h, 4.0, 0.25, mat(CONCRETE), 3 * fl_h,
+		[], Rect2(c.x - 4, c.z - 4, 8, 8))
+	gapr("Parking Drop", 700, v(c.x, 2 * fl_h, c.z), v(7, 1, 7), v(-90, 0, 0), true)
+	# Paar wrakken in de garage
+	car(v(c.x - 10, 0, c.z + 6), v(0, 90, 0), pick(CAR_COLORS), true, false)
+	car(v(c.x + 8, fl_h + 0.2, c.z - 8), v(0, 15, 0), pick(CAR_COLORS), false, false)
+	letters(L, v(c.x - 7, 4 * fl_h + 2.0, c.z + pd * 0.5), "PARK", 1.2, YELLOW)
+	# Paal op het dak (Barber Pole / Orbit)
+	L.add_pole(v(c.x + 12, 4 * fl_h + 0.2, c.z + 10) * s, 8.0 * s, 0.35 * s)
+
+
+func _south_lights() -> void:
+	for p in [v(-8, 0, -200), v(8, 0, -240), v(-8, 0, -280), v(8, 0, -315), v(-88, 0, -230), v(88, 0, -250)]:
+		var g := sub(L, p)
+		part(g, "cyl", v(0, 4, 0), v(0.25, 8, 0), mat(STEEL))
+		bx(g, v(1.5 * signf(-p.x + 0.01), 7.75, 0), v(0.6, 0.12, 0.35), neon(SODIUM, 3.0), Vector3.ZERO, false)
+		lamp(p + v(1.5 * signf(-p.x + 0.01), 7.0, 0), SODIUM, 3.2, 20.0)
+	# Een paal bij de brug voor Barber Pole / Orbit
+	L.add_pole(v(14, 0, -18) * s, 10.0 * s, 0.4 * s)
+
+
 # =================================================================== torens
 
 func _water_tower() -> void:
@@ -828,8 +974,8 @@ func _birds() -> void:
 	# De grote zwerm: honderden spreeuwen als één golvende wolk, hoog boven alles.
 	murmuration = Murmuration.new()
 	murmuration.count = 320
-	murmuration.area_center = v(0, 0, -85) * s
-	murmuration.area_size = Vector2(50, 55) * s
+	murmuration.area_center = v(0, 0, -140) * s
+	murmuration.area_size = Vector2(55, 120) * s
 	murmuration.altitude = 64.0 * s
 	murmuration.cloud_size = Vector3(18, 6, 13) * s
 	murmuration.bird_size = 0.9 * s

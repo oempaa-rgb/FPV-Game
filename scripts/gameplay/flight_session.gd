@@ -32,11 +32,20 @@ var drone: Drone
 var hud: HUD
 var combo: ComboSystem
 var tricks: TrickDetector
+## Vrij vliegen (geen timer, accu loopt niet leeg) en race-modus (gates in volgorde).
+var free_mode: bool = false
+var race_mode: bool = false
+var race_next: int = 0
+var race_started: bool = false
+var race_time: float = 0.0
+var object_tricks: ObjectTricks
 
 var world: Node3D
 var view_container: SubViewportContainer
 var viewport: SubViewport
 var dust: GPUParticles3D
+var environment: Environment
+var is_day: bool = false
 
 var run_time: float = 0.0
 var timer_running: bool = false
@@ -54,6 +63,8 @@ func setup(def: Dictionary, b: DroneBuild, the_lesson: Dictionary = {}) -> void:
 	build = b
 	lesson = the_lesson
 	arena = def.get("arena", false) or def.get("open", false)
+	free_mode = def.get("free", false)
+	race_mode = free_mode and def.get("race", false)
 
 
 func _ready() -> void:
@@ -77,6 +88,7 @@ func _ready() -> void:
 	drone.recovered.connect(func(_k: String) -> void: hud.add_feed("Turtle mode"))
 	drone.armed_changed.connect(_on_armed_changed)
 	drone.camera.current = true
+	drone.infinite_battery = free_mode
 
 	_build_dust()
 
@@ -93,6 +105,10 @@ func _ready() -> void:
 	combo.combo_landed.connect(_on_combo_landed)
 	combo.combo_bailed.connect(_on_combo_bailed)
 
+	object_tricks = ObjectTricks.new()
+	add_child(object_tricks)
+	object_tricks.setup(level, combo, drone, hud)
+
 	motor_sound = MotorSound.new()
 	motor_sound.setup(drone)
 	add_child(motor_sound)
@@ -102,6 +118,19 @@ func _ready() -> void:
 		hud.set_time_visible(level_def.has("time_limit"))
 	if not lesson.is_empty():
 		hud.show_lesson(lesson.title, lesson.steps, lesson.reps)
+	if free_mode:
+		hud.set_time_visible(race_mode)
+		if race_mode:
+			for g in level.race_gates:
+				(g as RaceGate).passed.connect(_on_race_gate)
+			_update_race_gates()
+			hud.add_feed("RACE: %d gates in volgorde" % level.race_gates.size())
+		else:
+			hud.add_feed("Vrij vliegen: geen timer, accu raakt niet leeg")
+			var spots := SpotChallenges.for_map(level_def.id)
+			var open_spots := spots.filter(func(sp: Dictionary) -> bool: return not GameState.spots_done.has(sp.id))
+			if not open_spots.is_empty():
+				hud.add_feed("Spots: %d/%d nog te halen (zie README)" % [open_spots.size(), spots.size()])
 
 	hud.show_message("Throttle omlaag om te armen", UI.TEXT, 0.0)
 	if not build.is_valid():
@@ -133,6 +162,13 @@ func _process(_delta: float) -> void:
 		var mf := level.bando.murmuration_factor(drone.global_position, drone.linear_velocity)
 		if mf > 0.0:
 			combo.add_continuous("Murmuration", (300.0 + 700.0 * mf) * _delta)
+			_check_spots("Murmuration", false)
+		if bf > 0.0:
+			_check_spots("Bird Buddy", false)
+	if race_mode:
+		if race_started and not done:
+			race_time += _delta
+		hud.set_time(race_time)
 
 	# Trip-effect laten uitdoven.
 	if trip_time > 0.0:
@@ -159,7 +195,10 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		quit_requested.emit()
+		if free_mode and not race_mode and combo.score + combo.combo_value() > 0 and not done:
+			_on_finished()  # sessie afsluiten: score bewaren
+		else:
+			quit_requested.emit()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).physical_keycode:
 			KEY_BACKSPACE:
@@ -187,6 +226,8 @@ func _change_camera_angle(step: int) -> void:
 
 func _on_trick(n: String, p: int) -> void:
 	hud.add_feed("%s  +%d" % [n, p])
+	if not n.begins_with("Gap: "):
+		_check_spots(n, false)
 	if n.begins_with("Gap: "):
 		Sound.play("gap")
 	else:
@@ -251,6 +292,7 @@ func _restart() -> void:
 
 
 func _on_gap(gap_name: String, points: int) -> void:
+	_check_spots(gap_name, true)
 	if gap_name == "Stone Dodge":
 		combo.add_trick("Stone Dodge", points)
 		return
@@ -285,9 +327,12 @@ func _on_finished() -> void:
 	Sound.play("fanfare")
 	var par: float = level_def.get("par", 60.0)
 	var time_bonus := int(maxf(0.0, par - run_time) * 100.0)
-	var clean_bonus := 1500 if crashes == 0 else 0
+	var clean_bonus := 1500 if crashes == 0 and not free_mode else 0
+	if free_mode:
+		time_bonus = 0
 	combo.add_bonus(time_bonus + clean_bonus)
-	hud.show_message("TIJD OM!" if level_def.has("time_limit") else "FINISH!", UI.GOOD, 0.0)
+	if not race_mode:
+		hud.show_message("SESSIE KLAAR" if free_mode else ("TIJD OM!" if level_def.has("time_limit") else "FINISH!"), UI.GOOD, 0.0)
 	drone.input_enabled = false
 	var result := {
 		"level_id": level_def.id,
@@ -299,6 +344,10 @@ func _on_finished() -> void:
 		"gaps": gaps_cleared,
 		"best_combo": combo.best_combo,
 		"finished": true,
+		"race": race_mode,
+		"race_time": race_time,
+		"race_record": race_record,
+		"free": free_mode,
 	}
 	await get_tree().create_timer(1.5).timeout
 	run_finished.emit(result)
@@ -340,49 +389,86 @@ func _apply_pixel_size() -> void:
 func _build_environment() -> void:
 	var th: Dictionary = Level.THEMES.get(level_def.get("theme", "home"), Level.THEMES["home"])
 	var s: float = level_def.get("scale", 1.0)
+	# Dag/nacht: keuze van de speler, tenzij de map zelf een vaste tijd heeft (bijv. zonsopgang).
+	var tod: String = level_def.get("time_of_day", "day" if GameState.day_mode else "night")
+	is_day = tod != "night"
 	var env := Environment.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = th.sky_top
-	sky_mat.sky_horizon_color = th.sky_horizon
-	sky_mat.ground_horizon_color = th.sky_horizon
-	sky_mat.ground_bottom_color = Color(0.01, 0.01, 0.02)
-	sky_mat.sun_angle_max = 0.0
-	sky_mat.sky_energy_multiplier = 0.6
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = th.ambient
-	env.ambient_light_energy = 1.6
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.1
 	# Neon-gloed
 	env.glow_enabled = true
 	env.glow_intensity = 0.9
 	env.glow_strength = 1.1
 	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 0.85
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	# Nachtmist
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = th.fog
-	env.fog_light_energy = 1.0
-	env.fog_density = float(level_def.get("fog_density", 0.045)) / s
 	env.fog_sky_affect = 0.6
+	# Wat warmer licht: een vleugje oranje door het omgevingslicht.
+	var warm := Color(1.0, 0.72, 0.5)
+	var sun := DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 40.0 * s
+	if not is_day:
+		sky_mat.sky_top_color = th.sky_top
+		sky_mat.sky_horizon_color = th.sky_horizon
+		sky_mat.ground_horizon_color = th.sky_horizon
+		sky_mat.ground_bottom_color = Color(0.01, 0.01, 0.02)
+		sky_mat.sun_angle_max = 0.0
+		sky_mat.sky_energy_multiplier = 0.6
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = (th.ambient as Color).lerp(warm * 0.35, 0.22)
+		env.ambient_light_energy = 1.9
+		env.tonemap_exposure = 1.2
+		env.glow_hdr_threshold = 0.85
+		env.fog_light_color = (th.fog as Color).lerp(Color(0.12, 0.07, 0.05), 0.2)
+		env.fog_light_energy = 1.0
+		env.fog_density = float(level_def.get("fog_density", 0.045)) / s
+		# Maanlicht: zwak en blauw.
+		sun.rotation_degrees = Vector3(-50.0, 25.0, 0.0)
+		sun.light_color = Color(0.6, 0.68, 1.0)
+		sun.light_energy = float(level_def.get("moon", 0.25))
+	else:
+		var sunrise := tod == "sunrise"
+		sky_mat.sky_top_color = Color(0.22, 0.38, 0.72) if not sunrise else Color(0.25, 0.3, 0.62)
+		sky_mat.sky_horizon_color = Color(0.72, 0.8, 0.88) if not sunrise else Color(1.0, 0.62, 0.42)
+		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+		sky_mat.ground_bottom_color = Color(0.2, 0.22, 0.2)
+		sky_mat.sun_angle_max = 30.0
+		sky_mat.sky_energy_multiplier = 1.0
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution = 0.7
+		env.ambient_light_color = Color(0.85, 0.82, 0.75)
+		env.ambient_light_energy = 1.3 if level_def.get("indoor", false) else 0.9
+		env.tonemap_exposure = 1.0
+		env.glow_hdr_threshold = 1.2
+		env.fog_light_color = sky_mat.sky_horizon_color
+		env.fog_light_energy = 0.8
+		env.fog_density = float(level_def.get("fog_density", 0.045)) * 0.25 / s
+		sun.rotation_degrees = Vector3(-8.0, 160.0, 0.0) if sunrise else Vector3(-55.0, 35.0, 0.0)
+		sun.light_color = Color(1.0, 0.7, 0.45) if sunrise else Color(1.0, 0.95, 0.85)
+		sun.light_energy = 1.5 if sunrise else 1.7
+		sun.directional_shadow_max_distance = 80.0 * s
+	# Global illumination: licht (ook van neon) kaatst door de wereld.
+	if GameState.gi_enabled:
+		env.sdfgi_enabled = true
+		env.sdfgi_use_occlusion = true
+		env.sdfgi_cascades = 4
+		env.sdfgi_min_cell_size = 0.15 * s
+		env.sdfgi_energy = 1.2
+		env.sdfgi_bounce_feedback = 0.6
+		env.ssao_enabled = true
+		env.ssao_radius = 0.6 * s
+		env.ssao_intensity = 1.2
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
-
-	# Maanlicht: zwak en blauw.
-	var moon := DirectionalLight3D.new()
-	moon.rotation_degrees = Vector3(-50.0, 25.0, 0.0)
-	moon.light_color = Color(0.55, 0.65, 1.0)
-	moon.light_energy = float(level_def.get("moon", 0.25))
-	moon.shadow_enabled = true
-	moon.directional_shadow_max_distance = 40.0 * s
-	world.add_child(moon)
+	world.add_child(sun)
+	environment = env
 
 
 func _build_dust() -> void:
@@ -522,3 +608,49 @@ func _jungle_insects(pm: ParticleProcessMaterial, quad: QuadMesh) -> void:
 	im.surface_set_material(0, imat)
 	insects.draw_pass_1 = im
 	world.add_child(insects)
+
+
+# ------------------------------------------------------------------ vrij vliegen: spots en race
+
+func _check_spots(name: String, is_gap: bool) -> void:
+	if not free_mode or race_mode:
+		return
+	for sp in SpotChallenges.check(level_def.id, name, is_gap, drone.global_position, level.s):
+		var reward := GameState.complete_spot(sp.id, int(sp.reward))
+		hud.show_message("SPOT GEHAALD: %s  +%d credits" % [sp.title, reward], UI.GOOD, 2.5)
+		Sound.play("fanfare")
+
+
+func _on_race_gate(g: RaceGate) -> void:
+	if done or g.index != race_next:
+		return
+	if race_next == 0:
+		race_started = true
+		hud.show_message("GO!", UI.GOOD, 0.8)
+	race_next += 1
+	Sound.play("checkpoint", 1.0 + race_next * 0.02)
+	var total := level.race_gates.size()
+	if race_next >= total:
+		var record := GameState.record_race(level_def.id, race_time)
+		hud.show_message("FINISH  %s%s" % [UI.format_time(race_time), "  NIEUW RECORD!" if record else ""], UI.GOOD, 0.0)
+		race_record = record
+		_on_finished()
+	else:
+		hud.add_feed("Gate %d/%d  %s" % [race_next, total, UI.format_time(race_time)])
+	_update_race_gates()
+
+
+var race_record: bool = false
+
+
+func _update_race_gates() -> void:
+	for g in level.race_gates:
+		var rg := g as RaceGate
+		if rg.index < race_next:
+			rg.set_state("done")
+		elif rg.index == race_next:
+			rg.set_state("next")
+		elif rg.index == race_next + 1:
+			rg.set_state("after")
+		else:
+			rg.set_state("later")

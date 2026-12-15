@@ -10,6 +10,22 @@ extends Node3D
 signal finished
 signal checkpoint_reached(index: int)
 signal gap_cleared(gap_name: String, points: int)
+## Raam van een ladder doorvlogen (zie ObjectTricks).
+signal ladder_window(ladder_id: int, index: int, total: int)
+
+## Welke trick een bord vóór dit obstakel vraagt.
+const SIGN_TRICKS := {
+	"window": ["Juicy Flick"], "bar": ["Power Loop"], "pillars": ["Trippy Spin", "360 Yaw"],
+	"table": ["Dive", "Matty Flip"], "tunnel": ["Barrel Roll", "Roll"], "spinner": ["Juicy Flick"],
+	"race_gate": ["Front Flip", "Back Flip"], "slalom": ["Barrel Roll", "Corkscrew"],
+	"split_s": ["Split-S"], "pole": ["Trippy Spin", "360 Yaw"],
+}
+const SICK_SIGN_TRICKS := ["Power Loop", "Matty Flip", "Rubik's Cube", "Corkscrew", "Juicy Flick", "Back Flip"]
+const SIGN_ICONS := {
+	"Power Loop": "↻", "Matty Flip": "⤵", "Rubik's Cube": "◈", "Corkscrew": "⟲", "Juicy Flick": "⇋",
+	"Back Flip": "↺", "Front Flip": "↻", "Trippy Spin": "✺", "360 Yaw": "⟳", "Dive": "⇓",
+	"Barrel Roll": "⇄", "Roll": "⇄", "Split-S": "⤸", "Reverse Split-S": "⤴",
+}
 
 const SPINNER_SCRIPT := preload("res://scripts/level/spinner.gd")
 
@@ -36,9 +52,9 @@ const THEMES := {
 	"bando": {floor_a = Color("1e1d22"), floor_b = Color("19181c"), wall = Color("2c2a2e"),
 		obstacle = Color("3a2e2a"), sky_top = Color("05040e"), sky_horizon = Color("3a1e2a"),
 		ambient = Color("2e2a4a"), fog = Color("1a1020")},
-	"jungle": {floor_a = Color("16211a"), floor_b = Color("131c16"), wall = Color("1a2a1c"),
-		obstacle = Color("3a2a1e"), sky_top = Color("020805"), sky_horizon = Color("0c2418"),
-		ambient = Color("24381c"), fog = Color("07140a"), jungle = true},
+	"jungle": {floor_a = Color("1f3a1a"), floor_b = Color("1a3216"), wall = Color("1f4a22"),
+		obstacle = Color("3a2a1e"), sky_top = Color("041208"), sky_horizon = Color("1a4a24"),
+		ambient = Color("3a6a2c"), fog = Color("0c2a12"), jungle = true},
 	"quarry": {floor_a = Color("2a2220"), floor_b = Color("241d1b"), wall = Color("2e2622"),
 		obstacle = Color("2a3346"), sky_top = Color("05040c"), sky_horizon = Color("2a1a28"),
 		ambient = Color("30284a"), fog = Color("120c18")},
@@ -66,6 +82,11 @@ var trip_gaps: Dictionary = {}
 var sick: SickObstacles
 var bando: BandoMap
 var jungle: JungleObstacles
+## Trick-zones (borden, palen) voor ObjectTricks.
+var trick_zones: Array = []
+## Race-gates (alleen in race-modus van vrije maps), in volgorde.
+var race_gates: Array = []
+var _ladder_count: int = 0
 var is_jungle: bool = false
 
 
@@ -86,6 +107,9 @@ func build(d: Dictionary) -> void:
 		return
 	if d.get("bando", false):
 		_build_bando()
+		return
+	if d.has("map"):
+		_build_free_map(String(d.map))
 		return
 	var segments: int = d.get("segments", 10)
 	var start_len := 8.0 * s
@@ -109,7 +133,7 @@ func build(d: Dictionary) -> void:
 	var all_sick: bool = d.get("all_sick", false)
 	var sick_chance: float = d.get("sick_chance", 0.6)
 	var main_kinds := ["window", "window", "bar", "pillars", "table", "tunnel", "spinner",
-		"race_gate", "slalom", "slalom", "split_s", "ladder"]
+		"race_gate", "slalom", "slalom", "split_s", "ladder", "pole", "glass"]
 	var size_steps := [0.8, 1.0, 1.0, 1.25, 1.5]
 	var height_steps := [0.9, 1.0, 1.15, 1.35] if indoor else [1.0, 1.0, 1.3]
 	var prev_w := base_width
@@ -120,6 +144,11 @@ func build(d: Dictionary) -> void:
 		# Elk segment een eigen formaat (behalve het eerste: rustig beginnen).
 		var w: float = base_width * (1.0 if i == 0 else size_steps[rng.randi_range(0, size_steps.size() - 1)])
 		var h: float = base_height * (1.0 if i == 0 else height_steps[rng.randi_range(0, height_steps.size() - 1)])
+		# Soms een hoge schacht met een raam-ladder (Split-S naar beneden, raam voor raam).
+		var ladder_seg := not is_jungle and not all_sick and i > 1 and i < segments - 1 and rng.randf() < 0.13
+		if ladder_seg:
+			h = base_height * rng.randf_range(2.2, 3.0)
+			w = maxf(w, base_width)
 		_transition(z, prev_w, prev_h, w, h)
 		_room(z, z - seg_len, w, h)
 		width = w
@@ -143,6 +172,9 @@ func build(d: Dictionary) -> void:
 					jk = JungleObstacles.JUNGLE_KINDS[(i - 1) % JungleObstacles.JUNGLE_KINDS.size()]
 				jungle.build(jk, z - seg_len * 0.55)
 				last_kind = jk
+		elif ladder_seg:
+			window_ladder(Vector3(rng.randf_range(-0.2, 0.2) * w, 0, z - seg_len * 0.55), w, h, 0)
+			last_kind = "window_ladder"
 		elif i > 0 and (all_sick or rng.randf() < sick_chance):
 			# Gek obstakel uit de bibliotheek (elk obstakel één keer, daarna opnieuw schudden).
 			if sick_queue.is_empty():
@@ -153,12 +185,17 @@ func build(d: Dictionary) -> void:
 				sk = SickObstacles.KINDS[(i - 1) % SickObstacles.KINDS.size()]
 			sick.build(sk, z - seg_len * 0.55)
 			last_kind = sk
+			if rng.randf() < 0.35:
+				trick_sign(z, SICK_SIGN_TRICKS[rng.randi_range(0, SICK_SIGN_TRICKS.size() - 1)])
 		else:
 			var kind: String = main_kinds[rng.randi_range(0, main_kinds.size() - 1)]
 			while kind == last_kind:
 				kind = main_kinds[rng.randi_range(0, main_kinds.size() - 1)]
 			last_kind = kind
 			_add_obstacle(kind, z - seg_len * 0.55)
+			if SIGN_TRICKS.has(kind) and rng.randf() < 0.55:
+				var opts: Array = SIGN_TRICKS[kind]
+				trick_sign(z, opts[rng.randi_range(0, opts.size() - 1)])
 			# Vaak nog een losse race-gate vóór het obstakel.
 			if i > 0 and kind not in ["race_gate", "slalom", "ladder"] and rng.randf() < 0.6:
 				_race_gate(z - seg_len * 0.18, 0.9)
@@ -174,6 +211,32 @@ func build(d: Dictionary) -> void:
 	_add_finish(finish_z)
 	if not indoor:
 		_outdoor_scenery(-finish_z + 12.0 * s)
+
+
+## Andere vrije maps (school, huiskamer, utopia). Ze gebruiken de helpers van BandoMap.
+func _build_free_map(id: String) -> void:
+	width = 30.0 * s
+	height = 16.0 * s
+	finish_z = -1000000.0
+	match id:
+		"school":
+			bando = SchoolMap.new(self)
+		"living":
+			bando = LivingMap.new(self)
+		_:
+			bando = UtopiaMap.new(self)
+	spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.3 * s, 8.0 * s))
+	bando.build_map()
+	checkpoints.append(spawn_transform)
+
+
+## Race-gate voor de race-modus (pos in wereld-eenheden).
+func add_race_gate(pos: Vector3, yaw_deg: float, size: Vector2, pitch_deg: float = 0.0) -> void:
+	var g := RaceGate.new()
+	g.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(pitch_deg), deg_to_rad(yaw_deg), 0)), pos)
+	add_child(g)
+	g.setup(race_gates.size(), size, 0.08 * s)
+	race_gates.append(g)
 
 
 ## Open bando-map (zie BandoMap).
@@ -376,19 +439,20 @@ func _room(z0: float, z1: float, w: float, h: float) -> void:
 		for side in [-1.0, 1.0]:
 			_invisible_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 2.0, mid), Vector3(0.2 * s, h * 2.0, length))
 		_invisible_box(Vector3(0, h * 3.0, mid), Vector3(w, 0.2 * s, length))
-	# Lampen om en om links/rechts, kleuren wisselen (blauw / oranje / soms geel).
+	# Night drive: lantaarnpalen (aan het plafond of langs de kant), vangrail en struiken.
 	var n_lamps := maxi(1, int(round(length / (seg_len * 0.5))))
 	for i in n_lamps:
 		var lz := z0 - (i + 0.5) * length / n_lamps
 		var side := -1.0 if _lamp_index % 2 == 0 else 1.0
-		var col := BLUE
+		var col := Color(1.0, 0.62, 0.25)  # natrium-oranje
 		match _lamp_index % 5:
 			1, 3:
-				col = ORANGE
+				col = Color(0.55, 0.75, 1.0)  # koel LED-blauw
 			4:
-				col = YELLOW if rng.randf() < 0.5 else BLUE
-		_lamp(Vector3(side * (w * 0.5 - 0.05 * s), h * 0.8, lz), col, h)
+				col = YELLOW if rng.randf() < 0.5 else ORANGE
+		_street_lamp(side, lz, w, h, col)
 		_lamp_index += 1
+	_guardrail(z0, z1, w)
 
 
 ## Overgang tussen twee segmenten met een ander formaat: dichtmaken met panelen.
@@ -433,12 +497,12 @@ func _jungle_room(z0: float, z1: float, w: float, h: float) -> void:
 		var col: Color = theme.floor_a if (int(-z0 / tl) + i) % 2 == 0 else theme.floor_b
 		_box(Vector3(0, -0.1 * s, z0 - (i + 0.5) * tl), Vector3(w + 0.4 * s, 0.2 * s, tl), col)
 	# Muren + bladerdak (dicht, je kunt er niet uit).
-	var leaf_dark := Color("143018")
+	var leaf_dark := Color("1f5a22")
 	for side in [-1.0, 1.0]:
 		_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 0.5, mid), Vector3(0.2 * s, h, length), theme.wall)
 	var ceiling := _box(Vector3(0, h + 0.1 * s, mid), Vector3(w + 0.4 * s, 0.2 * s, length), leaf_dark)
 	(ceiling.get_child(1) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var leaf_cols := [Color("1f5a2a"), Color("2a6e2e"), Color("174a26"), Color("3a7a2a")]
+	var leaf_cols := [Color("2f8a2a"), Color("3fa53a"), Color("1f6e26"), Color("5ab83a"), Color("2a7a3a")]
 	var bark := Color("3a2a1e")
 	# Boomstammen tegen de muren (half in de muur, dus de gang blijft vrij).
 	var zz := z0 - deco.randf_range(0.5, 2.0) * s
@@ -454,7 +518,7 @@ func _jungle_room(z0: float, z1: float, w: float, h: float) -> void:
 			root.rotation = Vector3(0, ang, side * 0.35)
 		zz -= deco.randf_range(2.0, 4.0) * s
 	# Bladerclusters op de muren en onder het dak (alleen beeld).
-	var n_leaf := int(length / s * 1.6)
+	var n_leaf := int(length / s * 3.2)
 	for i in n_leaf:
 		var lz := deco.randf_range(z1, z0)
 		var on_roof := deco.randf() < 0.45
@@ -468,6 +532,16 @@ func _jungle_room(z0: float, z1: float, w: float, h: float) -> void:
 			pos = Vector3(side2 * (w * 0.5 + 0.05 * s), deco.randf_range(0.2, 1.0) * h, lz)
 			sz.x *= 0.35
 		_jleaf(pos, sz, leaf_cols[deco.randi_range(0, leaf_cols.size() - 1)])
+	# Varens en struiken langs de voet van de muren (waaier van bladeren).
+	for i in int(length / s * 1.4):
+		var fside := -1.0 if deco.randf() < 0.5 else 1.0
+		var fp := Vector3(fside * (w * 0.5 - deco.randf_range(0.1, 0.35) * s), 0.0, deco.randf_range(z1, z0))
+		var fcol: Color = leaf_cols[deco.randi_range(0, leaf_cols.size() - 1)].lightened(0.08)
+		var fl := deco.randf_range(0.35, 0.7) * s
+		for k in 6:
+			var fr := _jbox(fp + Vector3(0, fl * 0.3, 0), Vector3(0.07 * s, 0.015 * s, fl), fcol, false)
+			fr.rotation = Vector3(deco.randf_range(-0.7, -0.3), k * TAU / 6.0 + deco.randf(), 0)
+			fr.position += fr.basis.z * fl * -0.35
 	# Hangende lianen (alleen beeld, langs de randen zodat het midden vrij blijft).
 	for i in int(length / s * 0.9):
 		var vx := deco.randf_range(0.25, 0.48) * w * (-1.0 if deco.randf() < 0.5 else 1.0)
@@ -573,6 +647,234 @@ func _jleaf(pos: Vector3, size: Vector3, col: Color) -> void:
 	add_child(mi)
 
 
+## Straatlantaarn: binnen hangt hij aan het plafond, buiten staat hij op een paal met een arm.
+func _street_lamp(side: float, z: float, w: float, h: float, col: Color) -> void:
+	var dark := Color(0.12, 0.12, 0.14)
+	var x := side * w * 0.22
+	var top := h - 0.05 * s
+	if indoor:
+		_jbox(Vector3(x, top - 0.25 * s, z), Vector3(0.04, 0.5, 0.04) * s, dark, false)
+	else:
+		var px := side * (w * 0.5 - 0.15 * s)
+		top = h * 0.9
+		_jbox(Vector3(px, top * 0.5, z), Vector3(0.08 * s, top, 0.08 * s), dark, false)
+		_jbox(Vector3((px + x) * 0.5, top, z), Vector3(absf(px - x), 0.05 * s, 0.05 * s), dark, false)
+	var head_y := top - (0.5 * s if indoor else 0.0)
+	_jbox(Vector3(x, head_y, z), Vector3(0.45, 0.1, 0.22) * s, dark, false)
+	_neon_box(Vector3(x, head_y - 0.055 * s, z), Vector3(0.38, 0.02, 0.16) * s, col, 4.0, false)
+	var spot := SpotLight3D.new()
+	spot.position = Vector3(x, head_y - 0.08 * s, z)
+	spot.rotation_degrees = Vector3(-90, 0, 0)
+	spot.light_color = col
+	spot.light_energy = 4.0
+	spot.spot_range = head_y * 1.6
+	spot.spot_angle = 58.0
+	spot.spot_attenuation = 0.8
+	add_child(spot)
+	# Zwak vullicht zodat muren niet pikzwart zijn.
+	var fill := OmniLight3D.new()
+	fill.position = Vector3(x, head_y - 0.3 * s, z)
+	fill.light_color = col
+	fill.light_energy = 0.6
+	fill.omni_range = w * 0.9
+	add_child(fill)
+
+
+## Vangrail langs beide kanten, met reflectoren, en struiken tegen de muur.
+func _guardrail(z0: float, z1: float, w: float) -> void:
+	var length := z0 - z1
+	var mid := (z0 + z1) * 0.5
+	var steel := Color(0.55, 0.57, 0.6)
+	var deco := RandomNumberGenerator.new()
+	deco.seed = int(z0 * 7.0) + rng.seed
+	for side in [-1.0, 1.0]:
+		var x: float = side * (w * 0.5 - 0.12 * s)
+		var rail := _mesh_box(Vector3(x, 0.3 * s, mid), Vector3(0.03 * s, 0.16 * s, length), _metal(steel), false)
+		rail.name = "Guardrail"
+		var n := maxi(1, int(length / (1.6 * s)))
+		for k in n:
+			var pz := z0 - (k + 0.5) * length / n
+			_jbox(Vector3(x + side * 0.04 * s, 0.17 * s, pz), Vector3(0.05, 0.34, 0.05) * s, Color(0.4, 0.4, 0.42), false)
+			_neon_box(Vector3(x - side * 0.02 * s, 0.32 * s, pz), Vector3(0.01, 0.05, 0.05) * s,
+				ORANGE if side > 0 else Color(0.9, 0.95, 1.0), 2.5, false)
+		# Struiken achter de vangrail
+		var zz := z0 - deco.randf_range(0.3, 1.5) * s
+		while zz > z1:
+			var bs := deco.randf_range(0.35, 0.6) * s
+			var bush := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.5
+			sm.height = 1.0
+			sm.radial_segments = 8
+			sm.rings = 4
+			sm.material = _mat(Color(0.12, 0.3, 0.14).lerp(Color(0.2, 0.35, 0.12), deco.randf()))
+			bush.mesh = sm
+			bush.scale = Vector3(bs * 0.7, bs, bs * 1.4)
+			bush.position = Vector3(side * (w * 0.5 - 0.05 * s), bs * 0.35, zz)
+			add_child(bush)
+			zz -= deco.randf_range(1.0, 2.6) * s
+
+
+func _metal(col: Color) -> StandardMaterial3D:
+	var key := "metal_" + col.to_html()
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.metallic = 0.85
+		m.roughness = 0.3
+		_mats[key] = m
+	return _mats[key]
+
+
+## Verkeersbord met een trick vóór het obstakel van dit segment (z = begin van het segment).
+func trick_sign(z: float, trick: String) -> void:
+	var side := -1.0 if rng.randf() < 0.5 else 1.0
+	var sx := side * (width * 0.5 - 0.35 * s)
+	var sz := z - seg_len * 0.1
+	var post_h := minf(height * 0.55, 1.8 * s)
+	_jbox(Vector3(sx, post_h * 0.5, sz), Vector3(0.05 * s, post_h, 0.05 * s), Color(0.6, 0.6, 0.62), false)
+	var panel := _mesh_box(Vector3(sx, post_h + 0.25 * s, sz), Vector3(0.9, 0.5, 0.03) * s, _neon(Color(0.12, 0.35, 0.9), 1.2), false) as MeshInstance3D
+	_neon_box(Vector3(sx, post_h + 0.25 * s, sz + 0.016 * s), Vector3(0.84, 0.44, 0.005) * s, Color(0.05, 0.12, 0.4), 0.5, false)
+	var lbl := Label3D.new()
+	lbl.text = "%s  %s\n×2 BONUS" % [SIGN_ICONS.get(trick, "★"), trick.to_upper()]
+	lbl.font_size = 64
+	lbl.pixel_size = 0.0022 * s
+	lbl.outline_size = 8
+	lbl.modulate = Color(1, 1, 1)
+	lbl.position = Vector3(sx, post_h + 0.25 * s, sz + 0.03 * s)
+	lbl.shaded = false
+	add_child(lbl)
+	var tz := TrickZone.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(width, height * 1.3, seg_len * 0.85)
+	tz.position = Vector3(0, height * 0.5, z - seg_len * 0.55)
+	add_child(tz)
+	tz.setup("sign", trick, [trick], 400, box)
+	tz.sign_mesh = panel
+	trick_zones.append(tz)
+
+
+## Neon-paal (kapperspaal-strepen). Trippy Spin/360 Yaw ernaast = Barber Pole, rondje eromheen = Orbit.
+func add_pole(base: Vector3, h: float, r: float) -> void:
+	var body := StaticBody3D.new()
+	body.position = base + Vector3(0, h * 0.5, 0)
+	var cs := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = r
+	shape.height = h
+	cs.shape = shape
+	body.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = h
+	cm.material = _mat(Color(0.85, 0.85, 0.9))
+	mi.mesh = cm
+	body.add_child(mi)
+	add_child(body)
+	var stripes := int(h / (0.35 * s))
+	for k in stripes:
+		var st := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = r * 0.98
+		tm.outer_radius = r * 1.08
+		tm.material = _neon(ORANGE if k % 2 == 0 else BLUE, 2.5)
+		st.mesh = tm
+		st.position = base + Vector3(0, (k + 0.5) * h / stripes, 0)
+		st.rotation.z = 0.35
+		add_child(st)
+	var tz := TrickZone.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = r + 1.4 * s
+	cyl.height = h
+	tz.position = base + Vector3(0, h * 0.5, 0)
+	add_child(tz)
+	tz.setup("pole", "Paal", ["Trippy Spin", "360 Yaw"], 500, cyl)
+	tz.orbit_radius = r + 2.2 * s
+	trick_zones.append(tz)
+	var l := OmniLight3D.new()
+	l.position = base + Vector3(0, h * 0.6, 0)
+	l.light_color = ORANGE
+	l.light_energy = 1.2
+	l.omni_range = 2.5 * s
+	add_child(l)
+
+
+## Muur met ramen boven elkaar (pos = midden onderaan). n = 0: zoveel als er passen.
+func window_ladder(pos: Vector3, wall_w: float, wall_h: float, n: int, wall_col: Color = Color(-1, 0, 0),
+		wall_cx: float = 0.0, win_scale: float = 1.0) -> void:
+	var col: Color = theme.obstacle if wall_col.r < 0.0 else wall_col
+	var win := Vector2(1.1, 0.75) * s * win_scale
+	var bar := 0.5 * s * win_scale
+	var pitch := win.y + bar
+	if n <= 0:
+		n = clampi(int((wall_h - 0.3 * s * win_scale) / pitch), 2, 10)
+	var t := 0.15 * s
+	var x0 := pos.x
+	var ladder_h := n * pitch + 0.3 * s
+	# Zijmuren links/rechts van de ramenkolom
+	var left := wall_cx - wall_w * 0.5
+	var right := wall_cx + wall_w * 0.5
+	var lw := x0 - win.x * 0.5 - left
+	var rw := right - (x0 + win.x * 0.5)
+	var by := pos.y
+	if lw > 0.01:
+		_box(Vector3(left + lw * 0.5, by + wall_h * 0.5, pos.z), Vector3(lw, wall_h, t), col)
+	if rw > 0.01:
+		_box(Vector3(x0 + win.x * 0.5 + rw * 0.5, by + wall_h * 0.5, pos.z), Vector3(rw, wall_h, t), col)
+	# Borstweringen tussen de ramen + alles boven de ladder dicht
+	var y := 0.3 * s * win_scale
+	_box(Vector3(x0, by + y * 0.5, pos.z), Vector3(win.x, y, t), col)
+	_ladder_count += 1
+	for k in n:
+		var cy := by + y + win.y * 0.5
+		# Neon raamkozijn, onderste raam = index 0
+		_gate_frame(Vector3(x0, cy, pos.z), win, YELLOW if k == n - 1 else (BLUE if k % 2 == 0 else ORANGE))
+		var lbl := Label3D.new()
+		lbl.text = str(k + 1)
+		lbl.font_size = 48
+		lbl.pixel_size = 0.004 * s * win_scale
+		lbl.position = Vector3(x0 + win.x * 0.5 + 0.2 * s * win_scale, cy, pos.z + t)
+		lbl.modulate = YELLOW
+		add_child(lbl)
+		var p := TrickZone.Passage.new()
+		p.ladder_id = _ladder_count
+		p.index = k
+		p.total = n
+		p.level = self
+		p.position = Vector3(x0, cy, pos.z)
+		add_child(p)
+		p.setup(Vector3(win.x * 0.9, win.y * 0.9, t * 3.0))
+		y += win.y
+		var bh := bar if k < n - 1 else maxf(wall_h - y, 0.01)
+		_box(Vector3(x0, by + y + bh * 0.5, pos.z), Vector3(win.x, bh, t), col)
+		y += bar
+	var sign_lbl := Label3D.new()
+	sign_lbl.text = "SPLIT-S LADDER  ×%d\nraam → Split-S → raam eronder" % n
+	sign_lbl.font_size = 56
+	sign_lbl.pixel_size = 0.003 * s * win_scale
+	sign_lbl.outline_size = 8
+	sign_lbl.modulate = YELLOW
+	sign_lbl.position = Vector3(x0, by + minf(ladder_h + 0.5 * s, wall_h - 0.3 * s), pos.z + t)
+	add_child(sign_lbl)
+
+
+## Glazen wanden met openingen: je ziet erdoorheen, maar ze zijn hard!
+func _glass_maze(z: float) -> void:
+	for k in 3:
+		var gz := z + seg_len * 0.3 - k * seg_len * 0.3
+		var gap_w := rng.randf_range(1.0, 1.5) * s
+		var cx := rng.randf_range(-width * 0.5 + gap_w * 0.5 + 0.2 * s, width * 0.5 - gap_w * 0.5 - 0.2 * s)
+		var lw := cx - gap_w * 0.5 + width * 0.5
+		var rw := width * 0.5 - (cx + gap_w * 0.5)
+		for part in [[-width * 0.5 + lw * 0.5, lw], [cx + gap_w * 0.5 + rw * 0.5, rw]]:
+			if part[1] > 0.05 * s:
+				_mesh_box(Vector3(part[0], height * 0.5, gz), Vector3(part[1], height, 0.05 * s), _glass(), true)
+				_neon_box(Vector3(part[0], 0.02 * s, gz), Vector3(part[1], 0.03 * s, 0.07 * s), BLUE, 1.5, false)
+		_gap("Glass Slider", 350, Vector3(cx, height * 0.5, gz), Vector3(gap_w * 0.9, height * 0.9, 0.3 * s))
+
+
 func _lamp(pos: Vector3, col: Color, h: float) -> void:
 	var light := OmniLight3D.new()
 	light.position = pos + Vector3(-signf(pos.x) * 0.3 * s, -0.1 * s, 0)
@@ -675,6 +977,11 @@ func _add_obstacle(kind: String, z: float) -> void:
 			_split_s(z)
 		"ladder":
 			_ladder(z)
+		"pole":
+			add_pole(Vector3(rng.randf_range(-0.25, 0.25) * width, 0, z), height, 0.18 * s)
+			_race_gate(z - seg_len * 0.35, 0.9)
+		"glass":
+			_glass_maze(z)
 
 
 ## Muur over de hele gang met een raam erin. Je moet erdoor.
@@ -685,6 +992,16 @@ func _window_wall(z: float) -> void:
 	var cy := rng.randf_range(hh * 0.5 + 0.2 * s, height - hh * 0.5 - 0.2 * s)
 	var t := 0.15 * s
 	_wall_with_hole(z, Vector2(cx, cy), Vector2(hw, hh), t, theme.obstacle)
+	# Kapot glas: scherven rond het gat en glinsterend glas op de vloer.
+	for k in rng.randi_range(4, 7):
+		var edge := rng.randi_range(0, 3)
+		var px := cx + (rng.randf_range(-0.5, 0.5) * hw if edge < 2 else (-0.5 if edge == 2 else 0.5) * hw)
+		var py := cy + (rng.randf_range(-0.5, 0.5) * hh if edge >= 2 else (-0.5 if edge == 0 else 0.5) * hh)
+		var shard := _mesh_box(Vector3(px, py, z + t * 0.3), Vector3(rng.randf_range(0.12, 0.3), rng.randf_range(0.15, 0.4), 0.01) * s, _glass(), false)
+		shard.rotation.z = rng.randf_range(-1.0, 1.0)
+	for k in 8:
+		var fl := _mesh_box(Vector3(cx + rng.randf_range(-0.8, 0.8) * s, 0.01 * s, z + rng.randf_range(0.2, 1.2) * s), Vector3(0.12, 0.005, 0.08) * s, _glass(), false)
+		fl.rotation.y = rng.randf() * TAU
 	var pts := int(600.0 / (hw * hh / (s * s)))
 	_gap("Window Shopping" if hw * hh > 1.2 * s * s else "Thread the Needle", clampi(pts, 400, 900),
 		Vector3(cx, cy, z), Vector3(hw * 0.9, hh * 0.9, t * 3.0))
@@ -948,11 +1265,30 @@ func _cylinder(pos: Vector3, r: float, h: float, col: Color) -> void:
 	add_child(body)
 
 
+## Glas: doorzichtig, glanzend, met een lichte blauwe rand-gloed.
+func _glass(tint: Color = Color(0.6, 0.85, 1.0)) -> StandardMaterial3D:
+	var key := "glass_" + tint.to_html()
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(tint, 0.18)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.metallic = 0.3
+		m.roughness = 0.04
+		m.rim_enabled = true
+		m.rim = 0.8
+		m.emission_enabled = true
+		m.emission = tint
+		m.emission_energy_multiplier = 0.08
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mats[key] = m
+	return _mats[key]
+
+
 func _mat(col: Color) -> StandardMaterial3D:
 	var key := col.to_html()
 	if not _mats.has(key):
 		var m := StandardMaterial3D.new()
-		m.albedo_color = col
+		m.albedo_color = col.lightened(0.12)  # iets lichter: objecten waren te donker
 		m.roughness = 0.7
 		m.metallic_specular = 0.6
 		_mats[key] = m

@@ -24,6 +24,20 @@ var vol_sfx: float = 0.8
 var vol_motor: float = 0.6
 ## Trick School: les-id -> true als geleerd.
 var lessons_done: Dictionary = {}
+## Dag of nacht (keuze in het hoofdmenu).
+var day_mode: bool = false
+## Global illumination (mooier licht, kost wat meer van de videokaart).
+var gi_enabled: bool = true
+## OSD-stijl in beeld: "betaflight", "minimal", "dji", "race".
+var osd_preset: String = "betaflight"
+## Videoverbinding: "hd" (digitaal, strak beeld) of "analog" (ruis en breakup bij slecht signaal).
+var video_link: String = "hd"
+## Scorebord: level-id -> lijst van {score, date, time, crashes, drone} (top 10).
+var score_history: Dictionary = {}
+## Spot-challenges die je gehaald hebt (id -> true).
+var spots_done: Dictionary = {}
+## Snelste race-tijd per vrije map (seconden).
+var race_times: Dictionary = {}
 
 const CAMERA_ANGLE_AUTO := -99
 const CAMERA_ANGLE_MIN := -10
@@ -47,6 +61,9 @@ func new_game() -> void:
 	best_scores = {}
 	goals_reached = {}
 	lessons_done = {}
+	score_history = {}
+	spots_done = {}
+	race_times = {}
 	save_game()
 
 
@@ -120,8 +137,9 @@ func level_unlocked(level: Dictionary) -> bool:
 
 
 ## Verwerkt een gevlogen run. Geeft info terug voor het resultatenscherm.
-func record_result(level_id: String, score: int, finished: bool) -> Dictionary:
+func record_result(level_id: String, score: int, finished: bool, extra: Dictionary = {}) -> Dictionary:
 	var level := LevelDefs.get_level(level_id)
+	_add_history(level_id, score, extra)
 	var result := {
 		"credits": 0, "new_best": false, "goal_reached": false,
 		"first_goal": false, "tier_unlocked": 0,
@@ -146,6 +164,44 @@ func record_result(level_id: String, score: int, finished: bool) -> Dictionary:
 		result.tier_unlocked = unlocked_tier
 	save_game()
 	return result
+
+
+func _add_history(level_id: String, score: int, extra: Dictionary) -> void:
+	if score <= 0:
+		return
+	var frame := current_build().part("frame")
+	var entry := {
+		"score": score,
+		"date": Time.get_date_string_from_system(),
+		"time": float(extra.get("time", 0.0)),
+		"crashes": int(extra.get("crashes", 0)),
+		"drone": frame.display_name if frame != null else "",
+	}
+	var list: Array = score_history.get(level_id, [])
+	list.append(entry)
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.score) > int(b.score))
+	if list.size() > 10:
+		list.resize(10)
+	score_history[level_id] = list
+
+
+## Race-tijd opslaan; geeft true bij een nieuw record.
+func record_race(map_id: String, t: float) -> bool:
+	var best: float = race_times.get(map_id, 0.0)
+	if best <= 0.0 or t < best:
+		race_times[map_id] = t
+		save_game()
+		return true
+	return false
+
+
+func complete_spot(id: String, reward: int) -> int:
+	if spots_done.has(id):
+		return 0
+	spots_done[id] = true
+	credits += reward
+	save_game()
+	return reward
 
 
 func _tier_complete(tier: int) -> bool:
@@ -173,6 +229,13 @@ func save_game() -> void:
 	cfg.set_value("settings", "vol_sfx", vol_sfx)
 	cfg.set_value("settings", "vol_motor", vol_motor)
 	cfg.set_value("player", "lessons_done", lessons_done)
+	cfg.set_value("player", "score_history", score_history)
+	cfg.set_value("player", "spots_done", spots_done)
+	cfg.set_value("player", "race_times", race_times)
+	cfg.set_value("settings", "day_mode", day_mode)
+	cfg.set_value("settings", "gi_enabled", gi_enabled)
+	cfg.set_value("settings", "osd_preset", osd_preset)
+	cfg.set_value("settings", "video_link", video_link)
 	cfg.save(SAVE_PATH)
 
 
@@ -196,6 +259,13 @@ func load_game() -> bool:
 	vol_sfx = cfg.get_value("settings", "vol_sfx", vol_sfx)
 	vol_motor = cfg.get_value("settings", "vol_motor", vol_motor)
 	lessons_done = cfg.get_value("player", "lessons_done", {})
+	score_history = cfg.get_value("player", "score_history", {})
+	spots_done = cfg.get_value("player", "spots_done", {})
+	race_times = cfg.get_value("player", "race_times", {})
+	day_mode = cfg.get_value("settings", "day_mode", false)
+	gi_enabled = cfg.get_value("settings", "gi_enabled", true)
+	osd_preset = cfg.get_value("settings", "osd_preset", "betaflight")
+	video_link = cfg.get_value("settings", "video_link", "hd")
 	# Onderdelen die niet meer bestaan opruimen.
 	owned.assign(owned.filter(func(id: String) -> bool: return PartsCatalog.get_part(id) != null))
 	if not current_build().is_valid():

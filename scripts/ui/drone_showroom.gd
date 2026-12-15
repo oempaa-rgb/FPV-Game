@@ -13,6 +13,18 @@ const YELLOW := Color(1.0, 0.85, 0.2)
 var view_offset: float = 0.0
 var pixel_size: int = 2
 var spin_speed: float = 0.35
+## Menu: de drone volgt je sticks (rustiger dan echt), zodat je ziet wat roll/pitch/yaw doen.
+var interactive: bool = false
+## Dag-look (licht, blauwe lucht) in plaats van de nachtgarage.
+var day: bool = false
+var _env: Environment
+var _sun: DirectionalLight3D
+## Hoe snel de drone in het menu draait t.o.v. je echte rates (langzamer = beter te volgen).
+var demo_speed: float = 0.4
+var sticks: Dictionary = {"throttle": 0.0, "yaw": 0.0, "pitch": 0.0, "roll": 0.0}
+var active: bool = false  # sticks worden nu bewogen
+var _idle: float = 99.0
+var _lift: float = 0.0
 
 var viewport: SubViewport
 var world: Node3D
@@ -58,17 +70,65 @@ func set_build(b: DroneBuild) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if holder != null:
+	var spin_props := 40.0
+	if interactive:
+		_stick_control(delta)
+		spin_props = 25.0 + float(sticks.throttle) * 120.0
+	elif holder != null:
 		holder.rotation.y += delta * spin_speed
 		holder.position.y = 0.42 + sin(_t * 1.6) * 0.025
 		holder.rotation.z = sin(_t * 1.1) * 0.04
 	for i in _props.size():
-		(_props[i] as Node3D).rotate_y((delta * 40.0) * (1.0 if i % 2 == 0 else -1.0))
+		(_props[i] as Node3D).rotate_y((delta * spin_props) * (1.0 if i % 2 == 0 else -1.0))
 	if camera != null:
 		camera.h_offset = view_offset
-		var orbit := sin(_t * 0.15) * 0.25
-		camera.position = Vector3(sin(orbit) * 1.45, 1.1, cos(orbit) * 1.45)
-		camera.look_at(Vector3(0, 0.3, 0))
+		if interactive and _idle < 2.0:
+			# Achter de drone: dan zie je roll en pitch zoals je ze stuurt.
+			camera.position = camera.position.lerp(Vector3(0, 1.0, 1.6), 1.0 - exp(-delta * 3.0))
+		else:
+			var orbit := sin(_t * 0.15) * 0.25
+			camera.position = camera.position.lerp(Vector3(sin(orbit) * 1.45, 1.1, cos(orbit) * 1.45), 1.0 - exp(-delta * 2.0))
+		camera.look_at(Vector3(0, 0.3 + _lift * 0.5, 0))
+
+
+func _stick_control(delta: float) -> void:
+	if holder == null:
+		return
+	sticks = Calibration.get_sticks(delta)
+	var moving: bool = absf(sticks.roll) + absf(sticks.pitch) + absf(sticks.yaw) > 0.06
+	active = moving or float(sticks.throttle) > 0.08
+	_idle = 0.0 if active else _idle + delta
+	var r: Dictionary = GameState.rates
+	if moving:
+		var pr := deg_to_rad(DroneBuild.actual_rate(sticks.pitch, r.center, r.max, r.expo)) * demo_speed
+		var yr := deg_to_rad(DroneBuild.actual_rate(sticks.yaw, r.center, r.max, r.expo)) * demo_speed
+		var rr := deg_to_rad(DroneBuild.actual_rate(sticks.roll, r.center, r.max, r.expo)) * demo_speed
+		# Zelfde assen als in de echte drone: pitch + = neus omlaag, roll + = rechts omlaag.
+		holder.rotate_object_local(Vector3.RIGHT, -pr * delta)
+		holder.rotate_object_local(Vector3.UP, -yr * delta)
+		holder.rotate_object_local(Vector3.BACK, -rr * delta)
+	_lift = lerpf(_lift, float(sticks.throttle) * 0.3, 1.0 - exp(-delta * 4.0))
+	holder.position.y = 0.42 + _lift + sin(_t * 1.6) * 0.02
+	if _idle > 1.5:
+		# Losgelaten: rustig terug naar horizontaal en weer langzaam ronddraaien.
+		var target := Basis(Vector3.UP, holder.rotation.y + delta * spin_speed)
+		holder.basis = holder.basis.orthonormalized().slerp(target, 1.0 - exp(-delta * 3.0))
+
+
+## Welke beweging je nu maakt, in woorden (voor het menu).
+func action_text() -> String:
+	if not active:
+		return ""
+	var names := []
+	if absf(sticks.roll) > 0.15:
+		names.append("ROLL " + ("rechts" if sticks.roll > 0 else "links"))
+	if absf(sticks.pitch) > 0.15:
+		names.append("PITCH " + ("voorover (front flip)" if sticks.pitch > 0 else "achterover (back flip)"))
+	if absf(sticks.yaw) > 0.15:
+		names.append("YAW " + ("rechts" if sticks.yaw > 0 else "links"))
+	if float(sticks.throttle) > 0.15:
+		names.append("GAS %d%%" % int(float(sticks.throttle) * 100))
+	return "  ·  ".join(names)
 
 
 func _build_scene() -> void:
@@ -90,6 +150,14 @@ func _build_scene() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
+	_env = env
+	_sun = DirectionalLight3D.new()
+	_sun.rotation_degrees = Vector3(-50, 30, 0)
+	_sun.light_color = Color(1.0, 0.93, 0.8)
+	_sun.light_energy = 1.4
+	_sun.shadow_enabled = true
+	world.add_child(_sun)
+	set_day(day)
 
 	camera = Camera3D.new()
 	camera.fov = 45.0
@@ -153,6 +221,25 @@ func _build_scene() -> void:
 	holder.position = Vector3(0, 0.42, 0)
 	world.add_child(holder)
 	_dust()
+
+
+func set_day(on: bool) -> void:
+	day = on
+	if _env == null:
+		return
+	_sun.visible = on
+	if on:
+		_env.background_color = Color(0.42, 0.58, 0.78)
+		_env.ambient_light_color = Color(0.75, 0.78, 0.85)
+		_env.ambient_light_energy = 1.0
+		_env.fog_light_color = Color(0.5, 0.62, 0.78)
+		_env.fog_density = 0.06
+	else:
+		_env.background_color = Color(0.015, 0.015, 0.03)
+		_env.ambient_light_color = Color(0.18, 0.2, 0.35)
+		_env.ambient_light_energy = 0.8
+		_env.fog_light_color = Color(0.03, 0.03, 0.08)
+		_env.fog_density = 0.12
 
 
 func _dust() -> void:
