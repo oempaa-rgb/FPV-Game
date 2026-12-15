@@ -32,6 +32,7 @@ var gi_enabled: bool = true
 var osd_preset: String = "betaflight"
 ## Videoverbinding: "hd" (digitaal, strak beeld) of "analog" (ruis en breakup bij slecht signaal).
 var video_link: String = "hd"
+var ghost_enabled: bool = true
 ## Scorebord: level-id -> lijst van {score, date, time, crashes, drone} (top 10).
 var score_history: Dictionary = {}
 ## Spot-challenges die je gehaald hebt (id -> true).
@@ -236,6 +237,7 @@ func save_game() -> void:
 	cfg.set_value("settings", "gi_enabled", gi_enabled)
 	cfg.set_value("settings", "osd_preset", osd_preset)
 	cfg.set_value("settings", "video_link", video_link)
+	cfg.set_value("settings", "ghost_enabled", ghost_enabled)
 	cfg.save(SAVE_PATH)
 
 
@@ -266,6 +268,7 @@ func load_game() -> bool:
 	gi_enabled = cfg.get_value("settings", "gi_enabled", true)
 	osd_preset = cfg.get_value("settings", "osd_preset", "betaflight")
 	video_link = cfg.get_value("settings", "video_link", "hd")
+	ghost_enabled = cfg.get_value("settings", "ghost_enabled", true)
 	# Onderdelen die niet meer bestaan opruimen.
 	owned.assign(owned.filter(func(id: String) -> bool: return PartsCatalog.get_part(id) != null))
 	if not current_build().is_valid():

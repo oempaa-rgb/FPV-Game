@@ -42,8 +42,31 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 - **Combo:** elke trick verhoogt de multiplier. Binnen 2,5 s een nieuwe trick doen houdt de combo levend. Dezelfde trick herhalen levert steeds minder op. Een crash kost je de hele combo.
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
 
+## VRIJ VLIEGEN (bando, school, huiskamer, utopia)
+Knop **🌍 VRIJ VLIEGEN** in het hoofdmenu. Geen timer, de accu raakt niet leeg, en niets telt mee voor het ontgrendelen. Per map kies je:
+- **▶ VRIJ VLIEGEN**: rondvliegen, tricks en gaps scoren, *spots* halen. **Esc** sluit de sessie af en bewaart je score op het scorebord.
+- **🏁 START RACE**: genummerde race-gates in volgorde (de volgende gate licht op, de daarna knippert zachtjes). De klok start bij gate 1. Je beste tijd wordt bewaard en je beste race vliegt de volgende keer als **ghost** mee.
+
+**Spots** zijn vaste uitdagingen per map, zoals bekende spots die freestylers proberen te halen. Elke spot geeft één keer credits.
+| Map | Spots |
+|---|---|
+| Bando | Chimney Sweep · Power Loop boven de brug · Mind The Gap · Skylight Dive · Matty bij de grote schoorsteen · Kantoortoren Ladder Master · Eén met de zwerm · Tower Dive |
+| School | Gangrace (*Hallway Rush*) · Driepunter (*Nothing But Net*) · Trappenhuis (*Stairwell Drop*) · Ramen-ladder · Barber Pole/Orbit om de vlaggenmast |
+| Huiskamer | Onder de bank (*Couch Dive*) · Boekenkast (*Bookshelf Slot*) · Orbit om de plafondventilator · Kattenluik (*Cat Flap*) |
+| Utopia | Stenen boog (*Sky Arch*) · Achter de waterval (*Behind The Falls*) · Door de oude boom (*Hollow Giant*) · Vlieg met de vogels (*Bird Buddy*) · Power Loop boven het meer |
+
+### School
+Schoolgebouw van drie verdiepingen met kapotte ramen, klaslokalen met bankjes en schoolborden, een lange **gang** met kluisjes en tl-licht (vlieg hem helemaal door), een **trappenhuis** om in te duiken, een **gymzaal** met basketbalringen, klimtouwen, wandrekken en een dakraam, een **klokkentoren** met een raam-ladder, en een **schoolplein** met vlaggenmast (paal-tricks), fietsenstalling, klimrek, schommels en voetbaldoeltjes.
+
+### Huiskamer
+Voor whoops: een woonkamer + keuken op echte schaal. Onder de **bank** door, onder de glazen **salontafel**, door het gat in de vrijstaande **boekenkast**, rond de draaiende **plafondventilator** (paal: Orbit / Trippy Spin), langs de **eettafel**, door het **doorgeefluik** of het piepkleine **kattenluik** naar de keuken, onder het **kookeiland** door. Overal hangen neon **whoop-gates** (ook drie boven elkaar).
+
+### Utopia 🌅
+Een lang, droomachtig dal bij **zonsopkomst** (de zon komt recht voor je op). Bloemenweides (duizenden bloemen), bloesembomen, een **natuurlijke rotsboog** en een piepkleine boog ernaast (*Eye Of The Needle*), een wit **tempeltje** met zuilen, een **meer** met waterlelies, een **regenboog**, een kronkelende **rivier** met een houten boogbrug (*Under The Bridge*), een grote **waterval** met een grot met gloeiende kristallen erachter (*Behind The Falls*), een **plateau** met de **holle reuzenboom** (*Hollow Giant*) en een windmolen, **zwevende eilanden** met hun eigen watervalletjes en gouden ringen eronder, en **luchtballonnen**.
+**Vogels:** zwanen (op en boven het meer), flamingo's aan de oever (vliegen op als je langskomt), papegaaien (rood, blauw of geel), zwaluwen die laag en snel over de weide scheren, duiven bij de tempel, meeuwen, spreeuwen en **arenden** die hoog boven de klif zweven.
+
 ## BANDO: Verlaten Fabriek
-Een open map om vrij rond te vliegen. Het is een **eigen vliegmodus**: knop **BANDO · vrij vliegen** in het hoofdmenu (net als de Trick School). Hij telt niet mee voor het ontgrendelen. Je hebt **3 minuten** om zoveel mogelijk punten te scoren. De map schaalt mee met je drone.
+Open map, onderdeel van **VRIJ VLIEGEN** (zie hieronder). Geen timer, de accu raakt niet leeg. De map schaalt mee met je drone.
 - **Fabriekshal** met kapotte ramen, gaten in het dak, een slingerende kraanhaak, loopbrug, oven, lasvonken en een half dichte roldeur.
 - **Schoorstenen** met rook en knipperlichten. De grote is **hol**: vlieg onderin naar binnen en boven eruit voor *Chimney Sweep* (1500 + trip!). De omgevallen schoorsteen ligt als buis op de grond (*Pipe Dream*).
 - **Koeltoren**: hol, onderin open, boven eruit.
@@ -54,6 +77,7 @@ Een open map om vrij rond te vliegen. Het is een **eigen vliegmodus**: knop **BA
 - **Vogels**: kraaien rond de schoorstenen, meeuwen boven de mall, een zwerm spreeuwen die een groot rondje over het terrein vliegt, en duiven op de brug en het fabrieksdak die opvliegen als je langskomt. Vlieg vlak naast een vogel in dezelfde richting voor de doorlopende trick **Bird Buddy**. Vogels kijken vooruit en buigen af voor muren, daken en schoorstenen: ze vliegen nergens meer doorheen.
 - **Murmuration**: hoog boven alles (boven de zeppelin) golft een wolk van ruim 300 spreeuwen die samen uitrekt, draait en ademt. Vlieg erin mee voor de doorlopende trick **Murmuration** (meer punten dan Bird Buddy). Kom je te dichtbij, dan wijkt de zwerm voor je uit.
 - **Gouden ringen** wijzen een vloeiende lijn door de hele map.
+- **Nieuw, achterin (de map is ruim twee keer zo lang):** een **kantoortoren** met 10 ramen boven elkaar (*Split-S Ladder*, zie Object-tricks) en een gat in het dak (*Tower Top Drop*), een **rangeerterrein** met open goederenwagons (*Boxcar Run*), locomotief, seinbrug (*Signal Bridge*) en een spoortunnel (*Train Tunnel*), en een **parkeergarage van 4 lagen** met gaten in de vloeren (*Level Scrape*, *Parking Drop*) en een paal op het dak.
 
 ## JUNGLE (tier 5)
 Een nieuw thema dat opengaat zodra je alle levels van de **5"-tier** hebt gehaald. Een tunnel dwars door de jungle: muren van bladeren en boomstammen, een bladerdak, hangende lianen en lichtgevende paddenstoelen. De jungle schaalt mee met je drone. Levels: **Jungle Tunnel**, **Slangenkuil** (veel slangen) en **Apentempel** (veel apen).
@@ -61,6 +85,40 @@ Een nieuw thema dat opengaat zodra je alle levels van de **5"-tier** hebt gehaal
 - **Slangen**: een slangenkop met open bek steekt uit een mosrots. De enige weg is erdoorheen: vlieg de bek in (*Snake Mouth*), door het holle S-vormige lijf en kom bij de staart weer uit (*Out The Tail*, 900 + trip).
 - **Apen** zitten op takken, rotsen en tempelrichels en **gooien stenen** naar je. Ze mikken op waar je straks bent, dus blijf bewegen. Geraakt = crash. Rakelings ontwijken = **Stone Dodge**.
 - **Takken** kris-kras door de tunnel, **lianengordijnen** die heen en weer zwaaien, een **tempelpoort** met slingerend blad en geheime zijdeurtjes, een **holle boomstam**, **vleesetende planten** die dichtklappen, een **waterval** om doorheen te vliegen, een **reuzenspinnenweb** met de spin ernaast, en **wortelbogen**.
+
+## Object-tricks: tricks die bij een object horen
+- **Trick-borden** 🛑: langs de weg staan blauwe borden met een trick erop ("SPLIT-S ×2 BONUS"). Doe die trick bij het object waar het bord bij hoort en je krijgt een **extra multiplier** (*BORD-BONUS*).
+- **Split-S Ladder**: soms staan er **ramen boven elkaar** (in levels 2 tot 10 hoog; de bando-kantoortoren heeft er 10). Split-S van raam naar raam naar beneden: elke stap telt (*Split-S Ladder ×n*). Andersom, met een **Reverse Split-S** of Power Loop omhoog = *Reverse Ladder*. Haal je alle ramen in één keer: **LADDER MASTER** (3000).
+- **Palen** (lantaarnpalen, vlaggenmast, ventilator): een **Trippy Spin** langs de paal omhoog of omlaag = *Barber Pole ↑/↓*, een 360 yaw = *Pole Spin*, en er een heel rondje omheen vliegen = **Orbit**.
+- **Reverse Split-S** is nieuw: halve backflip omhoog + halve roll, en je vliegt de andere kant op weg.
+
+## Night drive (tunnel-levels)
+De binnen-levels voelen als een nachtrit: **lantaarnpalen aan het dak** (natrium-oranje, LED-blauw of geel, met lichtkegel naar beneden), **vangrails** met reflectoren en **struiken** langs de kant. Buiten staan de lantaarnpalen op een paal met arm.
+
+## Dag/nacht, licht en glas
+- In het hoofdmenu kies je **☀ DAG** of **☾ NACHT** (wordt bewaard). Overdag: blauwe lucht, zon met schaduwen, minder vuurvliegjes.
+- **Global illumination (SDFGI)** + ambient occlusion: licht kaatst af op muren en vloeren, alles is warmer en minder donker (uit te zetten in Instellingen als je pc het zwaar vindt).
+- **Glas**: ruiten in de ramen (soms gebroken, met scherven), een glazen doolhof als obstakel en glazen tafels.
+
+## Beginscherm: je drone reageert op je sticks
+In het hoofdmenu zie je je drone van achteren. Beweeg je sticks en de drone draait echt mee, met je eigen rates: zo zie je hoe een roll, flip of yaw eruitziet van buitenaf. Onderin staan je twee sticks (gimbals) en wat de drone doet ("ROLL rechts", "PITCH voorover (front flip)"…). Laat je los, dan komt hij weer rustig recht te hangen.
+
+## Scorebord 🏆
+Per level en per vrije map je **top 5** (score, datum, tijd, crashes, drone), met medailles, plus je racerecords.
+
+## FPV-extra's (gebaseerd op de echte FPV-wereld)
+1. **OSD-stijlen** (Instellingen): *Betaflight* (crosshair, kunstmatige horizon, zijbalken, spanning met sag, stroom in A, mAh, LQ/RSSI, vliegtijd, knipperende waarschuwingen LOW BATTERY / LINK LOW), *DJI/digitaal* (signaalbalkjes, bitrate in Mbps, latency in ms), *Race* (timer + spanning) en *Minimaal*.
+2. **Videoverbinding** (Instellingen): *Analoog* = het beeld wordt geleidelijk ruizig (sneeuw, verspringende lijnen, kleur valt weg) als je ver weg vliegt of achter een muur zit, en bij een crash. *Digitaal HD* = het beeld blijft strak tot het signaal echt slecht wordt, en breekt dan op in blokjes en hapert (zo werkt DJI/Walksnail ook). *Schoon* = geen storing.
+3. **Ghost**: je beste run (hoogste score, of snelste race) wordt opgenomen en vliegt de volgende keer als doorzichtige drone met je mee, zoals een DVR-ghost in racegames.
+4. **Proximity**: snel en rakelings langs muren, vloer of plafond scheren geeft doorlopend punten (*Proximity*), en rond een paal vliegen geeft *Orbit*.
+5. **Krappe gaps**: hoe kleiner de opening ten opzichte van je drone, hoe meer punten: *Tight Gap* (+50%), *Needle Threader* (×2), en vlak langs de rand van een grote gap: *Close Shave*.
+6. **Spots**: vaste uitdagingen per vrije map (zie tabel hierboven), met credits als beloning.
+
+**Bronnen** voor deze extra's:
+- [Betaflight OSD-tab (documentatie)](https://betaflight.com/docs/wiki/configurator/osd-tab)
+- [Oscar Liang: Betaflight OSD uitgelegd](https://oscarliang.com/betaflight-osd/)
+- [Rotor Riot: FPV Freestyle Tricktionary](https://rotorriot.com/blogs/tutorials-guides/fpv-freestyle-tricktionary)
+- [Analoog vs digitaal FPV (uavmodel)](https://blog.uavmodel.com/digital-vs-analog-fpv/)
 
 ## Trick School
 Nieuwe spelmodus (knop in het hoofdmenu). 13 lessen van Beginner tot Pro: Roll, Front/Back Flip, Yaw Spin, Juicy Flick, Barrel Roll, Power Loop, Split-S, Matty Flip, Dive, Trippy Spin, Corkscrew en Rubik's Cube.
@@ -101,7 +159,15 @@ scripts/
   autoload/sound.gd         alle geluidseffecten + muziek (procedureel)
   audio/motor_sound.gd      live motorgeluid
   gameplay/trick_lessons.gd lessen van de Trick School
-  level/bando_map.gd        de open bando-map
+  level/bando_map.gd        de open bando-map (basis voor alle vrije maps)
+  level/school_map.gd       vrije map School
+  level/living_map.gd       vrije map Huiskamer
+  level/utopia_map.gd       vrije map Utopia
+  gameplay/object_tricks.gd trick-borden, ladders, paal-tricks
+  gameplay/trick_zone.gd    zones bij borden/palen/ramen
+  gameplay/race_gate.gd     genummerde race-gates
+  gameplay/spot_challenges.gd spots per vrije map
+  gameplay/flight_extras.gd videoverbinding, proximity, krappe gaps, ghost
   level/bird_flock.gd       vogelzwermen (met muur-ontwijking)
   level/murmuration.gd      de grote spreeuwenwolk (MultiMesh)
   level/jungle_obstacles.gd jungle-obstakels (slang, takken, tempel…)
@@ -120,6 +186,8 @@ scripts/
 - **Test van de nieuwe tricks:** `godot --headless --path . -- --tricktest`
 - **Screenshots van de bando-map:** `godot --path . -- --shotbando=<map>` (test ook of vogels door muren vliegen)
 - **Jungle-test (slang + apen die gooien):** `godot --path . -- --jungletest=<map>`
+- **Screenshots van een vrije map:** `godot --path . -- --shotmap=school:<map>` (of `living`, `utopia`; met `:race` erachter de race-gates). Met `--day` erbij overdag.
+- **Screenshots van de OSD-stijlen en videoverbindingen:** `godot --path . -- --shotosd=<map>`
 
 ## Look
 - De 3D-wereld wordt op lage resolutie gerenderd en scherp uitvergroot (pixel-look), met kleurstappen en dither (`shaders/pixel_post.gdshader`). F2 wisselt de pixelgrootte (1 = scherp).
@@ -129,5 +197,6 @@ scripts/
 ## Volgende stappen (ideeën)
 - Fisheye-shader voor een echte FPV-cameralook
 - Handgebouwde levels en eigen 3D-modellen
-- Ghost-replay en leaderboards
+- Online leaderboards
+- Volledige DVR-replay in derde persoon na een run
 - Meer tricks: Matty Flip, Juicy Flick, Rubik's Cube

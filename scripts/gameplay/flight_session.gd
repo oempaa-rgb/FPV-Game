@@ -39,6 +39,7 @@ var race_next: int = 0
 var race_started: bool = false
 var race_time: float = 0.0
 var object_tricks: ObjectTricks
+var extras: FlightExtras
 
 var world: Node3D
 var view_container: SubViewportContainer
@@ -108,6 +109,10 @@ func _ready() -> void:
 	object_tricks = ObjectTricks.new()
 	add_child(object_tricks)
 	object_tricks.setup(level, combo, drone, hud)
+
+	extras = FlightExtras.new()
+	add_child(extras)
+	extras.setup(self)
 
 	motor_sound = MotorSound.new()
 	motor_sound.setup(drone)
@@ -297,6 +302,8 @@ func _on_gap(gap_name: String, points: int) -> void:
 		combo.add_trick("Stone Dodge", points)
 		return
 	gaps_cleared += 1
+	if extras != null:
+		extras.tight_bonus(points)
 	if level.trip_gaps.has(gap_name):
 		if trip_time <= 0.0:
 			hud.show_message("TRIPPING!  2× punten", Color(1.0, 0.4, 0.9), 1.5)
@@ -348,7 +355,9 @@ func _on_finished() -> void:
 		"race_time": race_time,
 		"race_record": race_record,
 		"free": free_mode,
+		"race_done": race_mode and race_next >= level.race_gates.size(),
 	}
+	extras.finish_run(result)
 	await get_tree().create_timer(1.5).timeout
 	run_finished.emit(result)
 
@@ -474,7 +483,7 @@ func _build_environment() -> void:
 func _build_dust() -> void:
 	var s: float = level.s
 	dust = GPUParticles3D.new()
-	dust.amount = 450
+	dust.amount = 120 if is_day else 450
 	dust.lifetime = 5.0
 	dust.preprocess = 5.0
 	dust.local_coords = false

@@ -51,8 +51,16 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UI.theme()
 	_build = GameState.current_build()
-	var vb := UI.screen(self, 900.0)
-	vb.add_child(UI.neon_label("INSTELLINGEN", 40, UI.ACCENT))
+	var outer := UI.screen(self, 900.0)
+	outer.add_child(UI.neon_label("INSTELLINGEN", 40, UI.ACCENT))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(900, 660)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(sc)
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 12)
+	sc.add_child(vb)
 
 	# ---------- Camera ----------
 	vb.add_child(UI.label("CAMERAHOEK (uptilt)", 16, UI.BLUE))
@@ -116,12 +124,63 @@ func _ready() -> void:
 	g2.add_child(pxl)
 	g2.add_child(px)
 
+	vb.add_child(HSeparator.new())
+	# ---------- OSD, videoverbinding en licht ----------
+	vb.add_child(UI.label("OSD · VIDEOVERBINDING · LICHT", 16, UI.BLUE))
+	var g3 := GridContainer.new()
+	g3.columns = 2
+	g3.add_theme_constant_override("h_separation", 20)
+	g3.add_theme_constant_override("v_separation", 8)
+	vb.add_child(g3)
+	_option(g3, "OSD-stijl", "osd_preset", [
+		["betaflight", "Betaflight (crosshair, horizon, V/A/mAh, LQ)"],
+		["dji", "DJI / digitaal (signaalbalk, Mbps, latency)"],
+		["race", "Race (timer + spanning)"],
+		["minimal", "Minimaal (alleen tijd + spanning)"]])
+	_option(g3, "Videoverbinding", "video_link", [
+		["hd", "Digitaal HD – strak, bij slecht signaal blokjes/haperen"],
+		["analog", "Analoog – ruis en sneeuw achter muren en op afstand"],
+		["clean", "Schoon – geen storing"]])
+	_check(g3, "Global illumination", "gi_enabled", "Mooier, warmer licht (zwaarder voor de videokaart)")
+	_check(g3, "Dag-modus", "day_mode", "Dag in plaats van nacht (ook in het hoofdmenu te kiezen)")
+	_check(g3, "Ghost", "ghost_enabled", "Je beste run vliegt als ghost-drone met je mee")
+
 	var bottom := UI.hbox(12)
 	bottom.add_child(UI.button("◀  TERUG", func() -> void: back.emit(), 22))
 	bottom.add_child(UI.button("Rates standaard", func() -> void:
 		for k in _rate_sliders:
 			(_rate_sliders[k] as HSlider).value = GameState.DEFAULT_RATES[k], 16))
-	vb.add_child(bottom)
+	outer.add_child(bottom)
+
+
+func _option(grid: GridContainer, title: String, key: String, items: Array) -> void:
+	var l := UI.label(title, 16)
+	l.custom_minimum_size.x = 220
+	grid.add_child(l)
+	var ob := OptionButton.new()
+	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var cur: String = GameState.get(key)
+	for i in items.size():
+		ob.add_item(items[i][1], i)
+		if items[i][0] == cur:
+			ob.select(i)
+	ob.item_selected.connect(func(i: int) -> void:
+		GameState.set(key, items[i][0])
+		GameState.save_game())
+	grid.add_child(ob)
+
+
+func _check(grid: GridContainer, title: String, key: String, desc: String) -> void:
+	var l := UI.label(title, 16)
+	l.custom_minimum_size.x = 220
+	grid.add_child(l)
+	var cb := CheckBox.new()
+	cb.text = desc
+	cb.button_pressed = GameState.get(key)
+	cb.toggled.connect(func(on: bool) -> void:
+		GameState.set(key, on)
+		GameState.save_game())
+	grid.add_child(cb)
 
 
 func _slider(mn: float, mx: float, st: float, v: float) -> HSlider:

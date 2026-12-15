@@ -14,6 +14,15 @@ var osd_right: Label
 var throttle_bar: ProgressBar
 var progress_bar: ProgressBar
 var _message_time: float = 0.0
+var link_quality: float = 1.0
+var link_mode: int = 2
+var osd_preset: String = "betaflight"
+var _fly_time: float = 0.0
+var _blink: float = 0.0
+var osd_warn: Label
+var osd_top: Label
+var _overlay: OsdOverlay
+var _cross: Label
 var _root: Control
 var _lesson_panel: PanelContainer
 var _lesson_count: Label
@@ -80,9 +89,26 @@ func _ready() -> void:
 	root.add_child(osd_right)
 
 	# Klein kruisje in het midden
-	var cross := UI.label("+", 26, Color(1, 1, 1, 0.5))
-	_place(cross, Control.PRESET_CENTER, Vector2(-8, -18), Vector2(0, 0))
-	root.add_child(cross)
+	_cross = UI.label("+", 26, Color(1, 1, 1, 0.5))
+	_place(_cross, Control.PRESET_CENTER, Vector2(-8, -18), Vector2(0, 0))
+	root.add_child(_cross)
+
+	# OSD-stijl (Betaflight / minimal / DJI / race), zie set_osd.
+	osd_preset = GameState.osd_preset
+	_overlay = OsdOverlay.new()
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.preset = osd_preset
+	root.add_child(_overlay)
+	_cross.visible = osd_preset in ["minimal", "race"]
+	osd_warn = UI.label("", 26, UI.BAD, 6)
+	osd_warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(osd_warn, Control.PRESET_CENTER, Vector2(-300, 60), Vector2(600, 40))
+	root.add_child(osd_warn)
+	osd_top = UI.label("", 18, UI.TEXT, 6)
+	osd_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(osd_top, Control.PRESET_CENTER_TOP, Vector2(-400, 34), Vector2(800, 30))
+	root.add_child(osd_top)
 
 
 func set_progress_visible(v: bool) -> void:
@@ -220,17 +246,98 @@ func set_combo(entries: PackedStringArray, base: int, multiplier: int, time_left
 
 
 func set_osd(drone: Drone) -> void:
+	var dt := get_process_delta_time()
+	_blink += dt
+	if drone.armed:
+		_fly_time += dt
 	var kmh := drone.speed() * 3.6
 	var thr: float = drone.sticks["throttle"]
 	throttle_bar.value = thr
-	var state := "ARMED" if drone.armed else "DISARMED – throttle omlaag"
-	osd_left.text = "%s\n%3d km/h   THR %3d%%" % [state, int(kmh), int(thr * 100.0)]
 	var charge := drone.battery_charge()
 	var cells: int = drone.build.part("battery").cells
-	var volt := cells * lerpf(3.3, 4.2, charge)
-	var warn := "  LOW BAT" if charge < 0.2 else ""
-	osd_right.text = "%.1fV  %d mAh%s\n%s" % [volt, int(drone.used_mah), warn, Calibration.source_label()]
-	osd_right.add_theme_color_override("font_color", UI.BAD if charge < 0.2 else UI.TEXT)
+	# Spanning zakt onder belasting (sag), net als echt
+	var volt := cells * (lerpf(3.3, 4.2, charge) - thr * 0.25)
+	var amps := thr * drone.build.max_amps() * 0.8 + 0.4
+	var low := charge < 0.2 or volt / cells < 3.4
+	var tm := "%d:%02d" % [int(_fly_time) / 60, int(_fly_time) % 60]
+	var lq := int(round(link_quality * 100.0))
+	var state := "ACRO" if drone.armed else "DISARMED"
+	var link_txt := ""
+	if link_mode == 1:
+		link_txt = "RSSI %d" % int(lerpf(20, 99, link_quality))
+	else:
+		link_txt = "LQ 2:%d" % lq
+	_overlay.drone = drone
+	_overlay.queue_redraw()
+	throttle_bar.visible = osd_preset != "minimal"
+	match osd_preset:
+		"minimal":
+			osd_left.text = "%s" % tm
+			osd_right.text = "%.1fV" % volt
+			osd_top.text = ""
+		"dji":
+			var bars := "▮▮▮▮▮".substr(0, clampi(int(ceil(link_quality * 5.0)), 0, 5)) + "▯▯▯▯▯".substr(0, 5 - clampi(int(ceil(link_quality * 5.0)), 0, 5))
+			var mbps := int(lerpf(4, 50, link_quality * link_quality))
+			var ms := int(lerpf(60, 22, link_quality))
+			osd_top.text = "%s  %d Mbps  %d ms     ⏱ %s     %.1fV" % [bars, mbps, ms, tm, volt]
+			osd_left.text = "%s\n%3d km/h" % [state, int(kmh)]
+			osd_right.text = "%d mAh\n%s" % [int(drone.used_mah), Calibration.source_label()]
+		"race":
+			osd_top.text = ""
+			osd_left.text = "⏱ %s\n%3d km/h" % [tm, int(kmh)]
+			osd_right.text = "%.1fV  %s\n%s" % [volt, link_txt, Calibration.source_label()]
+		_:
+			osd_top.text = ""
+			osd_left.text = "%s   ⏱ %s\n%3d km/h   THR %3d%%" % [state, tm, int(kmh), int(thr * 100.0)]
+			osd_right.text = "%.1fV  %.1fA  %d mAh\n%s   %s" % [volt, amps, int(drone.used_mah), link_txt, Calibration.source_label()]
+	if not drone.armed and _fly_time == 0.0:
+		osd_left.text = "DISARMED – throttle omlaag\n" + osd_left.text.get_slice("\n", 1)
+	osd_right.add_theme_color_override("font_color", UI.BAD if low else UI.TEXT)
+	# Waarschuwingen in het midden (knipperen), zoals de Betaflight-warnings
+	var warn := ""
+	if low:
+		warn = "LOW BATTERY"
+	if link_quality < 0.35:
+		warn = ("RSSI LOW" if link_mode == 1 else "LINK LOW") if warn == "" else warn + "   " + ("RSSI LOW" if link_mode == 1 else "LINK LOW")
+	osd_warn.text = warn if fmod(_blink, 0.8) < 0.5 else ""
+
+
+## Tekent de OSD-onderdelen die geen tekst zijn: crosshair en kunstmatige horizon.
+class OsdOverlay extends Control:
+	var drone: Drone
+	var preset: String = "betaflight"
+
+	func _draw() -> void:
+		if drone == null or preset in ["minimal", "race"]:
+			return
+		var c := size * 0.5
+		var col := Color(1, 1, 1, 0.85)
+		# Crosshair: Betaflight-stijl  -+-
+		draw_line(c + Vector2(-22, 0), c + Vector2(-8, 0), col, 2.0)
+		draw_line(c + Vector2(8, 0), c + Vector2(22, 0), col, 2.0)
+		draw_line(c + Vector2(0, -8), c + Vector2(0, -2), col, 2.0)
+		if preset != "betaflight":
+			return
+		# Kunstmatige horizon: lijn die met roll draait en met pitch op en neer gaat
+		var b := drone.global_basis
+		var fwd := -b.z
+		var pitch := asin(clampf(fwd.y, -1.0, 1.0))
+		var roll := atan2(b.x.y, b.y.y)
+		if b.y.y < 0.0:
+			return  # ondersteboven: Betaflight laat de AHI dan ook vreemd zien; verbergen
+		var off := Vector2(0, clampf(pitch * 260.0, -200.0, 200.0))
+		var dir := Vector2(cos(roll), sin(roll))
+		var hc := c + off.rotated(roll)
+		for k in range(-4, 5):
+			if k == 0:
+				continue
+			var a := hc + dir * (k * 28.0 - 10.0)
+			draw_line(a, a + dir * 18.0, Color(1, 1, 1, 0.6), 2.0)
+		# Zijbalken (snelheid / hoogte "ladders")
+		for side: float in [-1.0, 1.0]:
+			var x := c.x + side * 240.0
+			draw_line(Vector2(x, c.y - 70), Vector2(x, c.y + 70), Color(1, 1, 1, 0.35), 1.5)
+			draw_line(Vector2(x - side * 10, c.y), Vector2(x, c.y), col, 2.0)
 
 
 func _fmt(n: int) -> String:

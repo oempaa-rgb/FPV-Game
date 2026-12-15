@@ -8,6 +8,15 @@ uniform float pixel_size = 3.0;
 uniform float vignette : hint_range(0.0, 1.0) = 0.35;
 // 0 = normaal, 1 = volle trip (golven, kleurverschuiving, chromatische aberratie)
 uniform float trip : hint_range(0.0, 1.0) = 0.0;
+// Videoverbinding: 0 = schoon, 1 = analoog (ruis/sneeuw), 2 = digitaal HD (blokjes/haperen)
+uniform int link_mode = 0;
+uniform float link_loss : hint_range(0.0, 1.0) = 0.0;
+
+float hash12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
 
 vec3 hue_shift(vec3 c, float a) {
 	const vec3 k = vec3(0.57735);
@@ -27,7 +36,38 @@ void fragment() {
 	if (trip > 0.001) {
 		uv += vec2(sin(UV.y * 28.0 + TIME * 4.0), cos(UV.x * 22.0 + TIME * 3.1)) * 0.008 * trip;
 	}
+	float loss = clamp(link_loss, 0.0, 1.0);
+	vec2 res = 1.0 / SCREEN_PIXEL_SIZE;
+	if (link_mode == 1) {
+		// Analoog: lijnen verspringen horizontaal, beeld rolt een beetje bij veel storing
+		float line = floor(uv.y * res.y / 3.0);
+		float jit = hash12(vec2(line, floor(TIME * 30.0))) - 0.5;
+		uv.x += jit * 0.035 * loss * loss;
+		uv.y = fract(uv.y + step(0.8, loss) * sin(TIME * 2.0) * 0.02 * (loss - 0.8) * 5.0);
+	} else if (link_mode == 2 && loss > 0.3) {
+		// Digitaal: macroblokken die blijven hangen of verspringen
+		float bs = mix(12.0, 48.0, loss) / res.x;
+		vec2 blk = floor(uv / vec2(bs, bs * res.x / res.y));
+		float h = hash12(blk + floor(TIME * mix(4.0, 14.0, loss)));
+		if (h < (loss - 0.3) * 1.6) {
+			vec2 cell = vec2(bs, bs * res.x / res.y);
+			uv = (blk + 0.5) * cell + (vec2(hash12(blk + 7.0), hash12(blk + 3.0)) - 0.5) * cell * 2.0 * loss;
+		}
+	}
 	vec3 c = texture(TEXTURE, uv).rgb;
+	if (link_mode == 1) {
+		float lum = dot(c, vec3(0.3, 0.59, 0.11));
+		c = mix(c, vec3(lum), loss * 0.55);
+		float n = hash12(floor(FRAGCOORD.xy / 2.0) + fract(TIME * 37.0) * 400.0);
+		float amount = 0.04 + loss * loss * 0.85;
+		c = mix(c, vec3(n), amount * 0.75);
+		// Witte stippen ("sneeuw") en lichte scanlines
+		c += step(1.0 - loss * 0.08, hash12(FRAGCOORD.xy + TIME * 91.0)) * 0.8;
+		c *= 0.94 + 0.06 * sin(FRAGCOORD.y * 3.14159);
+	} else if (link_mode == 2 && loss > 0.75) {
+		// Bijna weg: beeld wordt grauw en bevriest in stappen
+		c = mix(c, vec3(dot(c, vec3(0.33))) * 0.6, (loss - 0.75) * 3.0);
+	}
 	if (trip > 0.001) {
 		vec2 off = vec2(0.006 * trip, 0.0);
 		c.r = texture(TEXTURE, uv + off).r;

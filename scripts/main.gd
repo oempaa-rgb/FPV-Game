@@ -21,6 +21,12 @@ func _ready() -> void:
 		if a.begins_with("--jungletest="):
 			_jungle_test.call_deferred(a.trim_prefix("--jungletest="))
 			return
+		if a == "--ghosttest":
+			_ghost_test.call_deferred()
+		if a == "--day":
+			GameState.day_mode = true
+		if a.begins_with("--shotosd="):
+			_osd_shots.call_deferred(a.trim_prefix("--shotosd="))
 		if a.begins_with("--shotmap="):
 			var mp := a.trim_prefix("--shotmap=").split(":")
 			_map_shots.call_deferred(mp[0], mp[1], mp.size() > 2)
@@ -205,6 +211,57 @@ func _trick_test() -> void:
 	tree.quit()
 
 
+## Ghost-test: vlieg kort, rond af (wordt opgeslagen), start opnieuw en kijk of de ghost er is.
+func _ghost_test() -> void:
+	var tree := get_tree()
+	var id: String = LevelDefs.LEVELS[2].id
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ghost_%s.dat" % id))
+	start_level(id)
+	var session := _current as FlightSession
+	Calibration.override_sticks = {"throttle": 0.0}
+	await tree.create_timer(0.3).timeout
+	Calibration.override_sticks = {"throttle": 0.6, "pitch": 0.2}
+	await tree.create_timer(1.5).timeout
+	session.combo.add_bonus(100)
+	session._on_finished()
+	print("opgenomen frames: %d" % session.extras._rec_pos.size())
+	await tree.create_timer(0.2).timeout
+	start_level(id)
+	session = _current as FlightSession
+	print("ghost geladen: %s, frames: %d" % [session.extras._ghost != null, session.extras._ghost_pos.size()])
+	Calibration.override_sticks = {}
+	tree.quit()
+
+
+## Screenshots van de OSD-stijlen en videoverbindingen (voor ontwikkeling).
+func _osd_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	var combos := [["betaflight", "hd", 0.0], ["dji", "hd", 0.0], ["dji", "hd", 0.7], ["race", "analog", 0.0],
+		["betaflight", "analog", 0.55], ["minimal", "analog", 0.9]]
+	var old_osd := GameState.osd_preset
+	var old_link := GameState.video_link
+	for c in combos:
+		GameState.osd_preset = c[0]
+		GameState.video_link = c[1]
+		start_level(LevelDefs.LEVELS[0].id)
+		var session := _current as FlightSession
+		Calibration.override_sticks = {"throttle": 0.0}
+		await tree.create_timer(0.3).timeout
+		Calibration.override_sticks = {"throttle": 0.55, "roll": 0.25}
+		await tree.create_timer(0.5).timeout
+		Calibration.override_sticks = {"throttle": 0.5}
+		session.extras._crash_burst = c[2]
+		session.extras._obstructed = 0.0
+		await tree.create_timer(0.25).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s_%s_%d.png" % [dir, c[0], c[1], int(c[2] * 10)])
+	GameState.osd_preset = old_osd
+	GameState.video_link = old_link
+	Calibration.override_sticks = {}
+	tree.quit()
+
+
 ## Screenshots van een vrije map (school/living/utopia). race = met race-gates.
 func _map_shots(id: String, dir: String, race: bool) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -372,6 +429,12 @@ func _ui_screenshot_test(dir: String) -> void:
 	show_settings()
 	await tree.create_timer(0.5).timeout
 	await save.call("settings")
+	show_free()
+	await tree.create_timer(0.8).timeout
+	await save.call("free")
+	show_scores()
+	await tree.create_timer(0.5).timeout
+	await save.call("scores")
 	start_lesson("power_loop")
 	var session := _current as FlightSession
 	session.drone.freeze = true
