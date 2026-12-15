@@ -26,6 +26,13 @@ func build_map() -> void:
 	_living()
 	_kitchen()
 	_lights()
+	_christmas_tree(v(X1 - 0.75, 0, 8.6))
+	_fireplace(v(-2.4, 0, Z0))
+	_toy_train(v(0.5, 0, 4.6), 1.45)
+	_aquarium(v(X0 + 0.35, 0, -5.6))
+	_robot_vacuum(v(-1.6, 0, -3.7), 1.0)
+	_lego(v(3.4, 0, 1.6))
+	_snow_window()
 	if L.def.get("race", false):
 		_race_course()
 	else:
@@ -65,7 +72,7 @@ func _room_shell() -> void:
 	gapr("Serving Hatch", 400, v(0, 1.35, ZK), v(1.1, 0.45, 0.4), Vector3.ZERO, true)
 	gapr("Kitchen Door", 150, v(door_x, 1.0, ZK), v(0.8, 1.9, 0.4), Vector3.ZERO, true)
 	# Raam met gordijnen in de zijmuur
-	bx(L, v(X0 + 0.04, 1.5, 4), v(0.02, 1.2, 2.2), glass(Color(0.2, 0.3, 0.5), 0.5), Vector3.ZERO, false)
+	bx(L, v(X0 + 0.04, 1.5, 4), v(0.02, 1.2, 2.2), neon(Color(0.08, 0.12, 0.3), 1.0), Vector3.ZERO, false)
 	for k in 2:
 		var cur := grp(v(X0 + 0.15, RH - 0.1, 4 - 1.3 + k * 2.6), Vector3.ZERO, {"mode": "swing", "axis": Vector3.FORWARD, "amount": 0.05, "speed": 0.8}, false)
 		bx(cur, v(0, -1.1, 0), v(0.05, 2.2, 0.5), mat(Color(0.55, 0.15, 0.2)), Vector3.ZERO, false)
@@ -148,7 +155,7 @@ func _living() -> void:
 	part(L, "sphere", v(0.5, RH - 0.45, 4.4), v(0.22, 0.18, 0), neon(Color(1.0, 0.85, 0.6), 2.5), Vector3.ZERO, false)
 	L.add_pole(v(0.5, RH - 0.36, 4.4) * s, 0.36 * s, 0.025 * s)
 	# Planten
-	for p: Vector3 in [v(X0 + 0.4, 0, 9.4), v(X1 - 0.4, 0, 9.4), v(X0 + 0.4, 0, -1.4)]:
+	for p: Vector3 in [v(X0 + 0.4, 0, 9.4), v(X0 + 0.4, 0, -1.4)]:
 		part(L, "cyl", p + v(0, 0.2, 0), v(0.35, 0.4, 0), mat(Color(0.7, 0.4, 0.25)))
 		for k in 6:
 			bx(L, p + v(0, 0.6, 0), v(0.08, 0.6, 0.02), mat(Color(0.2, 0.5, 0.2)), v(rng.randf_range(-35, 35), k * 30.0, rng.randf_range(-35, 35)), false)
@@ -230,7 +237,7 @@ func _whoop_gates() -> void:
 	var gates := [
 		[v(0.5, 1.3, 5.6), 0.0, BLUE], [v(-2.8, 1.5, 5.6), 0.0, ORANGE], [v(2.8, 1.2, 2.8), 30.0, YELLOW],
 		[v(-1.2, 0.5, 2.0), 0.0, PINK], [v(0.5, 1.8, -4.0), 0.0, BLUE], [v(-3.6, 0.7, -6.5), 90.0, GREEN],
-		[v(3.5, 1.6, 8.0), 0.0, ORANGE],
+		[v(2.3, 1.6, 8.7), 0.0, ORANGE],
 	]
 	for gd in gates:
 		var g := sub(L, gd[0], v(0, gd[1], 0))
@@ -254,3 +261,164 @@ func _race_course() -> void:
 	]
 	for p in pts:
 		L.add_race_gate((p[0] as Vector3) * s, float(p[1]), Vector2(0.7, 0.6) * s)
+
+
+# =================================================================== kerst & speelgoed
+
+func _christmas_tree(p: Vector3) -> void:
+	var green := mat(Color(0.12, 0.42, 0.2), 0.8)
+	part(L, "cyl", p + v(0, 0.15, 0), v(0.45, 0.3, 0), mat(Color(0.7, 0.15, 0.15)))
+	for k in 5:
+		var rr := 1.25 - k * 0.22
+		part(L, "cone", p + v(0, 0.55 + k * 0.38, 0), v(rr, 0.7, 0), green)
+	# Piek
+	part(L, "sphere", p + v(0, 2.55, 0), v(0.22, 0.22, 0), neon(Color(1.0, 0.85, 0.3), 6.0), Vector3.ZERO, false)
+	light(p + v(0, 2.5, 0), Color(1.0, 0.85, 0.4), 1.2, 2.5)
+	# Lichtjes in een spiraal + ballen
+	for i in 70:
+		var t := i / 70.0
+		var y := 0.35 + t * 2.0
+		var rad := (1.25 - (y - 0.35) / 2.0 * 1.0) * 0.5 + 0.03
+		var a := t * TAU * 6.0
+		part(L, "sphere", p + v(cos(a) * rad, y, sin(a) * rad), v(0.05, 0.05, 0), neon(pick([RED, YELLOW, BLUE, GREEN, PINK]), 5.0), Vector3.ZERO, false)
+	for i in 18:
+		var y := rng.randf_range(0.5, 2.1)
+		var rad := (1.25 - (y - 0.35) / 2.0 * 1.0) * 0.5
+		var a := rng.randf() * TAU
+		part(L, "sphere", p + v(cos(a) * rad, y, sin(a) * rad), v(0.11, 0.11, 0), chrome() if i % 3 == 0 else mat(pick([RED, Color(0.9, 0.75, 0.2), Color(0.3, 0.5, 0.9)]), 0.2), Vector3.ZERO, false)
+	light(p + v(0, 1.2, -0.6), Color(1.0, 0.6, 0.4), 1.0, 2.5)
+	# Cadeautjes
+	for k in 6:
+		var a := k * 1.1 + 0.4
+		var bs := rng.randf_range(0.22, 0.4)
+		var bp := p + v(cos(a) * 0.75, bs * 0.5, sin(a) * 0.75)
+		bx(L, bp, v(bs, bs, bs * 1.2), mat(pick([RED, BLUE, GREEN, Color(0.95, 0.95, 0.95), PURPLE])), v(0, rng.randf_range(0, 90), 0))
+		bx(L, bp + v(0, bs * 0.5 + 0.01, 0), v(bs * 1.02, 0.02, 0.05), neon(YELLOW, 1.5), v(0, 0, 0), false)
+	# Orbit / Barber Pole rond de kerstboom
+	L.add_pole(p * s + v(0, 0.3, 0) * s, 2.2 * s, 0.06 * s)
+
+
+func _fireplace(p: Vector3) -> void:
+	var brick := mat(Color(0.55, 0.25, 0.18), 0.9)
+	var stone := mat(Color(0.85, 0.82, 0.78), 0.6)
+	var fz := p.z - 0.3
+	bx(L, v(p.x, RH * 0.5, p.z - 0.15), v(1.8, RH, 0.3), brick)  # schoorsteenmantel tot plafond
+	bx(L, v(p.x, 0.5, fz - 0.15), v(1.6, 1.0, 0.3), brick)
+	bx(L, v(p.x, 0.48, fz - 0.29), v(0.9, 0.7, 0.04), mat(Color(0.05, 0.04, 0.04)), Vector3.ZERO, false)  # haard-opening
+	bx(L, v(p.x, 1.05, fz - 0.2), v(1.9, 0.08, 0.5), stone)  # schouw
+	bx(L, v(p.x, 0.03, fz - 0.55), v(1.8, 0.06, 0.6), stone)
+	# Vuur
+	var fire := grp(v(p.x, 0.2, fz - 0.4), Vector3.ZERO, {"mode": "pulse", "amount": 0.12, "speed": 9.0}, false)
+	for k in 5:
+		part(fire, "cone", v(-0.25 + k * 0.12, 0.12, 0), v(0.16, rng.randf_range(0.25, 0.45), 0), neon(pick([Color(1.0, 0.45, 0.1), Color(1.0, 0.75, 0.2), Color(1.0, 0.3, 0.05)]), 5.0), Vector3.ZERO, false)
+	for k in 3:
+		bx(L, v(p.x - 0.2 + k * 0.2, 0.08, fz - 0.4), v(0.1, 0.08, 0.35), mat(Color(0.3, 0.18, 0.1)), v(0, 20 - k * 20, 0), false)
+	particles(v(p.x, 0.5, fz - 0.4), v(0.25, 0.1, 0.1), 40, 1.2, v(0, 0.8, 0), Vector2(0.2, 0.6), [Color(1.0, 0.6, 0.1), Color(1.0, 0.9, 0.4)], 0.03, 25.0)
+	var fl := grp(v(p.x, 0.7, fz - 0.9), Vector3.ZERO, {"mode": "bob", "axis": Vector3.UP, "amount": 0.04, "speed": 13.0}, false)
+	var ol := OmniLight3D.new()
+	ol.light_color = Color(1.0, 0.55, 0.2)
+	ol.light_energy = 2.8
+	ol.omni_range = 5.0 * s
+	fl.add_child(ol)
+	# Kerstsokken aan de schouw
+	for k in 3:
+		var sp := v(p.x - 0.55 + k * 0.55, 0.85, fz - 0.47)
+		bx(L, sp, v(0.14, 0.3, 0.04), mat(pick([RED, GREEN, Color(0.95, 0.95, 0.95)])), Vector3.ZERO, false)
+		bx(L, sp + v(0.05, -0.15, 0), v(0.2, 0.1, 0.04), mat(RED), Vector3.ZERO, false)
+		bx(L, sp + v(0, 0.16, 0), v(0.16, 0.06, 0.05), mat(WHITE), Vector3.ZERO, false)
+	# Kaarsen en een klok op de schouw
+	for k in 3:
+		part(L, "cyl", v(p.x - 0.7 + k * 0.12, 1.17, fz - 0.15), v(0.05, 0.15, 0), mat(WHITE), Vector3.ZERO, false)
+		part(L, "sphere", v(p.x - 0.7 + k * 0.12, 1.28, fz - 0.15), v(0.03, 0.05, 0), neon(Color(1.0, 0.8, 0.3), 6.0), Vector3.ZERO, false)
+	part(L, "cyl", v(p.x + 0.55, 1.25, fz - 0.15), v(0.28, 0.06, 0), mat(Color(0.8, 0.7, 0.4)), v(90, 0, 0), false)
+	# Slinger boven de schouw
+	for k in 14:
+		part(L, "sphere", v(p.x - 0.85 + k * 0.13, 1.2 - absf(sin(k * 0.45)) * 0.08, fz - 0.32), v(0.09, 0.07, 0), mat(Color(0.15, 0.45, 0.2)), Vector3.ZERO, false)
+
+
+func _toy_train(c: Vector3, rad: float) -> void:
+	# Rails
+	var rail := mat(Color(0.6, 0.6, 0.65), 0.3)
+	for e: float in [-0.05, 0.05]:
+		part(L, "torus", c + v(0, 0.012, 0), v((rad + e) * 2, 0, 0.012), rail, Vector3.ZERO, false)
+	for k in 48:
+		var a := k * TAU / 48.0
+		bx(L, c + v(cos(a) * rad, 0.005, sin(a) * rad), v(0.03, 0.01, 0.16), mat(WOOD_D), v(0, -rad_to_deg(a), 0), false)
+	# Trein draait rond (de wagons botsen mee!)
+	var train := grp(c, Vector3.ZERO, {"mode": "spin", "axis": Vector3.UP, "speed": 0.55})
+	var cols := [RED, BLUE, YELLOW, GREEN]
+	for k in 5:
+		var a := -k * 0.17
+		var p := v(cos(a) * rad, 0.07, sin(a) * rad)
+		var yaw := -rad_to_deg(a)
+		if k == 0:
+			bx(train, p, v(0.11, 0.1, 0.2), mat(Color(0.15, 0.15, 0.18)), v(0, yaw, 0))
+			part(train, "cyl", p + v(0, 0.08, 0), v(0.05, 0.08, 0), mat(Color(0.15, 0.15, 0.18)), Vector3.ZERO, false)
+			part(train, "sphere", p + v(cos(a + 0.12) * 0.0, 0.02, 0) + v(-sin(a), 0, cos(a)) * 0.1, v(0.04, 0.04, 0), neon(Color(1.0, 0.95, 0.7), 6.0), Vector3.ZERO, false)
+		else:
+			bx(train, p, v(0.1, 0.08, 0.18), mat(cols[k % cols.size()]), v(0, yaw, 0))
+			bx(train, p + v(0, 0.06, 0), v(0.08, 0.04, 0.14), mat(pick([Color(0.9, 0.7, 0.3), WHITE, PINK])), v(0, yaw, 0), false)
+	# Stoomwolkjes boven de locomotief zijn te klein; een fluitje via de tunnel:
+	var tun := v(c.x + rad, 0, c.z)
+	for k in 7:
+		var a := PI * k / 6.0
+		bx(L, tun + v(0, sin(a) * 0.16, cos(a) * 0.16), v(0.24, 0.05, 0.06), mat(Color(0.4, 0.55, 0.3)), v(rad_to_deg(a), 0, 0), false)
+	gapr("Choo Choo Tunnel", 900, tun + v(0, 0.08, 0), v(0.2, 0.14, 0.22), v(0, 90, 0), true, true)
+
+
+func _aquarium(p: Vector3) -> void:
+	bx(L, p + v(0, 0.4, 0), v(0.45, 0.8, 1.5), mat(Color(0.18, 0.18, 0.22)))
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.2, 0.6, 0.9, 0.35)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.emission_enabled = true
+	water.emission = Color(0.1, 0.4, 0.7)
+	water.emission_energy_multiplier = 0.8
+	water.roughness = 0.05
+	bx(L, p + v(0, 1.15, 0), v(0.42, 0.7, 1.45), water)
+	bx(L, p + v(0, 0.82, 0), v(0.4, 0.05, 1.4), mat(Color(0.85, 0.75, 0.5)), Vector3.ZERO, false)
+	for k in 5:
+		bx(L, p + v(0, 0.95, -0.6 + k * 0.3), v(0.04, rng.randf_range(0.15, 0.45), 0.04), neon(Color(0.2, 0.8, 0.4), 0.8), v(rng.randf_range(-15, 15), 0, 0), false)
+	var fish := grp(p + v(0, 1.15, 0), Vector3.ZERO, {"mode": "spin", "axis": Vector3.RIGHT, "speed": 0.4}, false)
+	for k in 6:
+		bx(fish, v(rng.randf_range(-0.1, 0.1), rng.randf_range(-0.2, 0.2), rng.randf_range(-0.55, 0.55)), v(0.03, 0.06, 0.1), neon(pick([ORANGE, YELLOW, BLUE, PINK]), 2.5), Vector3.ZERO, false)
+	particles(p + v(0, 1.1, 0.4), v(0.05, 0.25, 0.05), 20, 1.5, v(0, 0.3, 0), Vector2(0.05, 0.15), [Color(0.8, 0.95, 1.0)], 0.025, 10.0)
+	light(p + v(0.4, 1.4, 0), Color(0.3, 0.7, 1.0), 1.2, 2.5)
+
+
+func _robot_vacuum(c: Vector3, rad: float) -> void:
+	var rv := grp(c, Vector3.ZERO, {"mode": "spin", "axis": Vector3.UP, "speed": -0.35})
+	var p := v(rad, 0.05, 0)
+	part(rv, "cyl", p, v(0.35, 0.09, 0), mat(Color(0.12, 0.12, 0.14), 0.3))
+	part(rv, "torus", p + v(0, 0.05, 0), v(0.3, 0, 0.02), neon(Color(0.2, 0.7, 1.0), 3.0), Vector3.ZERO, false)
+	# De kat rijdt mee
+	var cat := p + v(0, 0.1, 0)
+	part(rv, "sphere", cat + v(0, 0.08, 0), v(0.22, 0.16, 0), mat(Color(0.2, 0.2, 0.22)), Vector3.ZERO, false)
+	part(rv, "sphere", cat + v(0, 0.17, 0.09), v(0.12, 0.11, 0), mat(Color(0.2, 0.2, 0.22)), Vector3.ZERO, false)
+	for ex: float in [-0.03, 0.03]:
+		part(rv, "sphere", cat + v(ex, 0.19, 0.145), v(0.02, 0.02, 0), neon(YELLOW, 4.0), Vector3.ZERO, false)
+		part(rv, "cone", cat + v(ex * 1.4, 0.24, 0.08), v(0.04, 0.06, 0), mat(Color(0.2, 0.2, 0.22)), Vector3.ZERO, false)
+
+
+func _lego(p: Vector3) -> void:
+	# Toren van LEGO-blokjes met een boog om doorheen te vliegen
+	var cols := [RED, BLUE, YELLOW, GREEN, WHITE]
+	for side: float in [-1.0, 1.0]:
+		for k in 8:
+			var bp := p + v(side * 0.25, 0.05 + k * 0.1, 0)
+			bx(L, bp, v(0.16, 0.096, 0.32), mat(cols[(k + int(side > 0)) % cols.size()], 0.25))
+			for sx: float in [-0.04, 0.04]:
+				for sz: float in [-0.12, -0.04, 0.04, 0.12]:
+					part(L, "cyl", bp + v(sx, 0.055, sz), v(0.045, 0.02, 0), mat(cols[(k + int(side > 0)) % cols.size()], 0.25), Vector3.ZERO, false)
+	for k in 3:
+		bx(L, p + v(0, 0.85 + k * 0.1, 0), v(0.66, 0.096, 0.32), mat(cols[(k + 2) % cols.size()], 0.25))
+	part(L, "sphere", p + v(0, 1.2, 0), v(0.14, 0.14, 0), neon(YELLOW, 3.0), Vector3.ZERO, false)
+	gapr("Lego Arch", 500, p + v(0, 0.4, 0), v(0.32, 0.75, 0.3), Vector3.ZERO, true)
+	# Losse blokjes op de grond
+	for k in 10:
+		bx(L, p + v(rng.randf_range(-0.9, 0.9), 0.05, rng.randf_range(-0.6, 0.9)), v(0.16, 0.096, 0.08 * rng.randi_range(2, 4)), mat(pick(cols), 0.25), v(0, rng.randf_range(0, 180), 0), false)
+
+
+func _snow_window() -> void:
+	# Buiten het raam sneeuwt het
+	particles(v(X0 + 0.09, 1.6, 4), v(0.01, 0.55, 1.0), 60, 3.0, v(0, -0.25, 0), Vector2(0.02, 0.08), [Color(1, 1, 1)], 0.03, 40.0)

@@ -36,6 +36,11 @@ func build_map() -> void:
 	_floating_islands()
 	_balloons()
 	_utopia_birds()
+	_aqueduct(-36.0)
+	_lighthouse(v(14, 0, -182))
+	_village(v(60, 0, -168))
+	_path()
+	_butterflies()
 	if L.def.get("race", false):
 		_race_course()
 
@@ -284,8 +289,8 @@ func _trees() -> void:
 	var n := 0
 	while n < 60:
 		var p := v(rng.randf_range(-92, 92), 0, rng.randf_range(FALL_Z + 8, -8))
-		if absf(p.x) < 10:
-			continue  # middenpad vrijhouden
+		if absf(p.x) < 10 or absf(p.z + 36.0) < 6.0 or (p.x > 40 and p.z < -140 and p.z > -200):
+			continue  # middenpad, aquaduct en dorpje vrijhouden
 		if p.distance_to(v(0, 0, -170)) < 40 or p.distance_to(v(-14, 0, -70)) < 18 or p.distance_to(v(32, 0, -118)) < 15:
 			continue
 		var leaf: Color = pick([Color(0.3, 0.6, 0.25), Color(0.38, 0.66, 0.3), Color(1.0, 0.72, 0.8), Color(0.95, 0.6, 0.25), Color(0.25, 0.5, 0.22)])
@@ -426,3 +431,121 @@ func _race_course() -> void:
 	]
 	for p in pts:
 		L.add_race_gate((p[0] as Vector3) * s, float(p[1]), Vector2(4, 3.5) * s)
+
+
+# =================================================================== aquaduct, vuurtoren, dorp
+
+## Romeins aquaduct dwars door het dal: een rij bogen = een ketting van gaps.
+func _aqueduct(z: float) -> void:
+	var stone := mat(Color(0.85, 0.75, 0.6), 0.85)
+	var stone_d := mat(Color(0.75, 0.65, 0.5), 0.85)
+	var span := 9.0
+	var ph := 9.0
+	var n := 20
+	var x0 := -span * n * 0.5
+	for k in n + 1:
+		var x := x0 + k * span
+		bx(L, v(x, ph * 0.5, z), v(1.8, ph, 2.4), stone)
+	for k in n:
+		var cx := x0 + (k + 0.5) * span
+		# Boog: blokjes in een halve cirkel
+		for j in 9:
+			var a := PI * j / 8.0
+			bx(L, v(cx + cos(a) * (span * 0.5 - 0.9), ph + sin(a) * 2.6, z), v(1.4, 1.0, 2.4), stone_d, v(0, 0, rad_to_deg(a) - 90.0))
+		bx(L, v(cx, ph + 3.4, z), v(span, 1.0, 2.6), stone)
+		gapr("Aqueduct Arch", 150, v(cx, ph * 0.5 + 1.0, z), v(span - 2.4, ph + 1.0, 2.0), Vector3.ZERO, true)
+	# Bovenste rij: kleinere boogjes met het waterkanaal erop
+	for k in n * 2 + 1:
+		var x := x0 + k * span * 0.5
+		bx(L, v(x, ph + 5.6, z), v(1.0, 3.4, 1.8), stone)
+	for k in n * 2:
+		gapr("Upper Arch", 250, v(x0 + (k + 0.5) * span * 0.5, ph + 5.4, z), v(span * 0.5 - 1.3, 2.6, 1.6), Vector3.ZERO, true)
+	bx(L, v(0, ph + 7.6, z), v(span * n + 2, 0.6, 2.2), stone)
+	bx(L, v(0, ph + 7.95, z), v(span * n, 0.1, 1.2), _water_mat(), Vector3.ZERO, false)
+	# Klimop langs de pilaren
+	for k in 30:
+		bx(L, v(x0 + rng.randf_range(0, span * n), rng.randf_range(2, ph + 6), z + 1.25 * pick([-1.0, 1.0])), v(rng.randf_range(0.6, 1.6), rng.randf_range(1.5, 4), 0.05), mat(Color(0.3, 0.55, 0.25)), Vector3.ZERO, false)
+
+
+func _lighthouse(p: Vector3) -> void:
+	# Eilandje met vuurtoren in het meer, met een draaiend lichtbaken
+	part(L, "hemi", p + v(0, -1.0, 0), v(12, 3.5, 0), mat(Color(0.6, 0.55, 0.45)))
+	part(L, "hemi", p + v(0, -0.6, 0), v(9, 3.0, 0), mat(GRASS))
+	var th := 16.0
+	for k in 8:
+		var r0 := 2.2 - k * 0.12
+		part(L, "cyl", p + v(0, 1.0 + k * th / 8.0 + th / 16.0, 0), v(r0 * 2.0, th / 8.0, 0), mat(Color(0.95, 0.95, 0.95) if k % 2 == 0 else Color(0.85, 0.15, 0.15)))
+	bx(L, p + v(0, th + 1.2, 0), v(3.4, 0.25, 3.4), mat(Color(0.2, 0.2, 0.22)))
+	part(L, "cyl", p + v(0, th + 2.2, 0), v(2.0, 1.8, 0), glass(Color(1.0, 0.95, 0.7), 0.35), Vector3.ZERO, false)
+	part(L, "cone", p + v(0, th + 3.8, 0), v(2.6, 1.6, 0), mat(Color(0.85, 0.15, 0.15)))
+	part(L, "sphere", p + v(0, th + 2.2, 0), v(0.9, 0.9, 0), neon(Color(1.0, 0.95, 0.6), 6.0), Vector3.ZERO, false)
+	var beam := grp(p + v(0, th + 2.2, 0), Vector3.ZERO, {"mode": "spin", "axis": Vector3.UP, "speed": 1.2}, false)
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(1.0, 0.95, 0.7, 0.18)
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for e: float in [-1.0, 1.0]:
+		part(beam, "cone", v(0, 0, e * 9.0), v(3.0, 18.0, 0), bm, v(e * -90.0, 0, 0), false)
+	var sp := SpotLight3D.new()
+	sp.light_color = Color(1.0, 0.95, 0.7)
+	sp.light_energy = 6.0
+	sp.spot_range = 60.0 * s
+	sp.spot_angle = 12.0
+	beam.add_child(sp)
+	# Railing + deur
+	part(L, "torus", p + v(0, th + 1.4, 0), v(3.6, 0, 0.06), mat(Color(0.2, 0.2, 0.22)), Vector3.ZERO, false)
+	bx(L, p + v(0, 1.8, 2.1), v(0.9, 1.6, 0.2), mat(BARK))
+	L.add_pole(p * s + v(0, 1, 0) * s, th * s, 1.8 * s)
+
+
+func _village(c: Vector3) -> void:
+	var walls := [Color(0.95, 0.9, 0.8), Color(0.95, 0.85, 0.7), Color(0.85, 0.9, 0.95), Color(1.0, 0.85, 0.85)]
+	var roofs := [Color(0.75, 0.3, 0.2), Color(0.35, 0.4, 0.6), Color(0.45, 0.3, 0.2)]
+	for k in 7:
+		var p := c + v(rng.randf_range(-12, 12), 0, -15 + k * 5.2 + rng.randf_range(-1, 1))
+		var hw := rng.randf_range(4, 6)
+		var hd := rng.randf_range(3.5, 5)
+		var hh := rng.randf_range(3, 4.5)
+		var yaw := rng.randf_range(-20, 20)
+		var g := sub(L, p, v(0, yaw, 0))
+		bx(g, v(0, hh * 0.5, 0), v(hw, hh, hd), mat(walls[k % walls.size()]))
+		var rc: Color = roofs[k % roofs.size()]
+		for e: float in [-1.0, 1.0]:
+			bx(g, v(0, hh + hd * 0.25, e * hd * 0.27), v(hw + 0.6, 0.25, hd * 0.68), mat(rc), v(e * -38.0, 0, 0))
+		# Ramen die warm gloeien, deur, bloembak
+		for wx: float in [-hw * 0.28, hw * 0.28]:
+			bx(g, v(wx, hh * 0.55, hd * 0.5 + 0.02), v(0.8, 0.8, 0.05), neon(Color(1.0, 0.8, 0.45), 2.0), Vector3.ZERO, false)
+			bx(g, v(wx, hh * 0.55 - 0.5, hd * 0.5 + 0.15), v(0.9, 0.18, 0.25), mat(Color(0.5, 0.3, 0.2)), Vector3.ZERO, false)
+			for f in 3:
+				bx(g, v(wx - 0.3 + f * 0.3, hh * 0.55 - 0.35, hd * 0.5 + 0.15), v(0.15, 0.15, 0.15), neon(pick([PINK, YELLOW, RED]), 1.2), Vector3.ZERO, false)
+		bx(g, v(0, 0.9, hd * 0.5 + 0.02), v(0.9, 1.8, 0.05), mat(BARK), Vector3.ZERO, false)
+		# Schoorsteen met rook
+		bx(g, v(hw * 0.3, hh + hd * 0.4, 0), v(0.6, 1.6, 0.6), mat(Color(0.6, 0.35, 0.25)))
+		particles(p + v(0, hh + hd * 0.4 + 1.0, 0), v(0.2, 0.1, 0.2), 30, 4.0, v(0.3, 0.6, 0), Vector2(0.2, 0.5), [Color(0.55, 0.55, 0.6, 0.3)], 0.35, 15.0)
+	light(c + v(0, 4, 0), Color(1.0, 0.8, 0.5), 1.5, 16.0)
+	# Waterput in het midden
+	part(L, "cyl", c + v(0, 0.5, 2), v(2.0, 1.0, 0), mat(Color(0.6, 0.6, 0.62)))
+	for e: float in [-0.9, 0.9]:
+		part(L, "cyl", c + v(e, 1.6, 2), v(0.15, 1.4, 0), mat(BARK))
+	bx(L, c + v(0, 2.4, 2), v(2.6, 0.2, 1.4), mat(Color(0.75, 0.3, 0.2)), v(0, 0, 0))
+
+
+## Stenen paadje vanaf de start, langs de boog en de tempel naar het meer
+func _path() -> void:
+	var pts := [v(0, 0, 6), v(-4, 0, -20), v(-10, 0, -50), v(-4, 0, -85), v(14, 0, -105), v(22, 0, -125), v(10, 0, -138)]
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var n := int(a.distance_to(b) / 1.3)
+		for k in n:
+			var p := a.lerp(b, float(k) / n) + v(rng.randf_range(-0.4, 0.4), 0.03, 0)
+			part(L, "cyl", p, v(rng.randf_range(0.7, 1.1), 0.06, 0), mat(Color(0.75, 0.72, 0.68)), Vector3.ZERO, false)
+
+
+## Vlinders boven de bloemen, libellen boven het meer en bloesemblaadjes in de lucht
+func _butterflies() -> void:
+	for c: Vector3 in [v(-30, 1.5, -20), v(30, 1.5, -40), v(-40, 1.5, -110), v(45, 1.5, -80), v(-20, 1.5, -230), v(0, 1.5, -10)]:
+		particles(c, v(14, 1.0, 14), 60, 6.0, v(0, 0.02, 0), Vector2(0.4, 1.2), [PINK, YELLOW, Color(0.5, 0.7, 1.0), ORANGE, WHITE], 0.18, 180.0)
+	particles(v(0, 1.2, -170), v(28, 0.6, 26), 50, 4.0, Vector3.ZERO, Vector2(1.5, 3.0), [Color(0.3, 0.9, 1.0), Color(0.3, 1.0, 0.5)], 0.12, 180.0)
+	particles(v(0, 12, -150), v(80, 8, 140), 700, 10.0, v(0.15, -0.25, 0), Vector2(0.1, 0.4), [Color(1.0, 0.75, 0.85), Color(1.0, 0.9, 0.95)], 0.12, 180.0)

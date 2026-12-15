@@ -58,11 +58,15 @@ Knop **🌍 VRIJ VLIEGEN** in het hoofdmenu. Geen timer, de accu raakt niet leeg
 ### School
 Schoolgebouw van drie verdiepingen met kapotte ramen, klaslokalen met bankjes en schoolborden, een lange **gang** met kluisjes en tl-licht (vlieg hem helemaal door), een **trappenhuis** om in te duiken, een **gymzaal** met basketbalringen, klimtouwen, wandrekken en een dakraam, een **klokkentoren** met een raam-ladder, en een **schoolplein** met vlaggenmast (paal-tricks), fietsenstalling, klimrek, schommels en voetbaldoeltjes.
 
+**Winter-update:** het schoolplein ligt onder de **sneeuw** en het sneeuwt de hele tijd. Er staat een gele **schoolbus** waar je achterin naar binnen en voorin door de voorruit weer naar buiten vliegt (*School Bus Run*). Verder: een **kerstboom** met lichtjes (paal-tricks), een **sneeuwpop**, lichtslingers tussen de palen, een parkeerplaats, 30 besneeuwde dennen, en sommige lokalen zijn nu een **scheikundelokaal** met gloeiende flesjes en een skelet. Op het **dak** staan airco's met draaiende fans, zonnepanelen, een antenne met knipperlicht en een watertoren (*Under The Tank*).
+
 ### Huiskamer
 Voor whoops: een woonkamer + keuken op echte schaal. Onder de **bank** door, onder de glazen **salontafel**, door het gat in de vrijstaande **boekenkast**, rond de draaiende **plafondventilator** (paal: Orbit / Trippy Spin), langs de **eettafel**, door het **doorgeefluik** of het piepkleine **kattenluik** naar de keuken, onder het **kookeiland** door. Overal hangen neon **whoop-gates** (ook drie boven elkaar).
+**Kerst-update:** een grote **kerstboom** met lichtjes, ballen en cadeaus (Orbit eromheen), een **open haard** met flakkerend vuur, vonken en sokken, een **speelgoedtrein** die rondjes rijdt met een tunnel (*Choo Choo Tunnel*), een **aquarium** met visjes, een **robotstofzuiger** met een kat erop, een **Lego-boog** (*Lego Arch*) en sneeuw buiten het raam.
 
 ### Utopia 🌅
 Een lang, droomachtig dal bij **zonsopkomst** (de zon komt recht voor je op). Bloemenweides (duizenden bloemen), bloesembomen, een **natuurlijke rotsboog** en een piepkleine boog ernaast (*Eye Of The Needle*), een wit **tempeltje** met zuilen, een **meer** met waterlelies, een **regenboog**, een kronkelende **rivier** met een houten boogbrug (*Under The Bridge*), een grote **waterval** met een grot met gloeiende kristallen erachter (*Behind The Falls*), een **plateau** met de **holle reuzenboom** (*Hollow Giant*) en een windmolen, **zwevende eilanden** met hun eigen watervalletjes en gouden ringen eronder, en **luchtballonnen**.
+**Nieuw:** een **Romeins aquaduct** dwars door het dal met 20 grote bogen (*Aqueduct Arch*) en 40 kleine bogen erboven (*Upper Arch*), een **vuurtoren** op een eilandje in het meer met een draaiende lichtbundel (paal-tricks), een **dorpje** met gloeiende ramen, bloembakken, rokende schoorstenen en een waterput, een **stenen paadje** van de start naar het meer, **vlinders** boven de weides, **libellen** boven het meer en roze **bloesemblaadjes** die door de lucht dwarrelen.
 **Vogels:** zwanen (op en boven het meer), flamingo's aan de oever (vliegen op als je langskomt), papegaaien (rood, blauw of geel), zwaluwen die laag en snel over de weide scheren, duiven bij de tempel, meeuwen, spreeuwen en **arenden** die hoog boven de klif zweven.
 
 ## BANDO: Verlaten Fabriek
@@ -79,6 +83,8 @@ Open map, onderdeel van **VRIJ VLIEGEN** (zie hieronder). Geen timer, de accu ra
 - **Gouden ringen** wijzen een vloeiende lijn door de hele map.
 - **Nieuw, achterin (de map is ruim twee keer zo lang):** een **kantoortoren** met 10 ramen boven elkaar (*Split-S Ladder*, zie Object-tricks) en een gat in het dak (*Tower Top Drop*), een **rangeerterrein** met open goederenwagons (*Boxcar Run*), locomotief, seinbrug (*Signal Bridge*) en een spoortunnel (*Train Tunnel*), en een **parkeergarage van 4 lagen** met gaten in de vloeren (*Level Scrape*, *Parking Drop*) en een paal op het dak.
 
+- **Nog verder achterin:** een **bouwkraan** met een holle vakwerkmast (*Crane Mast Dive*: duik er bovenin in en vlieg onderin weer uit), een draaiende giek en een slingerende container, een **graffitipark** met muren vol neon-gaten (*Graffiti Hole*), een groot **reclamebord** "SEND IT" (*Under The Billboard*, *Billboard Slot*) en brandende tonnen.
+
 ## JUNGLE (tier 5)
 Een nieuw thema dat opengaat zodra je alle levels van de **5"-tier** hebt gehaald. Een tunnel dwars door de jungle: muren van bladeren en boomstammen, een bladerdak, hangende lianen en lichtgevende paddenstoelen. De jungle schaalt mee met je drone. Levels: **Jungle Tunnel**, **Slangenkuil** (veel slangen) en **Apentempel** (veel apen).
 - **Insecten**: de hele tijd vliegen er duizenden lichtgevende insecten en libellen met je mee, allemaal dezelfde kant op: richting de uitgang.
@@ -92,8 +98,18 @@ Een nieuw thema dat opengaat zodra je alle levels van de **5"-tier** hebt gehaal
 - **Palen** (lantaarnpalen, vlaggenmast, ventilator): een **Trippy Spin** langs de paal omhoog of omlaag = *Barber Pole ↑/↓*, een 360 yaw = *Pole Spin*, en er een heel rondje omheen vliegen = **Orbit**.
 - **Reverse Split-S** is nieuw: halve backflip omhoog + halve roll, en je vliegt de andere kant op weg.
 
+## Thema's met een eigen sfeer
+Elk level-thema heeft nu een eigen inrichting in plaats van alleen tunnelwanden:
+- **Huis**: houten vloer, tapijt, behang, bank, boekenkast, schilderijen en kerstlampjes.
+- **Garage**: olievlekken, gereedschapswand, werkbank, banden, een fiets en tl-buizen.
+- **Magazijn**: stellingen met pallets en dozen, hallampen, ZONE-borden en een heftruck.
+- **Gymzaal**: veldlijnen, matten, wandrekken, basketbalring, klimtouwen en een scorebord.
+- **Skatepark**: graffiti, quarterpipes, lantaarns en bomen.
+- **Groeve**: rotsblokken, gesteentelagen, bandensporen, lichtmasten en een dumptruck.
+- **Parkeergarage** en **bando** zijn de night drive-thema's (zie hieronder).
+
 ## Night drive (tunnel-levels)
-De binnen-levels voelen als een nachtrit: **lantaarnpalen aan het dak** (natrium-oranje, LED-blauw of geel, met lichtkegel naar beneden), **vangrails** met reflectoren en **struiken** langs de kant. Buiten staan de lantaarnpalen op een paal met arm.
+De parkeergarage- en bando-levels voelen als een nachtrit: **lantaarnpalen aan het dak** (natrium-oranje, LED-blauw of geel, met lichtkegel naar beneden), **vangrails** met reflectoren en **struiken** langs de kant. Buiten staan de lantaarnpalen op een paal met arm.
 
 ## Dag/nacht, licht en glas
 - In het hoofdmenu kies je **☀ DAG** of **☾ NACHT** (wordt bewaard). Overdag: blauwe lucht, zon met schaduwen, minder vuurvliegjes.

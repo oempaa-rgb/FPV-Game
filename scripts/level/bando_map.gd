@@ -46,6 +46,10 @@ func build_map() -> void:
 	_rail_yard()
 	_parking_deck()
 	_south_lights()
+	_tower_crane(v(-12, 0, -212))
+	_graffiti_park(v(-12, 0, -262))
+	_billboard(v(2, 0, -308))
+	_fire_barrels()
 	_birds()
 	_scatter()
 
@@ -103,6 +107,13 @@ const FONT := {
 	"K": ["101", "110", "100", "110", "101"], "Y": ["101", "101", "010", "010", "010"],
 	"Z": ["111", "001", "010", "100", "111"], "1": ["010", "110", "010", "010", "111"],
 	"3": ["111", "001", "011", "001", "111"],
+	"F": ["111", "100", "110", "100", "100"], "V": ["101", "101", "101", "101", "010"],
+	"W": ["101", "101", "111", "111", "101"], "J": ["001", "001", "001", "101", "111"],
+	"Q": ["111", "101", "101", "111", "001"], "0": ["111", "101", "101", "101", "111"],
+	"2": ["111", "001", "111", "100", "111"], "4": ["101", "101", "111", "001", "001"],
+	"5": ["111", "100", "111", "001", "111"], "6": ["111", "100", "111", "101", "111"],
+	"7": ["111", "001", "010", "010", "010"], "8": ["111", "101", "111", "101", "111"],
+	"9": ["111", "101", "111", "001", "111"], "!": ["010", "010", "010", "000", "010"],
 	" ": ["000", "000", "000", "000", "000"],
 }
 
@@ -1082,3 +1093,132 @@ func bird_factor(pos: Vector3, vel: Vector3) -> float:
 	for f in flocks:
 		best = maxf(best, f.buddy_factor(pos, vel, 3.0 * s))
 	return best
+
+
+# =================================================================== bouwkraan, graffiti, billboard
+
+## Torenkraan: holle vakwerkmast (duik er van boven in), een draaiende giek met een
+## slingerende container aan de kabel. Pas op: de giek draait echt rond en botst.
+func _tower_crane(p: Vector3) -> void:
+	var yel := mat(Color(1.0, 0.72, 0.1), 0.5)
+	var mh := 44.0
+	var mw := 2.4
+	# Vakwerkmast: 4 hoekstijlen + kruisverbanden
+	for cx: float in [-1.0, 1.0]:
+		for cz: float in [-1.0, 1.0]:
+			bx(L, p + v(cx * mw * 0.5, mh * 0.5, cz * mw * 0.5), v(0.25, mh, 0.25), yel)
+	var y := 1.0
+	var k := 0
+	while y < mh:
+		for side in 4:
+			var a := side * PI * 0.5
+			var off := v(cos(a), 0, sin(a)) * mw * 0.5
+			var along := v(-sin(a), 0, cos(a))
+			_beam(p + off - along * mw * 0.5 + v(0, y, 0), p + off + along * mw * 0.5 + v(0, y + 2.4, 0), 0.12, yel, false)
+		y += 2.4
+		k += 1
+	gapr("Crane Mast Dive", 1200, p + v(0, mh * 0.5, 0), v(mw - 0.6, 6, mw - 0.6), v(-90, 0, 0), false, true)
+	# Cabine + draaiende giek
+	var top := grp(p + v(0, mh, 0), Vector3.ZERO, {"mode": "spin", "axis": Vector3.UP, "speed": 0.12})
+	bx(top, v(0, 0.6, 0), v(3.2, 1.2, 3.2), yel)
+	bx(top, v(1.8, 0.2, 1.0), v(1.6, 1.8, 1.6), mat(Color(0.25, 0.3, 0.35)))
+	bx(top, v(2.62, 0.4, 1.0), v(0.04, 1.0, 1.2), neon(Color(1.0, 0.85, 0.5), 1.5), Vector3.ZERO, false)
+	bx(top, v(0, 1.6, -16), v(1.4, 1.2, 34), yel)  # giek
+	bx(top, v(0, 1.6, 8), v(1.4, 1.2, 12), yel)  # contragiek
+	bx(top, v(0, 0.6, 12), v(2.6, 2.4, 3.0), mat(CONCRETE))  # contragewicht
+	part(top, "cone", v(0, 5.5, 0), v(1.2, 7, 0), yel, Vector3.ZERO, false)
+	for e: float in [-1.0, 1.0]:
+		bx(top, v(0, 0.6 + 3.5, e * 9 - 4), v(0.05, 0.05, 20), mat(STEEL), v(e * 20, 0, 0), false)
+	part(top, "sphere", v(0, 2.4, -32.5), v(0.6, 0.6, 0), neon(RED, 6.0), Vector3.ZERO, false)
+	part(top, "sphere", v(0, 7.0, 0), v(0.5, 0.5, 0), neon(RED, 6.0), Vector3.ZERO, false)
+	# Kabel + container hangen aan de giek (slingeren mee)
+	var hook := AnimatableBody3D.new()
+	hook.set_script(MOVER)
+	hook.set("mode", "swing")
+	hook.set("axis", Vector3.RIGHT)
+	hook.set("amount", 0.18)
+	hook.set("speed", 0.9)
+	hook.position = v(0, 1.0, -24) * s
+	top.add_child(hook)
+	bx(hook, v(0, -9, 0), v(0.06, 18, 0.06), mat(Color(0.15, 0.15, 0.15)), Vector3.ZERO, false)
+	bx(hook, v(0, -19.5, 0), v(2.5, 2.6, 6.0), mat(Color(0.15, 0.45, 0.6)))
+	bx(hook, v(1.27, -19.5, 0), v(0.02, 1.4, 4.0), neon(PINK, 1.2), Vector3.ZERO, false)
+	# Fundering en wat bouwmateriaal
+	bx(L, p + v(0, 0.4, 0), v(6, 0.8, 6), mat(CONCRETE))
+	for k2 in 6:
+		bx(L, p + v(5 + (k2 % 3) * 0.7, 0.2 + (k2 / 3) * 0.4, 4), v(0.5, 0.4, 5), mat(RUST))
+	lamp(p + v(0, mh + 2, 0), Color(1.0, 0.3, 0.2), 2.0, 20.0)
+	L.add_pole(p * s + v(0, 1, 0) * s, 40.0 * s, 1.5 * s)
+
+
+## Graffiti-park: losse muren vol neon-graffiti met gaten erin (slalom van gat naar gat).
+func _graffiti_park(c: Vector3) -> void:
+	var wall := mat(Color(0.45, 0.45, 0.48), 0.9)
+	var cols := [PINK, BLUE, YELLOW, GREEN, PURPLE, ORANGE]
+	for k in 5:
+		var z := c.z + 10 - k * 6.5
+		var x := c.x + (k % 2) * 8.0 - 4.0
+		var hx := x + (5.0 if k % 2 == 0 else -5.0)
+		var ww := 18.0
+		var wh := 6.0
+		# Muur met een gat van 3 x 2.4
+		var hw := 3.0
+		var hh := 2.4
+		var hy := 2.6
+		var left := (x - ww * 0.5)
+		var right := (x + ww * 0.5)
+		bx(L, v((left + hx - hw * 0.5) * 0.5, wh * 0.5, z), v(hx - hw * 0.5 - left, wh, 0.4), wall)
+		bx(L, v((right + hx + hw * 0.5) * 0.5, wh * 0.5, z), v(right - hx - hw * 0.5, wh, 0.4), wall)
+		bx(L, v(hx, (hy - hh * 0.5) * 0.5, z), v(hw, hy - hh * 0.5, 0.4), wall)
+		bx(L, v(hx, (wh + hy + hh * 0.5) * 0.5, z), v(hw, wh - hy - hh * 0.5, 0.4), wall)
+		# Graffiti op beide kanten
+		for side: float in [-1.0, 1.0]:
+			for g in 6:
+				var gx := rng.randf_range(left + 1, right - 1)
+				if absf(gx - hx) < hw:
+					continue
+				bx(L, v(gx, rng.randf_range(1.0, 4.5), z + side * 0.21), v(rng.randf_range(1.0, 3.0), rng.randf_range(0.6, 2.0), 0.02), neon(pick(cols), 1.1), v(0, 0, rng.randf_range(-12, 12)), false)
+		_frame_hole(v(hx, hy, z), hw, hh, cols[k % cols.size()])
+		gapr("Graffiti Hole", 250, v(hx, hy, z), v(hw - 0.3, hh - 0.3, 1.0), Vector3.ZERO, true)
+	letters(L, c + v(0, 7.5, 12), "BANDO", 0.5, PINK)
+	lamp(c + v(0, 6, 0), PURPLE, 2.0, 20.0)
+	lamp(c + v(0, 6, -20), BLUE, 2.0, 20.0)
+
+
+func _frame_hole(c: Vector3, w: float, h: float, col: Color) -> void:
+	var m := neon(col, 2.5)
+	bx(L, c + v(0, h * 0.5, 0.22), v(w, 0.08, 0.04), m, Vector3.ZERO, false)
+	bx(L, c + v(0, -h * 0.5, 0.22), v(w, 0.08, 0.04), m, Vector3.ZERO, false)
+	bx(L, c + v(-w * 0.5, 0, 0.22), v(0.08, h, 0.04), m, Vector3.ZERO, false)
+	bx(L, c + v(w * 0.5, 0, 0.22), v(0.08, h, 0.04), m, Vector3.ZERO, false)
+
+
+## Groot neon-reclamebord op poten: vlieg eronder door of tussen bord en steiger.
+func _billboard(p: Vector3) -> void:
+	var bw := 26.0
+	var bh := 10.0
+	var leg := 14.0
+	for e: float in [-1.0, 1.0]:
+		bx(L, p + v(e * bw * 0.35, leg * 0.5, 0), v(0.6, leg, 0.6), mat(STEEL))
+		bx(L, p + v(e * bw * 0.35, leg * 0.5, -2.5), v(0.4, leg, 0.4), mat(STEEL))
+		_beam(p + v(e * bw * 0.35, 1, 0), p + v(e * bw * 0.35, leg - 1, -2.5), 0.2, mat(STEEL), false)
+	bx(L, p + v(0, leg + bh * 0.5, -0.3), v(bw, bh, 0.4), mat(Color(0.08, 0.08, 0.1)))
+	# Reclame: neon-blokken + tekst
+	bx(L, p + v(0, leg + bh * 0.5, -0.05), v(bw - 1, bh - 1, 0.05), neon(Color(0.15, 0.05, 0.25), 1.0), Vector3.ZERO, false)
+	letters(L, p + v(0, leg + bh * 0.55, 0.1), "SEND IT", 0.7, YELLOW)
+	letters(L, p + v(0, leg + 1.6, 0.1), "FPV", 0.45, BLUE)
+	part(L, "torus", p + v(-9, leg + bh * 0.5, 0.15), v(5, 0, 0.4), neon(PINK, 2.5), v(90, 0, 0), false)
+	# Loopbrug met lampen eronder (licht op het bord)
+	bx(L, p + v(0, leg - 0.2, 1.2), v(bw, 0.15, 1.4), mat(STEEL))
+	for k in 5:
+		bx(L, p + v(-bw * 0.4 + k * bw * 0.2, leg + 0.2, 1.6), v(0.5, 0.3, 0.4), neon(Color(1.0, 0.95, 0.85), 3.0), Vector3.ZERO, false)
+	lamp(p + v(0, leg + bh * 0.5, 5), Color(0.9, 0.6, 1.0), 3.0, 22.0)
+	gapr("Under The Billboard", 300, p + v(0, leg * 0.5, -1.2), v(bw * 0.7 - 1.0, leg - 2.0, 3.0), Vector3.ZERO, true)
+	gapr("Billboard Slot", 800, p + v(0, leg + bh * 0.5, -1.5), v(1.4, bh - 1, 1.0), v(0, 90, 0), true, true)
+
+
+func _fire_barrels() -> void:
+	for p: Vector3 in [v(-30, 0, -195), v(8, 0, -240), v(-28, 0, -290), v(15, 0, -280), v(-5, 0, -175), v(25, 0, -200)]:
+		part(L, "cyl", p + v(0, 0.55, 0), v(0.8, 1.1, 0), mat(RUST))
+		fire(p + v(0, 1.15, 0), 1.2)
+		lamp(p + v(0, 2.0, 0), Color(1.0, 0.55, 0.2), 2.4, 10.0)

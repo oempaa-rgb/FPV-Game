@@ -94,7 +94,7 @@ func _update_link(delta: float) -> void:
 	# Afstand telt alleen in de vrije maps (daar sta je als piloot op één plek).
 	var dist_loss := 0.0
 	if session.free_mode:
-		dist_loss = clampf((p.distance_to(_pilot) / s - 70.0) / 140.0, 0.0, 0.7)
+		dist_loss = clampf((p.distance_to(_pilot) / s - 170.0) / 320.0, 0.0, 0.35)
 	_crash_burst = maxf(0.0, _crash_burst - delta * 1.6)
 	var target_loss := clampf(dist_loss + _obstructed + _crash_burst, 0.0, 1.0)
 	loss = lerpf(loss, target_loss, clampf(delta * 6.0, 0.0, 1.0))

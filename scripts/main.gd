@@ -276,11 +276,17 @@ func _map_shots(id: String, dir: String, race: bool) -> void:
 			["hall", Vector3(-33, 2, -33.5), -90.0, 0.0], ["class", Vector3(-15, 1.6, -27), 150.0, -5.0],
 			["gym", Vector3(46, 5, -12), 0.0, -10.0], ["tower", Vector3(-30, 8, -2), 30.0, 10.0],
 			["playground", Vector3(8, 5, 16), 20.0, -15.0],
+			["bus", Vector3(-52, 2.2, -16), 180.0, 0.0], ["bus_in", Vector3(-52, 2.0, -8), 180.0, 0.0],
+			["roof", Vector3(0, 17, -14), 0.0, -25.0], ["xmas", Vector3(20, 6, 2), -135.0, 5.0],
+			["snowman", Vector3(-22, 4, 0), 53.0, 0.0],
 		],
 		"living": [
 			["start", Vector3(0, 0.6, 9.5), 0.0, -5.0], ["couch", Vector3(0.5, 0.25, 4.5), 180.0, 0.0],
 			["shelf", Vector3(1.2, 1.3, 6.0), -90.0, 0.0], ["fan", Vector3(-2, 1.4, 7), -20.0, 10.0],
 			["kitchen", Vector3(-3.2, 1.2, -1.0), -10.0, -10.0], ["catflap", Vector3(3.15, 0.3, -0.8), 0.0, 0.0],
+			["tree", Vector3(1.5, 1.3, 7.5), -112.0, 0.0], ["fireplace", Vector3(-1.0, 0.9, 6.5), 155.0, 0.0],
+			["train", Vector3(0.5, 1.4, 6.1), 0.0, -40.0], ["aquarium", Vector3(-2.5, 1.2, -4.0), 53.0, 0.0],
+			["lego", Vector3(3.4, 0.6, 3.4), 0.0, -5.0],
 		],
 		"utopia": [
 			["start", Vector3(0, 3, 10), 0.0, 0.0], ["arch", Vector3(-14, 5, -45), 0.0, 0.0],
@@ -288,6 +294,8 @@ func _map_shots(id: String, dir: String, race: bool) -> void:
 			["falls", Vector3(0, 10, -235), 0.0, 5.0], ["behind", Vector3(-10, 4, -270), -90.0, 0.0],
 			["plateau", Vector3(0, 40, -290), 20.0, -10.0], ["tree", Vector3(-30, 33, -325), 0.0, 0.0],
 			["high", Vector3(0, 60, 0), 0.0, -15.0],
+			["aqueduct", Vector3(-6, 8, -12), 0.0, 5.0], ["lighthouse", Vector3(-4, 12, -150), 150.0, 0.0],
+			["village", Vector3(60, 9, -138), 0.0, -12.0],
 		],
 	}.get(id, [])
 	for vw in views:
@@ -334,6 +342,8 @@ func _bando_shots(dir: String) -> void:
 		["junkyard", Vector3(-20, 6, -125), -110.0, -8.0],
 		["cooling", Vector3(-10, 25, -120), 30.0, 0.0],
 		["birds", Vector3(20, 12, -20), 0.0, 5.0],
+		["crane", Vector3(10, 20, -175), 30.0, 10.0], ["graffiti", Vector3(-8, 3, -240), 0.0, 0.0],
+		["billboard", Vector3(2, 15, -280), 0.0, 5.0],
 	]
 	for vw in views:
 		var b := Basis.from_euler(Vector3(deg_to_rad(vw[3]), deg_to_rad(vw[2]), 0))

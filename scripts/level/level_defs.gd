@@ -26,7 +26,7 @@ const LEVELS: Array[Dictionary] = [
 	{id = "t2_gym", name = "Gymzaal", tier = 2, seed = 37, segments = 14,
 		scale = 1.6, indoor = true, theme = "gym", goal = 9000, par = 45.0},
 	{id = "t2_warehouse", name = "Lege Loods", tier = 2, seed = 41, segments = 18,
-		scale = 1.8, indoor = true, theme = "garage", goal = 13000, par = 55.0},
+		scale = 1.8, indoor = true, theme = "garage", dress = "warehouse", goal = 13000, par = 55.0},
 	{id = "t3_parking", name = "Parkeergarage", tier = 3, seed = 53, segments = 16,
 		scale = 3.0, indoor = true, theme = "concrete", goal = 16000, par = 45.0},
 	{id = "t3_park", name = "Skatepark", tier = 3, seed = 67, segments = 18,

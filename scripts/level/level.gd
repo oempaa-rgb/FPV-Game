@@ -88,6 +88,10 @@ var trick_zones: Array = []
 var race_gates: Array = []
 var _ladder_count: int = 0
 var is_jungle: bool = false
+## Aankleding per thema (null in de jungle).
+var dress: ThemeDress
+const DRESS_FOR_THEME := {"home": "home", "garage": "garage", "gym": "gym", "park": "skatepark",
+	"bando": "bando", "quarry": "quarry"}
 
 
 func build(d: Dictionary) -> void:
@@ -97,6 +101,15 @@ func build(d: Dictionary) -> void:
 	indoor = d.get("indoor", true)
 	rng.seed = int(d.get("seed", 1))
 	is_jungle = theme.get("jungle", false)
+	if not is_jungle and not d.has("map") and not d.get("arena", false) and not d.get("bando", false):
+		var tn: String = d.get("theme", "home")
+		var st: String = d.get("dress", DRESS_FOR_THEME.get(tn, "parking" if indoor else "bando"))
+		dress = ThemeDress.new(self, st)
+		theme = theme.duplicate()
+		var fc := dress.floor_colors()
+		theme.floor_a = fc[0]
+		theme.floor_b = fc[1]
+		theme.wall = dress.wall_color()
 	base_width = (6.0 if is_jungle else 5.0) * s
 	base_height = (4.2 if is_jungle else (3.2 if indoor else 5.0)) * s
 	width = base_width
@@ -416,15 +429,17 @@ func _room(z0: float, z1: float, w: float, h: float) -> void:
 	for i in tiles:
 		var col: Color = theme.floor_a if (int(-z0 / tl) + i) % 2 == 0 else theme.floor_b
 		_box(Vector3(0, -0.1 * s, z0 - (i + 0.5) * tl), Vector3(w + 0.4 * s, 0.2 * s, tl), col)
-	# Wegmarkering: gele streepjes in het midden, witte zijlijnen.
-	var dash := 1.2 * s
+	var nd := dress == null or dress.night_drive()
+	# Wegmarkering: gele streepjes in het midden, witte zijlijnen (alleen night drive).
+	var dash := 1.2 * s if nd else 1e9
 	var zz := z0 - dash * 0.5
 	while zz > z1 + dash * 0.5:
 		_neon_box(Vector3(0, 0.003 * s, zz), Vector3(0.08 * s, 0.006 * s, dash * 0.6), YELLOW, 0.6)
 		zz -= dash * 1.6
 	for side in [-1.0, 1.0]:
-		_box(Vector3(side * (w * 0.5 - 0.25 * s), 0.003 * s, mid), Vector3(0.05 * s, 0.006 * s, length),
-			Color(0.55, 0.55, 0.6), false)
+		if nd:
+			_box(Vector3(side * (w * 0.5 - 0.25 * s), 0.003 * s, mid), Vector3(0.05 * s, 0.006 * s, length),
+				Color(0.55, 0.55, 0.6), false)
 	# Muren
 	for side in [-1.0, 1.0]:
 		_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 0.5, mid), Vector3(0.2 * s, h, length), theme.wall)
@@ -439,6 +454,10 @@ func _room(z0: float, z1: float, w: float, h: float) -> void:
 		for side in [-1.0, 1.0]:
 			_invisible_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 2.0, mid), Vector3(0.2 * s, h * 2.0, length))
 		_invisible_box(Vector3(0, h * 3.0, mid), Vector3(w, 0.2 * s, length))
+	if dress != null:
+		dress.dress(z0, z1, w, h)
+	if not nd:
+		return
 	# Night drive: lantaarnpalen (aan het plafond of langs de kant), vangrail en struiken.
 	var n_lamps := maxi(1, int(round(length / (seg_len * 0.5))))
 	for i in n_lamps:
