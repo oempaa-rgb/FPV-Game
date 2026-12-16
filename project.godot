@@ -1,5 +1,10 @@
 ; Engine configuration file.
-; Godot 4.6
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
@@ -8,7 +13,7 @@ config_version=5
 config/name="FPV Trick Run"
 config/description="Arcade FPV drone game: lineaire levels, tricks & combo's, onderdelen bouwen en upgraden."
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.6", "Forward Plus")
+config/features=PackedStringArray("4.8", "Forward Plus")
 
 [audio]
 
