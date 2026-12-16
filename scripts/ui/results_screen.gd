@@ -48,6 +48,7 @@ func _ready() -> void:
 		lines = [
 			"Overleefd: %s  (%s)" % [UI.format_time(result.survived), result.difficulty],
 			"Drone-level: %d" % result.lvl,
+			"Munten uit kisten: %d  (+%d credits)" % [int(result.get("coins", 0)), int(result.get("coin_credits", 0))],
 			"Crashes: %d" % result.crashes,
 			"Beste trick-combo: %d" % result.best_combo,
 		]

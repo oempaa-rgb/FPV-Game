@@ -27,6 +27,8 @@ func _ready() -> void:
 			GameState.day_mode = true
 		if a.begins_with("--shotosd="):
 			_osd_shots.call_deferred(a.trim_prefix("--shotosd="))
+		if a.begins_with("--swarmzoo="):
+			_swarm_zoo.call_deferred(a.trim_prefix("--swarmzoo="))
 		if a.begins_with("--swarmtest="):
 			_swarm_test.call_deferred(a.trim_prefix("--swarmtest="))
 		if a.begins_with("--shotmap="):
@@ -619,8 +621,153 @@ func _jungle_test(dir: String) -> void:
 	tree.quit()
 
 
+## Zwerm-dierentuin: close-ups van de beestjes (looppas), webben, kisten en rupsen.
+func _swarm_zoo(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	start_level("swarm")
+	var session := _current as FlightSession
+	var g := session.swarm
+	var s := session.level.s
+	var dr := session.drone
+	dr.freeze = true
+	dr.armed = true
+	g.over = true  # spel staat stil; wij bewegen de beestjes zelf
+	var O := Vector3(40, 0, 40) * s
+	var save := func(name: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, name])
+	var cam_at := func(pos: Vector3, look: Vector3) -> void:
+		var xf := Transform3D(Basis.IDENTITY, pos).looking_at(look, Vector3.UP)
+		# De camera kijkt iets omhoog (uptilt): compenseer zodat we echt naar het doel kijken
+		var tilt := deg_to_rad(float(dr.camera.rotation_degrees.x))
+		dr.global_transform = Transform3D(xf.basis * Basis(Vector3.RIGHT, -tilt), pos)
+	await tree.create_timer(1.0).timeout
+	# 1) Looppas: een rij beestjes loopt van links naar rechts door beeld
+	var kinds := ["ant", "spitter", "jumper", "weaver"]
+	var row: Array[SwarmEnemy] = []
+	for i in kinds.size():
+		var e := g.spawn_enemy(kinds[i], (O + Vector3(-4.0 - i * 2.2, 0, -3.2 - i * 1.4) * s))
+		row.append(e)
+	cam_at.call((O + Vector3(0, 0.7, 1.5) * s), (O + Vector3(-4.0, 0.3, -5.0) * s))
+	var t := 0.0
+	var shot := 0
+	while t < 3.2:
+		await tree.process_frame
+		var dt := get_process_delta_time()
+		t += dt
+		g.dpos = (O + Vector3(60, 0, -4) * s)
+		g.cam_pos = dr.camera.global_position
+		for e in row:
+			e.update(dt, g)
+		if t > 1.2 and shot < 6 and t > 1.2 + shot * 0.12:
+			await save.call("walk_%d" % shot)
+			shot += 1
+	for e in row:
+		g.enemies.erase(e)
+		e.queue_free()
+	# 2) Close-up mier (frames van de pas)
+	var ant := g.spawn_enemy("ant", (O + Vector3(-1.4, 0, -1.6) * s))
+	cam_at.call((O + Vector3(-1.1, 0.3, -0.25) * s), (O + Vector3(-1.0, 0.12, -1.6) * s))
+	t = 0.0
+	shot = 0
+	while t < 1.6:
+		await tree.process_frame
+		var dt := get_process_delta_time()
+		t += dt
+		g.dpos = (O + Vector3(30, 0, -1.6) * s)
+		g.cam_pos = dr.camera.global_position
+		ant.update(dt, g)
+		ant.position = (O + Vector3(-1.0, 0, -1.6) * s)  # op de plek houden (loopband)
+		if t > 0.6 and shot < 4 and t > 0.6 + shot * 0.06:
+			await save.call("ant_%d" % shot)
+			shot += 1
+	g.enemies.erase(ant)
+	ant.queue_free()
+	# 3) Springspin die inzakt en springt
+	var sp := g.spawn_enemy("jumper", (O + Vector3(0, 0, -7) * s))
+	sp.timer = 0.0
+	cam_at.call((O + Vector3(1.5, 0.8, 0) * s), (O + Vector3(0, 0.3, -6) * s))
+	t = 0.0
+	shot = 0
+	while t < 2.0:
+		await tree.process_frame
+		var dt := get_process_delta_time()
+		t += dt
+		g.dpos = (O + Vector3(0, 1.2, 0) * s)
+		g.dvel = Vector3.ZERO
+		g.cam_pos = dr.camera.global_position
+		sp.update(dt, g)
+		if shot < 6 and t > 0.25 + shot * 0.22:
+			await save.call("jump_%d" % shot)
+			shot += 1
+	g.enemies.erase(sp)
+	sp.queue_free()
+	# 4) Webben, kist en rupsen
+	g.dpos = (O + Vector3(0, 1.5, 0) * s)
+	g.dvel = Vector3(0, 0, -8) * s
+	g.cam_fwd = Vector3(0, 0, -1)
+	g.webs.shoot((O + Vector3(4, 0.8, -6) * s))
+	g.dpos = (O + Vector3(-3, 2.0, 0) * s)
+	g.webs.shoot((O + Vector3(-6, 0.8, -6) * s))
+	g.loot.spawn_chest((O + Vector3(1.5, 0, -6) * s), false)
+	g.loot.spawn_chest((O + Vector3(-2.5, 0, -9) * s), true)
+	cam_at.call((O + Vector3(0.5, 1.4, 4) * s), (O + Vector3(0, 1.0, -6) * s))
+	t = 0.0
+	while t < 1.5:
+		await tree.process_frame
+		var dt := get_process_delta_time()
+		t += dt
+		g.dpos = (O + Vector3(0.5, 1.4, 4) * s)
+		g.webs.update(dt)
+		g.loot.update(dt)
+	await save.call("webs")
+	# Kist openschieten
+	g.loot._open(g.loot.chests[0])
+	t = 0.0
+	while t < 0.9:
+		await tree.process_frame
+		var dt := get_process_delta_time()
+		t += dt
+		g.webs.update(dt)
+		g.loot.update(dt)
+	await save.call("chest_open")
+	# Rupsen dichtbij
+	for c: Dictionary in g.loot.cats:
+		(c.node as Node3D).position = Vector3(randf_range(-0.6, 0.6), 0, -1.5 + randf_range(-0.3, 0.3)) * s
+	cam_at.call((O + Vector3(0.3, 0.5, -0.2) * s), (O + Vector3(0, 0.1, -1.6) * s))
+	g.loot._spawn_cat((O + Vector3(0.4, 0, -1.2) * s))
+	t = 0.0
+	while t < 1.0:
+		await tree.process_frame
+		var dt := get_process_delta_time()
+		t += dt
+		g.dpos = (O + Vector3(30, 1.4, 30) * s)
+		g.loot.update(dt)
+	await save.call("cats")
+	# Vast in het web (HUD) + keuzescherm met pictogrammen
+	g.started = true
+	g.over = false
+	g.stuck = 1.0
+	g.weapons = {"blaster": 3, "smart": 2, "bombs": 1, "missiles": 4, "tesla": 2}
+	g.passives = {"magnet": 2, "armor": 1, "nano": 1, "optics": 3}
+	g.loot.collected = 37
+	cam_at.call((O + Vector3(0.5, 1.4, 4) * s), (O + Vector3(0, 1.0, -6) * s))
+	await tree.create_timer(0.3).timeout
+	await save.call("stuck_hud")
+	g.stuck = 0.0
+	g.ui.show_choices([{kind = "passive", id = "magnet", lv = 3}, {kind = "weapon", id = "blades", lv = 1}, {kind = "weapon", id = "nova", lv = 2}])
+	await tree.create_timer(0.3).timeout
+	await save.call("choices1")
+	g.ui.show_choices([{kind = "passive", id = "cooling", lv = 1}, {kind = "passive", id = "power", lv = 2}, {kind = "heal", id = "heal", lv = 0}])
+	await tree.create_timer(0.3).timeout
+	await save.call("choices2")
+	print("ZOO KLAAR")
+	tree.quit()
+
+
 ## Zwerm-test: drone hangt stil en draait rond, upgrades worden automatisch gekozen.
-## --swarmtest=<map> [--swarmtime=60] [--swarmdiff=1] [--swarmboss] [--swarmweap=smart,bombs,...] [--swarmpick]
+## --swarmtest=<map> [--swarmtime=60] [--swarmdiff=1] [--swarmboss] [--swarmweap=smart,bombs,...] [--swarmpick] [--swarmkinds=jumper,weaver] [--swarmchest]
 func _swarm_test(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var tree := get_tree()
@@ -642,6 +789,11 @@ func _swarm_test(dir: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--swarmboss":
 			g.wave_time = 55.0
+		if a.begins_with("--swarmkinds="):
+			for k in a.trim_prefix("--swarmkinds=").split(","):
+				g.force_kinds[k] = 1.0
+		if a == "--swarmchest":
+			g.loot._next_chest = 2.0
 		if a.begins_with("--swarmweap="):
 			for w in a.trim_prefix("--swarmweap=").split(","):
 				g.weapons[w] = 5

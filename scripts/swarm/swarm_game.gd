@@ -84,6 +84,10 @@ var _imesh: ImmediateMesh
 var blades: Array[MeshInstance3D] = []
 var muzzle: OmniLight3D
 var ui: SwarmHUD
+var webs: SwarmWebs
+var loot: SwarmLoot
+## Hoe lang de drone nog vastzit in een web
+var stuck := 0.0
 var _players: Array[AudioStreamPlayer3D] = []
 var _pnext := 0
 
@@ -130,6 +134,12 @@ func _ready() -> void:
 		p.max_db = 3.0
 		world.add_child(p)
 		_players.append(p)
+	webs = SwarmWebs.new()
+	webs.setup(self)
+	world.add_child(webs)
+	loot = SwarmLoot.new()
+	loot.setup(self)
+	world.add_child(loot)
 	ui = SwarmHUD.new()
 	ui.game = self
 	add_child(ui)
@@ -184,6 +194,17 @@ func _process(delta: float) -> void:
 	_contacts()
 	_update_orbs(dt)
 	_update_bolts(dt)
+	webs.update(dt)
+	loot.update(dt)
+	if webs.drone_check(dpos) and stuck <= 0.0:
+		stuck = 1.3
+		hurt(5.0, "spinnenweb")
+		hud.show_message("VAST IN HET WEB!", Color(0.9, 0.9, 1.0), 1.2)
+	if stuck > 0.0:
+		stuck -= dt
+		# Kleverig: de drone wordt flink afgeremd en hangt even in de draden
+		drone.linear_velocity = drone.linear_velocity * exp(-dt * 7.0)
+		drone.angular_velocity = drone.angular_velocity * exp(-dt * 4.0)
 	if wave_time >= WAVE_LEN and not boss_spawned:
 		_spawn_boss()
 	muzzle.light_energy = maxf(0.0, muzzle.light_energy - dt * 30.0)
@@ -192,15 +213,21 @@ func _process(delta: float) -> void:
 
 # ================================================================== spawnen
 
+## Alleen voor tests: vaste mix van vijanden.
+var force_kinds := {}
+
+
 func _wave_kinds() -> Dictionary:
+	if not force_kinds.is_empty():
+		return force_kinds
 	match wave:
 		1:
-			return {"ant": 5.0, "fly": 5.0}
+			return {"ant": 5.0, "fly": 4.5, "jumper": 0.8}
 		2:
-			return {"ant": 4.0, "fly": 4.0, "wasp": 2.0, "spitter": 1.2}
+			return {"ant": 4.0, "fly": 4.0, "wasp": 2.0, "spitter": 1.2, "jumper": 1.2, "weaver": 0.6}
 		3:
-			return {"ant": 3.0, "fly": 3.0, "wasp": 2.0, "spitter": 2.0, "dragonfly": 1.2}
-	return {"ant": 3.0, "fly": 3.0, "wasp": 3.0, "spitter": 2.0, "dragonfly": 2.2}
+			return {"ant": 3.0, "fly": 3.0, "wasp": 2.0, "spitter": 2.0, "dragonfly": 1.2, "jumper": 1.4, "weaver": 0.9}
+	return {"ant": 3.0, "fly": 3.0, "wasp": 3.0, "spitter": 2.0, "dragonfly": 2.2, "jumper": 1.6, "weaver": 1.1}
 
 
 func _pick_kind() -> String:
@@ -451,6 +478,7 @@ func _blades(dt: float, st: Dictionary) -> void:
 		var p := dpos + Vector3(cos(a) * r, (-0.25 + sin(a * 2.0) * 0.12) * s, sin(a) * r)
 		b.global_position = p
 		b.rotation = Vector3(PI * 0.5, -a, 0)
+		webs.blast(p, 0.35 * s, dmg * dt * 20.0)
 		for e: SwarmEnemy in query(p, 0.4 * s):
 			if e.blade_cd <= 0.0 and e.position.distance_to(p) < e.radius + 0.35 * s:
 				e.blade_cd = 0.35
@@ -502,6 +530,7 @@ func shockwave_player(r: float, dmg: float) -> void:
 			if not e.boss:
 				e.vel += to.normalized() * 10.0 * s
 				e.position += to.normalized() * 0.8 * s
+	webs.blast(dpos, r, dmg * 2.0)
 	add_fx(dpos, 0.4 * s, r, 0.35, Color(1.0, 0.5, 0.9, 0.5))
 	_play2d("boom", 1.5, -8.0)
 
@@ -540,6 +569,15 @@ func _update_proj(dt: float) -> void:
 				explode(p.p, float(p.blast), float(p.dmg))
 			else:
 				_spark(p.p, p.col, 3)
+		# Webben en kisten zitten in de weg (en gaan kapot)
+		if alive and webs.hit_segment(old, p.p, float(p.dmg) * _mult_dmg()):
+			alive = false
+			if kind == "bomb" or kind == "missile":
+				explode(p.p, float(p.blast), float(p.dmg))
+		if alive and loot.hit_segment(old, p.p, float(p.r)):
+			alive = false
+			if kind == "bomb" or kind == "missile":
+				explode(p.p, float(p.blast), float(p.dmg))
 		# Vijanden (veegtest langs het stuk dat het projectiel aflegde)
 		if alive:
 			var mid: Vector3 = (old + (p.p as Vector3)) * 0.5
@@ -570,6 +608,8 @@ func explode(p: Vector3, r: float, dmg: float) -> void:
 		var d := e.position.distance_to(p)
 		if d < r + e.radius:
 			damage(e, dmg * _mult_dmg() * (1.0 - 0.4 * clampf(d / r, 0.0, 1.0)), p)
+	webs.blast(p, r, dmg * 2.0)
+	loot.blast(p, r * 0.6)
 	add_fx(p, 0.3 * s, r, 0.4, Color(1.0, 0.55, 0.15, 0.85))
 	add_fx(p, 0.2 * s, r * 0.6, 0.25, Color(1.0, 0.95, 0.6, 1.0))
 	for k in 10:
@@ -656,6 +696,7 @@ func _boss_dead(e: SwarmEnemy) -> void:
 	Sound.play("boom_big")
 	combo.add_bonus(1000 * wave)
 	hp = minf(max_hp, hp + 35.0)
+	loot.spawn_chest(e.position, true)
 	hud.show_message("%s VERSLAGEN!  GOLF %d" % [e.display_name(), wave + 1], Color(0.5, 1.0, 0.5), 3.0)
 	Sound.play("fanfare")
 	wave += 1
@@ -732,7 +773,7 @@ func _update_orbs(dt: float) -> void:
 		o.p = (o.p as Vector3) + (o.v as Vector3) * dt
 		if (o.p as Vector3).y < 0.25 * s:
 			o.p.y = 0.25 * s
-		if d < 0.5 * s:
+		if d < 0.7 * s:
 			gain_xp(int(o.val))
 			if _pickup_snd <= 0.0:
 				_pickup_snd = 0.05
@@ -793,6 +834,34 @@ func _apply_choice(c: Dictionary) -> void:
 		_open_choice()
 
 
+## Uitslag voor het resultatenscherm (ook als je tussentijds stopt met Esc).
+func make_result() -> Dictionary:
+	return {"survival": true, "wave": wave, "kills": kills, "survived": time, "lvl": lvl,
+		"difficulty": DIFF[diff][0], "swarm_record": false, "coins": loot.collected,
+		"coin_credits": loot.collected * SwarmLoot.COIN_CREDITS}
+
+
+func spark(p: Vector3, col: Color, n: int) -> void:
+	_spark(p, col, n)
+
+
+func shoot_web(from: Vector3) -> void:
+	webs.shoot(from)
+
+
+func heal(amount: float, why: String) -> void:
+	hp = minf(max_hp, hp + amount)
+	hud.add_feed("%s: +%d pantser" % [why, int(amount)])
+	Sound.play("pickup", 0.7, -4.0)
+
+
+## Gouden kist: meteen een extra upgrade kiezen.
+func free_upgrade() -> void:
+	pending += 1
+	if not choosing and not over:
+		_open_choice()
+
+
 func _game_over() -> void:
 	over = true
 	if choosing:
@@ -809,8 +878,8 @@ func _game_over() -> void:
 		GameState.swarm_best = {"wave": wave, "time": time, "kills": kills, "lvl": lvl}
 		GameState.save_game()
 		rec = true
-	session.extra_result = {"survival": true, "wave": wave, "kills": kills, "survived": time, "lvl": lvl,
-		"difficulty": DIFF[diff][0], "swarm_record": rec}
+	session.extra_result = make_result()
+	session.extra_result.swarm_record = rec
 	await get_tree().create_timer(2.5).timeout
 	session.finish_now()
 
@@ -945,6 +1014,7 @@ func _render() -> void:
 			break
 		var t: float = o.t
 		var sc := (0.16 + 0.04 * sin(t * 6.0)) * s * (1.0 + 0.25 * minf(float(o.val) - 1.0, 4.0))
+		sc *= clampf((o.p as Vector3).distance_to(cam_pos) / (2.0 * s), 0.15, 1.0)
 		mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, t * 3.0) * Basis.from_scale(Vector3.ONE * sc), (o.p as Vector3) + Vector3(0, sin(t * 3.0) * 0.05 * s, 0)))
 		mm.set_instance_color(n, Color(0.3, 1.0, 0.85) if int(o.val) < 3 else Color(1.0, 0.85, 0.3))
 		n += 1

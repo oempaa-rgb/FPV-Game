@@ -53,10 +53,10 @@ func _ready() -> void:
 	hp_label.size = Vector2(400, 24)
 	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(hp_label)
-	weap_label = UI.label("", 14, UI.TEXT, 4)
+	weap_label = UI.label("", 18, Color(1.0, 0.85, 0.3), 4)
 	weap_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	weap_label.position = Vector2(16, -300)
-	weap_label.size = Vector2(320, 180)
+	weap_label.position = Vector2(16, -330)
+	weap_label.size = Vector2(320, 30)
 	weap_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	add_child(weap_label)
 	boss_label = UI.label("", 18, Color(1.0, 0.4, 0.35), 5)
@@ -77,14 +77,7 @@ func _process(delta: float) -> void:
 	info.text = "GOLF %d     %d:%02d     %d kills" % [g.wave, t / 60, t % 60, g.kills]
 	lvl_label.text = "LV %d" % g.lvl
 	hp_label.text = "PANTSER  %d / %d" % [int(ceil(g.hp)), int(g.max_hp)]
-	var lines: PackedStringArray = []
-	for id: String in g.weapons:
-		lines.append("%s  %s" % [SwarmUpgrades.WEAPONS[id].name, "●".repeat(int(g.weapons[id]))])
-	for id: String in g.passives:
-		lines.append("· %s  %d" % [SwarmUpgrades.PASSIVES[id].name, int(g.passives[id])])
-	if g.trick_boost > 0.0:
-		lines.append("TRICK BOOST!")
-	weap_label.text = "\n".join(lines)
+	weap_label.text = "TRICK BOOST!" if g.trick_boost > 0.0 else ""
 	boss_label.text = g.boss.display_name() if g.boss != null else ""
 	if choice_root.visible:
 		_choice_input(delta)
@@ -146,8 +139,34 @@ func draw_overlay(c: Control) -> void:
 		c.draw_rect(br, Color(0, 0, 0, 0.6))
 		c.draw_rect(Rect2(br.position, Vector2(br.size.x * clampf(g.boss.hp / g.boss.max_hp, 0.0, 1.0), br.size.y)), Color(1.0, 0.25, 0.2))
 		c.draw_rect(br, Color(1.0, 0.5, 0.4), false, 1.5)
+	_draw_loadout(c, font, sz)
+	# Munten
+	SwarmIcons.draw(c, "coin", Vector2(24, 76), 9.0, Color.WHITE)
+	c.draw_string_outline(font, Vector2(40, 82), str(g.loot.collected), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color(0, 0, 0, 0.8))
+	c.draw_string(font, Vector2(40, 82), str(g.loot.collected), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.85, 0.3))
 	if _over or not g.started:
 		return
+	# Vast in een web: draden over het beeld
+	if g.stuck > 0.0:
+		var a := clampf(g.stuck / 1.3, 0.0, 1.0) * 0.7
+		var wc := Color(1, 1, 1, a)
+		var ctr := mid + Vector2(sin(g.time * 2.0) * 30.0, cos(g.time * 1.7) * 20.0)
+		var rr := sz.length() * 0.6
+		for k in 12:
+			var an := k * TAU / 12.0 + 0.2
+			c.draw_line(ctr, ctr + Vector2.from_angle(an) * rr, wc, 2.0)
+		for ring in 6:
+			var pts := PackedVector2Array()
+			for k in 13:
+				var an := k * TAU / 12.0 + 0.2
+				pts.append(ctr + Vector2.from_angle(an) * (70.0 + ring * 85.0) * (0.92 if k % 2 == 0 else 1.0))
+			c.draw_polyline(pts, wc, 1.5)
+	# Kisten en rupsen: markering boven de kist, of een pijltje aan de rand
+	for ct: Array in g.loot.chest_targets():
+		_marker(c, cam, ct[0] as Vector3, "chest", Color(1.0, 0.4, 1.0) if bool(ct[1]) else Color(1.0, 0.8, 0.3), true, font, sz)
+	for cp: Vector3 in g.loot.cat_targets():
+		if cp.distance_to(g.dpos) < 30.0 * g.s:
+			_marker(c, cam, cp, "caterpillar", Color(0.5, 1.0, 0.35), false, font, sz)
 	# Richtkruis van de Pulslaser
 	var cc := Color(0.4, 0.95, 1.0, 0.9)
 	for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
@@ -204,6 +223,64 @@ func draw_overlay(c: Control) -> void:
 		shown += 1
 
 
+## Wapens en upgrades linksonder, met pictogram en levelstreepjes.
+func _draw_loadout(c: Control, font: Font, sz: Vector2) -> void:
+	var g := game
+	var rows: Array = []
+	for id: String in g.weapons:
+		rows.append([id, SwarmUpgrades.WEAPONS[id].name, int(g.weapons[id]), int(SwarmUpgrades.WEAPONS[id].cap), SwarmUpgrades.WEAPONS[id].color])
+	for id: String in g.passives:
+		rows.append([id, SwarmUpgrades.PASSIVES[id].name, int(g.passives[id]), int(SwarmUpgrades.PASSIVES[id].cap), Color(0.6, 0.85, 1.0)])
+	var y := sz.y - 120.0 - rows.size() * 24.0
+	for r: Array in rows:
+		var col: Color = r[4]
+		var ic := Vector2(26, y)
+		c.draw_circle(ic, 11.0, Color(0, 0, 0, 0.55))
+		SwarmIcons.draw(c, String(r[0]), ic, 8.0, col)
+		c.draw_string_outline(font, Vector2(44, y + 5), String(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
+		c.draw_string(font, Vector2(44, y + 5), String(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.TEXT)
+		var nx := 44.0 + font.get_string_size(String(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 8.0
+		for k in int(r[3]):
+			var filled := k < int(r[2])
+			c.draw_rect(Rect2(nx + k * 9.0, y - 3, 6, 6), col if filled else Color(1, 1, 1, 0.18))
+		y += 24.0
+
+
+func _marker(c: Control, cam: Camera3D, p: Vector3, icon: String, col: Color, show_dist: bool, font: Font, sz: Vector2) -> void:
+	var mid := sz * 0.5
+	var behind := cam.is_position_behind(p)
+	var sp := _to_screen(cam, p)
+	var d := p.distance_to(game.dpos) / maxf(game.s, 0.001)
+	var on := not behind and sp.x > 30 and sp.y > 30 and sp.x < sz.x - 30 and sp.y < sz.y - 30
+	if on:
+		var bob := sin(game.time * 4.0) * 3.0
+		var at := sp + Vector2(0, -26 + bob)
+		c.draw_circle(at, 13.0, Color(0, 0, 0, 0.5))
+		SwarmIcons.draw(c, icon, at, 9.0, col)
+		c.draw_colored_polygon(PackedVector2Array([at + Vector2(-5, 13), at + Vector2(5, 13), at + Vector2(0, 19)]), col)
+		if show_dist:
+			var txt := "%dm" % int(d)
+			c.draw_string_outline(font, at + Vector2(-14, -18), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
+			c.draw_string(font, at + Vector2(-14, -18), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+		return
+	var local := cam.global_transform.affine_inverse() * p
+	var dir2 := Vector2(local.x, -local.y)
+	if dir2.length() < 0.001:
+		dir2 = Vector2(0, 1)
+	dir2 = dir2.normalized()
+	var kx := (mid.x - 70.0) / maxf(absf(dir2.x), 0.0001)
+	var ky := (mid.y - 70.0) / maxf(absf(dir2.y), 0.0001)
+	var edge := mid + dir2 * minf(kx, ky)
+	var ang := dir2.angle()
+	c.draw_colored_polygon(PackedVector2Array([edge + Vector2(30, 0).rotated(ang), edge + Vector2(18, 8).rotated(ang), edge + Vector2(18, -8).rotated(ang)]), col)
+	c.draw_circle(edge, 13.0, Color(0, 0, 0, 0.5))
+	SwarmIcons.draw(c, icon, edge, 9.0, col)
+	if show_dist:
+		var txt := "%dm" % int(d)
+		c.draw_string_outline(font, edge + Vector2(-14, 30), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
+		c.draw_string(font, edge + Vector2(-14, 30), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+
+
 # ------------------------------------------------------------------ level-up keuze
 
 func _build_choices() -> void:
@@ -229,7 +306,7 @@ func _build_choices() -> void:
 	vb.add_child(row)
 	for i in 3:
 		var pc := PanelContainer.new()
-		pc.custom_minimum_size = Vector2(340, 200)
+		pc.custom_minimum_size = Vector2(340, 220)
 		pc.mouse_filter = Control.MOUSE_FILTER_STOP
 		var idx := i
 		pc.gui_input.connect(func(ev: InputEvent) -> void:
@@ -262,12 +339,28 @@ func show_choices(ch: Array) -> void:
 		var c: Dictionary = ch[i]
 		var col := SwarmUpgrades.color(c)
 		var tag := "NIEUW" if int(c.lv) == 1 and String(c.kind) != "heal" and String(c.kind) != "score" else ("LV %d" % int(c.lv) if int(c.lv) > 0 else "")
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 14)
+		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cvb.add_child(head)
+		var icon := SwarmIcons.IconView.new()
+		icon.id = String(c.id)
+		icon.col = col
+		icon.custom_minimum_size = Vector2(72, 72)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_child(icon)
+		var tv := VBoxContainer.new()
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_child(tv)
 		var top := UI.label("%d   %s" % [i + 1, tag], 15, col.darkened(0.1), 3)
 		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cvb.add_child(top)
-		var nm := UI.neon_label(SwarmUpgrades.title(c), 26, col)
+		tv.add_child(top)
+		var nm := UI.neon_label(SwarmUpgrades.title(c), 24, col)
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cvb.add_child(nm)
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nm.custom_minimum_size = Vector2(200, 0)
+		tv.add_child(nm)
 		var d := UI.label(SwarmUpgrades.describe(c), 17, UI.TEXT)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d.custom_minimum_size = Vector2(300, 0)

@@ -81,12 +81,16 @@ Het eiland heeft een eigen tropische lucht overdag, en de videolink reikt er vee
 Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-drone. Je bent **piepklein** in een micro-wereld: grassprieten als bomen, kiezels als rotsen, paardenbloemen, klavers en gloeiende alien-kristallen. De wereld heeft **geen randen**: hij wordt om je heen opgebouwd terwijl je vliegt, en de insect-aliens komen van alle kanten op je af.
 - **Wapens vuren vanzelf.** Jij vliegt en mikt: de **Pulslaser** schiet recht vooruit waar je camera naar kijkt (met een beetje richthulp).
 - **Vijanden over de grond:** mieren (springen op je af als je laag vliegt) en spuiters (blijven op afstand en spugen zuur in een boog). **Vanuit de lucht:** vliegen, wespen (hangen even stil en duiken dan op je af) en libellen (cirkelen en duiken).
+- **Spinnen:** de **springspin** sluipt in schokjes dichterbij, zakt even in elkaar (dat is je waarschuwing!) en springt je dan uit de lucht. De **webspin** blijft op afstand en schiet **webben** dwars door je vliegroute. Vlieg je erin, dan zit je even vast en kost het pantser. Webben kan je kapotschieten, opblazen of doorsnijden met de rotormessen.
+- Alle beestjes lopen met een echte **looppas**: insecten met de driepootgang (drie poten tegelijk), spinnen met vier tegelijk. Het lijf deint mee en het achterlijf zwiept.
+- **Schatkisten** verschijnen af en toe in de buurt, met een lichtzuil en een pijltje met afstand op je scherm. Vlieg ertegenaan of schiet erop: er komen **munten** (elk 5 credits voor de garage), energie en soms **rupsen** uit. Rupsen kruipen weg: vang ze voor +20 pantser. Elke verslagen baas laat een **gouden kist** achter met een gratis upgrade.
 - **Energie** (de gloeiende bolletjes) zuig je op door er dichtbij te vliegen. Vol balkje = **LEVEL UP**: het spel pauzeert en je kiest 1 van 3 upgrades (toets 1/2/3, klikken, of rol-stick links/rechts en pitch-stick vooruit houden).
+- Elke upgrade heeft een eigen **pictogram** (op de keuzekaarten en in de lijst linksonder).
 - **Wapens (max 5, elk tot lv 5):** Pulslaser · **Richtkop** (auto-aim: een tweede, wijdere cirkel die zelf richt) · **Bommen** · **Raketten** (zoeken zelf hun doel) · **Rotormessen** (draaien om je drone) · **Bliksemspoel** (springt van insect naar insect) · **Schokgolf**. **Extra's (max 4):** vermogen, koeling, magneet, pantser, nanobots, optiek.
 - **Elke golf duurt 60 seconden en eindigt met een baas:** de Koningin-mier (springt en maakt schokgolven), de Moederwesp (vuurt angels en stormt op je af) en de Titan-spuiter. Versla hem voor de volgende golf (en 35 pantser terug). Daarna begint het rijtje opnieuw, maar sterker.
 - **Tricks lonen:** elke trick geeft 2,5 s sneller vuren en wat extra energie.
 - Je **pantser** staat onderaan; botsen kost ook pantser. Rode pijltjes aan de rand laten zien waar insecten vlakbij zijn. Kies de moeilijkheid (Makkelijk / Normaal / Zwaar) op de kaart bij Vrij vliegen. Je record wordt bewaard.
-- **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map>` (opties `--swarmtime=60`, `--swarmdiff=0..2`, `--swarmboss`, `--swarmweap=smart,bombs`, `--swarmpick` voor screenshots van het upgrade-scherm).
+- **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map>` (opties `--swarmtime=60`, `--swarmdiff=0..2`, `--swarmboss`, `--swarmweap=smart,bombs`, `--swarmpick` voor screenshots van het upgrade-scherm, `--swarmkinds=jumper,weaver` voor alleen die beestjes, `--swarmchest` voor meteen een kist). Close-ups van de beestjes, webben, kisten en rupsen: `godot --path . -- --swarmzoo=<map>`.
 
 ## BANDO: Verlaten Fabriek
 Open map, onderdeel van **VRIJ VLIEGEN** (zie hieronder). Geen timer, de accu raakt niet leeg. De map schaalt mee met je drone.
@@ -203,8 +207,10 @@ scripts/
   level/island_places.gd    eiland: alle locaties + bunker + verhaalpunten
   level/island_map.gd       eiland: hoogtekaart, rivier, wegen, begroeiing
   gameplay/island_lore.gd   radio-verhaal, logboeken, voorleesstem
-  swarm/                    Zwerm-survival: SwarmGame (golven, wapens), SwarmEnemy (insect-AI),
-                            SwarmUpgrades, SwarmHUD, SwarmMeshes, SwarmMap (eindeloze micro-wereld)
+  swarm/                    Zwerm-survival: SwarmGame (golven, wapens), SwarmEnemy (insect-AI + looppas),
+                            SwarmUpgrades, SwarmHUD, SwarmIcons (pictogrammen), SwarmMeshes,
+                            SwarmWebs (spinnenwebben), SwarmLoot (kisten, munten, rupsen),
+                            SwarmMap (eindeloze micro-wereld)
   gameplay/object_tricks.gd trick-borden, ladders, paal-tricks
   gameplay/trick_zone.gd    zones bij borden/palen/ramen
   gameplay/race_gate.gd     genummerde race-gates

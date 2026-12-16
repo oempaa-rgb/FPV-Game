@@ -89,7 +89,6 @@ static func wing_mat() -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission = Color(0.35, 0.55, 0.7)
 		m.emission_energy_multiplier = 0.35
-		m.shadow_to_opacity = 1.0
 		_mats["wing"] = m
 	return _mats["wing"]
 
@@ -114,8 +113,11 @@ class Builder:
 	var gn := PackedVector3Array()
 	var gc := PackedColorArray()
 	var gidx := PackedInt32Array()
+	## Alles wordt t.o.v. dit punt gebouwd (handig voor losse lichaamsdelen met een eigen draaipunt).
+	var off := Vector3.ZERO
 
 	func add(kind: String, xf: Transform3D, col: Color, glow: bool = false, energy: float = 2.0) -> void:
+		xf = Transform3D(xf.basis, xf.origin - off)
 		var arr: Array = SwarmMeshes.prim(kind)
 		var pv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var pn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
@@ -186,7 +188,7 @@ static func T(pos: Vector3, scl: Vector3, rot_deg: Vector3 = Vector3.ZERO) -> Tr
 
 # ------------------------------------------------------------------ soorten
 
-## Geeft {body, legs_l, legs_r, wing_l, wing_r, leg_pivot, wing_pivot} (meshes mogen null zijn).
+## Geeft {body, abdomen?, abd_pivot?, legs? (lijst), wing_l?, wing_r?, wing_pivot?}.
 static func parts(kind: String) -> Dictionary:
 	if _cache.has(kind):
 		return _cache[kind]
@@ -208,35 +210,63 @@ static func parts(kind: String) -> Dictionary:
 			d = _wasp({y = Color(0.85, 0.12, 0.08), k = Color(0.08, 0.03, 0.04), g = Color(1.0, 0.85, 0.2)}, true)
 		"dragonfly":
 			d = _dragonfly()
+		"jumper":
+			d = _jumper()
+		"weaver":
+			d = _weaver()
 	_cache[kind] = d
 	return d
 
 
-static func _legs(pivot: Vector3, side: float, n_legs: int, span: float, body_y: float, t: float, col: Color, tip: Color) -> ArrayMesh:
+## Eén poot als losse mesh, met de heup in de oorsprong (zo kan hij los bewegen).
+## knee/foot zijn t.o.v. de heup. Geeft ook een tweede, kleiner kniestuk voor spinnen.
+static func _leg(knee: Vector3, foot: Vector3, t: float, col: Color, tip: Color, band: Color = Color(0, 0, 0, 0)) -> ArrayMesh:
 	var b := Builder.new()
-	for k in n_legs:
-		var zk := (float(k) - (n_legs - 1) * 0.5) * span
-		var hip := Vector3(side * 0.08, 0, zk * 0.5)
-		var knee := Vector3(side * 0.32, body_y * 0.45, zk * 1.4)
-		var foot := Vector3(side * 0.52, -body_y, zk * 2.2)
-		b.seg(hip, knee, t, col)
-		b.seg(knee, foot, t * 0.8, col)
-		b.add("lowsphere", T(knee, Vector3.ONE * t * 1.4), col)
-		b.add("lowsphere", T(foot, Vector3.ONE * t * 1.2), tip)
+	b.seg(Vector3.ZERO, knee, t, col)
+	b.seg(knee, foot, t * 0.8, col)
+	b.add("lowsphere", T(Vector3.ZERO, Vector3.ONE * t * 1.5), col)
+	b.add("lowsphere", T(knee, Vector3.ONE * t * 1.4), col if band.a == 0.0 else band)
+	if band.a > 0.0:
+		b.add("lowsphere", T(knee.lerp(foot, 0.5), Vector3.ONE * t * 1.15), band)
+	b.add("lowsphere", T(foot, Vector3.ONE * t * 1.2), tip)
 	return b.mesh()
+
+
+## Zes (of acht) poten: lijst van {mesh, pos (heup), side, grp (welke helft van de pas), z}.
+## zs = voet-posities voor/achter, hips = heup-z per poot, y = hoogte van het lijf.
+static func _leg_set(y: float, hip_x: float, hips: Array, zs: Array, reach: float, knee_h: float, t: float,
+		col: Color, tip: Color, band: Color = Color(0, 0, 0, 0)) -> Array:
+	var out: Array = []
+	var n := zs.size()
+	for side: float in [-1.0, 1.0]:
+		for k in n:
+			var hip := Vector3(side * hip_x, y, float(hips[k]))
+			var zf: float = float(zs[k]) - float(hips[k])
+			var r := reach * (1.0 if k != 0 and k != n - 1 else 0.92)
+			var knee := Vector3(side * r * 0.55, knee_h, zf * 0.55)
+			var foot := Vector3(side * r, -y, zf)
+			# Om-en-om: links 0,2 + rechts 1,3 bewegen samen (driepoot- of vierpootgang)
+			var grp := (k % 2 == 0) == (side < 0.0)
+			out.append({mesh = _leg(knee, foot, t, col, tip, band), pos = hip, side = side, grp = grp, k = k, n = n})
+	return out
 
 
 static func _ant(p: Dictionary, boss: bool) -> Dictionary:
 	var b := Builder.new()
+	var ab := Builder.new()
 	var c1: Color = p.c1
 	var c2: Color = p.c2
 	var g: Color = p.g
 	var y := 0.28
-	# Achterlijf met gloeiende alien-streep, taille, borststuk, kop
-	b.add("sphere", T(Vector3(0, y + 0.05, 0.36), Vector3(0.38, 0.32, 0.5)), c1)
-	b.add("sphere", T(Vector3(0, y + 0.19, 0.36), Vector3(0.1, 0.06, 0.34)), g, true, 3.0)
+	# Achterlijf (los, zwiept mee bij het lopen) met gloeiende alien-streep
+	var waist := Vector3(0, y, 0.12)
+	ab.off = waist
+	ab.add("sphere", T(Vector3(0, y + 0.05, 0.36), Vector3(0.38, 0.32, 0.5)), c1)
+	ab.add("sphere", T(Vector3(0, y + 0.19, 0.36), Vector3(0.1, 0.06, 0.34)), g, true, 3.0)
 	for k in 3:
-		b.add("sphere", T(Vector3(0, y + 0.05, 0.2 + k * 0.13), Vector3(0.39, 0.05, 0.06)), c2)
+		ab.add("sphere", T(Vector3(0, y + 0.05, 0.2 + k * 0.13), Vector3(0.39, 0.05, 0.06)), c2)
+	ab.add("sphere", T(Vector3(0, y + 0.02, 0.6), Vector3(0.08, 0.06, 0.06)), g, true, 2.0)
+	# Taille, borststuk, kop
 	b.add("sphere", T(Vector3(0, y, 0.1), Vector3(0.1, 0.1, 0.12)), c2)
 	b.add("sphere", T(Vector3(0, y + 0.02, -0.05), Vector3(0.2, 0.18, 0.3)), c1)
 	b.add("sphere", T(Vector3(0, y + 0.06, -0.3), Vector3(0.28, 0.22, 0.27)), c1)
@@ -257,13 +287,11 @@ static func _ant(p: Dictionary, boss: bool) -> Dictionary:
 			var a := (k - 2) * 0.35
 			b.add("cone", T(Vector3(sin(a) * 0.1, y + 0.2, -0.3 + cos(a) * 0.02), Vector3(0.04, 0.16, 0.04), Vector3(0, 0, -a * 40.0)), g, true, 4.0)
 		for sx: float in [-1.0, 1.0]:
-			b.add("sphere", T(Vector3(sx * 0.15, y + 0.1, 0.5), Vector3(0.12, 0.12, 0.14)), g, true, 2.5)
+			ab.add("sphere", T(Vector3(sx * 0.15, y + 0.1, 0.5), Vector3(0.12, 0.12, 0.14)), g, true, 2.5)
 		for k in 4:
-			b.add("cone", T(Vector3(0, y + 0.2, 0.15 + k * 0.12), Vector3(0.05, 0.14, 0.05), Vector3(-30, 0, 0)), c2)
-	var pivot := Vector3(0, y, -0.05)
-	return {body = b.mesh(), leg_pivot = pivot,
-		legs_l = _legs(pivot, -1.0, 3, 0.13, y, 0.035, c2, c2),
-		legs_r = _legs(pivot, 1.0, 3, 0.13, y, 0.035, c2, c2)}
+			ab.add("cone", T(Vector3(0, y + 0.2, 0.15 + k * 0.12), Vector3(0.05, 0.14, 0.05), Vector3(-30, 0, 0)), c2)
+	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist,
+		legs = _leg_set(y, 0.07, [-0.13, -0.05, 0.03], [-0.42, -0.04, 0.36], 0.46, 0.14, 0.035, c2, c2)}
 
 
 static func _beetle(p: Dictionary, boss: bool) -> Dictionary:
@@ -297,10 +325,8 @@ static func _beetle(p: Dictionary, boss: bool) -> Dictionary:
 				b.add("cone", T(Vector3(sx * 0.2, y + 0.3, z), Vector3(0.05, 0.14, 0.05), Vector3(0, 0, sx * -25)), c2)
 		for k in 5:
 			b.add("box", T(Vector3(randf_range(-0.2, 0.2), y + 0.3, -0.2 + k * 0.15), Vector3(0.18, 0.015, 0.02), Vector3(0, randf_range(-40, 40), 0)), g, true, 3.0)
-	var pivot := Vector3(0, y, 0.0)
-	return {body = b.mesh(), leg_pivot = pivot,
-		legs_l = _legs(pivot, -1.0, 3, 0.17, y, 0.045, c2, c1),
-		legs_r = _legs(pivot, 1.0, 3, 0.17, y, 0.045, c2, c1)}
+	return {body = b.mesh(),
+		legs = _leg_set(y, 0.14, [-0.2, 0.0, 0.2], [-0.55, 0.0, 0.55], 0.6, 0.12, 0.045, c2, c1)}
 
 
 static func _wing(wlen: float, w: float, side: float, col: Color, angle: float) -> Builder:
@@ -395,3 +421,131 @@ static func _dragonfly() -> Dictionary:
 	var wr := _wing(0.85, 0.16, 1.0, wc, 6.0)
 	wr.add("sphere", T(Vector3(0.4, 0, 0.15), Vector3(0.8, 0.012, 0.15), Vector3(0, -8, 0)), wc)
 	return {body = b.mesh(), wing_pivot = Vector3(0, 0.12, -0.12), wing_l = wl.mesh(), wing_r = wr.mesh()}
+
+
+## Springspin: harig, gestreept, met twee enorme gloeiende ogen voorop. Loopt in schokjes en springt.
+static func _jumper() -> Dictionary:
+	var b := Builder.new()
+	var ab := Builder.new()
+	var c1 := Color(0.09, 0.07, 0.07)
+	var c2 := Color(0.22, 0.16, 0.12)
+	var wht := Color(0.85, 0.82, 0.75)
+	var g := Color(0.2, 1.0, 0.85)
+	var y := 0.24
+	var waist := Vector3(0, y + 0.02, 0.08)
+	ab.off = waist
+	ab.add("sphere", T(Vector3(0, y + 0.07, 0.3), Vector3(0.4, 0.34, 0.46)), c1)
+	# Witte vlekken en een oranje band (net als een echte springspin)
+	ab.add("sphere", T(Vector3(0, y + 0.2, 0.2), Vector3(0.22, 0.06, 0.08)), Color(1.0, 0.5, 0.15), true, 1.5)
+	for sx: float in [-1.0, 1.0]:
+		ab.add("sphere", T(Vector3(sx * 0.09, y + 0.19, 0.34), Vector3(0.08, 0.05, 0.07)), wht)
+		ab.add("sphere", T(Vector3(sx * 0.07, y + 0.15, 0.45), Vector3(0.06, 0.04, 0.05)), wht)
+	for k in 6:
+		var a := k * 1.05
+		ab.add("cone", T(Vector3(sin(a) * 0.16, y + 0.17, 0.22 + cos(a) * 0.12), Vector3(0.015, 0.07, 0.015), Vector3(-20, 0, sin(a) * -30)), c2)
+	# Kopborststuk: hoekig en hoog voorop
+	b.add("sphere", T(Vector3(0, y + 0.06, -0.1), Vector3(0.38, 0.27, 0.38)), c1)
+	b.add("sphere", T(Vector3(0, y + 0.15, -0.12), Vector3(0.3, 0.1, 0.3)), c2)
+	b.add("box", T(Vector3(0, y + 0.12, -0.06), Vector3(0.18, 0.02, 0.02)), wht)
+	for sx: float in [-1.0, 1.0]:
+		# Grote voorogen, kleine zij-ogen, gloeiende kaken
+		b.add("sphere", T(Vector3(sx * 0.07, y + 0.08, -0.27), Vector3(0.12, 0.12, 0.08)), g, true, 5.0)
+		b.add("sphere", T(Vector3(sx * 0.07, y + 0.08, -0.255), Vector3(0.135, 0.135, 0.08)), c1)
+		b.add("sphere", T(Vector3(sx * 0.15, y + 0.1, -0.22), Vector3(0.05, 0.05, 0.05)), g, true, 3.0)
+		b.add("sphere", T(Vector3(sx * 0.13, y + 0.17, -0.12), Vector3(0.04, 0.04, 0.04)), g, true, 2.0)
+		b.add("sphere", T(Vector3(sx * 0.045, y - 0.03, -0.27), Vector3(0.07, 0.1, 0.07)), Color(0.15, 0.6, 0.55), true, 1.5)
+		# Tasters met witte puntjes
+		b.seg(Vector3(sx * 0.08, y - 0.02, -0.26), Vector3(sx * 0.12, y + 0.02, -0.38), 0.022, c2)
+		b.add("lowsphere", T(Vector3(sx * 0.12, y + 0.02, -0.39), Vector3.ONE * 0.05), wht)
+	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist,
+		legs = _leg_set(y, 0.1, [-0.2, -0.12, -0.04, 0.04], [-0.48, -0.2, 0.12, 0.4], 0.5, 0.2, 0.042, c1, wht, wht)}
+
+
+## Webspin: dikke ronde wielwebspin op hoge, dunne gestreepte poten, met een gloeiend kruis.
+static func _weaver() -> Dictionary:
+	var b := Builder.new()
+	var ab := Builder.new()
+	var c1 := Color(0.32, 0.2, 0.08)
+	var c2 := Color(0.12, 0.07, 0.04)
+	var g := Color(1.0, 0.85, 0.2)
+	var y := 0.46
+	var waist := Vector3(0, y + 0.05, 0.08)
+	ab.off = waist
+	ab.add("sphere", T(Vector3(0, y + 0.24, 0.36), Vector3(0.62, 0.55, 0.64)), c1)
+	ab.add("sphere", T(Vector3(0, y + 0.1, 0.62), Vector3(0.08, 0.08, 0.08)), g, true, 3.0)
+	# Gloeiend kruis + stippen
+	ab.add("box", T(Vector3(0, y + 0.51, 0.34), Vector3(0.05, 0.03, 0.34), Vector3(-8, 0, 0)), g, true, 3.5)
+	ab.add("box", T(Vector3(0, y + 0.51, 0.3), Vector3(0.28, 0.03, 0.05)), g, true, 3.5)
+	for k in 6:
+		var a := k * 1.047
+		ab.add("sphere", T(Vector3(sin(a) * 0.24, y + 0.38 + cos(a) * 0.06, 0.36 + cos(a) * 0.18), Vector3.ONE * 0.05), Color(1.0, 0.95, 0.7))
+	for sx: float in [-1.0, 1.0]:
+		ab.add("sphere", T(Vector3(sx * 0.2, y + 0.3, 0.2), Vector3(0.12, 0.12, 0.12)), Color(0.5, 0.3, 0.12))
+	b.add("sphere", T(Vector3(0, y + 0.03, -0.12), Vector3(0.26, 0.2, 0.3)), c2)
+	for sx: float in [-1.0, 1.0]:
+		b.add("sphere", T(Vector3(sx * 0.05, y + 0.1, -0.25), Vector3(0.05, 0.05, 0.05)), Color(1.0, 0.2, 0.15), true, 4.0)
+		b.add("sphere", T(Vector3(sx * 0.09, y + 0.08, -0.22), Vector3(0.035, 0.035, 0.035)), Color(1.0, 0.2, 0.15), true, 3.0)
+		b.add("cone", T(Vector3(sx * 0.04, y - 0.06, -0.27), Vector3(0.04, 0.1, 0.04), Vector3(-150, 0, 0)), c2)
+	var band := Color(0.85, 0.65, 0.3)
+	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist,
+		legs = _leg_set(y, 0.08, [-0.2, -0.14, -0.08, -0.02], [-0.9, -0.35, 0.25, 0.75], 0.95, 0.42, 0.026, c2, c2, band)}
+
+
+# ------------------------------------------------------------------ buit
+
+## Schatkist: onderbak + deksel (deksel scharniert aan de achterkant, oorsprong = scharnier).
+static func chest(gold: bool) -> Dictionary:
+	var key := "chest_gold" if gold else "chest"
+	if _cache.has(key):
+		return _cache[key]
+	var wood := Color(0.62, 0.34, 0.14) if not gold else Color(0.7, 0.18, 0.45)
+	var dark := Color(0.2, 0.1, 0.05) if not gold else Color(0.25, 0.05, 0.15)
+	var band := Color(1.0, 0.75, 0.2)
+	var gem := Color(0.3, 1.0, 0.9) if not gold else Color(1.0, 0.4, 1.0)
+	var b := Builder.new()
+	b.add("box", T(Vector3(0, 0.25, 0), Vector3(0.9, 0.5, 0.6)), wood)
+	b.add("box", T(Vector3(0, 0.48, 0), Vector3(0.84, 0.04, 0.54)), dark)
+	for x: float in [-0.3, 0.3]:
+		b.add("box", T(Vector3(x, 0.25, 0), Vector3(0.07, 0.52, 0.62)), band, true, 1.5)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			b.add("box", T(Vector3(sx * 0.44, 0.25, sz * 0.29), Vector3(0.05, 0.52, 0.05)), band, true, 1.2)
+	b.add("box", T(Vector3(0, 0.36, -0.31), Vector3(0.12, 0.16, 0.04)), band, true, 2.0)
+	b.add("sphere", T(Vector3(0, 0.36, -0.335), Vector3.ONE * 0.06), gem, true, 5.0)
+	# Gloed binnenin (zie je als het deksel opengaat)
+	b.add("box", T(Vector3(0, 0.46, 0), Vector3(0.78, 0.02, 0.48)), Color(1.0, 0.85, 0.35), true, 6.0)
+	var l := Builder.new()
+	l.off = Vector3(0, 0.5, 0.3)
+	l.add("box", T(Vector3(0, 0.56, 0), Vector3(0.92, 0.12, 0.62)), wood)
+	l.add("cyl", T(Vector3(0, 0.62, 0), Vector3(0.3, 0.92, 0.62), Vector3(0, 0, 90)), wood)
+	for x: float in [-0.3, 0.3]:
+		l.add("cyl", T(Vector3(x, 0.62, 0), Vector3(0.32, 0.07, 0.65), Vector3(0, 0, 90)), band, true, 1.5)
+	l.add("box", T(Vector3(0, 0.55, -0.31), Vector3(0.14, 0.1, 0.04)), band, true, 2.0)
+	var d := {base = b.mesh(), lid = l.mesh(), hinge = Vector3(0, 0.5, 0.3)}
+	_cache[key] = d
+	return d
+
+
+## Rups: één segment (hergebruikt) en een kop.
+static func caterpillar() -> Dictionary:
+	if _cache.has("cat"):
+		return _cache["cat"]
+	var green := Color(0.35, 0.85, 0.2)
+	var spot := Color(1.0, 0.85, 0.15)
+	var dark := Color(0.08, 0.1, 0.06)
+	var b := Builder.new()
+	b.add("sphere", T(Vector3.ZERO, Vector3(1.0, 0.95, 0.9)), green)
+	b.add("sphere", T(Vector3(0, 0.38, 0), Vector3(0.32, 0.22, 0.3)), spot, true, 1.5)
+	for sx: float in [-1.0, 1.0]:
+		b.add("sphere", T(Vector3(sx * 0.4, 0.12, 0), Vector3(0.16, 0.16, 0.16)), dark)
+		b.add("cyl", T(Vector3(sx * 0.25, -0.45, 0), Vector3(0.12, 0.2, 0.12)), Color(0.25, 0.55, 0.15))
+	var h := Builder.new()
+	h.add("sphere", T(Vector3.ZERO, Vector3(0.95, 0.9, 0.9)), Color(0.25, 0.6, 0.15))
+	for sx: float in [-1.0, 1.0]:
+		h.add("sphere", T(Vector3(sx * 0.25, 0.15, -0.35), Vector3(0.22, 0.22, 0.2)), dark)
+		h.add("sphere", T(Vector3(sx * 0.27, 0.2, -0.43), Vector3(0.07, 0.07, 0.07)), Color(1, 1, 1), true, 2.0)
+		h.seg(Vector3(sx * 0.15, 0.4, -0.1), Vector3(sx * 0.3, 0.85, -0.3), 0.05, dark)
+		h.add("lowsphere", T(Vector3(sx * 0.3, 0.85, -0.3), Vector3.ONE * 0.12), Color(1.0, 0.5, 0.2), true, 3.0)
+	var d := {seg = b.mesh(), head = h.mesh()}
+	_cache["cat"] = d
+	return d

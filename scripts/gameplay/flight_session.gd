@@ -374,6 +374,8 @@ func _on_finished() -> void:
 		"free": free_mode,
 		"race_done": race_mode and race_next >= level.race_gates.size(),
 	}
+	if swarm != null and extra_result.is_empty():
+		extra_result = swarm.make_result()
 	result.merge(extra_result, true)
 	extras.finish_run(result)
 	await get_tree().create_timer(1.5).timeout

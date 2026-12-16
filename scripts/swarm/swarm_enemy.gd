@@ -4,6 +4,8 @@ extends Node3D
 ## elke frame update() aan. Afstanden en snelheden zijn in whoop-eenheden × s.
 ##
 ## Grond:  mier (rent en springt naar je als je laag vliegt), spuwkever (houdt afstand en spuugt zuur)
+## Spinnen: springspin (sluipt in schokjes, duikt in elkaar en springt je uit de lucht),
+##          webspin (houdt afstand en schiet webben in je vliegroute: ontwijken of kapotschieten)
 ## Lucht:  vlieg (zwermt recht op je af), wesp (stopt even en duikt dan op je af), libel (cirkelt en scheert)
 ## Bazen:  koningin-mier, moederwesp, korftitaan
 
@@ -14,12 +16,20 @@ const STATS := {
 	"fly": [0.42, 0.24, 4.8, 2.0, 6.0, 1, 10, true],
 	"wasp": [0.65, 0.32, 3.8, 6.0, 14.0, 2, 25, true],
 	"dragonfly": [0.95, 0.36, 8.0, 5.0, 10.0, 3, 30, true],
+	"jumper": [0.7, 0.34, 3.4, 7.0, 12.0, 2, 30, false],
+	"weaver": [1.0, 0.5, 2.0, 12.0, 8.0, 3, 40, false],
 	"queen": [3.2, 1.5, 3.2, 260.0, 22.0, 40, 3000, false],
 	"mother": [2.8, 1.35, 4.6, 320.0, 22.0, 50, 4000, true],
 	"titan": [4.4, 2.1, 2.2, 520.0, 28.0, 70, 6000, false],
 }
 const NAMES := {"queen": "KONINGIN-MIER", "mother": "MOEDERWESP", "titan": "KORFTITAAN"}
-const DUTCH := {"ant": "mier", "spitter": "spuwkever", "fly": "vlieg", "wasp": "wesp", "dragonfly": "libel"}
+const DUTCH := {"ant": "mier", "spitter": "spuwkever", "fly": "vlieg", "wasp": "wesp", "dragonfly": "libel",
+	"jumper": "springspin", "weaver": "webspin"}
+## Pas-snelheid (stappen per seconde × 2π), zwaai en optillen van de poten per soort
+const GAIT := {
+	"ant": [17.0, 0.42, 0.45], "queen": [8.0, 0.35, 0.4], "spitter": [10.0, 0.32, 0.35], "titan": [6.0, 0.3, 0.3],
+	"jumper": [15.0, 0.3, 0.4], "weaver": [7.0, 0.22, 0.3],
+}
 const G := 9.0
 
 var kind: String
@@ -48,7 +58,11 @@ var _yaw := 0.0
 var _pitch := 0.0
 
 var body: MeshInstance3D
-var legs: Array[Node3D] = []
+var abdomen: MeshInstance3D
+var legs: Array[MeshInstance3D] = []
+var leg_info: Array = []
+var gait := 0.0
+var _abd_base := Vector3.ZERO
 var wings: Array[Node3D] = []
 
 
@@ -72,16 +86,24 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 	body = MeshInstance3D.new()
 	body.mesh = p.body
 	add_child(body)
-	if p.has("legs_l"):
-		for key in ["legs_l", "legs_r"]:
-			var piv := Node3D.new()
-			piv.position = p.leg_pivot
+	if p.has("abdomen"):
+		abdomen = MeshInstance3D.new()
+		abdomen.mesh = p.abdomen
+		abdomen.position = p.abd_pivot
+		_abd_base = p.abd_pivot
+		add_child(abdomen)
+	if p.has("legs"):
+		for L: Dictionary in p.legs:
 			var mi := MeshInstance3D.new()
-			mi.mesh = p[key]
+			mi.mesh = L.mesh
+			mi.position = L.pos
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if not boss else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			piv.add_child(mi)
-			add_child(piv)
-			legs.append(piv)
+			if not boss:
+				# Ver weg zie je de pootjes toch niet: scheelt veel tekenwerk
+				mi.visibility_range_end = 55.0 * s
+			add_child(mi)
+			legs.append(mi)
+			leg_info.append(L)
 	if p.has("wing_l"):
 		for key in ["wing_l", "wing_r"]:
 			var piv := Node3D.new()
@@ -125,13 +147,21 @@ func update(dt: float, g: SwarmGame) -> void:
 			_dragonfly(dt, dp, to, dist)
 		"mother":
 			_mother(dt, g, dp, to, dist)
+		"jumper":
+			_jumper(dt, g, dp, flat, fdist)
+		"weaver":
+			_weaver(dt, g, dp, flat, fdist)
 	if air:
 		position.y = maxf(position.y, 0.4 * s * size)
 	_orient(dt)
-	_animate(dt)
+	if position.distance_squared_to(g.cam_pos) < 3600.0 * s * s or boss:
+		_animate(dt)
 	if flash > 0.0:
 		flash -= dt
-		body.material_override = SwarmMeshes.flash_mat() if flash > 0.0 else null
+		var fm: Material = SwarmMeshes.flash_mat() if flash > 0.0 else null
+		body.material_override = fm
+		if abdomen != null:
+			abdomen.material_override = fm
 
 
 func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) -> void:
@@ -279,31 +309,161 @@ func _mother(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> 
 			timer = 1.5
 
 
+## Springspin: sluipt in korte schokjes dichterbij (zijwaarts, zoals echte springspinnen),
+## duikt dan even in elkaar (zo zie je hem aankomen) en springt naar waar de drone straks is.
+## state 0 sluipen, 1 in de lucht, 2 inzakken, 3 bijkomen
+func _jumper(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) -> void:
+	var d := flat / maxf(fdist, 0.001)
+	match state:
+		0:
+			# Schokjes: 0,35 s lopen, 0,25 s stilstaan en loeren
+			var cyc := fmod(anim + seed_f, 0.6)
+			var want := Vector3.ZERO
+			if cyc < 0.35:
+				var side := Vector3(-d.z, 0, d.x) * (0.9 if fmod(seed_f + floorf((anim + seed_f) / 1.8), 2.0) < 1.0 else -0.9)
+				want = (d + side * (0.6 if fdist < 14.0 * s else 0.2)).normalized() * speed * 1.4
+			vel = vel.lerp(want, 1.0 - exp(-dt * 14.0))
+			vel.y = 0.0
+			position += vel * dt
+			position.y = 0.0
+			if fdist < 11.0 * s and dp.y < 12.0 * s and timer <= 0.0:
+				state = 2
+				timer = 0.5
+				g.play_at("hit", position, 0.5, -4.0)
+		2:
+			vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-dt * 12.0))
+			position += vel * dt
+			dir = d
+			if timer <= 0.0:
+				# Ballistische sprong naar de voorspelde plek van de drone
+				var t_air := clampf(fdist / (13.0 * s), 0.45, 1.0)
+				var target := dp + g.dvel * t_air * 0.8 + Vector3(0, 0.1 * s, 0)
+				vel = (target - position) / t_air + Vector3(0, 0.5 * G * s * t_air, 0)
+				state = 1
+				timer = 2.2
+				g.play_at("launch", position, 1.8, -2.0)
+		1:
+			vel.y -= G * s * dt
+			position += vel * dt
+			if position.y <= 0.0 and vel.y < 0.0:
+				position.y = 0.0
+				vel = Vector3(vel.x, 0, vel.z) * 0.3
+				state = 3
+				timer2 = 0.7
+		3:
+			vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-dt * 6.0))
+			position += vel * dt
+			if timer2 <= 0.0:
+				state = 0
+				timer = randf_range(1.2, 2.2)
+
+
+## Webspin: blijft op afstand en schiet om de paar seconden een web dwars door je vliegroute.
+## state 0 lopen, 1 opstaan en spinnen
+func _weaver(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) -> void:
+	var d := flat / maxf(fdist, 0.001)
+	if state == 0:
+		var pref := 15.0 * s
+		var want := Vector3.ZERO
+		if fdist > pref + 3.0 * s:
+			want = d * speed
+		elif fdist < pref - 3.0 * s:
+			want = -d * speed
+		else:
+			want = Vector3(-d.z, 0, d.x) * speed * 0.5 * signf(sin(seed_f + anim * 0.2))
+		vel = vel.lerp(want, 1.0 - exp(-dt * 3.0))
+		vel.y = 0.0
+		position += vel * dt
+		position.y = 0.0
+		if timer <= 0.0 and fdist < 30.0 * s:
+			state = 1
+			timer2 = 0.8
+			dir = d
+	else:
+		vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-dt * 8.0))
+		position += vel * dt
+		if timer2 <= 0.0:
+			state = 0
+			timer = randf_range(5.5, 8.0)
+			var butt := position + Vector3(0, 0.9 * size * s, 0) - d * 0.3 * size * s
+			g.shoot_web(butt)
+
+
 func _orient(dt: float) -> void:
 	var v := vel
-	if kind == "wasp" and state == 1:
+	if (kind == "wasp" and state == 1) or (kind == "jumper" and state == 2) or (kind == "weaver" and state == 1):
 		v = dir
 	var hl := Vector2(v.x, v.z).length()
 	if hl > 0.02 * s:
 		var target_yaw := atan2(-v.x, -v.z)
 		_yaw = lerp_angle(_yaw, target_yaw, 1.0 - exp(-dt * 8.0))
 	var target_pitch := 0.0
-	if air:
+	if air or (kind == "jumper" and state == 1):
 		target_pitch = clampf(atan2(v.y, maxf(hl, 0.001)), -0.7, 0.7)
+	elif kind == "weaver" and state == 1:
+		target_pitch = 0.35
 	_pitch = lerpf(_pitch, target_pitch, 1.0 - exp(-dt * 6.0))
 	transform.basis = Basis.from_euler(Vector3(_pitch, _yaw, 0)) * Basis.from_scale(Vector3.ONE * size * s)
 
 
 func _animate(dt: float) -> void:
-	var mv := vel.length() / maxf(speed, 0.001)
-	if legs.size() == 2:
-		var ph := anim * (14.0 if not boss else 7.0) * clampf(mv, 0.2, 1.5)
-		var airborne := state == 1 and (kind == "ant" or kind == "queen")
-		var a := sin(ph) * 0.45 if not airborne else 0.0
-		legs[0].rotation = Vector3(0, a, -0.25 if airborne else 0.0)
-		legs[1].rotation = Vector3(0, -a, 0.25 if airborne else 0.0)
+	if not legs.is_empty():
+		_walk(dt)
 	if wings.size() == 2:
 		var f := 55.0 if kind == "fly" else (38.0 if kind != "mother" else 20.0)
 		var w := sin(anim * f) * 0.9
 		wings[0].rotation.z = w
 		wings[1].rotation.z = -w
+
+
+## Looppas: de poten bewegen om-en-om in twee groepen (driepootgang bij insecten, vierpoot
+## bij spinnen). Een poot zwaait naar voren terwijl hij omhoog komt, en duwt dan op de grond
+## naar achteren. Lijf deint mee, het achterlijf zwiept.
+func _walk(dt: float) -> void:
+	var gp: Array = GAIT.get(kind, [12.0, 0.35, 0.35])
+	var hv := Vector2(vel.x, vel.z).length() / maxf(speed, 0.001)
+	var moving := clampf(hv, 0.0, 1.6)
+	gait += dt * float(gp[0]) * maxf(moving, 0.0)
+	var swing := float(gp[1]) * clampf(moving * 1.4, 0.0, 1.0)
+	var lift := float(gp[2]) * clampf(moving * 1.4, 0.0, 1.0)
+	var airborne := state == 1 and (kind == "ant" or kind == "queen" or kind == "jumper")
+	var crouch := kind == "jumper" and state == 2
+	var rearing := kind == "weaver" and state == 1
+	for i in legs.size():
+		var L: Dictionary = leg_info[i]
+		var side: float = L.side
+		var k: int = L.k
+		var n: int = L.n
+		var r := Vector3.ZERO
+		if airborne:
+			# Poten gespreid naar voren en achteren, klaar om te grijpen
+			var f := 0.5 if k < n / 2 else -0.45
+			r = Vector3(0, f * side, side * 0.35)
+		elif crouch:
+			r = Vector3(0, 0, -side * 0.28 + sin(anim * 40.0 + i) * 0.03)
+		elif rearing and k == 0:
+			# Voorpoten omhoog terwijl hij spint
+			r = Vector3(0, 0.4 * side, side * (0.9 + sin(anim * 9.0) * 0.15))
+		else:
+			var ph := gait + (PI if L.grp else 0.0)
+			var f := cos(ph) * swing
+			var up := maxf(0.0, -sin(ph)) * lift
+			if moving < 0.05:
+				# Stilstaan: af en toe een pootje bijtrekken
+				up = maxf(0.0, sin(anim * 3.0 + i * 1.7 + seed_f) - 0.85) * 1.5
+			r = Vector3(0, f * side, up * side)
+		legs[i].rotation = r
+	# Lijf deint mee met elke stap, en zwaait een beetje heen en weer
+	var bob := absf(sin(gait)) * 0.025 * clampf(moving, 0.0, 1.0)
+	var by := bob
+	if crouch:
+		by = -0.07
+	elif airborne:
+		by = 0.02
+	body.position.y = by
+	body.rotation = Vector3(-0.25 if rearing else 0.0, sin(gait * 0.5) * 0.05 * moving, sin(gait) * 0.03 * moving)
+	if abdomen != null:
+		abdomen.position = _abd_base + Vector3(0, by, 0)
+		var sway := sin(gait * 0.5 + 0.8) * 0.12 * clampf(moving, 0.0, 1.0)
+		var pulse := sin(anim * (3.0 if kind != "weaver" else 1.5)) * 0.03
+		abdomen.rotation = Vector3(pulse + (0.35 if rearing else 0.0) + (-0.2 if airborne else 0.0), sway, 0)
