@@ -103,12 +103,14 @@ func _process(delta: float) -> void:
 	_tail.rotation.x = sin(_anim * 2.0) * 0.3
 	if _drone == null:
 		return
-	var to := _drone.global_position - global_position
+	# In de ruimte van de ouder rekenen: het segment kan in een bocht gedraaid staan.
+	var par := get_parent() as Node3D
+	var to := (par.to_local(_drone.global_position) - position) if par != null else (_drone.global_position - global_position)
 	var flat := Vector3(to.x, 0, to.z)
 	if flat.length() > 0.01:
 		var yaw := atan2(flat.x, flat.z) - rotation.y
 		_body.rotation.y = lerp_angle(_body.rotation.y, yaw, 1.0 - exp(-delta * 5.0))
-	var in_front := _drone.global_position.z > global_position.z - 0.5 * s
+	var in_front := to.z > -0.5 * s
 	var close := to.length() < reach * s
 	if not (_drone.armed and in_front and close):
 		_arm.rotation.x = lerpf(_arm.rotation.x, 0.0, 1.0 - exp(-delta * 6.0))

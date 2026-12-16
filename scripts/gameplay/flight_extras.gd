@@ -179,12 +179,15 @@ func _update_ghost(delta: float) -> void:
 		var qa := Quaternion(r0.x, r0.y, r0.z, r0.w)
 		var qb := Quaternion(r1.x, r1.y, r1.z, r1.w)
 		_ghost.global_transform = Transform3D(Basis(qa.slerp(qb, a)), _ghost_pos[i].lerp(_ghost_pos[i + 1], a))
-		var ahead := _ghost.global_position.z < drone.global_position.z
+		var lv := session.level
+		var ahead := lv.progress(_ghost.global_position) > lv.progress(drone.global_position)
 		_ghost_label.modulate = Color(1.0, 0.5, 0.4) if ahead else Color(0.5, 1.0, 0.6)
 
 
 func _ghost_path(key: String) -> String:
-	return "user://ghost_%s.dat" % key.validate_filename()
+	# v2: levels hebben sinds de bochten-update een andere route; oude ghosts passen niet meer.
+	var v := "" if session.free_mode else "_v2"
+	return "user://ghost_%s%s.dat" % [key.validate_filename(), v]
 
 
 func _load_ghost() -> void:

@@ -90,6 +90,15 @@ var _ladder_count: int = 0
 var is_jungle: bool = false
 ## Aankleding per thema (null in de jungle).
 var dress: ThemeDress
+## Bochten: elk stuk gang wordt "recht" gebouwd en daarna met een draaipunt op de route gezet.
+var trng := RandomNumberGenerator.new()
+var _plain := false  # bochtstukken: geen inrichting/lampen per plakje
+var _path: PackedVector3Array = []
+var _path_d: PackedFloat32Array = []
+var _path_len: float = 0.0
+var _seg_map: Array = []  # [z_entry, z_exit, pivot_xf] van de rechte stukken
+var _piece_n: int = 0
+var corners: int = 0
 const DRESS_FOR_THEME := {"home": "home", "garage": "garage", "gym": "gym", "park": "skatepark",
 	"bando": "bando", "quarry": "quarry"}
 
@@ -135,6 +144,13 @@ func build(d: Dictionary) -> void:
 	_neon_frame_flat(Vector3(0, 0.045 * s, -1.0 * s), 1.2 * s, ORANGE)
 	spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.15 * s, -1.0 * s))
 	checkpoints.append(spawn_transform)
+	trng.seed = hash("bochten%d" % rng.seed)
+	var turn_chance: float = d.get("turns", 0.5)
+	var pose := Transform3D(Basis.IDENTITY, Vector3(0, 0, -start_len))
+	var yaw_total := 0.0
+	_path_add(Vector3(0, 0, 0))
+	_path_add(pose.origin)
+	_seg_map.append([3.0 * s, -start_len, Transform3D.IDENTITY])
 
 	sick = SickObstacles.new(self)
 	if is_jungle:
@@ -162,7 +178,17 @@ func build(d: Dictionary) -> void:
 		if ladder_seg:
 			h = base_height * rng.randf_range(2.2, 3.0)
 			w = maxf(w, base_width)
-		_transition(z, prev_w, prev_h, w, h)
+		# Bocht vóór dit segment (niet meteen na de start)
+		if i > 0 and trng.randf() < turn_chance:
+			var opts: Array = []
+			for a: float in [30.0, 45.0, 60.0, 90.0, -30.0, -45.0, -60.0, -90.0]:
+				if absf(yaw_total + a) <= 75.0:
+					opts.append(a)
+			# Liever de andere kant op dan de vorige bocht (slingerend parcours)
+			var turn: float = opts[trng.randi_range(0, opts.size() - 1)]
+			pose = _corner(pose, prev_w, prev_h, turn)
+			yaw_total += turn
+		var piece := _piece_begin()
 		_room(z, z - seg_len, w, h)
 		width = w
 		height = h
@@ -212,18 +238,29 @@ func build(d: Dictionary) -> void:
 			# Vaak nog een losse race-gate vóór het obstakel.
 			if i > 0 and kind not in ["race_gate", "slalom", "ladder"] and rng.randf() < 0.6:
 				_race_gate(z - seg_len * 0.18, 0.9)
+		var pxf := pose * Transform3D(Basis.IDENTITY, Vector3(0, 0, -z))
+		_piece_end(piece, pxf)
+		_seg_map.append([z, z - seg_len, pxf])
+		pose = pose * Transform3D(Basis.IDENTITY, Vector3(0, 0, -seg_len))
+		for k in 5:
+			_path_add(pxf * Vector3(0, 0, z - seg_len * (k + 1) / 5.0))
 		prev_w = w
 		prev_h = h
 		z -= seg_len
 
 	# Finish-stuk
+	var fpiece := _piece_begin()
 	_transition(z, prev_w, prev_h, base_width, base_height)
 	width = base_width
 	height = base_height
 	_room(z, finish_z - 6.0 * s, base_width, base_height)
 	_add_finish(finish_z)
+	var fxf := pose * Transform3D(Basis.IDENTITY, Vector3(0, 0, -z))
+	_piece_end(fpiece, fxf)
+	_seg_map.append([z, finish_z - 6.0 * s, fxf])
+	_path_add(fxf * Vector3(0, 0, finish_z))
 	if not indoor:
-		_outdoor_scenery(-finish_z + 12.0 * s)
+		_outdoor_scenery()
 
 
 ## Andere vrije maps (school, huiskamer, utopia). Ze gebruiken de helpers van BandoMap.
@@ -412,8 +449,110 @@ func respawn_transform() -> Transform3D:
 	return checkpoints[last_checkpoint]
 
 
-func progress(z: float) -> float:
-	return clampf(z / finish_z, 0.0, 1.0)
+func progress(p: Vector3) -> float:
+	if _path.size() < 2:
+		return clampf(p.z / finish_z, 0.0, 1.0)
+	var best := INF
+	var bd := 0.0
+	for k in _path.size():
+		var dd := _path[k].distance_squared_to(p)
+		if dd < best:
+			best = dd
+			bd = _path_d[k]
+	return clampf(bd / _path_len, 0.0, 1.0)
+
+
+## Positie uit de "rechte" bouw-coördinaten (z langs de gang) naar de echte wereld (met bochten).
+func straight_to_world(p: Vector3) -> Transform3D:
+	for e: Array in _seg_map:
+		if p.z <= float(e[0]) and p.z >= float(e[1]):
+			return (e[2] as Transform3D) * Transform3D(Basis.IDENTITY, p)
+	return Transform3D(Basis.IDENTITY, p)
+
+
+func _path_add(p: Vector3) -> void:
+	if _path.size() > 0:
+		_path_len += _path[_path.size() - 1].distance_to(p)
+	_path.append(p)
+	_path_d.append(_path_len)
+
+
+func _piece_begin() -> Dictionary:
+	return {n = get_child_count(), cp = checkpoints.size()}
+
+
+## Alles wat sinds _piece_begin is gebouwd onder één draaipunt hangen.
+func _piece_end(st: Dictionary, xf: Transform3D) -> void:
+	var kids: Array[Node] = []
+	for k in range(int(st.n), get_child_count()):
+		kids.append(get_child(k))
+	for k in range(int(st.cp), checkpoints.size()):
+		checkpoints[k] = xf * checkpoints[k]
+	if xf.is_equal_approx(Transform3D.IDENTITY):
+		return
+	var pivot := Node3D.new()
+	pivot.name = "Piece%d" % _piece_n
+	_piece_n += 1
+	pivot.transform = xf
+	add_child(pivot)
+	for c in kids:
+		remove_child(c)
+		pivot.add_child(c)
+
+
+## Een bocht van `deg` graden (+ = links) als boog van smalle plakjes. Geeft de pose na de bocht.
+func _corner(pose: Transform3D, w: float, h: float, deg: float) -> Transform3D:
+	corners += 1
+	var th := deg_to_rad(absf(deg))
+	var sg := signf(deg)
+	var r_in := trng.randf_range(0.6, 2.4) * s
+	var R := r_in + w * 0.5
+	var n := maxi(3, int(ceil(absf(deg) / 9.0)))
+	var d := th / n
+	var lc := 2.0 * (R + w * 0.5 + 0.3 * s) * sin(d * 0.5) + 0.03 * s
+	var gate_k := n / 2 if trng.randf() < 0.55 else -1
+	var lamp_k := n / 2
+	_plain = true
+	for k in n:
+		var am := (k + 0.5) * d
+		var lp := Vector3(sg * (-R + R * cos(am)), 0, -R * sin(am))
+		var spose := pose * Transform3D(Basis(Vector3.UP, sg * am), lp)
+		var zc := -(5000.0 + _piece_n * 40.0) * s
+		var st := _piece_begin()
+		width = w
+		height = h
+		_room(zc + lc * 0.5, zc - lc * 0.5, w, h)
+		# Pijlen op de buitenmuur: deze kant op!
+		if k >= 1 and k <= n - 2 and k % 2 == 1:
+			_chevron(Vector3(-sg * (w * 0.5 - 0.02 * s), h * 0.55, zc), sg, minf(h * 0.35, 0.9 * s))
+		if k == gate_k:
+			_race_gate(zc, 0.9)
+		if k == lamp_k:
+			var c := YELLOW if trng.randf() < 0.5 else ORANGE
+			if is_jungle:
+				_mushroom_lamp(Vector3(sg * (w * 0.5 - 0.35 * s), 0, zc), JUNGLE_GLOW[2], h)
+			else:
+				_lamp(Vector3(0, h - 0.12 * s, zc), c, h)
+		_piece_end(st, spose * Transform3D(Basis.IDENTITY, Vector3(0, 0, -zc)))
+		_path_add(spose.origin)
+	_plain = false
+	var end_l := Vector3(sg * (-R + R * cos(th)), 0, -R * sin(th))
+	return pose * Transform3D(Basis(Vector3.UP, sg * th), end_l)
+
+
+## Neon-pijl (chevron) op een zijmuur die de bocht in wijst. dir: +1 = links, -1 = rechts.
+func _chevron(pos: Vector3, dir: float, size: float) -> void:
+	var col := YELLOW if corners % 2 == 0 else ORANGE
+	var side := signf(pos.x)
+	for k in 3:
+		var cz := pos.z + (k - 1) * size * 0.7
+		for up: float in [1.0, -1.0]:
+			var bar := _neon_box(Vector3(pos.x, pos.y + up * size * 0.25, cz), Vector3(0.03 * s, size * 0.6, 0.09 * s), col, 3.0, false)
+			# Punt wijst in de vliegrichting (-z)
+			bar.rotation.x = up * deg_to_rad(45.0)
+			bar.position.z += size * 0.2
+	# backplate
+	_box(Vector3(pos.x + side * 0.005 * s, pos.y, pos.z), Vector3(0.02 * s, size * 0.9, size * 2.6), Color(0.04, 0.04, 0.05), false)
 
 
 # ------------------------------------------------------------------ ruimtes
@@ -456,9 +595,12 @@ func _room(z0: float, z1: float, w: float, h: float) -> void:
 		for side in [-1.0, 1.0]:
 			_invisible_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 2.0, mid), Vector3(0.2 * s, h * 2.0, length))
 		_invisible_box(Vector3(0, h * 3.0, mid), Vector3(w, 0.2 * s, length))
-	if dress != null:
+	if dress != null and not _plain:
 		dress.dress(z0, z1, w, h)
 	if not nd:
+		return
+	if _plain:
+		_guardrail(z0, z1, w)
 		return
 	# Night drive: lantaarnpalen (aan het plafond of langs de kant), vangrail en struiken.
 	var n_lamps := maxi(1, int(round(length / (seg_len * 0.5))))
@@ -578,6 +720,8 @@ func _jungle_room(z0: float, z1: float, w: float, h: float) -> void:
 		_neon_box(Vector3(side * (w * 0.5 - 0.02 * s), 0.08 * s, mid), Vector3(0.04 * s, 0.04 * s, length),
 			JUNGLE_GLOW[0], 1.0)
 	# Lichtgevende paddenstoelen als lampen, om en om links/rechts.
+	if _plain:
+		return
 	var n_lamps := maxi(1, int(round(length / (seg_len * 0.5))))
 	for i in n_lamps:
 		var lz2 := z0 - (i + 0.5) * length / n_lamps
@@ -908,26 +1052,57 @@ func _lamp(pos: Vector3, col: Color, h: float) -> void:
 	_neon_box(pos, Vector3(0.06 * s, 0.08 * s, 0.6 * s), col, 4.0, false)
 
 
-func _outdoor_scenery(total_len: float) -> void:
-	# Donkere gebouwen met verlichte ramen langs de route.
+func _outdoor_scenery() -> void:
+	# Donkere gebouwen met verlichte ramen langs de route (ook langs de bochten, zonder in de route te staan).
 	var deco := RandomNumberGenerator.new()
 	deco.seed = rng.seed + 1
-	var z := 3.0 * s
-	while z > -total_len:
-		for side in [-1.0, 1.0]:
+	var placed: Array = []  # [pos, radius]
+	var dist := 0.0
+	var k := 1
+	var lo := Vector3(INF, 0, INF)
+	var hi := Vector3(-INF, 0, -INF)
+	for p in _path:
+		lo = Vector3(minf(lo.x, p.x), 0, minf(lo.z, p.z))
+		hi = Vector3(maxf(hi.x, p.x), 0, maxf(hi.z, p.z))
+	while dist < _path_len and k < _path.size():
+		while k < _path.size() - 1 and _path_d[k] < dist:
+			k += 1
+		var a := _path[k - 1]
+		var b := _path[k]
+		var tan := (b - a).normalized() if a.distance_to(b) > 0.001 else Vector3.FORWARD
+		var nrm := Vector3(-tan.z, 0, tan.x)
+		for side: float in [-1.0, 1.0]:
 			var bw := deco.randf_range(0.6, 1.6) * base_width
 			var bh := deco.randf_range(1.2, 4.0) * base_height
 			var gap := deco.randf_range(1.5, 8.0) * s
-			var x: float = side * (base_width * 0.8 + bw * 0.5 + gap)
-			_box(Vector3(x, bh * 0.5, z), Vector3(bw, bh, bw), theme.wall.darkened(deco.randf_range(0.2, 0.5)), false)
-			var face_x: float = x - side * (bw * 0.5 + 0.01 * s)
-			for k in deco.randi_range(2, 7):
+			var c := a + nrm * side * (base_width * 0.8 + bw * 0.5 + gap)
+			var ok := true
+			var need := base_width * 0.9 + bw * 0.75
+			for p in _path:
+				if Vector2(p.x - c.x, p.z - c.z).length() < need:
+					ok = false
+					break
+			if ok:
+				for q: Array in placed:
+					if (q[0] as Vector3).distance_to(c) < (float(q[1]) + bw) * 0.6:
+						ok = false
+						break
+			if not ok:
+				continue
+			placed.append([c, bw])
+			var st := _piece_begin()
+			_box(Vector3(0, bh * 0.5, 0), Vector3(bw, bh, bw), theme.wall.darkened(deco.randf_range(0.2, 0.5)), false)
+			var face_x: float = -side * (bw * 0.5 + 0.01 * s)
+			for j in deco.randi_range(2, 7):
 				var wy := deco.randf_range(0.1, 0.9) * bh
-				var wz := z + deco.randf_range(-0.4, 0.4) * bw
-				var c := YELLOW if deco.randf() < 0.5 else (ORANGE if deco.randf() < 0.6 else BLUE)
-				_neon_box(Vector3(face_x, wy, wz), Vector3(0.02 * s, 0.35 * s, 0.25 * s), c.darkened(0.2), 1.5, false)
-		z -= deco.randf_range(0.5, 1.0) * base_width * 1.6
-	_box(Vector3(0, -0.3 * s, -total_len * 0.5), Vector3(base_width * 40.0, 0.2 * s, total_len * 1.6),
+				var wz := deco.randf_range(-0.4, 0.4) * bw
+				var wc := YELLOW if deco.randf() < 0.5 else (ORANGE if deco.randf() < 0.6 else BLUE)
+				_neon_box(Vector3(face_x, wy, wz), Vector3(0.02 * s, 0.35 * s, 0.25 * s), wc.darkened(0.2), 1.5, false)
+			var yaw := atan2(-tan.x, -tan.z)
+			_piece_end(st, Transform3D(Basis(Vector3.UP, yaw), c))
+		dist += deco.randf_range(0.5, 1.0) * base_width * 1.6
+	var mid := (lo + hi) * 0.5
+	_box(Vector3(mid.x, -0.3 * s, mid.z), Vector3(hi.x - lo.x + base_width * 40.0, 0.2 * s, hi.z - lo.z + base_width * 40.0),
 		theme.floor_b.darkened(0.3), false)
 
 

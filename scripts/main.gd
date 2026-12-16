@@ -531,10 +531,31 @@ func _screenshot_test(dir: String) -> void:
 		start_level(shot[0])
 		var session := _current as FlightSession
 		session.drone.freeze = true
+		if "--pathshots" in OS.get_cmdline_user_args():
+			# Langs de route vliegen (ook door de bochten) en om de zoveel meter een plaatje.
+			var lv2 := session.level
+			var mind := INF
+			for i1 in lv2._path.size():
+				for i2 in range(i1 + 1, lv2._path.size()):
+					if lv2._path_d[i2] - lv2._path_d[i1] > 30.0 * lv2.s:
+						var p1 := lv2._path[i1]
+						var p2 := lv2._path[i2]
+						mind = minf(mind, Vector2(p1.x - p2.x, p1.z - p2.z).length())
+			print("%s: bochten %d, route %.0f m, kleinste afstand tussen verre stukken %.1f m" % [shot[0], lv2.corners, lv2._path_len / lv2.s, mind / lv2.s])
+			var n_sh: int = int(shot[1][0])
+			for j in n_sh:
+				var k := clampi(int(float(j + 1) / (n_sh + 1) * lv2._path.size()), 1, lv2._path.size() - 3)
+				var a := lv2._path[k] + Vector3(0, lv2.base_height * 0.4, 0)
+				var b := lv2._path[k + 2] + Vector3(0, lv2.base_height * 0.4, 0)
+				session.drone.global_transform = Transform3D(Basis.looking_at((b - a).normalized(), Vector3.UP), a)
+				await tree.create_timer(0.5).timeout
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("%s/%s_p%02d.png" % [dir, shot[0], j])
+			continue
 		for seg: float in shot[1]:
 			var lv := session.level
 			var z := -8.0 * lv.s - seg * lv.seg_len
-			session.drone.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, lv.base_height * 0.35, z))
+			session.drone.global_transform = lv.straight_to_world(Vector3(0, lv.base_height * 0.35, z))
 			await tree.create_timer(0.6).timeout
 			await RenderingServer.frame_post_draw
 			var img := get_viewport().get_texture().get_image()
@@ -567,7 +588,7 @@ func _jungle_test(dir: String) -> void:
 			# Net in de bek: midden van de buis, iets na het begin.
 			pos = Vector3(0, lv.height * 0.5, seg_z.call(3) - lv.seg_len * 0.55 + 3.6 * s)
 		var b := Basis.from_euler(Vector3(deg_to_rad(vw[3]), deg_to_rad(vw[2]), 0))
-		session.drone.global_transform = Transform3D(b, pos)
+		session.drone.global_transform = lv.straight_to_world(pos) * Transform3D(b, Vector3.ZERO)
 		await tree.create_timer(0.6).timeout
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, vw[0]])

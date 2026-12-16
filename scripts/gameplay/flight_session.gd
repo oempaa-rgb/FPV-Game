@@ -161,7 +161,7 @@ func _process(_delta: float) -> void:
 	else:
 		hud.set_time(run_time)
 	hud.set_osd(drone)
-	hud.set_progress(level.progress(drone.global_position.z))
+	hud.set_progress(level.progress(drone.global_position))
 
 	# Mee vliegen met de vogels (bando-map).
 	if level.bando != null and drone.armed and not done:

@@ -40,6 +40,7 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 - **Doorlopende tricks:** Ground Skim, Wall Ride, Ceiling Rub (rakelings langs vloer, muur of plafond met snelheid), Inverted (ondersteboven vliegen).
 - **Gates & gaps:** losse neon race-gates, Slalom (3 gates zigzag), Split-S (hoog en dan duiken), High/Low Road, Window Shopping, Thread the Needle, Limbo, Under the Table, Tunnel Vision, Blender.
 - **Combo:** elke trick verhoogt de multiplier. Binnen 2,5 s een nieuwe trick doen houdt de combo levend. Dezelfde trick herhalen levert steeds minder op. Een crash kost je de hele combo.
+- **Bochten:** de levels zijn niet meer recht. Tussen de segmenten zitten bochten naar links en rechts (30°, 45°, 60° of een haakse bocht van 90°), krap of ruim. Op de buitenmuur wijzen neon-pijlen de bocht in, en in de helft van de bochten hangt een race-gate. Elk level heeft zijn eigen vaste route (4 tot 11 bochten; de Koortsdroom 34). Je oude ghost-runs van de levels tellen daardoor niet meer mee.
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
 
 ## VRIJ VLIEGEN (bando, school, huiskamer, utopia, eiland)
