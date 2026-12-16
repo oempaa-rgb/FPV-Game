@@ -275,6 +275,8 @@ func _build_free_map(id: String) -> void:
 			bando = LivingMap.new(self)
 		"island":
 			bando = IslandMap.new(self)
+		"swarm":
+			bando = SwarmMap.new(self)
 		_:
 			bando = UtopiaMap.new(self)
 	spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.3 * s, 8.0 * s))

@@ -1,0 +1,348 @@
+class_name SwarmHUD
+extends CanvasLayer
+## Scherm-info van de zwerm-survival: HP, energie (XP), golf + tijd, richtkruis, de gele
+## richtcirkel van de Richtkop, vierkantjes om doelwitten, rode pijlen aan de rand voor vijanden
+## die je niet ziet (achter/naast je), en het keuzemenu bij een level-up.
+
+var game: SwarmGame
+var overlay: Overlay
+var info: Label
+var lvl_label: Label
+var hp_label: Label
+var weap_label: Label
+var boss_label: Label
+var choice_root: Control
+var cards: Array[PanelContainer] = []
+var _choices: Array = []
+var _sel := 0
+var _hold := 0.0
+var _roll_latch := false
+var _pitch_latch := false
+var _boost := 0.0
+var _over := false
+
+
+class Overlay:
+	extends Control
+	var hud: SwarmHUD
+
+	func _draw() -> void:
+		hud.draw_overlay(self)
+
+
+func _ready() -> void:
+	layer = 12
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	overlay = Overlay.new()
+	overlay.hud = self
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(overlay)
+	info = UI.label("", 22, UI.TEXT, 5)
+	info.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	info.position = Vector2(-300, 16)
+	info.size = Vector2(600, 30)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(info)
+	lvl_label = UI.label("", 16, Color(0.4, 1.0, 0.85), 4)
+	lvl_label.position = Vector2(14, 12)
+	add_child(lvl_label)
+	hp_label = UI.label("", 16, UI.TEXT, 4)
+	hp_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hp_label.position = Vector2(-200, -112)
+	hp_label.size = Vector2(400, 24)
+	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(hp_label)
+	weap_label = UI.label("", 14, UI.TEXT, 4)
+	weap_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	weap_label.position = Vector2(16, -300)
+	weap_label.size = Vector2(320, 180)
+	weap_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	add_child(weap_label)
+	boss_label = UI.label("", 18, Color(1.0, 0.4, 0.35), 5)
+	boss_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_label.position = Vector2(-300, 52)
+	boss_label.size = Vector2(600, 26)
+	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(boss_label)
+	_build_choices()
+
+
+func _process(delta: float) -> void:
+	if game == null:
+		return
+	_boost = maxf(0.0, _boost - delta)
+	var g := game
+	var t := int(g.time)
+	info.text = "GOLF %d     %d:%02d     %d kills" % [g.wave, t / 60, t % 60, g.kills]
+	lvl_label.text = "LV %d" % g.lvl
+	hp_label.text = "PANTSER  %d / %d" % [int(ceil(g.hp)), int(g.max_hp)]
+	var lines: PackedStringArray = []
+	for id: String in g.weapons:
+		lines.append("%s  %s" % [SwarmUpgrades.WEAPONS[id].name, "●".repeat(int(g.weapons[id]))])
+	for id: String in g.passives:
+		lines.append("· %s  %d" % [SwarmUpgrades.PASSIVES[id].name, int(g.passives[id])])
+	if g.trick_boost > 0.0:
+		lines.append("TRICK BOOST!")
+	weap_label.text = "\n".join(lines)
+	boss_label.text = g.boss.display_name() if g.boss != null else ""
+	if choice_root.visible:
+		_choice_input(delta)
+	overlay.queue_redraw()
+
+
+func boost_flash() -> void:
+	_boost = 0.5
+
+
+func game_over() -> void:
+	_over = true
+	choice_root.visible = false
+
+
+# ------------------------------------------------------------------ tekenen
+
+func _to_screen(cam: Camera3D, p: Vector3) -> Vector2:
+	var vp := cam.get_viewport().get_visible_rect().size
+	var sc := overlay.size / vp
+	return cam.unproject_position(p) * sc
+
+
+func draw_overlay(c: Control) -> void:
+	var g := game
+	if g == null:
+		return
+	var sz := c.size
+	var mid := sz * 0.5
+	var font := ThemeDB.fallback_font
+	var cam := g.drone.camera
+	# Rode gloed als je geraakt wordt, gouden rand bij trick boost
+	if g.hurt_flash > 0.0:
+		var a := g.hurt_flash / 0.35 * 0.45
+		for k in 6:
+			var w := 18.0 + k * 14.0
+			var col := Color(1.0, 0.1, 0.05, a * (1.0 - k / 6.0))
+			c.draw_rect(Rect2(0, 0, sz.x, w), col)
+			c.draw_rect(Rect2(0, sz.y - w, sz.x, w), col)
+			c.draw_rect(Rect2(0, 0, w, sz.y), col)
+			c.draw_rect(Rect2(sz.x - w, 0, w, sz.y), col)
+	if g.trick_boost > 0.0:
+		c.draw_rect(Rect2(Vector2(4, 4), sz - Vector2(8, 8)), Color(1.0, 0.8, 0.2, 0.35 + _boost), false, 3.0)
+	# XP-balk bovenaan
+	var xr := Rect2(70, 14, sz.x - 140, 10)
+	c.draw_rect(xr, Color(0, 0, 0, 0.55))
+	c.draw_rect(Rect2(xr.position, Vector2(xr.size.x * clampf(float(g.xp) / g.xp_need, 0.0, 1.0), xr.size.y)), Color(0.3, 1.0, 0.85))
+	c.draw_rect(xr, Color(0.3, 1.0, 0.85, 0.6), false, 1.5)
+	# Pantser (HP) onderaan
+	var hr := Rect2(mid.x - 200, sz.y - 86, 400, 14)
+	c.draw_rect(hr, Color(0, 0, 0, 0.55))
+	var hk := clampf(g.hp / g.max_hp, 0.0, 1.0)
+	var hc := Color(0.3, 1.0, 0.4).lerp(Color(1.0, 0.2, 0.15), 1.0 - hk)
+	c.draw_rect(Rect2(hr.position, Vector2(hr.size.x * hk, hr.size.y)), hc)
+	c.draw_rect(hr, Color(1, 1, 1, 0.5), false, 1.5)
+	# Baas-balk
+	if g.boss != null:
+		var br := Rect2(mid.x - 300, 80, 600, 12)
+		c.draw_rect(br, Color(0, 0, 0, 0.6))
+		c.draw_rect(Rect2(br.position, Vector2(br.size.x * clampf(g.boss.hp / g.boss.max_hp, 0.0, 1.0), br.size.y)), Color(1.0, 0.25, 0.2))
+		c.draw_rect(br, Color(1.0, 0.5, 0.4), false, 1.5)
+	if _over or not g.started:
+		return
+	# Richtkruis van de Pulslaser
+	var cc := Color(0.4, 0.95, 1.0, 0.9)
+	for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		c.draw_line(mid + d * 6.0, mid + d * 14.0, cc, 2.0)
+	c.draw_circle(mid, 1.5, cc)
+	# Gele richtcirkel van de Richtkop
+	if g.weapons.has("smart"):
+		var st := SwarmUpgrades.stats("smart", int(g.weapons.smart))
+		var cone := deg_to_rad(float(st.cone) + 4.0 * int(g.passives.get("optics", 0)) + float(SwarmGame.DIFF[g.diff][5]))
+		var half_v := deg_to_rad(cam.fov) * 0.5
+		var r := tan(cone) / tan(half_v) * sz.y * 0.5
+		c.draw_arc(mid, r, 0, TAU, 72, Color(1.0, 0.85, 0.2, 0.55), 2.0)
+		for k in 4:
+			var a := k * PI * 0.5 + PI * 0.25
+			c.draw_line(mid + Vector2(cos(a), sin(a)) * (r - 8), mid + Vector2(cos(a), sin(a)) * (r + 8), Color(1.0, 0.85, 0.2, 0.8), 2.0)
+		for e: SwarmEnemy in g.smart_targets:
+			if is_instance_valid(e) and not cam.is_position_behind(e.position):
+				var sp := _to_screen(cam, e.position + Vector3(0, e.radius * 0.4, 0))
+				var h := 14.0
+				c.draw_rect(Rect2(sp - Vector2(h, h), Vector2(h, h) * 2.0), Color(1.0, 0.85, 0.2), false, 2.0)
+	# Waarschuwingen: vijanden dichtbij die je niet ziet
+	var near: Array = []
+	for e in g.enemies:
+		var d := e.position.distance_to(g.dpos)
+		if d < 11.0 * g.s or e.boss:
+			near.append([d, e])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	var shown := 0
+	for pair: Array in near:
+		if shown >= 8:
+			break
+		var e: SwarmEnemy = pair[1]
+		var p := e.position + Vector3(0, e.radius * 0.5, 0)
+		var behind := cam.is_position_behind(p)
+		var sp := _to_screen(cam, p)
+		var on := not behind and sp.x > 0 and sp.y > 0 and sp.x < sz.x and sp.y < sz.y
+		if on:
+			continue
+		var local := cam.global_transform.affine_inverse() * p
+		var dir2 := Vector2(local.x, -local.y)
+		if dir2.length() < 0.001:
+			dir2 = Vector2(0, 1)
+		dir2 = dir2.normalized()
+		var kx := (mid.x - 40.0) / maxf(absf(dir2.x), 0.0001)
+		var ky := (mid.y - 40.0) / maxf(absf(dir2.y), 0.0001)
+		var edge := mid + dir2 * minf(kx, ky)
+		var close := 1.0 - clampf(float(pair[0]) / (11.0 * g.s), 0.0, 1.0)
+		var col := Color(1.0, 0.25, 0.2, 0.45 + 0.55 * close) if not e.boss else Color(1.0, 0.1, 0.6, 0.95)
+		var ang := dir2.angle()
+		var tri := PackedVector2Array([edge + Vector2(16, 0).rotated(ang), edge + Vector2(-8, 10).rotated(ang), edge + Vector2(-8, -10).rotated(ang)])
+		c.draw_colored_polygon(tri, col)
+		if e.boss:
+			c.draw_string(font, edge + Vector2(-20, 26), "BAAS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+		shown += 1
+
+
+# ------------------------------------------------------------------ level-up keuze
+
+func _build_choices() -> void:
+	choice_root = Control.new()
+	choice_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	choice_root.visible = false
+	add_child(choice_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.05, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	choice_root.add_child(dim)
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	vb.position = Vector2(-560, -200)
+	vb.custom_minimum_size = Vector2(1120, 0)
+	vb.add_theme_constant_override("separation", 18)
+	choice_root.add_child(vb)
+	var title := UI.neon_label("LEVEL UP!  Kies een upgrade", 40, Color(0.4, 1.0, 0.85))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(title)
+	var row := UI.hbox(20)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(row)
+	for i in 3:
+		var pc := PanelContainer.new()
+		pc.custom_minimum_size = Vector2(340, 200)
+		pc.mouse_filter = Control.MOUSE_FILTER_STOP
+		var idx := i
+		pc.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+				_pick(idx)
+			elif ev is InputEventMouseMotion:
+				_sel = idx
+				_style_cards())
+		var cvb := VBoxContainer.new()
+		cvb.add_theme_constant_override("separation", 8)
+		cvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_child(cvb)
+		row.add_child(pc)
+		cards.append(pc)
+	var hint := UI.label("Kies met 1 / 2 / 3, klik, of rol-stick ← → en houd de pitch-stick vooruit", 16, UI.DIM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(hint)
+
+
+func show_choices(ch: Array) -> void:
+	_choices = ch
+	_sel = 0
+	_hold = 0.0
+	_roll_latch = true
+	_pitch_latch = true
+	for i in 3:
+		var cvb := cards[i].get_child(0) as VBoxContainer
+		for k in cvb.get_children():
+			k.queue_free()
+		var c: Dictionary = ch[i]
+		var col := SwarmUpgrades.color(c)
+		var tag := "NIEUW" if int(c.lv) == 1 and String(c.kind) != "heal" and String(c.kind) != "score" else ("LV %d" % int(c.lv) if int(c.lv) > 0 else "")
+		var top := UI.label("%d   %s" % [i + 1, tag], 15, col.darkened(0.1), 3)
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cvb.add_child(top)
+		var nm := UI.neon_label(SwarmUpgrades.title(c), 26, col)
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cvb.add_child(nm)
+		var d := UI.label(SwarmUpgrades.describe(c), 17, UI.TEXT)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.custom_minimum_size = Vector2(300, 0)
+		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cvb.add_child(d)
+	_style_cards()
+	choice_root.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _style_cards() -> void:
+	for i in cards.size():
+		var c: Dictionary = _choices[i] if i < _choices.size() else {kind = "heal", id = "heal", lv = 0}
+		var col := SwarmUpgrades.color(c)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(col.r * 0.12, col.g * 0.12, col.b * 0.12, 0.95)
+		sb.border_color = col if i == _sel else col.darkened(0.6)
+		sb.set_border_width_all(4 if i == _sel else 1)
+		sb.set_corner_radius_all(10)
+		sb.set_content_margin_all(18)
+		if i == _sel and _hold > 0.0:
+			sb.bg_color = sb.bg_color.lerp(col * 0.5, _hold / 0.6)
+		cards[i].add_theme_stylebox_override("panel", sb)
+
+
+func _choice_input(delta: float) -> void:
+	var st := Calibration.get_sticks(delta)
+	var roll: float = st.get("roll", 0.0)
+	var pitch: float = st.get("pitch", 0.0)
+	if absf(roll) > 0.6:
+		if not _roll_latch:
+			_sel = (_sel + (1 if roll > 0.0 else -1) + 3) % 3
+			_roll_latch = true
+			_hold = 0.0
+			Sound.play("click")
+	elif absf(roll) < 0.3:
+		_roll_latch = false
+	if absf(pitch) < 0.3:
+		_pitch_latch = false
+	if (pitch < -0.7 or pitch > 0.7) and not _pitch_latch:
+		_hold += delta
+		if _hold > 0.6:
+			_pick(_sel)
+			return
+	else:
+		_hold = 0.0
+	_style_cards()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not choice_root.visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		match (event as InputEventKey).physical_keycode:
+			KEY_1, KEY_KP_1:
+				_pick(0)
+			KEY_2, KEY_KP_2:
+				_pick(1)
+			KEY_3, KEY_KP_3:
+				_pick(2)
+			KEY_LEFT:
+				_sel = (_sel + 2) % 3
+				_style_cards()
+			KEY_RIGHT:
+				_sel = (_sel + 1) % 3
+				_style_cards()
+			KEY_ENTER, KEY_SPACE:
+				_pick(_sel)
+		get_viewport().set_input_as_handled()
+
+
+func _pick(i: int) -> void:
+	if not choice_root.visible or i >= _choices.size():
+		return
+	choice_root.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	Sound.play("ding")
+	game.apply_choice(_choices[i])

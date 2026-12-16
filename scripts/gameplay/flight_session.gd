@@ -57,6 +57,9 @@ var done: bool = false
 var trip_time: float = 0.0
 const TRIP_DURATION := 6.0
 var _reset_held: bool = false
+## Zwerm-survival (alleen op de zwerm-map) en extra velden voor de uitslag.
+var swarm: SwarmGame
+var extra_result: Dictionary = {}
 
 
 func setup(def: Dictionary, b: DroneBuild, the_lesson: Dictionary = {}) -> void:
@@ -131,7 +134,12 @@ func _ready() -> void:
 			_update_race_gates()
 			hud.add_feed("RACE: %d gates in volgorde" % level.race_gates.size())
 		else:
-			hud.add_feed("Vrij vliegen: geen timer, accu raakt niet leeg")
+			if level_def.get("survival", false):
+				swarm = SwarmGame.new()
+				swarm.setup(self)
+				add_child(swarm)
+			else:
+				hud.add_feed("Vrij vliegen: geen timer, accu raakt niet leeg")
 			if level.bando is IslandMap:
 				var lore := IslandLore.new()
 				lore.setup(level.bando as IslandMap, drone, hud, combo, level.s)
@@ -330,6 +338,11 @@ func _on_combo_bailed(lost: int) -> void:
 		Sound.play("bail")
 
 
+## Voor de zwerm-survival: sessie meteen afronden (na game over).
+func finish_now() -> void:
+	_on_finished()
+
+
 func _on_finished() -> void:
 	if done:
 		return
@@ -342,7 +355,7 @@ func _on_finished() -> void:
 	if free_mode:
 		time_bonus = 0
 	combo.add_bonus(time_bonus + clean_bonus)
-	if not race_mode:
+	if not race_mode and swarm == null:
 		hud.show_message("SESSIE KLAAR" if free_mode else ("TIJD OM!" if level_def.has("time_limit") else "FINISH!"), UI.GOOD, 0.0)
 	drone.input_enabled = false
 	var result := {
@@ -361,6 +374,7 @@ func _on_finished() -> void:
 		"free": free_mode,
 		"race_done": race_mode and race_next >= level.race_gates.size(),
 	}
+	result.merge(extra_result, true)
 	extras.finish_run(result)
 	await get_tree().create_timer(1.5).timeout
 	run_finished.emit(result)

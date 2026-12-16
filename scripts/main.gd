@@ -27,6 +27,8 @@ func _ready() -> void:
 			GameState.day_mode = true
 		if a.begins_with("--shotosd="):
 			_osd_shots.call_deferred(a.trim_prefix("--shotosd="))
+		if a.begins_with("--swarmtest="):
+			_swarm_test.call_deferred(a.trim_prefix("--swarmtest="))
 		if a.begins_with("--shotmap="):
 			var mp := a.trim_prefix("--shotmap=").split(":")
 			_map_shots.call_deferred(mp[0], mp[1], mp.size() > 2)
@@ -614,4 +616,64 @@ func _jungle_test(dir: String) -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/stone.png" % dir)
 	print("apen: %d, max stenen tegelijk: %d, crashes door stenen: %d" % [monkeys, stones_seen, session.crashes])
+	tree.quit()
+
+
+## Zwerm-test: drone hangt stil en draait rond, upgrades worden automatisch gekozen.
+## --swarmtest=<map> [--swarmtime=60] [--swarmdiff=1] [--swarmboss] [--swarmweap=smart,bombs,...] [--swarmpick]
+func _swarm_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	var dur := 60.0
+	var shots := true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--swarmtime="):
+			dur = float(a.trim_prefix("--swarmtime="))
+		if a.begins_with("--swarmdiff="):
+			GameState.swarm_difficulty = int(a.trim_prefix("--swarmdiff="))
+		if a == "--noshots":
+			shots = false
+	start_level("swarm")
+	var session := _current as FlightSession
+	var g := session.swarm
+	var s := session.level.s
+	var pick_shots := OS.get_cmdline_user_args().has("--swarmpick")
+	g.auto_pick = not pick_shots
+	for a in OS.get_cmdline_user_args():
+		if a == "--swarmboss":
+			g.wave_time = 55.0
+		if a.begins_with("--swarmweap="):
+			for w in a.trim_prefix("--swarmweap=").split(","):
+				g.weapons[w] = 5
+	session.drone.freeze = true
+	session.drone.armed = true
+	var t0 := Time.get_ticks_msec()
+	var t := 0.0
+	var next_print := 0.0
+	var next_shot := 4.0
+	var frames := 0
+	var hp_min := 100.0
+	while t < dur and not g.over:
+		await tree.process_frame
+		if pick_shots and tree.paused:
+			for i in 20:
+				await tree.process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/swarm_pick_lv%d.png" % [dir, g.lvl])
+			g.ui._pick(0)
+			continue
+		var dt := get_process_delta_time()
+		t += dt
+		frames += 1
+		var yaw := t * 0.6
+		session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-8.0), yaw, 0)), Vector3(sin(t * 0.2) * 6.0, 2.5 + sin(t * 0.5), cos(t * 0.2) * 6.0) * s)
+		hp_min = minf(hp_min, g.hp)
+		if t >= next_print:
+			next_print += 5.0
+			print("t=%4.0f golf %d  hp %3.0f  lv %d  kills %d  vijanden %d  proj %d  orbs %d  fps %d  wapens %s" % [t, g.wave, g.hp, g.lvl, g.kills, g.enemies.size(), g.proj.size(), g.orbs.size(), Engine.get_frames_per_second(), g.weapons])
+		if shots and t >= next_shot:
+			next_shot += 8.0
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/swarm_%03d.png" % [dir, int(t)])
+	print("KLAAR: t=%.0f golf %d kills %d lv %d hp %.0f (min %.0f) over=%s, gem. fps %.0f" % [t, g.wave, g.kills, g.lvl, g.hp, hp_min, g.over, frames / maxf(t, 0.01)])
 	tree.quit()

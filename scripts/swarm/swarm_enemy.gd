@@ -1,0 +1,309 @@
+class_name SwarmEnemy
+extends Node3D
+## Eén insect-alien in de zwerm-survival. Het gedrag (AI) zit hier, het spel (SwarmGame) roept
+## elke frame update() aan. Afstanden en snelheden zijn in whoop-eenheden × s.
+##
+## Grond:  mier (rent en springt naar je als je laag vliegt), spuwkever (houdt afstand en spuugt zuur)
+## Lucht:  vlieg (zwermt recht op je af), wesp (stopt even en duikt dan op je af), libel (cirkelt en scheert)
+## Bazen:  koningin-mier, moederwesp, korftitaan
+
+const STATS := {
+	# size, radius, speed, hp, dmg, xp, punten, lucht
+	"ant": [0.55, 0.3, 4.0, 3.0, 8.0, 1, 10, false],
+	"spitter": [0.85, 0.42, 2.3, 9.0, 8.0, 2, 25, false],
+	"fly": [0.42, 0.24, 4.8, 2.0, 6.0, 1, 10, true],
+	"wasp": [0.65, 0.32, 3.8, 6.0, 14.0, 2, 25, true],
+	"dragonfly": [0.95, 0.36, 8.0, 5.0, 10.0, 3, 30, true],
+	"queen": [3.2, 1.5, 3.2, 260.0, 22.0, 40, 3000, false],
+	"mother": [2.8, 1.35, 4.6, 320.0, 22.0, 50, 4000, true],
+	"titan": [4.4, 2.1, 2.2, 520.0, 28.0, 70, 6000, false],
+}
+const NAMES := {"queen": "KONINGIN-MIER", "mother": "MOEDERWESP", "titan": "KORFTITAAN"}
+const DUTCH := {"ant": "mier", "spitter": "spuwkever", "fly": "vlieg", "wasp": "wesp", "dragonfly": "libel"}
+const G := 9.0
+
+var kind: String
+var air := false
+var boss := false
+var size := 1.0
+var hp := 1.0
+var max_hp := 1.0
+var radius := 0.3
+var speed := 3.0
+var dmg := 8.0
+var xp := 1
+var points := 10
+var s := 1.0
+
+var vel := Vector3.ZERO
+var state := 0
+var timer := 0.0
+var timer2 := 0.0
+var dir := Vector3.FORWARD
+var seed_f := 0.0
+var anim := 0.0
+var flash := 0.0
+var blade_cd := 0.0
+var _yaw := 0.0
+var _pitch := 0.0
+
+var body: MeshInstance3D
+var legs: Array[Node3D] = []
+var wings: Array[Node3D] = []
+
+
+func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mult: float) -> void:
+	kind = k
+	s = scale_s
+	var st: Array = STATS[k]
+	size = st[0]
+	radius = float(st[1]) * s
+	speed = float(st[2]) * s * speed_mult
+	hp = float(st[3]) * hp_mult
+	max_hp = hp
+	dmg = float(st[4]) * dmg_mult
+	xp = st[5]
+	points = st[6]
+	air = st[7]
+	boss = NAMES.has(k)
+	seed_f = randf() * 100.0
+	timer = randf_range(0.5, 2.0)
+	var p := SwarmMeshes.parts(k)
+	body = MeshInstance3D.new()
+	body.mesh = p.body
+	add_child(body)
+	if p.has("legs_l"):
+		for key in ["legs_l", "legs_r"]:
+			var piv := Node3D.new()
+			piv.position = p.leg_pivot
+			var mi := MeshInstance3D.new()
+			mi.mesh = p[key]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if not boss else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			piv.add_child(mi)
+			add_child(piv)
+			legs.append(piv)
+	if p.has("wing_l"):
+		for key in ["wing_l", "wing_r"]:
+			var piv := Node3D.new()
+			piv.position = p.wing_pivot
+			var mi := MeshInstance3D.new()
+			mi.mesh = p[key]
+			mi.material_override = SwarmMeshes.wing_mat()
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			piv.add_child(mi)
+			add_child(piv)
+			wings.append(piv)
+
+
+func display_name() -> String:
+	return NAMES.get(kind, DUTCH.get(kind, kind))
+
+
+## AI + animatie. g = het spel (voor drone-positie, schieten, kinderen spawnen).
+func update(dt: float, g: SwarmGame) -> void:
+	var dp := g.dpos
+	var to := dp - position
+	var dist := to.length()
+	var flat := Vector3(to.x, 0, to.z)
+	var fdist := flat.length()
+	timer -= dt
+	timer2 -= dt
+	anim += dt
+	match kind:
+		"ant", "queen":
+			_ground_chaser(dt, g, dp, flat, fdist)
+		"spitter", "titan":
+			_spitter(dt, g, dp, flat, fdist, dist)
+		"fly":
+			var wob := Vector3(sin(anim * 3.1 + seed_f), sin(anim * 2.3 + seed_f * 2.0) * 0.6, cos(anim * 2.7 + seed_f)) * speed * 0.55
+			var want := to / maxf(dist, 0.001) * speed + wob
+			vel = vel.lerp(want, 1.0 - exp(-dt * 2.5))
+			position += vel * dt
+		"wasp":
+			_wasp(dt, g, dp, to, dist)
+		"dragonfly":
+			_dragonfly(dt, dp, to, dist)
+		"mother":
+			_mother(dt, g, dp, to, dist)
+	if air:
+		position.y = maxf(position.y, 0.4 * s * size)
+	_orient(dt)
+	_animate(dt)
+	if flash > 0.0:
+		flash -= dt
+		body.material_override = SwarmMeshes.flash_mat() if flash > 0.0 else null
+
+
+func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) -> void:
+	var reach := (3.2 if kind == "ant" else 9.0) * s
+	var jump_h := (3.6 if kind == "ant" else 7.0) * s
+	if state == 0:
+		var d := flat / maxf(fdist, 0.001)
+		# Beetje zigzaggen, dan lijkt het een echte mier
+		var side := Vector3(-d.z, 0, d.x) * sin(anim * 4.0 + seed_f) * 0.35
+		vel = vel.lerp((d + side) * speed, 1.0 - exp(-dt * 6.0))
+		vel.y = 0.0
+		position += vel * dt
+		position.y = 0.0
+		if fdist < reach and dp.y < jump_h and timer <= 0.0:
+			# Sprong naar de drone toe
+			var h := maxf(dp.y - position.y + 0.4 * s, 0.6 * s)
+			var vy := sqrt(2.0 * G * s * h)
+			var t_up := vy / (G * s)
+			vel = flat / maxf(t_up * 1.4, 0.1) + Vector3.UP * vy
+			state = 1
+			timer = 1.6 if kind == "ant" else 3.5
+			if kind == "queen":
+				g.play_at("launch", position, 0.6)
+	else:
+		vel.y -= G * s * dt
+		position += vel * dt
+		if position.y <= 0.0:
+			position.y = 0.0
+			state = 0
+			if kind == "queen":
+				g.shockwave(position, 6.0 * s, dmg * 0.6)
+	if kind == "queen" and timer2 <= 0.0:
+		timer2 = 6.0
+		for k in 4:
+			var a := randf() * TAU
+			g.spawn_enemy("ant", position + Vector3(cos(a), 0, sin(a)) * 3.0 * s)
+
+
+func _spitter(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float, dist: float) -> void:
+	var pref := (11.0 if kind == "spitter" else 15.0) * s
+	var d := flat / maxf(fdist, 0.001)
+	var want := Vector3.ZERO
+	if fdist > pref + 2.0 * s:
+		want = d * speed
+	elif fdist < pref - 2.0 * s:
+		want = -d * speed * 0.8
+	else:
+		want = Vector3(-d.z, 0, d.x) * speed * 0.6 * signf(sin(seed_f + anim * 0.3))
+	vel = vel.lerp(want, 1.0 - exp(-dt * 4.0))
+	vel.y = 0.0
+	position += vel * dt
+	position.y = 0.0
+	if timer <= 0.0 and dist < 40.0 * s:
+		var mouth := position + Vector3(0, 0.5 * size * s, 0) + d * 0.5 * size * s
+		if kind == "spitter":
+			timer = randf_range(2.2, 3.2)
+			g.enemy_lob(mouth, dp + g.dvel * 0.9, 1.1, dmg + 4.0, 0.22 * s)
+		else:
+			timer = 3.0
+			for k in 5:
+				var off := Vector3(randf_range(-3, 3), randf_range(-1, 2), randf_range(-3, 3)) * s
+				g.enemy_lob(mouth, dp + g.dvel * 1.0 + off, 1.3, dmg * 0.6, 0.4 * s)
+			g.play_at("launch", position, 0.5)
+		if kind == "titan" and fdist < 8.0 * s and timer2 <= 0.0:
+			timer2 = 5.0
+			g.shockwave(position, 10.0 * s, dmg * 0.7)
+
+
+func _wasp(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> void:
+	match state:
+		0:  # aanvliegen
+			var want := to / maxf(dist, 0.001) * speed + Vector3(0, sin(anim * 2.0 + seed_f), 0) * speed * 0.3
+			vel = vel.lerp(want, 1.0 - exp(-dt * 3.0))
+			position += vel * dt
+			if dist < 7.0 * s and timer <= 0.0:
+				state = 1
+				timer = 0.45
+		1:  # even stil hangen en trillen: je ziet hem aankomen
+			vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-dt * 8.0))
+			position += vel * dt + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.02 * s
+			dir = ((dp + g.dvel * 0.25) - position).normalized()
+			if timer <= 0.0:
+				state = 2
+				timer = 0.7
+				g.play_at("launch", position, 1.6)
+		2:  # duiken
+			vel = dir * speed * 3.6
+			position += vel * dt
+			if timer <= 0.0:
+				state = 3
+				timer = 1.4
+		3:  # bijkomen
+			vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-dt * 2.0))
+			position += vel * dt
+			if timer <= 0.0:
+				state = 0
+				timer = randf_range(0.5, 1.5)
+
+
+func _dragonfly(dt: float, dp: Vector3, to: Vector3, dist: float) -> void:
+	if state == 0:
+		# Cirkelen rond de drone
+		var a := anim * 1.3 + seed_f
+		var target := dp + Vector3(cos(a), sin(anim * 0.8 + seed_f) * 0.35, sin(a)) * 6.0 * s
+		var want := (target - position).normalized() * speed
+		vel = vel.lerp(want, 1.0 - exp(-dt * 2.0))
+		position += vel * dt
+		if timer <= 0.0 and dist < 12.0 * s:
+			state = 1
+			timer = 0.9
+			dir = to / maxf(dist, 0.001)
+	else:
+		vel = vel.lerp(dir * speed * 1.7, 1.0 - exp(-dt * 6.0))
+		position += vel * dt
+		if timer <= 0.0:
+			state = 0
+			timer = randf_range(2.5, 4.0)
+
+
+func _mother(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> void:
+	if state == 0:
+		var a := anim * 0.4 + seed_f
+		var target := dp + Vector3(cos(a) * 12.0, 4.0, sin(a) * 12.0) * s
+		vel = vel.lerp((target - position).limit_length(speed * 1.5), 1.0 - exp(-dt * 1.5))
+		position += vel * dt
+		if timer <= 0.0:
+			timer = 2.6
+			# Waaier van angels
+			var d := to / maxf(dist, 0.001)
+			var right := d.cross(Vector3.UP).normalized()
+			for k in 5:
+				var dd := (d + right * (k - 2) * 0.12).normalized()
+				g.enemy_shot(position + d * 1.4 * s, dd * 13.0 * s, dmg * 0.55, 0.18 * s)
+			g.play_at("launch", position, 1.2)
+		if timer2 <= 0.0:
+			timer2 = 9.0
+			state = 1
+			dir = ((dp + g.dvel * 0.4) - position).normalized()
+			timer = 1.2
+	else:
+		vel = dir * speed * 3.2
+		position += vel * dt
+		if timer <= 0.0:
+			state = 0
+			timer = 1.5
+
+
+func _orient(dt: float) -> void:
+	var v := vel
+	if kind == "wasp" and state == 1:
+		v = dir
+	var hl := Vector2(v.x, v.z).length()
+	if hl > 0.02 * s:
+		var target_yaw := atan2(-v.x, -v.z)
+		_yaw = lerp_angle(_yaw, target_yaw, 1.0 - exp(-dt * 8.0))
+	var target_pitch := 0.0
+	if air:
+		target_pitch = clampf(atan2(v.y, maxf(hl, 0.001)), -0.7, 0.7)
+	_pitch = lerpf(_pitch, target_pitch, 1.0 - exp(-dt * 6.0))
+	transform.basis = Basis.from_euler(Vector3(_pitch, _yaw, 0)) * Basis.from_scale(Vector3.ONE * size * s)
+
+
+func _animate(dt: float) -> void:
+	var mv := vel.length() / maxf(speed, 0.001)
+	if legs.size() == 2:
+		var ph := anim * (14.0 if not boss else 7.0) * clampf(mv, 0.2, 1.5)
+		var airborne := state == 1 and (kind == "ant" or kind == "queen")
+		var a := sin(ph) * 0.45 if not airborne else 0.0
+		legs[0].rotation = Vector3(0, a, -0.25 if airborne else 0.0)
+		legs[1].rotation = Vector3(0, -a, 0.25 if airborne else 0.0)
+	if wings.size() == 2:
+		var f := 55.0 if kind == "fly" else (38.0 if kind != "mother" else 20.0)
+		var w := sin(anim * f) * 0.9
+		wings[0].rotation.z = w
+		wings[1].rotation.z = -w

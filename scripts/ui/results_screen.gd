@@ -28,6 +28,12 @@ func _ready() -> void:
 		var best: float = GameState.race_times.get(result.level_id, 0.0)
 		vb.add_child(UI.label("NIEUW RACE-RECORD!" if result.get("race_record", false) else "record: %s" % UI.format_time(best), 22,
 			Color("ffe066") if result.get("race_record", false) else UI.DIM))
+	elif result.get("survival", false):
+		vb.add_child(UI.label("Golf %d gehaald  ·  %d kills" % [result.wave, result.kills], 30, Color("ff7a5a")))
+		var sb: Dictionary = GameState.swarm_best
+		vb.add_child(UI.label("NIEUW ZWERM-RECORD!" if result.get("swarm_record", false) else "record: golf %d (%s)" % [
+			int(sb.get("wave", 0)), UI.format_time(float(sb.get("time", 0.0)))], 22,
+			Color("ffe066") if result.get("swarm_record", false) else UI.DIM))
 	elif not result.get("free", false):
 		vb.add_child(UI.label("Doel %d: %s" % [level.goal, "gehaald ★" if reached else "niet gehaald"], 22,
 			UI.GOOD if reached else UI.BAD))
@@ -38,7 +44,14 @@ func _ready() -> void:
 		"Gaps: %d" % result.gaps,
 		"Beste combo: %d" % result.best_combo,
 	]
-	if not result.get("free", false):
+	if result.get("survival", false):
+		lines = [
+			"Overleefd: %s  (%s)" % [UI.format_time(result.survived), result.difficulty],
+			"Drone-level: %d" % result.lvl,
+			"Crashes: %d" % result.crashes,
+			"Beste trick-combo: %d" % result.best_combo,
+		]
+	elif not result.get("free", false):
 		lines.insert(1, "Tijdbonus: +%d" % result.time_bonus)
 		lines.insert(2, "Zonder crash: +%d" % result.clean_bonus)
 	for line: String in lines:

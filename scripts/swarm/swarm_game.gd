@@ -1,0 +1,1082 @@
+class_name SwarmGame
+extends Node
+## Zwerm-survival: overleef golven insect-aliens terwijl je FPV vliegt.
+##
+## - Je wapens vuren vanzelf. Jij stuurt de drone; de Pulslaser schiet waar je camera heen kijkt.
+## - Vijanden laten energie (XP) achter. Zuig die op; bij een nieuw level kies je 1 van 3 upgrades.
+## - Elke golf duurt een minuut en eindigt met een baas. Versla de baas voor de volgende golf.
+## - Tricks (flips, rolls…) geven ook energie en een korte TRICK BOOST (sneller schieten).
+## - Er zijn geen randen: de grond gaat eindeloos door en de zwerm komt van alle kanten.
+
+const WAVE_LEN := 60.0
+const BOSSES := ["queen", "mother", "titan"]
+const DIFF := [
+	# naam, vijand-snelheid, schade, hp, spawn-tempo, richthulp-extra
+	["Makkelijk", 0.8, 0.55, 0.8, 0.75, 4.0],
+	["Normaal", 1.0, 1.0, 1.0, 1.0, 0.0],
+	["Zwaar", 1.18, 1.45, 1.3, 1.35, -1.5],
+]
+
+var session: FlightSession
+var drone: Drone
+var level: Level
+var hud: HUD
+var combo: ComboSystem
+var map: SwarmMap
+var s := 1.0
+var diff := 1
+
+var started := false
+var over := false
+var time := 0.0
+var wave := 1
+var wave_time := 0.0
+var boss: SwarmEnemy = null
+var boss_spawned := false
+
+var hp := 100.0
+var max_hp := 100.0
+var inv := 0.0
+var hurt_flash := 0.0
+var xp := 0
+var lvl := 1
+var xp_need := 10
+var pending := 0
+var choosing := false
+var kills := 0
+var trick_boost := 0.0
+var auto_pick := false
+
+var weapons := {"blaster": 1}
+var passives := {}
+var cds := {}
+
+var dpos := Vector3.ZERO
+var dvel := Vector3.ZERO
+var cam_fwd := Vector3.FORWARD
+var cam_pos := Vector3.ZERO
+
+var enemies: Array[SwarmEnemy] = []
+var proj: Array = []
+var eproj: Array = []
+var orbs: Array = []
+var debris: Array = []
+var fx: Array = []
+var bolts: Array = []
+var smart_targets: Array = []
+var grid := {}
+const CELL := 4.0
+
+var rng := RandomNumberGenerator.new()
+var _spawn_acc := 0.0
+var _burst_t := 15.0
+var _pickup_snd := 0.0
+var _shoot_snd := 0.0
+var _blade_ang := 0.0
+var _regen_acc := 0.0
+
+var mm_proj: MultiMeshInstance3D
+var mm_orb: MultiMeshInstance3D
+var mm_deb: MultiMeshInstance3D
+var mm_fx: MultiMeshInstance3D
+var lightning: MeshInstance3D
+var _imesh: ImmediateMesh
+var blades: Array[MeshInstance3D] = []
+var muzzle: OmniLight3D
+var ui: SwarmHUD
+var _players: Array[AudioStreamPlayer3D] = []
+var _pnext := 0
+
+
+func setup(sess: FlightSession) -> void:
+	session = sess
+	drone = sess.drone
+	level = sess.level
+	hud = sess.hud
+	combo = sess.combo
+	map = level.bando as SwarmMap
+	s = level.s
+	diff = clampi(GameState.swarm_difficulty, 0, 2)
+	rng.seed = int(Time.get_ticks_usec())
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	var world := level.get_parent() as Node3D
+	mm_proj = _mm(world, _proj_mesh(), _glow_mm_mat(false), 600)
+	mm_orb = _mm(world, _orb_mesh(), _glow_mm_mat(false), 500)
+	mm_deb = _mm(world, _deb_mesh(), _deb_mat(), 500)
+	mm_fx = _mm(world, _fx_mesh(), _glow_mm_mat(true), 80)
+	_imesh = ImmediateMesh.new()
+	lightning = MeshInstance3D.new()
+	lightning.mesh = _imesh
+	var lm := StandardMaterial3D.new()
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lm.vertex_color_use_as_albedo = true
+	lm.albedo_color = Color(2.5, 2.5, 3.0)
+	lightning.material_override = lm
+	lightning.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(lightning)
+	muzzle = OmniLight3D.new()
+	muzzle.light_color = Color(0.4, 0.9, 1.0)
+	muzzle.omni_range = 3.0 * s
+	muzzle.light_energy = 0.0
+	muzzle.shadow_enabled = false
+	drone.add_child(muzzle)
+	for i in 10:
+		var p := AudioStreamPlayer3D.new()
+		p.bus = "SFX"
+		p.unit_size = 8.0 * s
+		p.max_db = 3.0
+		world.add_child(p)
+		_players.append(p)
+	ui = SwarmHUD.new()
+	ui.game = self
+	add_child(ui)
+	drone.crashed.connect(_on_crash)
+	combo.trick_performed.connect(_on_trick)
+	hud.add_feed("ZWERM (%s): arm en vlieg!" % DIFF[diff][0])
+	hud.add_feed("Wapens vuren vanzelf. Zuig de energie op.")
+
+
+# ================================================================== hoofdlus
+
+func _process(delta: float) -> void:
+	dpos = drone.global_position
+	dvel = drone.linear_velocity
+	cam_pos = drone.camera.global_position
+	cam_fwd = -drone.camera.global_basis.z
+	if map != null:
+		map.update(dpos)
+	_update_fx(delta)
+	_update_debris(delta)
+	if over:
+		_render()
+		return
+	if not started:
+		if drone.armed:
+			started = true
+			hud.show_message("GOLF 1", Color(1.0, 0.85, 0.3), 2.0)
+			Sound.play("boss", 1.6, -6.0)
+		_render()
+		return
+	var dt := delta
+	time += dt
+	wave_time += dt
+	inv = maxf(0.0, inv - dt)
+	hurt_flash = maxf(0.0, hurt_flash - dt)
+	trick_boost = maxf(0.0, trick_boost - dt)
+	_pickup_snd -= dt
+	_shoot_snd -= dt
+	var nano: int = passives.get("nano", 0)
+	if nano > 0 and hp < max_hp:
+		hp = minf(max_hp, hp + 0.7 * nano * dt)
+	_spawn(dt)
+	for e: SwarmEnemy in enemies.duplicate():
+		e.update(dt, self)
+		if e.position.distance_to(dpos) > 110.0 * s and not e.boss:
+			_relocate(e)
+	_rebuild_grid()
+	_separate(dt)
+	_weapons(dt)
+	_update_proj(dt)
+	_update_eproj(dt)
+	_contacts()
+	_update_orbs(dt)
+	_update_bolts(dt)
+	if wave_time >= WAVE_LEN and not boss_spawned:
+		_spawn_boss()
+	muzzle.light_energy = maxf(0.0, muzzle.light_energy - dt * 30.0)
+	_render()
+
+
+# ================================================================== spawnen
+
+func _wave_kinds() -> Dictionary:
+	match wave:
+		1:
+			return {"ant": 5.0, "fly": 5.0}
+		2:
+			return {"ant": 4.0, "fly": 4.0, "wasp": 2.0, "spitter": 1.2}
+		3:
+			return {"ant": 3.0, "fly": 3.0, "wasp": 2.0, "spitter": 2.0, "dragonfly": 1.2}
+	return {"ant": 3.0, "fly": 3.0, "wasp": 3.0, "spitter": 2.0, "dragonfly": 2.2}
+
+
+func _pick_kind() -> String:
+	var w := _wave_kinds()
+	var total := 0.0
+	for k: String in w:
+		total += float(w[k])
+	var r := rng.randf() * total
+	for k: String in w:
+		r -= float(w[k])
+		if r <= 0.0:
+			return k
+	return "ant"
+
+
+func _spawn(dt: float) -> void:
+	var cap := int(minf(40.0 + wave * 22.0, 170.0) * [0.75, 1.0, 1.15][diff])
+	var rate := (0.9 + 0.55 * (wave - 1) + wave_time * 0.025) * float(DIFF[diff][4])
+	if boss != null:
+		rate *= 0.5
+	_spawn_acc += rate * dt
+	while _spawn_acc >= 1.0:
+		_spawn_acc -= 1.0
+		if enemies.size() < cap:
+			spawn_enemy(_pick_kind(), _spawn_point(false))
+	# Af en toe een hele zwerm vliegen tegelijk
+	_burst_t -= dt
+	if _burst_t <= 0.0:
+		_burst_t = rng.randf_range(16.0, 24.0)
+		var c := _spawn_point(true)
+		var k := "fly" if wave < 3 or rng.randf() < 0.6 else "wasp"
+		for i in 6 + wave * 2:
+			if enemies.size() < cap + 20:
+				spawn_enemy(k, c + Vector3(rng.randf_range(-2, 2), rng.randf_range(-1, 2), rng.randf_range(-2, 2)) * s)
+		hud.add_feed("Er komt een zwerm aan!")
+
+
+func _spawn_point(force_air: bool) -> Vector3:
+	var fwd := Vector2(cam_fwd.x, cam_fwd.z)
+	var base_a := atan2(fwd.y, fwd.x) if fwd.length() > 0.01 else rng.randf() * TAU
+	var a := base_a + rng.randf_range(-1.2, 1.2) if rng.randf() < 0.55 else rng.randf() * TAU
+	var d := rng.randf_range(28.0, 42.0) * s
+	var p := dpos + Vector3(cos(a) * d, 0, sin(a) * d)
+	p.y = clampf(dpos.y + rng.randf_range(-4.0, 9.0) * s, 1.5 * s, dpos.y + 15.0 * s) if force_air else 0.0
+	return p
+
+
+func spawn_enemy(k: String, p: Vector3) -> SwarmEnemy:
+	var e := SwarmEnemy.new()
+	var hpm := (1.0 + 0.3 * (wave - 1)) * float(DIFF[diff][3])
+	e.setup(k, s, hpm, float(DIFF[diff][1]), float(DIFF[diff][2]))
+	if e.air and p.y < 1.0 * s:
+		p.y = clampf(dpos.y + rng.randf_range(-4.0, 9.0) * s, 1.5 * s, dpos.y + 15.0 * s)
+	if not e.air:
+		p.y = 0.0
+	e.position = p
+	level.get_parent().add_child(e)
+	enemies.append(e)
+	return e
+
+
+func _relocate(e: SwarmEnemy) -> void:
+	var p := _spawn_point(e.air)
+	if not e.air:
+		p.y = 0.0
+	e.position = p
+	e.vel = Vector3.ZERO
+
+
+func _spawn_boss() -> void:
+	boss_spawned = true
+	var k: String = BOSSES[(wave - 1) % BOSSES.size()]
+	var cycle := (wave - 1) / BOSSES.size()
+	var p := dpos + Vector3(cam_fwd.x, 0, cam_fwd.z).normalized() * 34.0 * s
+	p.y = dpos.y + 4.0 * s
+	boss = spawn_enemy(k, p)
+	boss.hp *= 1.0 + 0.6 * cycle
+	boss.max_hp = boss.hp
+	hud.show_message("⚠  BAAS: %s  ⚠" % boss.display_name(), Color(1.0, 0.3, 0.3), 3.0)
+	Sound.play("boss")
+
+
+# ================================================================== wapens
+
+func _mult_dmg() -> float:
+	return 1.0 + 0.15 * int(passives.get("power", 0))
+
+
+func _mult_rate() -> float:
+	return (1.0 + 0.12 * int(passives.get("cooling", 0))) * (1.5 if trick_boost > 0.0 else 1.0)
+
+
+func _mult_speed() -> float:
+	return 1.0 + 0.2 * int(passives.get("optics", 0))
+
+
+func _cd(id: String, dt: float, interval: float) -> bool:
+	var c: float = cds.get(id, 0.0) - dt * _mult_rate()
+	if c <= 0.0:
+		cds[id] = c + interval
+		if cds[id] < 0.0:
+			cds[id] = interval
+		return true
+	cds[id] = c
+	return false
+
+
+func _weapons(dt: float) -> void:
+	var origin := cam_pos + cam_fwd * 0.12 * s
+	var cam_up := drone.camera.global_basis.y
+	smart_targets.clear()
+	for id: String in weapons:
+		var lv: int = weapons[id]
+		var st := SwarmUpgrades.stats(id, lv)
+		match id:
+			"blaster":
+				if _cd(id, dt, 1.0 / float(st.rate)):
+					var assist := deg_to_rad(float(st.assist) + float(DIFF[diff][5]) + 1.5 * int(passives.get("optics", 0)))
+					var d := cam_fwd
+					var tg := find_target(origin, cam_fwd, assist, float(st.reach) * s, [])
+					if tg != null:
+						d = (_lead(tg, origin, float(st.speed) * s * _mult_speed()) - origin).normalized()
+					var n: int = st.count
+					for k in n:
+						var off := (k - (n - 1) * 0.5) * deg_to_rad(2.5)
+						var dd := d.rotated(cam_up, off)
+						_fire(origin, dd * float(st.speed) * s * _mult_speed(), float(st.dmg), float(st.reach) * s, Color(0.3, 0.9, 1.0), st.pierce, "bolt")
+					muzzle.light_energy = 2.0
+					if _shoot_snd <= 0.0:
+						_shoot_snd = 0.09
+						_play2d("shoot", rng.randf_range(0.95, 1.08), -13.0)
+			"smart":
+				var cone := deg_to_rad(float(st.cone) + 4.0 * int(passives.get("optics", 0)) + float(DIFF[diff][5]))
+				var ex: Array = []
+				for k in int(st.targets):
+					var tg := find_target(origin, cam_fwd, cone, float(st.reach) * s, ex)
+					if tg == null:
+						break
+					ex.append(tg)
+				smart_targets = ex
+				if not ex.is_empty() and _cd(id, dt, 1.0 / float(st.rate)):
+					for tg: SwarmEnemy in ex:
+						var sp := float(st.speed) * s * _mult_speed()
+						var d := (_lead(tg, origin, sp) - origin).normalized()
+						_fire(origin, d * sp, float(st.dmg), float(st.reach) * s * 1.3, Color(1.0, 0.85, 0.2), 0, "bolt")
+					_play2d("shoot", 0.7, -11.0)
+			"bombs":
+				if _cd(id, dt, float(st.interval)):
+					for k in int(st.count):
+						var p := dpos + Vector3(0, -0.1 * s, 0) + Vector3(k * 0.3 * s, 0, 0)
+						proj.append({p = p, v = dvel * 0.7 + Vector3(0, -1.0 * s, 0), dmg = float(st.dmg), life = 6.0,
+							r = 0.25 * s, col = Color(1.0, 0.4, 0.1), pierce = 0, kind = "bomb", blast = float(st.radius) * s, hit = []})
+			"missiles":
+				if _cd(id, dt, float(st.interval)):
+					var picks := _random_targets(int(st.count), 45.0 * s)
+					for k in int(st.count):
+						var tg: SwarmEnemy = picks[k % picks.size()] if not picks.is_empty() else null
+						var v0 := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.6, 1.4), rng.randf_range(-1, 1)).normalized() * 8.0 * s + dvel
+						proj.append({p = dpos + Vector3(0, 0.1 * s, 0), v = v0, dmg = float(st.dmg), life = 4.0, r = 0.2 * s,
+							col = Color(1.0, 0.35, 0.3), pierce = 0, kind = "missile", target = tg, sp = float(st.speed) * s * _mult_speed(),
+							blast = float(st.radius) * s, hit = []})
+					if not picks.is_empty():
+						_play2d("launch", 1.3, -9.0)
+			"blades":
+				_blades(dt, st)
+			"tesla":
+				if _cd(id, dt, float(st.interval)):
+					_tesla(st)
+			"nova":
+				if _cd(id, dt, float(st.interval)):
+					shockwave_player(float(st.radius) * s, float(st.dmg))
+	if not weapons.has("blades"):
+		for b in blades:
+			b.visible = false
+
+
+func _fire(p: Vector3, v: Vector3, dmg: float, reach: float, col: Color, pierce: int, kind: String) -> void:
+	proj.append({p = p, v = v, dmg = dmg, life = reach / maxf(v.length(), 0.001), r = 0.12 * s, col = col,
+		pierce = pierce, kind = kind, hit = []})
+
+
+func _lead(e: SwarmEnemy, from: Vector3, sp: float) -> Vector3:
+	var t := from.distance_to(e.position) / maxf(sp, 0.001)
+	return e.position + e.vel * t * 0.8 + Vector3(0, e.radius * 0.3, 0)
+
+
+## Vijand die het dichtst bij het midden van je beeld zit, binnen de kegel.
+func find_target(origin: Vector3, axis: Vector3, cone: float, reach: float, exclude: Array) -> SwarmEnemy:
+	var best: SwarmEnemy = null
+	var best_a := cone
+	var cos_c := cos(cone)
+	for e in enemies:
+		if e in exclude:
+			continue
+		var to := e.position + Vector3(0, e.radius * 0.3, 0) - origin
+		var d := to.length()
+		if d > reach or d < 0.01:
+			continue
+		var c := axis.dot(to / d)
+		if c < cos_c:
+			continue
+		var a := acos(clampf(c, -1.0, 1.0))
+		# Grote vijanden (bazen) tellen iets ruimer
+		a -= atan(e.radius / d) * 0.5
+		if a < best_a:
+			best_a = a
+			best = e
+	return best
+
+
+func _random_targets(n: int, reach: float) -> Array:
+	var near: Array = []
+	for e in enemies:
+		if e.position.distance_to(dpos) < reach:
+			near.append(e)
+	near.sort_custom(func(a: SwarmEnemy, b: SwarmEnemy) -> bool: return a.position.distance_squared_to(dpos) < b.position.distance_squared_to(dpos))
+	var out: Array = []
+	for i in mini(n, near.size()):
+		out.append(near[i])
+	if boss != null and (boss in near) and not (boss in out) and not out.is_empty():
+		out[0] = boss
+	return out
+
+
+func _blades(dt: float, st: Dictionary) -> void:
+	var n: int = st.count
+	while blades.size() < n:
+		var mi := MeshInstance3D.new()
+		var bm := PrismMesh.new()
+		bm.size = Vector3(0.12, 0.5, 0.03) * s
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(0.9, 2.2, 0.8)
+		bm.material = m
+		mi.mesh = bm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		level.get_parent().add_child(mi)
+		blades.append(mi)
+	_blade_ang += dt * float(st.spin)
+	var r := float(st.radius) * s
+	var dmg := float(st.dmg) * _mult_dmg()
+	for i in blades.size():
+		var b := blades[i]
+		b.visible = i < n
+		if i >= n:
+			continue
+		var a := _blade_ang + TAU * i / n
+		var p := dpos + Vector3(cos(a) * r, (-0.25 + sin(a * 2.0) * 0.12) * s, sin(a) * r)
+		b.global_position = p
+		b.rotation = Vector3(PI * 0.5, -a, 0)
+		for e: SwarmEnemy in query(p, 0.4 * s):
+			if e.blade_cd <= 0.0 and e.position.distance_to(p) < e.radius + 0.35 * s:
+				e.blade_cd = 0.35
+				damage(e, dmg, p)
+	for e in enemies:
+		e.blade_cd -= dt
+
+
+func _tesla(st: Dictionary) -> void:
+	var first: SwarmEnemy = null
+	var bd := float(st.reach) * s
+	for e in enemies:
+		var d := e.position.distance_to(dpos)
+		if d < bd:
+			bd = d
+			first = e
+	if first == null:
+		return
+	var pts := PackedVector3Array([dpos])
+	var cur := first
+	var hit: Array = []
+	var dmg := float(st.dmg) * _mult_dmg()
+	for j in int(st.jumps) + 1:
+		hit.append(cur)
+		pts.append(cur.position + Vector3(0, cur.radius * 0.5, 0))
+		damage(cur, dmg, pts[pts.size() - 2])
+		var nxt: SwarmEnemy = null
+		var nd := float(st.hop) * s
+		for e in enemies:
+			if e in hit:
+				continue
+			var d := e.position.distance_to(cur.position)
+			if d < nd:
+				nd = d
+				nxt = e
+		if nxt == null:
+			break
+		cur = nxt
+	bolts.append({pts = pts, t = 0.14})
+	_play2d("zap", rng.randf_range(0.9, 1.2), -8.0)
+
+
+func shockwave_player(r: float, dmg: float) -> void:
+	for e: SwarmEnemy in enemies.duplicate():
+		var to := e.position - dpos
+		var d := to.length()
+		if d < r + e.radius:
+			damage(e, dmg * _mult_dmg(), dpos)
+			if not e.boss:
+				e.vel += to.normalized() * 10.0 * s
+				e.position += to.normalized() * 0.8 * s
+	add_fx(dpos, 0.4 * s, r, 0.35, Color(1.0, 0.5, 0.9, 0.5))
+	_play2d("boom", 1.5, -8.0)
+
+
+# ================================================================== projectielen
+
+func _update_proj(dt: float) -> void:
+	var keep: Array = []
+	for p: Dictionary in proj:
+		p.life -= dt
+		var kind: String = p.kind
+		if kind == "bomb":
+			p.v.y -= 9.0 * s * dt
+		elif kind == "missile":
+			var raw: Variant = p.target
+			var tg: SwarmEnemy = null
+			if raw != null and is_instance_valid(raw) and (raw as SwarmEnemy).is_inside_tree() and (raw as SwarmEnemy).hp > 0.0:
+				tg = raw
+			else:
+				var nt := _random_targets(1, 40.0 * s)
+				tg = nt[0] if not nt.is_empty() else null
+				p.target = tg
+			if tg != null:
+				var want: Vector3 = (tg.position + Vector3(0, tg.radius * 0.4, 0) - p.p).normalized() * float(p.sp)
+				p.v = (p.v as Vector3).lerp(want, 1.0 - exp(-dt * 5.0))
+			if rng.randf() < 0.5:
+				debris.append({p = p.p, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.5 * s,
+					t = 0.35, life = 0.35, col = Color(1.0, 0.7, 0.3), sz = 0.12 * s, g = 0.0})
+		var old: Vector3 = p.p
+		p.p = old + (p.v as Vector3) * dt
+		var alive: bool = p.life > 0.0
+		# Grond
+		if alive and (p.p as Vector3).y <= 0.05 * s:
+			alive = false
+			if kind == "bomb" or kind == "missile":
+				explode(p.p, float(p.blast), float(p.dmg))
+			else:
+				_spark(p.p, p.col, 3)
+		# Vijanden (veegtest langs het stuk dat het projectiel aflegde)
+		if alive:
+			var mid: Vector3 = (old + (p.p as Vector3)) * 0.5
+			var seg_len: float = old.distance_to(p.p)
+			for e: SwarmEnemy in query(mid, seg_len * 0.5 + float(p.r)):
+				if (e in p.hit) or e.hp <= 0.0:
+					continue
+				var cp := Geometry3D.get_closest_point_to_segment(e.position + Vector3(0, e.radius * 0.4, 0), old, p.p)
+				if cp.distance_to(e.position + Vector3(0, e.radius * 0.4, 0)) < e.radius + float(p.r):
+					if kind == "bomb" or kind == "missile":
+						explode(cp, float(p.blast), float(p.dmg))
+						alive = false
+						break
+					damage(e, float(p.dmg) * _mult_dmg(), cp)
+					_spark(cp, p.col, 4)
+					(p.hit as Array).append(e)
+					if int(p.pierce) <= 0:
+						alive = false
+						break
+					p.pierce = int(p.pierce) - 1
+		if alive:
+			keep.append(p)
+	proj = keep
+
+
+func explode(p: Vector3, r: float, dmg: float) -> void:
+	for e: SwarmEnemy in enemies.duplicate():
+		var d := e.position.distance_to(p)
+		if d < r + e.radius:
+			damage(e, dmg * _mult_dmg() * (1.0 - 0.4 * clampf(d / r, 0.0, 1.0)), p)
+	add_fx(p, 0.3 * s, r, 0.4, Color(1.0, 0.55, 0.15, 0.85))
+	add_fx(p, 0.2 * s, r * 0.6, 0.25, Color(1.0, 0.95, 0.6, 1.0))
+	for k in 10:
+		debris.append({p = p, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(0.3, 1.5), rng.randf_range(-1, 1)) * 5.0 * s,
+			t = 0.8, life = 0.8, col = Color(0.35, 0.28, 0.2), sz = 0.15 * s, g = 9.0})
+	play_at("boom", p, rng.randf_range(0.85, 1.15))
+
+
+func enemy_lob(from: Vector3, target: Vector3, t: float, dmg: float, r: float) -> void:
+	var g := 9.0 * s
+	var v := (target - from) / t + Vector3(0, 0.5 * g * t, 0)
+	eproj.append({p = from, v = v, dmg = dmg, life = t * 2.0, r = r, col = Color(0.6, 1.0, 0.15), g = g})
+
+
+func enemy_shot(from: Vector3, v: Vector3, dmg: float, r: float) -> void:
+	eproj.append({p = from, v = v, dmg = dmg, life = 3.0, r = r, col = Color(1.0, 0.3, 0.6), g = 0.0})
+
+
+func _update_eproj(dt: float) -> void:
+	var keep: Array = []
+	var dr := 0.22 * s
+	for p: Dictionary in eproj:
+		p.life -= dt
+		p.v.y -= float(p.g) * dt
+		var old: Vector3 = p.p
+		p.p = old + (p.v as Vector3) * dt
+		var alive: bool = p.life > 0.0
+		if alive and (p.p as Vector3).y <= 0.0:
+			alive = false
+			_spark(p.p, p.col, 4)
+		if alive:
+			var cp := Geometry3D.get_closest_point_to_segment(dpos, old, p.p)
+			if cp.distance_to(dpos) < dr + float(p.r):
+				alive = false
+				hurt(float(p.dmg), "zuur" if float(p.g) > 0.0 else "angel", p.v)
+				_spark(p.p, p.col, 6)
+		if alive:
+			keep.append(p)
+	eproj = keep
+
+
+# ================================================================== schade
+
+func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
+	if not is_instance_valid(e) or e.hp <= 0.0:
+		return
+	e.hp -= amount
+	e.flash = 0.07
+	if not e.boss:
+		var push := (e.position - from)
+		push.y = 0.0 if not e.air else push.y
+		e.position += push.normalized() * 0.08 * s
+	if e.hp <= 0.0:
+		_kill(e)
+	elif rng.randf() < 0.3:
+		play_at("hit", e.position, rng.randf_range(0.8, 1.3), -6.0)
+
+
+func _kill(e: SwarmEnemy) -> void:
+	enemies.erase(e)
+	kills += 1
+	combo.add_bonus(e.points)
+	var n := mini(e.xp, 6) if not e.boss else 14
+	var per := maxi(1, e.xp / n)
+	for k in n:
+		var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(0, 1), rng.randf_range(-1, 1)) * (0.3 if not e.boss else 2.0) * s
+		var op := e.position + Vector3(0, e.radius * 0.6, 0) + off
+		orbs.append({p = op, v = off * 2.0, val = per, t = rng.randf() * 6.0})
+	var p := SwarmMeshes.parts(e.kind)
+	var col := Color(0.4, 1.0, 0.5)
+	for k in (8 if not e.boss else 40):
+		debris.append({p = e.position + Vector3(0, e.radius * 0.5, 0), v = Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.6), rng.randf_range(-1, 1)) * (3.0 if not e.boss else 9.0) * s,
+			t = 1.0, life = 1.0, col = col if k % 2 == 0 else Color(0.25, 0.12, 0.1), sz = (0.08 if not e.boss else 0.12) * e.size * s, g = 9.0})
+	add_fx(e.position + Vector3(0, e.radius * 0.5, 0), 0.1 * s, e.radius * 1.8, 0.3, Color(0.5, 1.0, 0.4, 0.7))
+	play_at("boom", e.position, rng.randf_range(1.6, 2.2) if not e.boss else 0.6, -8.0 if not e.boss else 4.0)
+	if e == boss:
+		_boss_dead(e)
+	e.queue_free()
+
+
+func _boss_dead(e: SwarmEnemy) -> void:
+	boss = null
+	add_fx(e.position, 1.0 * s, 14.0 * s, 0.8, Color(1.0, 0.8, 0.3, 0.8))
+	Sound.play("boom_big")
+	combo.add_bonus(1000 * wave)
+	hp = minf(max_hp, hp + 35.0)
+	hud.show_message("%s VERSLAGEN!  GOLF %d" % [e.display_name(), wave + 1], Color(0.5, 1.0, 0.5), 3.0)
+	Sound.play("fanfare")
+	wave += 1
+	wave_time = 0.0
+	boss_spawned = false
+
+
+func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void:
+	if inv > 0.0 or over:
+		return
+	hp -= amount
+	inv = 0.55
+	hurt_flash = 0.35
+	Sound.play("hurt", rng.randf_range(0.9, 1.1), -4.0)
+	if from_dir.length() > 0.01:
+		drone.apply_central_impulse(from_dir.normalized() * drone.mass * 1.2 * s)
+	hud.add_feed("Geraakt: %s (-%d)" % [what, int(amount)])
+	if hp <= 0.0:
+		hp = 0.0
+		_game_over()
+
+
+func _contacts() -> void:
+	var dr := 0.2 * s
+	for e: SwarmEnemy in query(dpos, 3.5 * s):
+		if e.hp <= 0.0:
+			continue
+		var c := e.position + Vector3(0, e.radius * 0.6, 0)
+		var d := c.distance_to(dpos)
+		if d < e.radius + dr:
+			var push := (dpos - c).normalized()
+			hurt(e.dmg, e.display_name().to_lower(), push)
+			if not e.boss:
+				e.vel = -push * e.speed
+				e.position -= push * 0.4 * s
+				if e.kind == "wasp" and e.state == 2:
+					e.state = 3
+					e.timer = 1.0
+
+
+func shockwave(p: Vector3, r: float, dmg: float) -> void:
+	add_fx(p + Vector3(0, 0.2 * s, 0), 0.5 * s, r, 0.5, Color(1.0, 0.45, 0.2, 0.6))
+	play_at("boom", p, 0.7)
+	if dpos.distance_to(p) < r and dpos.y < 3.0 * s:
+		hurt(dmg, "schokgolf", dpos - p)
+
+
+func _on_crash(_impact: float) -> void:
+	if started and not over:
+		hurt(8.0, "crash")
+
+
+func _on_trick(n: String, _p: int) -> void:
+	if not started or over or n.begins_with("Gap"):
+		return
+	trick_boost = 2.5
+	gain_xp(2)
+	ui.boost_flash()
+
+
+# ================================================================== energie / levels
+
+func _update_orbs(dt: float) -> void:
+	var magnet := (5.0 + 2.0 * int(passives.get("magnet", 0))) * s
+	var keep: Array = []
+	for o: Dictionary in orbs:
+		o.t += dt
+		var to: Vector3 = dpos - (o.p as Vector3)
+		var d := to.length()
+		if d < magnet:
+			o.v = (o.v as Vector3).lerp(to / maxf(d, 0.001) * maxf(14.0 * s, d * 5.0), 1.0 - exp(-dt * 7.0))
+		else:
+			o.v = (o.v as Vector3) * exp(-dt * 3.0)
+		o.p = (o.p as Vector3) + (o.v as Vector3) * dt
+		if (o.p as Vector3).y < 0.25 * s:
+			o.p.y = 0.25 * s
+		if d < 0.5 * s:
+			gain_xp(int(o.val))
+			if _pickup_snd <= 0.0:
+				_pickup_snd = 0.05
+				_play2d("pickup", 1.0 + minf(xp / float(xp_need), 1.0) * 0.6, -12.0)
+			continue
+		keep.append(o)
+	if keep.size() > 450:
+		keep = keep.slice(keep.size() - 450)
+	orbs = keep
+
+
+func gain_xp(n: int) -> void:
+	xp += n
+	while xp >= xp_need:
+		xp -= xp_need
+		lvl += 1
+		xp_need = 10 + (lvl - 1) * 7 + (lvl - 1) * (lvl - 1)
+		pending += 1
+	if pending > 0 and not choosing and not over:
+		_open_choice()
+
+
+func _open_choice() -> void:
+	pending -= 1
+	choosing = true
+	Sound.play("levelup")
+	var ch := SwarmUpgrades.choices(weapons, passives, rng)
+	if auto_pick:
+		_apply_choice(ch[rng.randi_range(0, ch.size() - 1)])
+		return
+	get_tree().paused = true
+	ui.show_choices(ch)
+
+
+func apply_choice(c: Dictionary) -> void:
+	get_tree().paused = false
+	_apply_choice(c)
+
+
+func _apply_choice(c: Dictionary) -> void:
+	choosing = false
+	match String(c.kind):
+		"weapon":
+			weapons[c.id] = int(c.lv)
+			hud.add_feed("%s  lv %d" % [SwarmUpgrades.WEAPONS[c.id].name, int(c.lv)])
+		"passive":
+			passives[c.id] = int(c.lv)
+			if c.id == "armor":
+				max_hp += 25.0
+				hp = minf(max_hp, hp + 25.0)
+			hud.add_feed("%s  lv %d" % [SwarmUpgrades.PASSIVES[c.id].name, int(c.lv)])
+		"heal":
+			hp = minf(max_hp, hp + 50.0)
+		"score":
+			combo.add_bonus(2500)
+	inv = maxf(inv, 1.0)
+	if pending > 0:
+		_open_choice()
+
+
+func _game_over() -> void:
+	over = true
+	if choosing:
+		get_tree().paused = false
+		choosing = false
+	hud.show_message("DRONE VERNIETIGD", Color(1.0, 0.25, 0.2), 0.0)
+	Sound.play("boom_big")
+	explode(dpos, 2.0 * s, 0.0)
+	drone.input_enabled = false
+	ui.game_over()
+	var best: Dictionary = GameState.swarm_best
+	var rec := false
+	if wave > int(best.get("wave", 0)) or (wave == int(best.get("wave", 0)) and time > float(best.get("time", 0.0))):
+		GameState.swarm_best = {"wave": wave, "time": time, "kills": kills, "lvl": lvl}
+		GameState.save_game()
+		rec = true
+	session.extra_result = {"survival": true, "wave": wave, "kills": kills, "survived": time, "lvl": lvl,
+		"difficulty": DIFF[diff][0], "swarm_record": rec}
+	await get_tree().create_timer(2.5).timeout
+	session.finish_now()
+
+
+# ================================================================== grid + scheiden
+
+func _key(p: Vector3) -> Vector2i:
+	var c := CELL * s
+	return Vector2i(floori(p.x / c), floori(p.z / c))
+
+
+func _rebuild_grid() -> void:
+	grid.clear()
+	var c := CELL * s
+	for e in enemies:
+		var r := int(ceil(e.radius / c))
+		var k := _key(e.position)
+		for ix in range(k.x - r, k.x + r + 1):
+			for iz in range(k.y - r, k.y + r + 1):
+				var kk := Vector2i(ix, iz)
+				if not grid.has(kk):
+					grid[kk] = []
+				(grid[kk] as Array).append(e)
+
+
+## Vijanden in de buurt van p (straal r, alleen horizontaal gefilterd per cel).
+func query(p: Vector3, r: float) -> Array:
+	var c := CELL * s
+	var out: Array = []
+	var k0 := _key(p - Vector3(r, 0, r))
+	var k1 := _key(p + Vector3(r, 0, r))
+	for ix in range(k0.x, k1.x + 1):
+		for iz in range(k0.y, k1.y + 1):
+			var kk := Vector2i(ix, iz)
+			if grid.has(kk):
+				for e in grid[kk]:
+					if not (e in out):
+						out.append(e)
+	return out
+
+
+func _separate(dt: float) -> void:
+	for e in enemies:
+		if e.boss:
+			continue
+		var k := _key(e.position)
+		if not grid.has(k):
+			continue
+		for o in grid[k]:
+			if o == e:
+				continue
+			var to: Vector3 = e.position - (o as SwarmEnemy).position
+			if not e.air:
+				to.y = 0.0
+			var d := to.length()
+			var want := (e.radius + (o as SwarmEnemy).radius) * 0.9
+			if d < want and d > 0.0001:
+				e.position += to / d * (want - d) * minf(1.0, dt * 8.0)
+
+
+# ================================================================== effecten
+
+func add_fx(p: Vector3, r0: float, r1: float, life: float, col: Color) -> void:
+	if fx.size() < 80:
+		fx.append({p = p, r0 = r0, r1 = r1, t = 0.0, life = life, col = col})
+
+
+func _spark(p: Vector3, col: Color, n: int) -> void:
+	for k in n:
+		debris.append({p = p, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 1.2), rng.randf_range(-1, 1)) * 3.0 * s,
+			t = 0.3, life = 0.3, col = col, sz = 0.05 * s, g = 4.0})
+
+
+func _update_fx(dt: float) -> void:
+	var keep: Array = []
+	for f: Dictionary in fx:
+		f.t += dt
+		if f.t < f.life:
+			keep.append(f)
+	fx = keep
+
+
+func _update_debris(dt: float) -> void:
+	var keep: Array = []
+	for d: Dictionary in debris:
+		d.t -= dt
+		d.v.y -= float(d.g) * s * dt
+		d.p = (d.p as Vector3) + (d.v as Vector3) * dt
+		if (d.p as Vector3).y < 0.02 * s:
+			d.p.y = 0.02 * s
+			d.v = (d.v as Vector3) * 0.4
+		if d.t > 0.0:
+			keep.append(d)
+	if keep.size() > 480:
+		keep = keep.slice(keep.size() - 480)
+	debris = keep
+
+
+func _update_bolts(dt: float) -> void:
+	var keep: Array = []
+	for b: Dictionary in bolts:
+		b.t -= dt
+		if b.t > 0.0:
+			keep.append(b)
+	bolts = keep
+
+
+func _render() -> void:
+	# Projectielen
+	var mm := mm_proj.multimesh
+	var n := 0
+	for p: Dictionary in proj + eproj:
+		if n >= mm.instance_count:
+			break
+		var v: Vector3 = p.v
+		var b := Basis.IDENTITY
+		var ln := 1.0
+		if p.has("kind") and String(p.kind) == "bolt":
+			ln = 4.0
+		if v.length() > 0.01:
+			b = Basis(Quaternion(Vector3.UP, v.normalized()))
+		var r: float = p.r
+		mm.set_instance_transform(n, Transform3D(b * Basis.from_scale(Vector3(r, r * ln, r) * 2.0), p.p))
+		mm.set_instance_color(n, p.col)
+		n += 1
+	mm.visible_instance_count = n
+	# Energie-bolletjes
+	mm = mm_orb.multimesh
+	n = 0
+	for o: Dictionary in orbs:
+		if n >= mm.instance_count:
+			break
+		var t: float = o.t
+		var sc := (0.16 + 0.04 * sin(t * 6.0)) * s * (1.0 + 0.25 * minf(float(o.val) - 1.0, 4.0))
+		mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, t * 3.0) * Basis.from_scale(Vector3.ONE * sc), (o.p as Vector3) + Vector3(0, sin(t * 3.0) * 0.05 * s, 0)))
+		mm.set_instance_color(n, Color(0.3, 1.0, 0.85) if int(o.val) < 3 else Color(1.0, 0.85, 0.3))
+		n += 1
+	mm.visible_instance_count = n
+	# Brokstukken en vonken
+	mm = mm_deb.multimesh
+	n = 0
+	for d: Dictionary in debris:
+		if n >= mm.instance_count:
+			break
+		var k := clampf(float(d.t) / float(d.life), 0.0, 1.0)
+		var sz: float = d.sz
+		mm.set_instance_transform(n, Transform3D(Basis.from_euler(Vector3(d.t * 9.0, d.t * 7.0, 0)) * Basis.from_scale(Vector3.ONE * sz * (0.4 + 0.6 * k)), d.p))
+		mm.set_instance_color(n, d.col)
+		n += 1
+	mm.visible_instance_count = n
+	# Explosies (groeiende bollen die vervagen)
+	mm = mm_fx.multimesh
+	n = 0
+	for f: Dictionary in fx:
+		var k := float(f.t) / float(f.life)
+		var r := lerpf(float(f.r0), float(f.r1), sqrt(k))
+		var c: Color = f.col
+		mm.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3.ONE * r * 2.0), f.p))
+		mm.set_instance_color(n, Color(c.r, c.g, c.b, c.a * (1.0 - k)))
+		n += 1
+	mm.visible_instance_count = n
+	# Bliksem
+	_imesh.clear_surfaces()
+	if not bolts.is_empty():
+		_imesh.surface_begin(Mesh.PRIMITIVE_LINES)
+		for b: Dictionary in bolts:
+			var pts: PackedVector3Array = b.pts
+			for i in pts.size() - 1:
+				var a := pts[i]
+				var c := pts[i + 1]
+				var prev := a
+				for j in 6:
+					var t := float(j + 1) / 6.0
+					var q := a.lerp(c, t)
+					if j < 5:
+						q += Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.25 * s
+					_imesh.surface_set_color(Color(0.8, 0.75, 1.0))
+					_imesh.surface_add_vertex(prev)
+					_imesh.surface_set_color(Color(0.8, 0.75, 1.0))
+					_imesh.surface_add_vertex(q)
+					prev = q
+		_imesh.surface_end()
+
+
+# ================================================================== geluid
+
+func play_at(n: String, p: Vector3, pitch: float = 1.0, vol: float = 0.0) -> void:
+	if not Sound._sfx.has(n):
+		return
+	var pl := _players[_pnext]
+	_pnext = (_pnext + 1) % _players.size()
+	pl.stream = Sound._sfx[n]
+	pl.global_position = p
+	pl.pitch_scale = pitch
+	pl.volume_db = vol
+	pl.play()
+
+
+func _play2d(n: String, pitch: float, vol: float) -> void:
+	Sound.play(n, pitch, vol)
+
+
+# ================================================================== meshes / materialen
+
+func _mm(parent: Node3D, mesh: Mesh, mat: Material, count: int) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = count
+	mm.visible_instance_count = 0
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 16384.0
+	parent.add_child(mi)
+	return mi
+
+
+func _glow_mm_mat(transparent: bool) -> ShaderMaterial:
+	var sh := Shader.new()
+	if transparent:
+		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;\nvoid fragment() {\n\tfloat rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.5);\n\tALBEDO = COLOR.rgb * 1.2;\n\tALPHA = COLOR.a * (0.04 + 0.8 * rim) * smoothstep(0.4, 2.5, -VERTEX.z);\n}\n"
+	else:
+		sh.code = "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\nvoid fragment() {\n\tALBEDO = COLOR.rgb * 1.7;\n}\n"
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
+
+
+func _deb_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.5
+	m.emission_enabled = true
+	m.emission = Color(0.1, 0.1, 0.1)
+	return m
+
+
+func _proj_mesh() -> Mesh:
+	var m := SphereMesh.new()
+	m.radius = 0.5
+	m.height = 1.0
+	m.radial_segments = 8
+	m.rings = 4
+	return m
+
+
+func _orb_mesh() -> Mesh:
+	var m := SphereMesh.new()
+	m.radius = 0.5
+	m.height = 1.0
+	m.radial_segments = 6
+	m.rings = 3
+	return m
+
+
+func _deb_mesh() -> Mesh:
+	return BoxMesh.new()
+
+
+func _fx_mesh() -> Mesh:
+	var m := SphereMesh.new()
+	m.radius = 0.5
+	m.height = 1.0
+	m.radial_segments = 20
+	m.rings = 10
+	return m

@@ -83,6 +83,8 @@ func _card(m: Dictionary) -> Control:
 	var race_best: float = GameState.race_times.get(m.id, 0.0)
 	vb.add_child(UI.label("beste vrije sessie: %d  ·  race-record: %s  ·  spots %d/%d" % [
 		best, UI.format_time(race_best) if race_best > 0.0 else "-", done, spots.size()], 13, UI.DIM))
+	if m.get("survival", false):
+		return _survival_card(m, pc, vb)
 	var row := UI.hbox(10)
 	var fly := UI.button("▶  VRIJ VLIEGEN", func() -> void: start_map.emit(m.id, false), 20)
 	fly.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -90,5 +92,25 @@ func _card(m: Dictionary) -> Control:
 	var race := UI.button("🏁  START RACE", func() -> void: start_map.emit(m.id, true), 20)
 	race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(race)
+	vb.add_child(row)
+	return pc
+
+
+## Zwerm-survival: kies je moeilijkheid en start.
+func _survival_card(m: Dictionary, pc: Control, vb: VBoxContainer) -> Control:
+	# De regel met spots/race-record past hier niet: vervangen door het zwerm-record.
+	vb.get_child(vb.get_child_count() - 1).queue_free()
+	var sb: Dictionary = GameState.swarm_best
+	vb.add_child(UI.label("record: golf %d · %s · %d kills" % [int(sb.get("wave", 0)), UI.format_time(float(sb.get("time", 0.0))),
+		int(sb.get("kills", 0))] if not sb.is_empty() else "nog geen record", 13, UI.DIM))
+	var row := UI.hbox(10)
+	for i in SwarmGame.DIFF.size():
+		var idx := i
+		var b := UI.button(("▶  " if i == GameState.swarm_difficulty else "") + String(SwarmGame.DIFF[i][0]).to_upper(), func() -> void:
+			GameState.swarm_difficulty = idx
+			GameState.save_game()
+			start_map.emit(m.id, false), 18)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
 	vb.add_child(row)
 	return pc

@@ -111,6 +111,17 @@ func _make_sfx() -> void:
 	_sfx["trip"] = _wav(_trip())
 	_sfx["monkey"] = _wav(_monkey())
 	_sfx["radio"] = _wav(_radio())
+	# Zwerm-survival
+	_sfx["shoot"] = _wav(_sweep(1500.0, 520.0, 0.07, 0.18))
+	_sfx["zap"] = _wav(_zap())
+	_sfx["boom"] = _wav(_boom(0.55))
+	_sfx["boom_big"] = _wav(_boom(1.3))
+	_sfx["hit"] = _wav(_tone([[220.0, 0.0, 0.05]], "pulse", 0.22, 0.001, 50.0))
+	_sfx["hurt"] = _wav(_sweep(520.0, 110.0, 0.28, 0.4))
+	_sfx["pickup"] = _wav(_tone([[1760.0, 0.0, 0.05], [2349.3, 0.03, 0.06]], "sine", 0.18, 0.001, 30.0))
+	_sfx["levelup"] = _wav(_tone([[523.3, 0.0, 0.12], [659.3, 0.08, 0.12], [784.0, 0.16, 0.12], [1046.5, 0.24, 0.5], [1318.5, 0.24, 0.5]], "pulse", 0.3, 0.003, 4.0))
+	_sfx["boss"] = _wav(_tone([[110.0, 0.0, 0.9], [116.5, 0.0, 0.9], [82.4, 0.5, 1.2]], "pulse", 0.35, 0.05, 1.2))
+	_sfx["launch"] = _wav(_whoosh(0.3))
 
 
 ## notes: [[freq, start_s, dur_s], ...]
@@ -424,4 +435,31 @@ func _radio() -> PackedFloat32Array:
 		if (t > 0.28 and t < 0.36) or (t > 0.42 and t < 0.5):
 			beep = sin(TAU * 1250.0 * t) * 0.2
 		buf[i] = noise + beep
+	return buf
+
+
+## Elektrische zap (bliksemspoel): ruis met harde aan/uit-stukjes.
+func _zap() -> PackedFloat32Array:
+	var dur := 0.18
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * RATE))
+	for i in buf.size():
+		var t := float(i) / RATE
+		var gate := 1.0 if fmod(t * 90.0, 1.0) < 0.6 else 0.2
+		buf[i] = randf_range(-1.0, 1.0) * 0.35 * gate * (1.0 - t / dur) + sin(TAU * 140.0 * t) * 0.15 * (1.0 - t / dur)
+	return buf
+
+
+## Explosie: lage dreun + ruis die wegsterft.
+func _boom(dur: float) -> PackedFloat32Array:
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * RATE))
+	var lp := 0.0
+	var ph := 0.0
+	for i in buf.size():
+		var t := float(i) / RATE
+		var env := exp(-t * 6.0 / dur)
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.12)
+		ph += (70.0 - 40.0 * t / dur) / RATE
+		buf[i] = (lp * 0.9 + sin(TAU * ph) * 0.6) * env * 0.6
 	return buf

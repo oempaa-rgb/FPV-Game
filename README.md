@@ -77,6 +77,17 @@ Een enorm tropisch eiland (ongeveer 650 × 700 meter op whoop-schaal) waar tien 
 **Locaties:** het strand met de steiger en ons kamp · het **vrachtschip** *Meridian Star* op de rotsen (door het gat in de romp, de laadruimte in) · het **vliegtuigwrak** in het oerwoud · het **woonkamp** met 9 bungalows, graffiti, reuzentomaten, schommel en watertoren · de **fabriek** van VERDANT-7 met lopende banden, mengketels, een tankpark, pijpbrug en een holle schoorsteen · het **ziekenhuis** met lange gang, quarantainetenten en een neergestorte helikopter op het dak · het **lab** met kweektanks en kapotte kassen met reuzenbloemen · het **reuzenwoud** met een boomhut en touwbruggen hoog in de takken · de **radiomast** op de heuvel · de **vulkaan** met een rokende krater · de **waterval**: vlieg er dwars doorheen en je komt in een **geheime grot** met gloeiende kristallen. Die loopt via een explosiedeur naar **Station 6**, een bunker diep in de berg: controlekamer, slaapzaal, generatorhal en helemaal onderin **de kern**. Via een schacht vlieg je door een **luik** weer naar boven.
 Het eiland heeft een eigen tropische lucht overdag, en de videolink reikt er veel verder (je vliegt kilometers).
 
+## ZWERM: survival 🪲
+Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-drone. Je bent **piepklein** in een micro-wereld: grassprieten als bomen, kiezels als rotsen, paardenbloemen, klavers en gloeiende alien-kristallen. De wereld heeft **geen randen**: hij wordt om je heen opgebouwd terwijl je vliegt, en de insect-aliens komen van alle kanten op je af.
+- **Wapens vuren vanzelf.** Jij vliegt en mikt: de **Pulslaser** schiet recht vooruit waar je camera naar kijkt (met een beetje richthulp).
+- **Vijanden over de grond:** mieren (springen op je af als je laag vliegt) en spuiters (blijven op afstand en spugen zuur in een boog). **Vanuit de lucht:** vliegen, wespen (hangen even stil en duiken dan op je af) en libellen (cirkelen en duiken).
+- **Energie** (de gloeiende bolletjes) zuig je op door er dichtbij te vliegen. Vol balkje = **LEVEL UP**: het spel pauzeert en je kiest 1 van 3 upgrades (toets 1/2/3, klikken, of rol-stick links/rechts en pitch-stick vooruit houden).
+- **Wapens (max 5, elk tot lv 5):** Pulslaser · **Richtkop** (auto-aim: een tweede, wijdere cirkel die zelf richt) · **Bommen** · **Raketten** (zoeken zelf hun doel) · **Rotormessen** (draaien om je drone) · **Bliksemspoel** (springt van insect naar insect) · **Schokgolf**. **Extra's (max 4):** vermogen, koeling, magneet, pantser, nanobots, optiek.
+- **Elke golf duurt 60 seconden en eindigt met een baas:** de Koningin-mier (springt en maakt schokgolven), de Moederwesp (vuurt angels en stormt op je af) en de Titan-spuiter. Versla hem voor de volgende golf (en 35 pantser terug). Daarna begint het rijtje opnieuw, maar sterker.
+- **Tricks lonen:** elke trick geeft 2,5 s sneller vuren en wat extra energie.
+- Je **pantser** staat onderaan; botsen kost ook pantser. Rode pijltjes aan de rand laten zien waar insecten vlakbij zijn. Kies de moeilijkheid (Makkelijk / Normaal / Zwaar) op de kaart bij Vrij vliegen. Je record wordt bewaard.
+- **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map>` (opties `--swarmtime=60`, `--swarmdiff=0..2`, `--swarmboss`, `--swarmweap=smart,bombs`, `--swarmpick` voor screenshots van het upgrade-scherm).
+
 ## BANDO: Verlaten Fabriek
 Open map, onderdeel van **VRIJ VLIEGEN** (zie hieronder). Geen timer, de accu raakt niet leeg. De map schaalt mee met je drone.
 - **Fabriekshal** met kapotte ramen, gaten in het dak, een slingerende kraanhaak, loopbrug, oven, lasvonken en een half dichte roldeur.
@@ -192,6 +203,8 @@ scripts/
   level/island_places.gd    eiland: alle locaties + bunker + verhaalpunten
   level/island_map.gd       eiland: hoogtekaart, rivier, wegen, begroeiing
   gameplay/island_lore.gd   radio-verhaal, logboeken, voorleesstem
+  swarm/                    Zwerm-survival: SwarmGame (golven, wapens), SwarmEnemy (insect-AI),
+                            SwarmUpgrades, SwarmHUD, SwarmMeshes, SwarmMap (eindeloze micro-wereld)
   gameplay/object_tricks.gd trick-borden, ladders, paal-tricks
   gameplay/trick_zone.gd    zones bij borden/palen/ramen
   gameplay/race_gate.gd     genummerde race-gates
