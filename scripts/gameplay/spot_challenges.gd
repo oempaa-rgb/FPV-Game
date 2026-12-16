@@ -44,6 +44,16 @@ const SPOTS: Array[Dictionary] = [
 	{id = "u_falls", map = "utopia", title = "Achter de waterval", desc = "Vlieg achter de grote waterval langs.", gap = "Behind The Falls", reward = 500},
 	{id = "u_tree", map = "utopia", title = "Door de oude boom", desc = "Door het gat in de reuzenboom.", gap = "Hollow Giant", reward = 400},
 	{id = "u_flock", map = "utopia", title = "Vlieg met de zwanen", desc = "Bird Buddy naast de vogels.", trick = "Bird Buddy", reward = 300},
+	# --- Het Verloren Eiland ---
+	{id = "i_hull", map = "island", title = "Scheepsromp", desc = "Door het gat in de romp van de Meridian Star.", gap = "Hull Breach", reward = 400},
+	{id = "i_fuselage", map = "island", title = "Door de romp", desc = "Vlieg dwars door de gebroken romp van het vliegtuig.", gap = "Fuselage Run", reward = 400},
+	{id = "i_bungalow", map = "island", title = "Bungalow Run", desc = "Voordeur in, achterraam uit, in het woonkamp.", gap = "Bungalow Run", reward = 400},
+	{id = "i_stack", map = "island", title = "De schoorsteen", desc = "Duik door de holle schoorsteen van de fabriek.", gap = "Verdant Stack", reward = 600},
+	{id = "i_corridor", map = "island", title = "Ziekenhuisgang", desc = "Door de hele gang van het ziekenhuis.", gap = "Hospital Corridor", reward = 500},
+	{id = "i_cave", map = "island", title = "Achter de waterval", desc = "Vlieg door de waterval de geheime grot in.", gap = "Secret Cave", reward = 600},
+	{id = "i_hatch", map = "island", title = "Het luik", desc = "Klim vanuit de bunker door de schacht naar buiten.", gap = "Hatch Climb", reward = 800},
+	{id = "i_mast", map = "island", title = "Radiomast", desc = "Orbit of Barber Pole rond de radiomast.", either = ["Orbit", "Barber Pole ↑", "Barber Pole ↓"], near = Vector3(95, 110, -562), radius = 30.0, reward = 500},
+	{id = "i_crater", map = "island", title = "Kraterduik", desc = "Duik de krater van de vulkaan in.", gap = "Crater Dive", reward = 600},
 	{id = "u_sun", map = "utopia", title = "Power Loop in de zon", desc = "Power Loop boven het meer, met de zon in beeld.", trick = "Power Loop", near = Vector3(0, 12, -160), radius = 40.0, reward = 400},
 ]
 

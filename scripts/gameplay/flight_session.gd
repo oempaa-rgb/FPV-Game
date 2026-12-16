@@ -132,6 +132,10 @@ func _ready() -> void:
 			hud.add_feed("RACE: %d gates in volgorde" % level.race_gates.size())
 		else:
 			hud.add_feed("Vrij vliegen: geen timer, accu raakt niet leeg")
+			if level.bando is IslandMap:
+				var lore := IslandLore.new()
+				lore.setup(level.bando as IslandMap, drone, hud, combo, level.s)
+				add_child(lore)
 			var spots := SpotChallenges.for_map(level_def.id)
 			var open_spots := spots.filter(func(sp: Dictionary) -> bool: return not GameState.spots_done.has(sp.id))
 			if not open_spots.is_empty():
@@ -462,6 +466,17 @@ func _build_environment() -> void:
 		sun.light_color = Color(1.0, 0.7, 0.45) if sunrise else Color(1.0, 0.95, 0.85)
 		sun.light_energy = 1.5 if sunrise else 1.7
 		sun.directional_shadow_max_distance = 80.0 * s
+		if level_def.get("day_style", "") == "tropical":
+			# Tropisch eiland: diepblauwe lucht, warme lage zon, lange schaduwen.
+			sky_mat.sky_top_color = Color(0.15, 0.4, 0.85)
+			sky_mat.sky_horizon_color = Color(0.7, 0.86, 0.95)
+			sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+			sky_mat.ground_bottom_color = Color(0.1, 0.25, 0.35)
+			env.fog_light_color = Color(0.68, 0.82, 0.92)
+			sun.rotation_degrees = Vector3(-42.0, 210.0, 0.0)
+			sun.light_color = Color(1.0, 0.93, 0.8)
+			sun.light_energy = 1.9
+			sun.directional_shadow_max_distance = 140.0 * s
 	# Global illumination: licht (ook van neon) kaatst door de wereld.
 	if GameState.gi_enabled:
 		env.sdfgi_enabled = true

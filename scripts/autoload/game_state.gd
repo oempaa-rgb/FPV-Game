@@ -28,6 +28,7 @@ var lessons_done: Dictionary = {}
 var day_mode: bool = false
 ## Global illumination (mooier licht, kost wat meer van de videokaart).
 var gi_enabled: bool = true
+var lore_voice: bool = true
 ## OSD-stijl in beeld: "betaflight", "minimal", "dji", "race".
 var osd_preset: String = "betaflight"
 ## Videoverbinding: "hd" (digitaal, strak beeld) of "analog" (ruis en breakup bij slecht signaal).
@@ -235,6 +236,7 @@ func save_game() -> void:
 	cfg.set_value("player", "race_times", race_times)
 	cfg.set_value("settings", "day_mode", day_mode)
 	cfg.set_value("settings", "gi_enabled", gi_enabled)
+	cfg.set_value("settings", "lore_voice", lore_voice)
 	cfg.set_value("settings", "osd_preset", osd_preset)
 	cfg.set_value("settings", "video_link", video_link)
 	cfg.set_value("settings", "ghost_enabled", ghost_enabled)
@@ -266,6 +268,7 @@ func load_game() -> bool:
 	race_times = cfg.get_value("player", "race_times", {})
 	day_mode = cfg.get_value("settings", "day_mode", false)
 	gi_enabled = cfg.get_value("settings", "gi_enabled", true)
+	lore_voice = cfg.get_value("settings", "lore_voice", true)
 	osd_preset = cfg.get_value("settings", "osd_preset", "betaflight")
 	video_link = cfg.get_value("settings", "video_link", "hd")
 	ghost_enabled = cfg.get_value("settings", "ghost_enabled", true)

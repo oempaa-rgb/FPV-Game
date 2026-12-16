@@ -110,6 +110,7 @@ func _make_sfx() -> void:
 	_sfx["gap"] = _wav(_whoosh(0.45))
 	_sfx["trip"] = _wav(_trip())
 	_sfx["monkey"] = _wav(_monkey())
+	_sfx["radio"] = _wav(_radio())
 
 
 ## notes: [[freq, start_s, dur_s], ...]
@@ -407,3 +408,20 @@ func _hat(buf: PackedFloat32Array, at: int, rng: RandomNumberGenerator, amp: flo
 		var nz := rng.randf_range(-1.0, 1.0)
 		buf[idx] += (nz - prev) * exp(-t * 70.0) * amp
 		prev = nz
+
+
+## Kort radio-geruis met twee piepjes (verbinding met de Kestrel)
+func _radio() -> PackedFloat32Array:
+	var dur := 0.55
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * RATE))
+	var lp := 0.0
+	for i in buf.size():
+		var t := float(i) / RATE
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.35)
+		var noise := lp * 0.22 * (1.0 if t < 0.25 else maxf(0.0, 1.0 - (t - 0.25) * 5.0))
+		var beep := 0.0
+		if (t > 0.28 and t < 0.36) or (t > 0.42 and t < 0.5):
+			beep = sin(TAU * 1250.0 * t) * 0.2
+		buf[i] = noise + beep
+	return buf

@@ -42,7 +42,7 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 - **Combo:** elke trick verhoogt de multiplier. Binnen 2,5 s een nieuwe trick doen houdt de combo levend. Dezelfde trick herhalen levert steeds minder op. Een crash kost je de hele combo.
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
 
-## VRIJ VLIEGEN (bando, school, huiskamer, utopia)
+## VRIJ VLIEGEN (bando, school, huiskamer, utopia, eiland)
 Knop **🌍 VRIJ VLIEGEN** in het hoofdmenu. Geen timer, de accu raakt niet leeg, en niets telt mee voor het ontgrendelen. Per map kies je:
 - **▶ VRIJ VLIEGEN**: rondvliegen, tricks en gaps scoren, *spots* halen. **Esc** sluit de sessie af en bewaart je score op het scorebord.
 - **🏁 START RACE**: genummerde race-gates in volgorde (de volgende gate licht op, de daarna knippert zachtjes). De klok start bij gate 1. Je beste tijd wordt bewaard en je beste race vliegt de volgende keer als **ghost** mee.
@@ -53,6 +53,7 @@ Knop **🌍 VRIJ VLIEGEN** in het hoofdmenu. Geen timer, de accu raakt niet leeg
 | Bando | Chimney Sweep · Power Loop boven de brug · Mind The Gap · Skylight Dive · Matty bij de grote schoorsteen · Kantoortoren Ladder Master · Eén met de zwerm · Tower Dive |
 | School | Gangrace (*Hallway Rush*) · Driepunter (*Nothing But Net*) · Trappenhuis (*Stairwell Drop*) · Ramen-ladder · Barber Pole/Orbit om de vlaggenmast |
 | Huiskamer | Onder de bank (*Couch Dive*) · Boekenkast (*Bookshelf Slot*) · Orbit om de plafondventilator · Kattenluik (*Cat Flap*) |
+| Eiland | Scheepsromp (*Hull Breach*) · Door het vliegtuig (*Fuselage Run*) · *Bungalow Run* · De schoorsteen (*Verdant Stack*) · Ziekenhuisgang · Achter de waterval (*Secret Cave*) · Het luik (*Hatch Climb*) · Orbit om de radiomast · Kraterduik |
 | Utopia | Stenen boog (*Sky Arch*) · Achter de waterval (*Behind The Falls*) · Door de oude boom (*Hollow Giant*) · Vlieg met de vogels (*Bird Buddy*) · Power Loop boven het meer |
 
 ### School
@@ -68,6 +69,12 @@ Voor whoops: een woonkamer + keuken op echte schaal. Onder de **bank** door, ond
 Een lang, droomachtig dal bij **zonsopkomst** (de zon komt recht voor je op). Bloemenweides (duizenden bloemen), bloesembomen, een **natuurlijke rotsboog** en een piepkleine boog ernaast (*Eye Of The Needle*), een wit **tempeltje** met zuilen, een **meer** met waterlelies, een **regenboog**, een kronkelende **rivier** met een houten boogbrug (*Under The Bridge*), een grote **waterval** met een grot met gloeiende kristallen erachter (*Behind The Falls*), een **plateau** met de **holle reuzenboom** (*Hollow Giant*) en een windmolen, **zwevende eilanden** met hun eigen watervalletjes en gouden ringen eronder, en **luchtballonnen**.
 **Nieuw:** een **Romeins aquaduct** dwars door het dal met 20 grote bogen (*Aqueduct Arch*) en 40 kleine bogen erboven (*Upper Arch*), een **vuurtoren** op een eilandje in het meer met een draaiende lichtbundel (paal-tricks), een **dorpje** met gloeiende ramen, bloembakken, rokende schoorstenen en een waterput, een **stenen paadje** van de start naar het meer, **vlinders** boven de weides, **libellen** boven het meer en roze **bloesemblaadjes** die door de lucht dwarrelen.
 **Vogels:** zwanen (op en boven het meer), flamingo's aan de oever (vliegen op als je langskomt), papegaaien (rood, blauw of geel), zwaluwen die laag en snel over de weide scheren, duiven bij de tempel, meeuwen, spreeuwen en **arenden** die hoog boven de klif zweven.
+
+### Het Verloren Eiland 🏝
+Een enorm tropisch eiland (ongeveer 650 × 700 meter op whoop-schaal) waar tien jaar geleden iets misging. Alles is overwoekerd. De bomen in het **reuzenwoud** zijn zo groot dat je tussen de takken door vliegt.
+**Het verhaal:** zodra je start meldt **Dr. Mara Vos** zich via de radio vanaf het onderzoeksschip *Kestrel*. Kom je bij een locatie, dan vertelt ze wat ze ziet. Overal liggen **12 bandrecorders** met een gele lichtzuil: vlieg erlangs en je hoort het logboek van iemand die er toen was (de kapitein, de ingenieur, de dokter, de directeur, de piloot en de 11-jarige Lotte). Rechtsboven zie je hoeveel **locaties** (15) en **logboeken** (12) je gevonden hebt; dat wordt bewaard en geeft credits. Heeft Windows een Nederlandse stem, dan wordt alles ook **voorgelezen** (uit te zetten in Instellingen: *Voorleesstem eiland*).
+**Locaties:** het strand met de steiger en ons kamp · het **vrachtschip** *Meridian Star* op de rotsen (door het gat in de romp, de laadruimte in) · het **vliegtuigwrak** in het oerwoud · het **woonkamp** met 9 bungalows, graffiti, reuzentomaten, schommel en watertoren · de **fabriek** van VERDANT-7 met lopende banden, mengketels, een tankpark, pijpbrug en een holle schoorsteen · het **ziekenhuis** met lange gang, quarantainetenten en een neergestorte helikopter op het dak · het **lab** met kweektanks en kapotte kassen met reuzenbloemen · het **reuzenwoud** met een boomhut en touwbruggen hoog in de takken · de **radiomast** op de heuvel · de **vulkaan** met een rokende krater · de **waterval**: vlieg er dwars doorheen en je komt in een **geheime grot** met gloeiende kristallen. Die loopt via een explosiedeur naar **Station 6**, een bunker diep in de berg: controlekamer, slaapzaal, generatorhal en helemaal onderin **de kern**. Via een schacht vlieg je door een **luik** weer naar boven.
+Het eiland heeft een eigen tropische lucht overdag, en de videolink reikt er veel verder (je vliegt kilometers).
 
 ## BANDO: Verlaten Fabriek
 Open map, onderdeel van **VRIJ VLIEGEN** (zie hieronder). Geen timer, de accu raakt niet leeg. De map schaalt mee met je drone.
@@ -179,6 +186,11 @@ scripts/
   level/school_map.gd       vrije map School
   level/living_map.gd       vrije map Huiskamer
   level/utopia_map.gd       vrije map Utopia
+  level/island_kit.gd       eiland: batching, terrein, shaders, vegetatie-meshes
+  level/island_props.gd     eiland: gedetailleerde props (bungalows, jeeps, reuzenbomen...)
+  level/island_places.gd    eiland: alle locaties + bunker + verhaalpunten
+  level/island_map.gd       eiland: hoogtekaart, rivier, wegen, begroeiing
+  gameplay/island_lore.gd   radio-verhaal, logboeken, voorleesstem
   gameplay/object_tricks.gd trick-borden, ladders, paal-tricks
   gameplay/trick_zone.gd    zones bij borden/palen/ramen
   gameplay/race_gate.gd     genummerde race-gates
@@ -202,7 +214,7 @@ scripts/
 - **Test van de nieuwe tricks:** `godot --headless --path . -- --tricktest`
 - **Screenshots van de bando-map:** `godot --path . -- --shotbando=<map>` (test ook of vogels door muren vliegen)
 - **Jungle-test (slang + apen die gooien):** `godot --path . -- --jungletest=<map>`
-- **Screenshots van een vrije map:** `godot --path . -- --shotmap=school:<map>` (of `living`, `utopia`; met `:race` erachter de race-gates). Met `--day` erbij overdag.
+- **Screenshots van een vrije map:** `godot --path . -- --shotmap=school:<map>` (of `living`, `utopia`, `island`; met `:race` erachter de race-gates). Met `--day` erbij overdag.
 - **Screenshots van de OSD-stijlen en videoverbindingen:** `godot --path . -- --shotosd=<map>`
 
 ## Look

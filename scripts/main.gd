@@ -304,6 +304,8 @@ func _map_shots(id: String, dir: String, race: bool) -> void:
 		await tree.create_timer(0.7).timeout
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, vw[0]])
+	if session.level.bando is IslandMap:
+		await _island_shots(session, dir)
 	if session.level.bando.flocks.size() > 0:
 		for fi in range(0, session.level.bando.flocks.size(), 3):
 			var fl: BirdFlock = session.level.bando.flocks[fi]
@@ -318,6 +320,53 @@ func _map_shots(id: String, dir: String, race: bool) -> void:
 			get_viewport().get_texture().get_image().save_png("%s/bird_%s_%d.png" % [dir, fl.kind, fi])
 	print("%s: nodes %d, race gates %d, flocks %d, s %.2f" % [id, session.level.get_child_count(), session.level.race_gates.size(), session.level.bando.flocks.size(), s])
 	tree.quit()
+
+
+## Eiland: een shot vanaf de start, per verhaal-locatie en per logboek (camera kijkt ernaar).
+## Extra standpunten kunnen via --isles=naam:x,y,z:lx,ly,lz;... (whoop-eenheden).
+func _island_shots(session: FlightSession, dir: String) -> void:
+	var im := session.level.bando as IslandMap
+	var s := session.level.s
+	var tree := get_tree()
+	var shots: Array = []
+	var sp := im.start_pos
+	shots.append(["start", sp + Vector3(0, 1.5, 4), sp + Vector3(0, 1, -30)])
+	shots.append(["overview", Vector3(0, 260, 200), Vector3(0, 0, -330)])
+	shots.append(["overview2", Vector3(-300, 160, -700), Vector3(0, 0, -330)])
+	for lp: Dictionary in im.lore_points:
+		print("lore %s %s r%.0f" % [lp.id, lp.pos, lp.radius])
+	for lp: Dictionary in im.lore_points:
+		var c: Vector3 = lp.pos
+		var r: float = lp.radius
+		var dir2 := Vector3(c.x - 0.0, 0, c.z + 320.0)
+		dir2 = dir2.normalized() if dir2.length() > 1.0 else Vector3.BACK
+		var cam := c + dir2 * r * 0.9 + Vector3(0, r * 0.35, 0)
+		if r < 16.0:
+			cam = c + Vector3(r * 0.3, 1.0, r * 0.35)
+		shots.append(["lore_" + String(lp.id), cam, c])
+	for lg: Dictionary in im.logs:
+		var c: Vector3 = lg.pos
+		shots.append(["log_" + String(lg.id), c + Vector3(2.5, 1.6, 2.5), c])
+	var only := false
+	for a in OS.get_cmdline_user_args():
+		if a == "--isles-only":
+			only = true
+	if only:
+		shots.clear()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--isles="):
+			for e in a.trim_prefix("--isles=").split(";"):
+				var parts := e.split(":")
+				var p1 := parts[1].split_floats(",")
+				var p2 := parts[2].split_floats(",")
+				shots.append([parts[0], Vector3(p1[0], p1[1], p1[2]), Vector3(p2[0], p2[1], p2[2])])
+	for sh in shots:
+		var cam: Vector3 = sh[1]
+		var tgt: Vector3 = sh[2]
+		session.drone.global_transform = Transform3D(Basis.looking_at((tgt - cam).normalized(), Vector3.UP), cam * s)
+		await tree.create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, sh[0]])
 
 
 ## Screenshots van de bando-map vanaf een paar standpunten (voor ontwikkeling).

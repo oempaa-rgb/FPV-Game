@@ -10,6 +10,10 @@ config/description="Arcade FPV drone game: lineaire levels, tricks & combo's, on
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 
+[audio]
+
+general/text_to_speech=true
+
 [autoload]
 
 Calibration="*res://scripts/autoload/calibration.gd"

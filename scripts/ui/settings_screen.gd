@@ -143,6 +143,7 @@ func _ready() -> void:
 		["clean", "Schoon – geen storing"]])
 	_check(g3, "Global illumination", "gi_enabled", "Mooier, warmer licht (zwaarder voor de videokaart)")
 	_check(g3, "Dag-modus", "day_mode", "Dag in plaats van nacht (ook in het hoofdmenu te kiezen)")
+	_check(g3, "Voorleesstem eiland", "lore_voice", "Laat Dr. Vos en de logboeken voorlezen (als Windows een Nederlandse stem heeft)")
 	_check(g3, "Ghost", "ghost_enabled", "Je beste run vliegt als ghost-drone met je mee")
 
 	var bottom := UI.hbox(12)
