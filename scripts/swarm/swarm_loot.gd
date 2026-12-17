@@ -88,9 +88,11 @@ func _beam_mat(c: Color) -> ShaderMaterial:
 func spawn_chest(p: Vector3, gold: bool) -> void:
 	var d := SwarmMeshes.chest(gold)
 	var root := Node3D.new()
-	root.position = Vector3(p.x, 0.0, p.z)
-	root.rotation.y = rng.randf() * TAU
-	root.scale = Vector3.ONE * (1.7 if not gold else 2.3) * s
+	var gp := game.ground_point(p)
+	var u := game.up_at(gp)
+	var ax := u.cross(Vector3.FORWARD if absf(u.z) < 0.9 else Vector3.RIGHT).normalized()
+	var b := Basis(ax, u, ax.cross(u)) * Basis(Vector3.UP, rng.randf() * TAU)
+	root.transform = Transform3D(b.scaled(Vector3.ONE * (1.7 if not gold else 2.3) * s), gp)
 	var base := MeshInstance3D.new()
 	base.mesh = d.base
 	root.add_child(base)
@@ -139,10 +141,8 @@ func _chest_spawner(dt: float) -> void:
 			closed += 1
 	if closed >= 3:
 		return
-	var fwd := Vector2(game.cam_fwd.x, game.cam_fwd.z)
-	var a := (atan2(fwd.y, fwd.x) if fwd.length() > 0.01 else 0.0) + rng.randf_range(-1.4, 1.4)
 	var d := rng.randf_range(16.0, 30.0) * s
-	spawn_chest(game.dpos + Vector3(cos(a) * d, 0, sin(a) * d), false)
+	spawn_chest(game.spawn_rel(rng.randf_range(-1.4, 1.4), d, 0.0), false)
 
 
 ## Projectiel-veegtest tegen dichte kisten.
@@ -150,7 +150,7 @@ func hit_segment(a: Vector3, b: Vector3, r: float) -> bool:
 	for c: Dictionary in chests:
 		if float(c.open) >= 0.0:
 			continue
-		var cp: Vector3 = (c.node as Node3D).position + Vector3(0, 0.5 * s, 0)
+		var cp: Vector3 = (c.node as Node3D).position + game.up_at((c.node as Node3D).position) * 0.5 * s
 		var q := Geometry3D.get_closest_point_to_segment(cp, a, b)
 		if q.distance_to(cp) < 0.9 * s * (1.35 if c.gold else 1.0) + r:
 			c.hp = float(c.hp) - 1.0
@@ -169,21 +169,23 @@ func blast(p: Vector3, r: float) -> void:
 
 func _open(c: Dictionary) -> void:
 	c.open = 0.0
-	var p: Vector3 = (c.node as Node3D).position + Vector3(0, 0.6 * s * (1.5 if c.gold else 1.0), 0)
+	var p: Vector3 = (c.node as Node3D).position + game.up_at((c.node as Node3D).position) * 0.6 * s * (1.5 if c.gold else 1.0)
 	var gold: bool = c.gold
 	game.play_at("levelup", p, 1.3, -2.0)
 	game.add_fx(p, 0.2 * s, 2.5 * s, 0.5, Color(1.0, 0.8, 0.3, 0.8))
 	var n_coins := rng.randi_range(6, 12) if not gold else 30
 	for k in n_coins:
-		var v := Vector3(rng.randf_range(-1, 1), rng.randf_range(1.2, 2.4), rng.randf_range(-1, 1)) * 2.6 * s
+		var v := (Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.5 + game.up_at(p) * rng.randf_range(1.2, 2.4)) * 2.6 * s
 		coins.append({p = p, v = v, t = 0.0, spin = rng.randf_range(4.0, 9.0), ph = rng.randf() * TAU})
 	var n_orbs := rng.randi_range(5, 10) if not gold else 18
 	for k in n_orbs:
-		var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.5, 1.5), rng.randf_range(-1, 1)) * s
+		var off := (Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.7 + game.up_at(p)) * s
 		game.orbs.append({p = p + off * 0.3, v = off * 3.0, val = 2 + game.wave, t = rng.randf() * 6.0})
 	var n_cats := 0
 	var r := rng.randf()
-	if gold:
+	if not game.has_caterpillars():
+		pass
+	elif gold:
 		n_cats = 2
 	elif r < 0.45:
 		n_cats = 1
@@ -223,7 +225,7 @@ func _update_chests(dt: float) -> void:
 			(c.light as OmniLight3D).light_energy = 2.0 * (1.0 - clampf((float(c.open) - 1.0) / 2.0, 0.0, 1.0))
 			if float(c.open) > 6.0:
 				# Kist zakt de grond in
-				node.position.y -= dt * 0.4 * s
+				node.position -= game.up_at(node.position) * dt * 0.4 * s
 				if float(c.open) > 9.0:
 					node.queue_free()
 					continue
@@ -244,10 +246,13 @@ func _update_coins(dt: float) -> void:
 		if float(c.t) > 0.6 and d < magnet:
 			c.v = (c.v as Vector3).lerp(to / maxf(d, 0.001) * maxf(14.0 * s, d * 5.0), 1.0 - exp(-dt * 7.0))
 		else:
-			c.v = (c.v as Vector3) + Vector3(0, -9.0 * s * dt, 0)
-			if p.y < 0.12 * s:
-				c.v = Vector3(c.v.x * 0.6, absf(c.v.y) * 0.35, c.v.z * 0.6)
-				p.y = 0.12 * s
+			c.v = (c.v as Vector3) + game.grav_dir(p) * 9.0 * s * dt
+			if game.alt(p) < 0.12 * s:
+				var u := game.up_at(p)
+				var vv: Vector3 = c.v
+				var vn := vv.dot(u)
+				c.v = (vv - u * vn) * 0.6 + u * absf(vn) * 0.35
+				p = game.keep_above(p, 0.12 * s)
 		c.p = p + (c.v as Vector3) * dt
 		if d < 0.8 * s:
 			collected += 1

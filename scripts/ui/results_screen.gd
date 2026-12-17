@@ -30,8 +30,8 @@ func _ready() -> void:
 			Color("ffe066") if result.get("race_record", false) else UI.DIM))
 	elif result.get("survival", false):
 		vb.add_child(UI.label("Golf %d gehaald  ·  %d kills" % [result.wave, result.kills], 30, Color("ff7a5a")))
-		var sb: Dictionary = GameState.swarm_best
-		vb.add_child(UI.label("NIEUW ZWERM-RECORD!" if result.get("swarm_record", false) else "record: golf %d (%s)" % [
+		var sb: Dictionary = GameState.space_best if result.get("space", false) else GameState.swarm_best
+		vb.add_child(UI.label(("NIEUW STATION-RECORD!" if result.get("space", false) else "NIEUW ZWERM-RECORD!") if result.get("swarm_record", false) else "record: golf %d (%s)" % [
 			int(sb.get("wave", 0)), UI.format_time(float(sb.get("time", 0.0)))], 22,
 			Color("ffe066") if result.get("swarm_record", false) else UI.DIM))
 	elif not result.get("free", false):

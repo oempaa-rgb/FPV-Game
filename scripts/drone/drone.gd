@@ -143,12 +143,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	# --- Turtle mode: op z'n kop op de grond + gas = omdraaien ---
 	var up := state.transform.basis.y
-	if armed and crash_recovery and touching and up.y < -0.2 and v.length() < 1.5 and throttle > 0.15:
+	if armed and crash_recovery and touching and up.dot(ref_up) < -0.2 and v.length() < 1.5 and throttle > 0.15:
 		_turtle_time += dt
 		if _turtle_time > TURTLE_DELAY:
 			_turtle_time = 0.0
 			recovering = RECOVERY_TIME
-			state.linear_velocity += Vector3.UP * 2.2 * sqrt(build.size_m() / 0.085)
+			state.linear_velocity += ref_up * 2.2 * sqrt(build.size_m() / 0.085)
 			recovered.emit.call_deferred("turtle")
 	else:
 		_turtle_time = 0.0
@@ -156,8 +156,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	# --- Crash recovery: automatisch rechtzetten ---
 	if recovering > 0.0:
 		recovering -= dt
-		var axis := up.cross(Vector3.UP)
-		var angle := up.angle_to(Vector3.UP)
+		var axis := up.cross(ref_up)
+		var angle := up.angle_to(ref_up)
 		var level_w := Vector3.ZERO
 		if axis.length() > 0.001:
 			level_w = axis.normalized() * angle * 14.0
@@ -186,6 +186,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 ## Geraakt door iets dat beweegt (steen van een aap…): telt als crash, met een duw.
 var last_hit: String = ""
+## "Omhoog" voor rechtzetten na een crash. Normaal de wereld-as; op het ruimtestation (een bol)
+## zet het spel dit elke frame naar de richting weg van het midden van de bol.
+var ref_up: Vector3 = Vector3.UP
 ## Vrij vliegen: de accu raakt niet leeg.
 var infinite_battery: bool = false
 

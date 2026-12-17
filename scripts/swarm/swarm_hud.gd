@@ -167,11 +167,14 @@ func draw_overlay(c: Control) -> void:
 	for cp: Vector3 in g.loot.cat_targets():
 		if cp.distance_to(g.dpos) < 30.0 * g.s:
 			_marker(c, cam, cp, "caterpillar", Color(0.5, 1.0, 0.35), false, font, sz)
-	# Richtkruis van de Pulslaser
-	var cc := Color(0.4, 0.95, 1.0, 0.9)
+	# Richtkruis + richtvierkant van de Pulslaser: alles binnen het vierkant wordt automatisch geraakt
+	var space := g is SpaceGame
+	var cc := Color(0.4, 0.95, 1.0, 0.9) if not space else Color(1.0, 0.62, 0.2, 0.95)
 	for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		c.draw_line(mid + d * 6.0, mid + d * 14.0, cc, 2.0)
 	c.draw_circle(mid, 1.5, cc)
+	if g.weapons.has("blaster"):
+		_draw_aim_box(c, cam, font, mid, sz, cc, space)
 	# Gele richtcirkel van de Richtkop
 	if g.weapons.has("smart"):
 		var st := SwarmUpgrades.stats("smart", int(g.weapons.smart))
@@ -184,7 +187,7 @@ func draw_overlay(c: Control) -> void:
 			c.draw_line(mid + Vector2(cos(a), sin(a)) * (r - 8), mid + Vector2(cos(a), sin(a)) * (r + 8), Color(1.0, 0.85, 0.2, 0.8), 2.0)
 		for e: SwarmEnemy in g.smart_targets:
 			if is_instance_valid(e) and not cam.is_position_behind(e.position):
-				var sp := _to_screen(cam, e.position + Vector3(0, e.radius * 0.4, 0))
+				var sp := _to_screen(cam, e.position + g.up_at(e.position) * e.radius * 0.4)
 				var h := 14.0
 				c.draw_rect(Rect2(sp - Vector2(h, h), Vector2(h, h) * 2.0), Color(1.0, 0.85, 0.2), false, 2.0)
 	# Waarschuwingen: vijanden dichtbij die je niet ziet
@@ -199,7 +202,7 @@ func draw_overlay(c: Control) -> void:
 		if shown >= 8:
 			break
 		var e: SwarmEnemy = pair[1]
-		var p := e.position + Vector3(0, e.radius * 0.5, 0)
+		var p := e.position + g.up_at(e.position) * e.radius * 0.5
 		var behind := cam.is_position_behind(p)
 		var sp := _to_screen(cam, p)
 		var on := not behind and sp.x > 0 and sp.y > 0 and sp.x < sz.x and sp.y < sz.y
@@ -221,6 +224,42 @@ func draw_overlay(c: Control) -> void:
 		if e.boss:
 			c.draw_string(font, edge + Vector2(-20, 26), "BAAS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 		shown += 1
+
+
+## Het auto-aim-vierkant: hoeken (geen volle rand, zodat je er doorheen kijkt) en een slot
+## (ruit + afstand) op het doelwit waar de Pulslaser nu op richt.
+func _draw_aim_box(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: Vector2, cc: Color, space: bool) -> void:
+	var g := game
+	var half_v := deg_to_rad(cam.fov) * 0.5
+	var h := tan(deg_to_rad(g.aim_box_deg())) / tan(half_v) * sz.y * 0.5
+	var tg: SwarmEnemy = null
+	if is_instance_valid(g.aim_target):
+		tg = g.aim_target
+	var locked := tg != null and not cam.is_position_behind(tg.position)
+	var bc := Color(cc, 0.55) if not locked else (Color(1.0, 0.25, 0.15, 0.95) if space else Color(1.0, 0.9, 0.3, 0.95))
+	var L := h * 0.28
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			var p := mid + Vector2(sx * h, sy * h)
+			c.draw_line(p, p - Vector2(sx * L, 0), bc, 2.5)
+			c.draw_line(p, p - Vector2(0, sy * L), bc, 2.5)
+	if space:
+		# Doelcomputer-streepjes langs de randen
+		for k in range(-3, 4):
+			var o := k * h / 4.0
+			c.draw_line(mid + Vector2(o, -h - 4), mid + Vector2(o, -h - (10 if k == 0 else 7)), Color(bc, 0.6), 1.5)
+			c.draw_line(mid + Vector2(-h - 4, o), mid + Vector2(-h - (10 if k == 0 else 7), o), Color(bc, 0.6), 1.5)
+	if not locked:
+		return
+	var sp := _to_screen(cam, tg.position + g.up_at(tg.position) * tg.radius * 0.3)
+	var r := clampf(tg.radius / maxf(cam.global_position.distance_to(tg.position), 0.1) / tan(half_v) * sz.y * 0.5, 10.0, 60.0) + 6.0
+	var pts := PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r, 0), sp + Vector2(0, r), sp + Vector2(-r, 0), sp + Vector2(0, -r)])
+	c.draw_polyline(pts, bc, 2.0)
+	c.draw_line(mid, sp, Color(bc, 0.25), 1.0)
+	var dist := int(tg.position.distance_to(g.dpos) / g.s)
+	var txt := ("DOEL %dm" % dist) if not space else ("DOELWIT VERGRENDELD  %dm" % dist)
+	c.draw_string_outline(font, sp + Vector2(r + 6, 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
+	c.draw_string(font, sp + Vector2(r + 6, 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, bc)
 
 
 ## Wapens en upgrades linksonder, met pictogram en levelstreepjes.

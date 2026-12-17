@@ -17,6 +17,9 @@ var _message_time: float = 0.0
 var link_quality: float = 1.0
 var link_mode: int = 2
 var osd_preset: String = "betaflight"
+## Alleen voor de "space"-OSD: hoogte boven de romp en schild (0..1), gezet door de sessie.
+var _space_alt := -1.0
+var _space_shield := 1.0
 var _fly_time: float = 0.0
 var _blink: float = 0.0
 var osd_warn: Label
@@ -109,6 +112,17 @@ func _ready() -> void:
 	osd_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(osd_top, Control.PRESET_CENTER_TOP, Vector2(-400, 34), Vector2(800, 30))
 	root.add_child(osd_top)
+
+
+## OSD-stijl wisselen (bv. "space" voor het Sterrenfort: amber doelcomputer).
+func set_preset(p: String) -> void:
+	osd_preset = p
+	_overlay.preset = p
+	_cross.visible = p in ["minimal", "race"]
+	if p == "space":
+		var amber := Color(1.0, 0.7, 0.25)
+		for l: Label in [osd_left, osd_right, osd_top]:
+			l.add_theme_color_override("font_color", amber)
 
 
 func set_progress_visible(v: bool) -> void:
@@ -282,6 +296,12 @@ func set_osd(drone: Drone) -> void:
 			osd_top.text = "%s  %d Mbps  %d ms     ⏱ %s     %.1fV" % [bars, mbps, ms, tm, volt]
 			osd_left.text = "%s\n%3d km/h" % [state, int(kmh)]
 			osd_right.text = "%d mAh\n%s" % [int(drone.used_mah), Calibration.source_label()]
+		"space":
+			var alt_m := maxf(_space_alt, 0.0)
+			_overlay.alt = alt_m
+			osd_top.text = ""
+			osd_left.text = "◢ DOELCOMPUTER  %s\nSNH %3d   HGT %3d" % [tm, int(kmh), int(alt_m)]
+			osd_right.text = "SCHILD %d%%   %s\nENERGIE %d%%   %.1fV" % [int(round(_space_shield * 100.0)), link_txt, int(round(charge * 100.0)), volt]
 		"race":
 			osd_top.text = ""
 			osd_left.text = "⏱ %s\n%3d km/h" % [tm, int(kmh)]
@@ -306,9 +326,13 @@ func set_osd(drone: Drone) -> void:
 class OsdOverlay extends Control:
 	var drone: Drone
 	var preset: String = "betaflight"
+	var alt := 0.0
 
 	func _draw() -> void:
 		if drone == null or preset in ["minimal", "race"]:
+			return
+		if preset == "space":
+			_draw_space()
 			return
 		var c := size * 0.5
 		var col := Color(1, 1, 1, 0.85)
@@ -338,6 +362,62 @@ class OsdOverlay extends Control:
 			var x := c.x + side * 240.0
 			draw_line(Vector2(x, c.y - 70), Vector2(x, c.y + 70), Color(1, 1, 1, 0.35), 1.5)
 			draw_line(Vector2(x - side * 10, c.y), Vector2(x, c.y), col, 2.0)
+
+
+	## Doelcomputer-stijl: amber hoekframes, een horizon t.o.v. de romp onder je en tik-ladders.
+	func _draw_space() -> void:
+		var c := size * 0.5
+		var am := Color(1.0, 0.68, 0.22, 0.8)
+		var dim := Color(1.0, 0.68, 0.22, 0.35)
+		# Hoekframes van het beeld
+		var m := Vector2(46, 46)
+		var L := 70.0
+		for sx: float in [0.0, 1.0]:
+			for sy: float in [0.0, 1.0]:
+				var p := Vector2(lerpf(m.x, size.x - m.x, sx), lerpf(m.y + 60.0, size.y - m.y - 110.0, sy))
+				var dx := 1.0 if sx == 0.0 else -1.0
+				var dy := 1.0 if sy == 0.0 else -1.0
+				draw_line(p, p + Vector2(dx * L, 0), am, 2.0)
+				draw_line(p, p + Vector2(0, dy * L * 0.6), am, 2.0)
+				draw_line(p + Vector2(dx * 6, dy * 6), p + Vector2(dx * 18, dy * 6), dim, 1.5)
+		# Horizon t.o.v. "omhoog" op deze plek van de bol
+		var b := drone.global_basis
+		var up := drone.ref_up
+		var fwd := -b.z
+		var pitch := asin(clampf(fwd.dot(up), -1.0, 1.0))
+		var roll := atan2(b.x.dot(up), b.y.dot(up))
+		if b.y.dot(up) > -0.2:
+			var dir := Vector2(cos(roll), sin(roll))
+			var nrm := Vector2(-dir.y, dir.x)
+			var hc := c + nrm * clampf(pitch * 260.0, -220.0, 220.0)
+			draw_line(hc - dir * 260.0, hc - dir * 120.0, dim, 2.0)
+			draw_line(hc + dir * 120.0, hc + dir * 260.0, dim, 2.0)
+			draw_line(hc - dir * 120.0, hc - dir * 120.0 + nrm * 10.0, dim, 2.0)
+			draw_line(hc + dir * 120.0, hc + dir * 120.0 + nrm * 10.0, dim, 2.0)
+			# Pitch-ladder: streepjes per 20 graden
+			for k in [-2, -1, 1, 2]:
+				var pc := c + nrm * clampf((pitch - k * deg_to_rad(20.0)) * 260.0, -400.0, 400.0)
+				if absf(pc.y - c.y) < 230.0:
+					draw_line(pc - dir * 60.0, pc - dir * 30.0, Color(am, 0.25), 1.5)
+					draw_line(pc + dir * 30.0, pc + dir * 60.0, Color(am, 0.25), 1.5)
+		# Zij-ladders die meeschuiven met snelheid (links) en hoogte (rechts)
+		var spd := drone.speed()
+		for side: float in [-1.0, 1.0]:
+			var x := c.x + side * 300.0
+			var v := spd if side < 0.0 else alt
+			var off := fmod(v * 6.0, 24.0)
+			for k in range(-6, 7):
+				var y := c.y + k * 24.0 + off
+				if absf(y - c.y) > 140.0:
+					continue
+				var w := 12.0 if (k % 2 == 0) else 7.0
+				draw_line(Vector2(x, y), Vector2(x + side * w, y), Color(am, 0.45 * (1.0 - absf(y - c.y) / 150.0)), 1.5)
+			draw_line(Vector2(x - side * 14, c.y), Vector2(x + side * 2, c.y), am, 2.5)
+		# Klein midden-teken
+		draw_line(c + Vector2(-26, 0), c + Vector2(-10, 0), am, 2.0)
+		draw_line(c + Vector2(10, 0), c + Vector2(26, 0), am, 2.0)
+		draw_line(c + Vector2(-10, 0), c + Vector2(0, 8), am, 2.0)
+		draw_line(c + Vector2(10, 0), c + Vector2(0, 8), am, 2.0)
 
 
 func _fmt(n: int) -> String:

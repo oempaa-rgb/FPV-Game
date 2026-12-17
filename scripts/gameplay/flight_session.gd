@@ -135,7 +135,7 @@ func _ready() -> void:
 			hud.add_feed("RACE: %d gates in volgorde" % level.race_gates.size())
 		else:
 			if level_def.get("survival", false):
-				swarm = SwarmGame.new()
+				swarm = SpaceGame.new() if level_def.get("space", false) else SwarmGame.new()
 				swarm.setup(self)
 				add_child(swarm)
 			else:
@@ -206,7 +206,10 @@ func _process(_delta: float) -> void:
 		_reset_to_checkpoint()
 	_reset_held = reset
 
-	if drone.global_position.y < -5.0 * level.s and not done:
+	var below := drone.global_position.y < -5.0 * level.s
+	if level.bando is SpaceMap:
+		below = (level.bando as SpaceMap).alt(drone.global_position) < -3.0 * level.s
+	if below and not done:
 		_reset_to_checkpoint()
 
 
@@ -493,6 +496,21 @@ func _build_environment() -> void:
 			sun.light_color = Color(1.0, 0.93, 0.8)
 			sun.light_energy = 1.9
 			sun.directional_shadow_max_distance = 140.0 * s
+	if tod == "space":
+		# Ruimte: zwart met sterren, nevel en een planeet; harde witte zon, geen mist.
+		var ssm := ShaderMaterial.new()
+		ssm.shader = load("res://shaders/space_sky.gdshader")
+		sky.sky_material = ssm
+		env.fog_enabled = false
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.45, 0.52, 0.7)
+		env.ambient_light_energy = 0.75
+		env.tonemap_exposure = 1.1
+		env.glow_hdr_threshold = 0.9
+		sun.rotation_degrees = Vector3(-35.0, 140.0, 0.0)
+		sun.light_color = Color(1.0, 0.97, 0.92)
+		sun.light_energy = 1.7
+		sun.directional_shadow_max_distance = 160.0 * s
 	# Global illumination: licht (ook van neon) kaatst door de wereld.
 	if GameState.gi_enabled:
 		env.sdfgi_enabled = true

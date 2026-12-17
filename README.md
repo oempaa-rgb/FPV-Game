@@ -43,7 +43,7 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 - **Bochten:** de levels zijn niet meer recht. Tussen de segmenten zitten bochten naar links en rechts (30°, 45°, 60° of een haakse bocht van 90°), krap of ruim. Op de buitenmuur wijzen neon-pijlen de bocht in, en in de helft van de bochten hangt een race-gate. Elk level heeft zijn eigen vaste route (4 tot 11 bochten; de Koortsdroom 34). Je oude ghost-runs van de levels tellen daardoor niet meer mee.
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
 
-## VRIJ VLIEGEN (bando, school, huiskamer, utopia, eiland)
+## VRIJ VLIEGEN (bando, school, huiskamer, utopia, eiland, zwerm, sterrenfort)
 Knop **🌍 VRIJ VLIEGEN** in het hoofdmenu. Geen timer, de accu raakt niet leeg, en niets telt mee voor het ontgrendelen. Per map kies je:
 - **▶ VRIJ VLIEGEN**: rondvliegen, tricks en gaps scoren, *spots* halen. **Esc** sluit de sessie af en bewaart je score op het scorebord.
 - **🏁 START RACE**: genummerde race-gates in volgorde (de volgende gate licht op, de daarna knippert zachtjes). De klok start bij gate 1. Je beste tijd wordt bewaard en je beste race vliegt de volgende keer als **ghost** mee.
@@ -79,7 +79,7 @@ Het eiland heeft een eigen tropische lucht overdag, en de videolink reikt er vee
 
 ## ZWERM: survival 🪲
 Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-drone. Je bent **piepklein** in een micro-wereld: grassprieten als bomen, kiezels als rotsen, paardenbloemen, klavers en gloeiende alien-kristallen. De wereld heeft **geen randen**: hij wordt om je heen opgebouwd terwijl je vliegt, en de insect-aliens komen van alle kanten op je af.
-- **Wapens vuren vanzelf.** Jij vliegt en mikt: de **Pulslaser** schiet recht vooruit waar je camera naar kijkt (met een beetje richthulp).
+- **Wapens vuren vanzelf.** Jij vliegt en mikt: de **Pulslaser** schiet op alles wat binnen het **richtvierkant** in het midden van je beeld valt (auto-aim). Staat er een vijand in het vierkant, dan kleuren de hoeken op en verschijnt er een ruitje met de afstand op je doelwit. Het vierkant wordt groter met de upgrade *optiek* en op Makkelijk.
 - **Vijanden over de grond:** mieren (springen op je af als je laag vliegt) en spuiters (blijven op afstand en spugen zuur in een boog). **Vanuit de lucht:** vliegen, wespen (hangen even stil en duiken dan op je af) en libellen (cirkelen en duiken).
 - **Spinnen:** de **springspin** sluipt in schokjes dichterbij, zakt even in elkaar (dat is je waarschuwing!) en springt je dan uit de lucht. De **webspin** blijft op afstand en schiet **webben** dwars door je vliegroute. Vlieg je erin, dan zit je even vast en kost het pantser. Webben kan je kapotschieten, opblazen of doorsnijden met de rotormessen.
 - Alle beestjes lopen met een echte **looppas**: insecten met de driepootgang (drie poten tegelijk), spinnen met vier tegelijk. Het lijf deint mee en het achterlijf zwiept.
@@ -91,6 +91,15 @@ Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-
 - **Tricks lonen:** elke trick geeft 2,5 s sneller vuren en wat extra energie.
 - Je **pantser** staat onderaan; botsen kost ook pantser. Rode pijltjes aan de rand laten zien waar insecten vlakbij zijn. Kies de moeilijkheid (Makkelijk / Normaal / Zwaar) op de kaart bij Vrij vliegen. Je record wordt bewaard.
 - **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map>` (opties `--swarmtime=60`, `--swarmdiff=0..2`, `--swarmboss`, `--swarmweap=smart,bombs`, `--swarmpick` voor screenshots van het upgrade-scherm, `--swarmkinds=jumper,weaver` voor alleen die beestjes, `--swarmchest` voor meteen een kist). Close-ups van de beestjes, webben, kisten en rupsen: `godot --path . -- --swarmzoo=<map>`.
+
+## STERRENFORT: survival in de ruimte 🛰
+Dezelfde survival als de Zwerm (wapens, upgrades, energie, kisten, munten), maar dan rond een **gigantisch, bolvormig ruimtestation**. Eigen ontwerp, geïnspireerd op de grote ruimte-sagafilms.
+- **De map is een bol.** De zwaartekracht trekt naar het midden, dus "omlaag" is overal de romp: je kan er helemaal omheen vliegen. Op de romp: panelen, groeven met lichtjes, torens met knipperlichten, een **geul** (trench) die helemaal rond loopt en een grote **lenskrater** met een rood gloeiende kern. Boven je: sterren, een nevel en een planeet.
+- **Geschutskoepels** duiken op uit de romp in de buurt en vuren dubbele groene lasers zodra je boven hun horizon komt. **Jagers** (met vleermuisvleugels) vliegen aanvalsrondes en komen ook in **eskaders** in formatie. **Bommenwerpers** cirkelen om je heen en schieten langzame plasmabollen.
+- **Bazen** (om en om, steeds sterker): de **Schaduw-ace** in een zwarte jager met rode lasers (ontwijkt als je hem raakt en roept escortes op) en de **Kruiser**, een groot schip met geschutstorens dat zelf jagers lanceert.
+- **Doelcomputer-OSD:** amber hoekframes, een horizon ten opzichte van de romp onder je, snelheid- en hoogteladders, je schild en energie. Het richtvierkant van de Pulslaser werkt hier net zo (rode hoeken bij een slot).
+- Vlieg je te ver weg of onder de romp, dan word je teruggezet. Let op: tricks worden herkend t.o.v. de wereld-as, dus aan de zijkant van de bol kunnen ze anders tellen.
+- **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map> --swarmmap=station` (zelfde opties als de Zwerm; `--gravtest` controleert de zwaartekracht). Close-ups van de schepen: `godot --path . -- --spacezoo=<map>`.
 
 ## BANDO: Verlaten Fabriek
 Open map, onderdeel van **VRIJ VLIEGEN** (zie hieronder). Geen timer, de accu raakt niet leeg. De map schaalt mee met je drone.
@@ -211,6 +220,8 @@ scripts/
                             SwarmUpgrades, SwarmHUD, SwarmIcons (pictogrammen), SwarmMeshes,
                             SwarmWebs (spinnenwebben), SwarmLoot (kisten, munten, rupsen),
                             SwarmMap (eindeloze micro-wereld)
+  space/                    Sterrenfort: SpaceGame (bol-survival, bouwt op SwarmGame), SpaceEnemy
+                            (koepels, jagers, bommenwerpers, bazen), SpaceMeshes, SpaceMap (de bol)
   gameplay/object_tricks.gd trick-borden, ladders, paal-tricks
   gameplay/trick_zone.gd    zones bij borden/palen/ramen
   gameplay/race_gate.gd     genummerde race-gates

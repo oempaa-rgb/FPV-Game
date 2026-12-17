@@ -54,6 +54,8 @@ var seed_f := 0.0
 var anim := 0.0
 var flash := 0.0
 var blade_cd := 0.0
+## Staat vast (geschutskoepel): wordt niet weggeduwd door andere vijanden
+var anchored := false
 var _yaw := 0.0
 var _pitch := 0.0
 
@@ -152,7 +154,7 @@ func update(dt: float, g: SwarmGame) -> void:
 		"weaver":
 			_weaver(dt, g, dp, flat, fdist)
 	if air:
-		position.y = maxf(position.y, 0.4 * s * size)
+		position = g.keep_above(position, 0.4 * s * size)
 	_orient(dt)
 	if position.distance_squared_to(g.cam_pos) < 3600.0 * s * s or boss:
 		_animate(dt)

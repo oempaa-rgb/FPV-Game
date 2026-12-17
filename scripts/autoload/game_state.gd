@@ -32,6 +32,8 @@ var lore_voice: bool = true
 ## Zwerm-survival: gekozen moeilijkheid (0 makkelijk, 1 normaal, 2 zwaar) en beste run.
 var swarm_difficulty: int = 1
 var swarm_best: Dictionary = {}
+## Ruimtestation-survival: beste run.
+var space_best: Dictionary = {}
 ## OSD-stijl in beeld: "betaflight", "minimal", "dji", "race".
 var osd_preset: String = "betaflight"
 ## Videoverbinding: "hd" (digitaal, strak beeld) of "analog" (ruis en breakup bij slecht signaal).
@@ -242,6 +244,7 @@ func save_game() -> void:
 	cfg.set_value("settings", "lore_voice", lore_voice)
 	cfg.set_value("settings", "swarm_difficulty", swarm_difficulty)
 	cfg.set_value("progress", "swarm_best", swarm_best)
+	cfg.set_value("progress", "space_best", space_best)
 	cfg.set_value("settings", "osd_preset", osd_preset)
 	cfg.set_value("settings", "video_link", video_link)
 	cfg.set_value("settings", "ghost_enabled", ghost_enabled)
@@ -276,6 +279,7 @@ func load_game() -> bool:
 	lore_voice = cfg.get_value("settings", "lore_voice", true)
 	swarm_difficulty = cfg.get_value("settings", "swarm_difficulty", 1)
 	swarm_best = cfg.get_value("progress", "swarm_best", {})
+	space_best = cfg.get_value("progress", "space_best", {})
 	osd_preset = cfg.get_value("settings", "osd_preset", "betaflight")
 	video_link = cfg.get_value("settings", "video_link", "hd")
 	ghost_enabled = cfg.get_value("settings", "ghost_enabled", true)

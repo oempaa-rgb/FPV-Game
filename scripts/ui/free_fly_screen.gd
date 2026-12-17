@@ -100,7 +100,7 @@ func _card(m: Dictionary) -> Control:
 func _survival_card(m: Dictionary, pc: Control, vb: VBoxContainer) -> Control:
 	# De regel met spots/race-record past hier niet: vervangen door het zwerm-record.
 	vb.get_child(vb.get_child_count() - 1).queue_free()
-	var sb: Dictionary = GameState.swarm_best
+	var sb: Dictionary = GameState.space_best if m.get("space", false) else GameState.swarm_best
 	vb.add_child(UI.label("record: golf %d · %s · %d kills" % [int(sb.get("wave", 0)), UI.format_time(float(sb.get("time", 0.0))),
 		int(sb.get("kills", 0))] if not sb.is_empty() else "nog geen record", 13, UI.DIM))
 	var row := UI.hbox(10)

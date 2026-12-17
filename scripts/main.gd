@@ -27,6 +27,8 @@ func _ready() -> void:
 			GameState.day_mode = true
 		if a.begins_with("--shotosd="):
 			_osd_shots.call_deferred(a.trim_prefix("--shotosd="))
+		if a.begins_with("--spacezoo="):
+			_space_zoo.call_deferred(a.trim_prefix("--spacezoo="))
 		if a.begins_with("--swarmzoo="):
 			_swarm_zoo.call_deferred(a.trim_prefix("--swarmzoo="))
 		if a.begins_with("--swarmtest="):
@@ -622,6 +624,55 @@ func _jungle_test(dir: String) -> void:
 
 
 ## Zwerm-dierentuin: close-ups van de beestjes (looppas), webben, kisten en rupsen.
+## Close-ups van de ruimteschepen en de koepel (test): elk model voor de camera, stilstaand.
+func _space_zoo(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	start_level("station")
+	var session := _current as FlightSession
+	var g := session.swarm
+	var s := session.level.s
+	var sm := session.level.bando as SpaceMap
+	var dr := session.drone
+	dr.freeze = true
+	dr.armed = true
+	g.over = true
+	await tree.create_timer(1.0).timeout
+	var u := Vector3.UP
+	var shots := [["fighter", 3.5, 1.4], ["bomber", 4.5, 1.6], ["ace", 5.0, 1.8], ["cruiser", 42.0, 12.0], ["turret", 8.0, 6.0]]
+	for sh: Array in shots:
+		var k: String = sh[0]
+		var d: float = sh[1]
+		var at := Vector3(0, 5.0, -20.0) * s if k != "turret" else Vector3(2.0, 0, -12.0) * s
+		var e := g.spawn_space(k, at)
+		e.position = at if k != "turret" else g.ground_point(at)
+		(e as SpaceEnemy)._fwd = Vector3(1, 0, 0.4).normalized()
+		for i in 90:
+			await tree.process_frame
+			e.update(get_process_delta_time(), g)
+			if k != "turret":
+				e.position = at
+		var cam := e.position + Vector3(-0.6, 0.35, 0.8).normalized() * d * s + u * float(sh[2]) * 0.2 * s
+		var xf := Transform3D(Basis.IDENTITY, cam).looking_at(e.position, u)
+		var tilt := deg_to_rad(float(dr.camera.rotation_degrees.x))
+		dr.global_transform = Transform3D(xf.basis * Basis(Vector3.RIGHT, -tilt), cam)
+		for i in 4:
+			await tree.process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, k])
+		g.enemies.erase(e)
+		e.queue_free()
+	# Overzicht: de bol van ver weg
+	var far := sm.C + Vector3(0.5, 0.6, 0.62).normalized() * sm.R * 2.6
+	var fx := Transform3D(Basis.IDENTITY, far).looking_at(sm.C, Vector3.UP)
+	dr.global_transform = Transform3D(fx.basis * Basis(Vector3.RIGHT, -deg_to_rad(float(dr.camera.rotation_degrees.x))), far)
+	for i in 6:
+		await tree.process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/overview.png" % dir)
+	tree.quit()
+
+
 func _swarm_zoo(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var tree := get_tree()
@@ -767,7 +818,7 @@ func _swarm_zoo(dir: String) -> void:
 
 
 ## Zwerm-test: drone hangt stil en draait rond, upgrades worden automatisch gekozen.
-## --swarmtest=<map> [--swarmtime=60] [--swarmdiff=1] [--swarmboss] [--swarmweap=smart,bombs,...] [--swarmpick] [--swarmkinds=jumper,weaver] [--swarmchest]
+## --swarmtest=<map> [--swarmmap=station] [--gravtest] [--swarmtime=60] [--swarmdiff=1] [--swarmboss] [--swarmweap=smart,bombs,...] [--swarmpick] [--swarmkinds=jumper,weaver] [--swarmchest]
 func _swarm_test(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var tree := get_tree()
@@ -780,10 +831,27 @@ func _swarm_test(dir: String) -> void:
 			GameState.swarm_difficulty = int(a.trim_prefix("--swarmdiff="))
 		if a == "--noshots":
 			shots = false
-	start_level("swarm")
+	var map_id := "swarm"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--swarmmap="):
+			map_id = a.trim_prefix("--swarmmap=")
+	start_level(map_id)
 	var session := _current as FlightSession
 	var g := session.swarm
 	var s := session.level.s
+	if OS.get_cmdline_user_args().has("--gravtest") and session.level.bando is SpaceMap:
+		# Zwaartekracht-check: drone opzij van de bol loslaten; hij moet naar het midden vallen.
+		var sm := session.level.bando as SpaceMap
+		var dirv := Vector3(1, 0.2, 0).normalized()
+		session.drone.global_position = sm.C + dirv * (sm.R + 12.0 * s)
+		session.drone.linear_velocity = Vector3.ZERO
+		var a0 := sm.alt(session.drone.global_position)
+		for i in 60:
+			await tree.physics_frame
+		var a1 := sm.alt(session.drone.global_position)
+		print("GRAVTEST hoogte %.2f -> %.2f (moet dalen), zwaartekracht %s, frozen %s" % [a0 / s, a1 / s, session.drone.get_gravity(), session.drone.freeze])
+		tree.quit()
+		return
 	var pick_shots := OS.get_cmdline_user_args().has("--swarmpick")
 	g.auto_pick = not pick_shots
 	for a in OS.get_cmdline_user_args():
@@ -818,7 +886,8 @@ func _swarm_test(dir: String) -> void:
 		t += dt
 		frames += 1
 		var yaw := t * 0.6
-		session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-8.0), yaw, 0)), Vector3(sin(t * 0.2) * 6.0, 2.5 + sin(t * 0.5), cos(t * 0.2) * 6.0) * s)
+		var ht := 2.5 if map_id == "swarm" else 7.0
+		session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-8.0), yaw, 0)), Vector3(sin(t * 0.2) * 6.0, ht + sin(t * 0.5), cos(t * 0.2) * 6.0) * s)
 		hp_min = minf(hp_min, g.hp)
 		if t >= next_print:
 			next_print += 5.0
