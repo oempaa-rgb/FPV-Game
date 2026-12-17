@@ -27,7 +27,11 @@ var _vp: SubViewport
 var _holder: Node3D
 var _body: Node3D
 var _head: Node3D
-var _jaw: Node3D
+## Het hoofd bestaat uit twee delen: de bovenkant (_top, scharniert achteraan) gaat op en neer
+## tijdens het praten. _up hangt in _top en gebruikt gewone hoofd-coördinaten.
+var _top: Node3D
+var _up: Node3D
+var _pivot := Vector3.ZERO
 var _arm: Node3D
 var _elbow: Node3D
 var _eyes: Array[Node3D] = []
@@ -39,7 +43,6 @@ var _gesture_timer := 0.0
 var _blink := 0.0
 var _next_blink := 2.0
 var _rebuild := true
-var _jaw_rest := Vector3.ZERO
 var _head_rest := Vector3.ZERO
 
 const SKIN := Color(0.93, 0.76, 0.62)
@@ -134,12 +137,12 @@ func _process(d: float) -> void:
 	for e in _eyes:
 		if is_instance_valid(e):
 			e.scale.y = lid
-	# Kaak: getrapt open/dicht zoals een 8-bit mondje, alleen tijdens praten
-	if _jaw:
-		var steps := floorf(_t * 11.0)
+	# Praten: de bovenkant van het hoofd klapt getrapt (8-bit) omhoog en weer dicht
+	if _top:
+		var steps := floorf(_t * 10.0)
 		var open := absf(sin(steps * 1.7)) * _talk_amt
-		_jaw.position = _jaw_rest + Vector3(0, -0.1 * open, 0.02 * open)
-		_jaw.rotation.x = 0.25 * open
+		_top.position = _pivot + Vector3(0, 0.12 * open, 0)
+		_top.rotation.x = -0.32 * open
 	# Gebaren: tijdens praten af en toe de hand omhoog
 	_gesture_timer -= d
 	if _gesture_timer <= 0.0:
@@ -311,23 +314,36 @@ func _nose(p: Node3D, top: float, tip: float, z: float, w: float, m: Material, b
 		_ball(p, Vector3(s * w * 0.42, tip + 0.0, z + w * 1.3), w * 0.16, ink, Vector3(1, 0.6, 0.5), 6, 3)
 
 
-## Volle lippen: bovenlip met een boogje (twee bolletjes), donkere mond, twee voortanden.
-## De onderlip hangt aan een kaak-knoop die open en dicht gaat. Geeft de kaak terug.
-func _lips(p: Node3D, y: float, z: float, w: float, col: Color, teeth := true) -> Node3D:
-	var lip := _m(col, 0.4)
-	for s in [-1.0, 1.0]:
-		_ball(p, Vector3(s * w * 0.27, y + 0.01, z), w * 0.32, lip, Vector3(1.6, 0.55, 0.6), 8, 4).rotation_degrees.z = s * -8
-	_box(p, Vector3(0, y - w * 0.18, z - 0.03), Vector3(w * 1.25, w * 0.3, 0.05), _m(Color(0.12, 0.03, 0.04), 0.8, 0.0, 0.0, false))
-	if teeth:
-		for s in [-1.0, 1.0]:
-			_box(p, Vector3(s * w * 0.08, y - w * 0.1, z + 0.0), Vector3(w * 0.14, w * 0.17, 0.04), _m(Color(0.97, 0.95, 0.88), 0.3, 0.0, 0.0, false))
-	var jaw := Node3D.new()
-	jaw.position = Vector3(0, y - w * 0.3, z)
-	p.add_child(jaw)
-	_ball(jaw, Vector3.ZERO, w * 0.42, lip, Vector3(1.55, 0.5, 0.55), 8, 4)
-	# kuiltje onder de lip, zoals in de tekeningen
-	_box(jaw, Vector3(0, -w * 0.32, -0.02), Vector3(w * 0.12, w * 0.12, 0.04), _m(INK, 0.6, 0.0, 0.0, false), Vector3(0, 0, 45))
-	return jaw
+## Hoofd in twee delen, gesneden op mondhoogte ys: de onderkant blijft staan, de bovenkant
+## (in _up) gaat op en neer. Op het snijvlak zit een donkere binnenkant.
+## rb/rt = straal onder/boven, seg 4 + blok = blokhoofd (afgeknotte piramide).
+func _split(rb: float, rt: float, y0: float, y1: float, ys: float, depth: float, m: Material, seg := 4, block := true) -> void:
+	var rs: float = lerpf(rb, rt, (ys - y0) / (y1 - y0))
+	var rot := Vector3(0, 45, 0) if block else Vector3.ZERO
+	var dark := _m(Color(0.2, 0.03, 0.04), 0.9, 0.0, 0.0, false)
+	for part in 2:
+		var hold := Node3D.new()
+		hold.scale = Vector3(1, 1, depth)
+		(_head if part == 0 else _up).add_child(hold)
+		var cm := CylinderMesh.new()
+		cm.radial_segments = seg
+		cm.rings = 1
+		cm.material = m
+		if part == 0:
+			cm.bottom_radius = rb
+			cm.top_radius = rs
+			cm.height = ys - y0
+			cm.cap_top = false
+			_add(hold, cm, Vector3(0, (y0 + ys) * 0.5, 0), rot)
+		else:
+			cm.bottom_radius = rs
+			cm.top_radius = rt
+			cm.height = y1 - ys
+			cm.cap_bottom = false
+			_add(hold, cm, Vector3(0, (ys + y1) * 0.5, 0), rot)
+		_tube(hold, Vector3(0, ys + (-0.012 if part == 0 else 0.012), 0), rs * 0.97, 0.02, dark, rot, -1.0, seg)
+	var back := rs * depth * (0.7071 if block else 1.0)
+	_pivot = Vector3(0, ys, -back)
 
 
 ## Puntig elfenoor dat schuin omhoog en opzij steekt, met een donkerdere binnenkant.
@@ -360,9 +376,11 @@ func _dots(p: Node3D, pts: Array, z: float, r := 0.02) -> void:
 
 ## Hoofd als afgeknotte piramide: breder onder dan boven, zoals de blokhoofden in de schetsen.
 func _block_head(p: Node3D, pos: Vector3, bottom: float, top: float, h: float, depth: float, m: Material) -> MeshInstance3D:
-	var mi := _tube(p, pos, bottom / 0.7071, h, m, Vector3(0, 45, 0), top / 0.7071, 4)
-	mi.scale = Vector3(1, 1, depth)
-	return mi
+	var hold := Node3D.new()
+	hold.position = pos
+	hold.scale = Vector3(1, 1, depth)
+	p.add_child(hold)
+	return _tube(hold, Vector3.ZERO, bottom / 0.7071, h, m, Vector3(0, 45, 0), top / 0.7071, 4)
 
 
 ## Bovenlijf in een jas: romp, schouders, hals, kraag, revers en twee armen; één arm gebaart.
@@ -420,7 +438,6 @@ func _headset(parent: Node3D, half_w: float, y: float, z := 0.0, col := Color(0.
 	_ball(parent, Vector3(half_w * 0.55, y - 0.36, z + 0.55), 0.05, _m(Color(0.1, 0.1, 0.1), 0.8))
 
 
-# ------------------------------------------------------------------ personages
 
 func _build() -> void:
 	_rebuild = false
@@ -429,27 +446,34 @@ func _build() -> void:
 	for ch in _holder.get_children():
 		ch.queue_free()
 	_eyes.clear()
-	_jaw = null
 	_arm = null
 	_elbow = null
 	_body = Node3D.new()
 	_holder.add_child(_body)
 	_head = Node3D.new()
 	_body.add_child(_head)
+	_top = Node3D.new()
+	_head.add_child(_top)
+	_up = Node3D.new()
+	_top.add_child(_up)
+	_pivot = Vector3.ZERO
 	match who:
 		"thomas": _thomas()
 		"brannock": _brannock()
 		"kit": _kit()
 		"vorn": _vorn()
 		_: _reyes()
-	if _jaw:
-		_jaw_rest = _jaw.position
+	_top.position = _pivot
+	_up.position = -_pivot
 	_head_rest = _head.position
 
 
-# Thomas (schets 1, linksboven): blokhoofd, slordige pony, vier ronde ogen (twee groot, twee
-# klein ernaast), boze zwarte wenkbrauwen, lange neus, volle lippen, elfenoren en sproeten.
-# Blauw vliegpak met oranje kraag, harnasriemen en een vliegbril op zijn haar.
+# ------------------------------------------------------------------ personages
+# Geen monden: het hoofd is in twee delen gesneden en de bovenkant gaat op en neer als ze praten.
+
+# Thomas (schets 1, linksboven): blokhoofd met blond krullend haar, vier ronde ogen (twee groot,
+# twee klein ernaast), boze zwarte wenkbrauwen, een lange neus, elfenoren en sproeten.
+# Blauw vliegpak met oranje kraag en harnasriemen.
 func _thomas() -> void:
 	_torso({jacket = Color(0.22, 0.42, 0.62), trim = Color(1.0, 0.56, 0.16), shirt = Color(0.9, 0.9, 0.88),
 		glove = Color(0.2, 0.2, 0.22), w = 0.78})
@@ -460,44 +484,51 @@ func _thomas() -> void:
 	_box(b, Vector3(0, -1.62, 0.7), Vector3(0.95, 0.1, 0.05), strap)
 	_box(b, Vector3(0, -1.62, 0.73), Vector3(0.18, 0.16, 0.04), _m(Color(0.8, 0.82, 0.85), 0.3, 0.8))
 	_tube(b, Vector3(-0.55, -1.2, 0.58), 0.13, 0.03, _m(Color(0.1, 0.15, 0.3)), Vector3(80, 0, 0), -1.0, 10)
-	var h := _head
-	h.position = Vector3(0, 0.02, 0)
+	_head.position = Vector3(0, 0.0, 0)
+	var u := _up
 	var skin := _m(SKIN)
-	var hair := _m(Color(0.3, 0.19, 0.12), 0.8)
 	var fz := func(y: float) -> float: return 0.9 * (0.5 - 0.08 * (y + 0.6) / 1.2)
-	_block_head(h, Vector3.ZERO, 0.5, 0.42, 1.2, 0.9, skin)
-	# haar: kap, slordige pony van lokken en plukken langs de zijkant
-	_block_head(h, Vector3(0, 0.55, -0.03), 0.47, 0.34, 0.32, 0.98, hair)
-	var lens := [0.3, 0.38, 0.26, 0.4, 0.3, 0.36, 0.28]
-	for i in 7:
-		var x := -0.39 + i * 0.13
-		_wedge(h, Vector3(x, 0.46 - float(lens[i]) * 0.4, fz.call(0.4) + 0.03), Vector3(0.17, lens[i], 0.1), hair, Vector3(0, 0, 180 + (i - 3) * 6))
+	_split(0.5 / 0.7071, 0.42 / 0.7071, -0.6, 0.6, -0.24, 0.9, skin)
+	# blonde krullen: een bol van losse krulletjes over de kruin, achter en langs de zijkant,
+	# en een rij krullen als pony boven de ogen
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var blond := [_m(Color(0.98, 0.82, 0.4), 0.7), _m(Color(0.92, 0.72, 0.3), 0.7), _m(Color(1.0, 0.9, 0.55), 0.7)]
+	for i in 46:
+		var th := rng.randf() * TAU
+		var ph := rng.randf_range(-0.25, 1.35)
+		var dir := Vector3(sin(th) * cos(ph), sin(ph), cos(th) * cos(ph))
+		# niet voor het gezicht
+		if dir.z > 0.55 and dir.y < 0.45:
+			continue
+		var pos := Vector3(dir.x * 0.56, 0.34 + dir.y * 0.42, dir.z * 0.5)
+		_ball(u, pos, rng.randf_range(0.11, 0.16), blond[i % 3], Vector3.ONE, 7, 5)
+	for i in 8:
+		var x := -0.42 + i * 0.12
+		var pos := Vector3(x, 0.42 + rng.randf_range(-0.03, 0.03), fz.call(0.42) + 0.02)
+		_ball(u, pos, 0.1, blond[i % 3], Vector3.ONE, 7, 5)
+		if i % 2 == 0:
+			_ring(u, pos + Vector3(0, -0.05, 0.08), 0.06, 0.025, blond[(i + 1) % 3], Vector3(90, 0, 0))
 	for s in [-1.0, 1.0]:
-		_wedge(h, Vector3(s * 0.45, 0.12, 0.05), Vector3(0.16, 0.6, 0.5), hair, Vector3(0, 0, 180 + s * 8))
-	_box(h, Vector3(0, 0.1, -0.42), Vector3(0.95, 0.9, 0.12), hair)
-	# vliegbril op het haar
-	var strapm := _m(Color(0.25, 0.2, 0.15), 0.7)
-	_box(h, Vector3(0, 0.52, 0.0), Vector3(1.02, 0.08, 0.86), strapm)
+		for k in 3:
+			_ball(u, Vector3(s * 0.52, 0.2 - k * 0.14, -0.05 - k * 0.04), 0.12, blond[k], Vector3.ONE, 7, 5)
+	# oren, ogen, wenkbrauwen, neus, sproeten
 	for s in [-1.0, 1.0]:
-		_ring(h, Vector3(s * 0.15, 0.55, fz.call(0.55) + 0.06), 0.1, 0.035, _m(Color(0.6, 0.62, 0.65), 0.3, 0.8), Vector3(90, 0, 0))
-		_ball(h, Vector3(s * 0.15, 0.55, fz.call(0.55) + 0.06), 0.085, _m(Color(0.3, 0.85, 1.0), 0.1, 0.0, 0.8, false), Vector3(1, 1, 0.35), 8, 3)
-	# oren, ogen, wenkbrauwen
-	for s in [-1.0, 1.0]:
-		_elf_ear(h, Vector3(s * 0.46, 0.02, 0), s, 0.42, skin, Color(0.85, 0.55, 0.5))
-		_eye(h, Vector3(s * 0.16, 0.12, fz.call(0.12) + 0.02), 0.115, Vector2(s * -0.2, 0.1))
-		_eye(h, Vector3(s * 0.34, 0.0, fz.call(0.0) + 0.01), 0.075, Vector2(s * 0.3, 0.0))
-		_brow(h, Vector3(s * 0.17, 0.28, fz.call(0.28) + 0.03), 0.22, s * 16)
-	_nose(h, 0.26, -0.13, fz.call(0.05) - 0.02, 0.09, skin, 0.065)
-	_jaw = _lips(h, -0.3, fz.call(-0.3) + 0.03, 0.27, Color(0.82, 0.42, 0.4))
-	_dots(h, [Vector2(-0.3, -0.12), Vector2(-0.24, -0.17), Vector2(-0.34, -0.18), Vector2(0.3, -0.12), Vector2(0.24, -0.17), Vector2(0.34, -0.18)], fz.call(-0.15) + 0.01)
+		_elf_ear(u, Vector3(s * 0.47, 0.0, 0.05), s, 0.42, skin, Color(0.85, 0.55, 0.5))
+		_eye(u, Vector3(s * 0.16, 0.12, fz.call(0.12) + 0.02), 0.115, Vector2(s * -0.2, 0.1))
+		_eye(u, Vector3(s * 0.34, 0.0, fz.call(0.0) + 0.01), 0.075, Vector2(s * 0.3, 0.0))
+		_brow(u, Vector3(s * 0.17, 0.28, fz.call(0.28) + 0.03), 0.22, s * 16)
+	_nose(u, 0.26, -0.1, fz.call(0.05) - 0.02, 0.09, skin, 0.065)
+	_dots(u, [Vector2(-0.3, -0.1), Vector2(-0.24, -0.15), Vector2(-0.34, -0.16), Vector2(0.3, -0.1), Vector2(0.24, -0.15), Vector2(0.34, -0.16)], fz.call(-0.13) + 0.01)
 
 
-# Commandant Reyes (schets 6): smal blokgezicht in een gordijn van lang steil haar met een
-# scheiding en een pony met een inkeping, twee grote en twee kleine ogen, een lange
-# driehoeksneus met een donkere punt en brede lippen. Marineblauwe jas met epauletten.
+# Commandant Reyes (schets 6): smal blokgezicht met rode huid in een gordijn van lang steil groen
+# haar met een scheiding en een pony met een inkeping, twee grote en twee kleine ogen en een lange
+# driehoeksneus met een donkere punt. Marineblauwe jas met epauletten.
 func _reyes() -> void:
+	var skin_c := Color(0.8, 0.24, 0.2)
 	_torso({jacket = Color(0.14, 0.18, 0.3), trim = Color(0.2, 0.25, 0.4), shirt = Color(0.92, 0.92, 0.9),
-		glove = Color(0.92, 0.92, 0.9), w = 0.74, skin = Color(0.8, 0.6, 0.47)})
+		glove = Color(0.92, 0.92, 0.9), w = 0.74, skin = skin_c})
 	var b := _body
 	var gold := _m(Color(1.0, 0.72, 0.28), 0.3, 0.7, 0.3)
 	for s in [-1.0, 1.0]:
@@ -505,37 +536,37 @@ func _reyes() -> void:
 	for i in 3:
 		_box(b, Vector3(0.38 + i * 0.09, -1.18, 0.62), Vector3(0.06, 0.14, 0.02), gold)
 		_ball(b, Vector3(0, -1.4 - i * 0.2, 0.68), 0.04, gold, Vector3(1, 1, 0.5), 6, 3)
-	var h := _head
-	h.position = Vector3(0, 0.06, 0)
-	var skin := _m(Color(0.8, 0.6, 0.47))
-	var hair := _m(Color(0.12, 0.09, 0.09), 0.75)
-	var strand := _m(Color(0.04, 0.03, 0.03), 0.8, 0.0, 0.0, false)
+	_head.position = Vector3(0, 0.06, 0)
+	var u := _up
+	var skin := _m(skin_c)
+	var hair := _m(Color(0.22, 0.7, 0.32), 0.7)
+	var strand := _m(Color(0.06, 0.3, 0.12), 0.8, 0.0, 0.0, false)
 	var fz := 0.38
-	_block_head(h, Vector3.ZERO, 0.4, 0.4, 1.25, 0.95, skin)
+	_split(0.4 / 0.7071, 0.4 / 0.7071, -0.625, 0.625, -0.26, 0.95, skin)
 	# haar: kap met scheiding, pony met een V-inkeping, gordijnen tot onder de kin, achterkant
 	for s in [-1.0, 1.0]:
-		_box(h, Vector3(s * 0.25, 0.68, 0), Vector3(0.52, 0.2, 0.95), hair, Vector3(0, 0, s * -10))
-		_box(h, Vector3(s * 0.2, 0.47, fz + 0.04), Vector3(0.36, 0.24, 0.08), hair)
-		var cur := _box(h, Vector3(s * 0.52, -0.25, 0.04), Vector3(0.22, 1.75, 0.92), hair, Vector3(0, 0, s * 4))
+		_box(u, Vector3(s * 0.25, 0.68, 0), Vector3(0.52, 0.2, 0.95), hair, Vector3(0, 0, s * -10))
+		_box(u, Vector3(s * 0.2, 0.47, fz + 0.04), Vector3(0.36, 0.24, 0.08), hair)
+		var cur := _box(u, Vector3(s * 0.52, -0.25, 0.04), Vector3(0.22, 1.75, 0.92), hair, Vector3(0, 0, s * 4))
 		for k in 2:
 			_box(cur, Vector3(-s * 0.02 + (k - 0.5) * 0.08, -0.1, 0.47), Vector3(0.015, 1.4, 0.02), strand)
-	_wedge(h, Vector3(0, 0.38, fz + 0.06), Vector3(0.1, 0.16, 0.06), skin)
-	_box(h, Vector3(0, -0.2, -0.47), Vector3(1.28, 1.75, 0.14), hair)
+	_wedge(u, Vector3(0, 0.38, fz + 0.06), Vector3(0.1, 0.16, 0.06), skin)
+	_box(u, Vector3(0, -0.2, -0.47), Vector3(1.28, 1.75, 0.14), hair)
 	for s in [-1.0, 1.0]:
-		_eye(h, Vector3(s * 0.15, 0.19, fz + 0.02), 0.125, Vector2(0.0, 0.0))
-		_eye(h, Vector3(s * 0.31, 0.06, fz + 0.05), 0.075, Vector2(s * 0.3, 0.2))
-		_brow(h, Vector3(s * 0.15, 0.36, fz + 0.03), 0.12, s * 8, 0.3)
-		_box(h, Vector3(s * 0.2, -0.36, fz + 0.01), Vector3(0.02, 0.09, 0.03), strand, Vector3(0, 0, s * 30))
-	_nose(h, 0.38, -0.14, fz - 0.02, 0.1, skin, 0.0, true)
-	_jaw = _lips(h, -0.32, fz + 0.04, 0.3, Color(0.78, 0.3, 0.32), false)
-	_tube(h, Vector3(0.0, -0.62, 0.0), 0.04, 0.02, strand)
+		_eye(u, Vector3(s * 0.15, 0.19, fz + 0.02), 0.125, Vector2(0.0, 0.0))
+		_eye(u, Vector3(s * 0.31, 0.06, fz + 0.05), 0.075, Vector2(s * 0.3, 0.2))
+		_brow(u, Vector3(s * 0.15, 0.36, fz + 0.03), 0.12, s * 8, 0.3)
+	_nose(u, 0.38, -0.14, fz - 0.02, 0.1, skin, 0.0, true)
+	_tube(_head, Vector3(0.0, -0.6, fz * 0.9), 0.03, 0.02, strand, Vector3(90, 0, 0))
 
 
 # Sergeant Brannock (schets 11): klokvormig hoofd met een plukje, één heel boze wenkbrauw,
-# ronde ogen, een eendensnavel met lippen en stoppelpuntjes. Groen veldvest met zakken.
+# ronde ogen, een eendensnavel (boven- en ondersnavel horen bij de twee helften) en stoppels.
+# Groen veldvest met zakken.
 func _brannock() -> void:
+	var skin_c := Color(0.7, 0.75, 0.62)
 	_torso({jacket = Color(0.28, 0.36, 0.22), trim = Color(0.2, 0.26, 0.16), shirt = Color(0.45, 0.42, 0.32),
-		glove = Color(0.25, 0.18, 0.12), w = 0.92, collar = false, skin = Color(0.7, 0.75, 0.62)})
+		glove = Color(0.25, 0.18, 0.12), w = 0.92, collar = false, skin = skin_c})
 	var b := _body
 	var pouch := _m(Color(0.22, 0.28, 0.17), 0.8)
 	for s in [-1.0, 1.0]:
@@ -544,55 +575,54 @@ func _brannock() -> void:
 	_box(b, Vector3(0, -1.12, 0.53), Vector3(0.1, 0.15, 0.02), _m(Color(0.8, 0.8, 0.82), 0.3, 0.9), Vector3(0, 0, 8))
 	for i in 3:
 		_wedge(b, Vector3(-0.98, -1.15 - i * 0.09, 0.15), Vector3(0.2, 0.08, 0.06), _m(Color(1, 0.8, 0.3), 0.4, 0.3, 0.3), Vector3(0, -60, 180))
-	var h := _head
-	h.position = Vector3(0, 0.02, 0)
-	var skin := _m(Color(0.7, 0.75, 0.62))
-	_tube(h, Vector3(0, -0.08, 0), 0.6, 1.05, skin, Vector3.ZERO, 0.52, 8).scale = Vector3(1, 1, 0.85)
-	_dome(h, Vector3(0, 0.44, 0), 0.52, skin, Vector3(1, 0.65, 0.85))
-	# plukje linksboven, zoals in de schets
+	_head.position = Vector3(0, 0.02, 0)
+	var u := _up
+	var skin := _m(skin_c)
+	_split(0.6, 0.52, -0.6, 0.45, -0.2, 0.85, skin, 8, false)
+	_dome(u, Vector3(0, 0.45, 0), 0.52, skin, Vector3(1, 0.65, 0.85))
 	for i in 3:
-		_wedge(h, Vector3(-0.38 + i * 0.1, 0.72 - i * 0.04, 0.05), Vector3(0.14, 0.22, 0.2), skin, Vector3(0, 0, 25 - i * 10))
+		_wedge(u, Vector3(-0.38 + i * 0.1, 0.72 - i * 0.04, 0.05), Vector3(0.14, 0.22, 0.2), skin, Vector3(0, 0, 25 - i * 10))
 	var fz := 0.47
-	_eye(h, Vector3(-0.17, 0.12, fz), 0.12, Vector2(0.25, 0.0))
-	_eye(h, Vector3(0.17, 0.12, fz), 0.13, Vector2(-0.25, 0.0))
-	_brow(h, Vector3(-0.17, 0.29, fz + 0.03), 0.18, -12, 0.35)
-	_brow(h, Vector3(0.19, 0.32, fz + 0.03), 0.28, 28, 0.42)
-	var beak := _m(Color(1.0, 0.64, 0.22), 0.45)
-	_ball(h, Vector3(0, -0.12, fz + 0.12), 0.14, beak, Vector3(1.5, 0.55, 1.3), 10, 5)
-	_box(h, Vector3(0, -0.11, fz + 0.27), Vector3(0.18, 0.015, 0.02), _m(INK, 0.6, 0.0, 0.0, false))
-	_dots(h, [Vector2(-0.05, -0.06), Vector2(0.05, -0.06)], fz + 0.24, 0.018)
-	_box(h, Vector3(0, -0.2, fz + 0.06), Vector3(0.3, 0.06, 0.12), _m(Color(0.2, 0.05, 0.05), 0.8, 0.0, 0.0, false))
-	_jaw = Node3D.new()
-	_jaw.position = Vector3(0, -0.24, fz + 0.1)
-	h.add_child(_jaw)
-	_ball(_jaw, Vector3.ZERO, 0.13, _m(Color(0.92, 0.52, 0.16), 0.45), Vector3(1.35, 0.45, 1.1), 10, 5)
-	_dots(h, [Vector2(-0.33, -0.06), Vector2(-0.28, -0.13), Vector2(-0.37, -0.15), Vector2(-0.3, -0.22),
-		Vector2(0.32, -0.08), Vector2(0.28, -0.16), Vector2(0.36, -0.17), Vector2(-0.08, -0.38), Vector2(0.06, -0.4)], fz + 0.0)
+	_eye(u, Vector3(-0.17, 0.12, fz), 0.12, Vector2(0.25, 0.0))
+	_eye(u, Vector3(0.17, 0.12, fz), 0.13, Vector2(-0.25, 0.0))
+	_brow(u, Vector3(-0.17, 0.29, fz + 0.03), 0.18, -12, 0.35)
+	_brow(u, Vector3(0.19, 0.32, fz + 0.03), 0.28, 28, 0.42)
+	# snavel: bovenste helft aan de bovenkant, onderste aan de onderkant
+	_dome(u, Vector3(0, -0.2, fz + 0.08), 0.15, _m(Color(1.0, 0.64, 0.22), 0.45), Vector3(1.5, 0.9, 1.4))
+	_dots(u, [Vector2(-0.05, -0.12), Vector2(0.05, -0.12)], fz + 0.27, 0.018)
+	_dome(_head, Vector3(0, -0.2, fz + 0.08), 0.14, _m(Color(0.92, 0.52, 0.16), 0.45), Vector3(1.45, 0.6, 1.3), Vector3(180, 0, 0))
+	_dots(u, [Vector2(-0.33, -0.06), Vector2(-0.28, -0.13), Vector2(-0.37, -0.15), Vector2(0.32, -0.08), Vector2(0.28, -0.16), Vector2(0.36, -0.17)], fz)
+	_dots(_head, [Vector2(-0.3, -0.26), Vector2(0.31, -0.27), Vector2(-0.08, -0.38), Vector2(0.06, -0.4)], fz)
 
 
-# Kit (schets 7): een mollige ster met ronde punten, ogen met wimpers, sproetjes en een klein
-# getuit mondje. Zweeft op een stuwring en heeft twee losse handjes.
+# Kit (schets 7): een mollige ster met ronde punten, ogen met wimpers en sproetjes. De ster is
+# horizontaal doorgesneden. Zweeft op een stuwring en heeft twee losse handjes.
 func _kit() -> void:
-	var h := _head
-	h.position = Vector3(0, -0.3, 0)
+	_head.position = Vector3(0, -0.3, 0)
+	var u := _up
 	var body := _m(Color(0.76, 0.62, 1.0), 0.4, 0.0, 0.15)
-	_ball(h, Vector3.ZERO, 0.55, body, Vector3(1, 1, 0.6), 12, 7)
+	var dark := _m(Color(0.2, 0.03, 0.08), 0.9, 0.0, 0.0, false)
+	_dome(u, Vector3.ZERO, 0.55, body, Vector3(1, 1, 0.6))
+	_dome(_head, Vector3.ZERO, 0.55, body, Vector3(1, 1, 0.6), Vector3(180, 0, 0))
+	for part in 2:
+		_tube(u if part == 1 else _head, Vector3(0, 0.012 if part == 1 else -0.012, 0), 0.53, 0.02, dark, Vector3.ZERO, -1.0, 10).scale = Vector3(1, 1, 0.6)
 	var wob := [0.0, 8.0, -6.0, 5.0, -9.0]
 	for i in 5:
+		var a := TAU * i / 5.0 + deg_to_rad(wob[i])
 		var arm := Node3D.new()
-		arm.rotation.z = TAU * i / 5.0 + deg_to_rad(wob[i])
-		h.add_child(arm)
+		arm.rotation.z = a
+		(u if cos(a) > 0.0 else _head).add_child(arm)
 		_tube(arm, Vector3(0, 0.72, 0), 0.34, 0.62, body, Vector3.ZERO, 0.13, 6).scale = Vector3(1, 1, 0.6)
 		_ball(arm, Vector3(0, 1.02, 0), 0.14, body, Vector3(1, 1, 0.6), 8, 4)
+	_pivot = Vector3(0, 0, -0.3)
 	var fz := 0.32
 	var ink := _m(INK, 0.6, 0.0, 0.0, false)
 	for s in [-1.0, 1.0]:
-		var e := _eye(h, Vector3(s * 0.17, 0.1, fz), 0.13, Vector2(s * -0.15, 0.15))
+		var e := _eye(u, Vector3(s * 0.17, 0.17, fz - 0.02), 0.13, Vector2(s * -0.15, 0.15))
 		for k in 3:
 			var a := deg_to_rad(60.0 + k * 30.0) if s < 0.0 else deg_to_rad(120.0 - k * 30.0)
 			_wedge(e, Vector3(cos(a) * 0.16, sin(a) * 0.16, 0.02), Vector3(0.04, 0.09, 0.03), ink, Vector3(0, 0, rad_to_deg(a) - 90.0))
-	_dots(h, [Vector2(-0.3, -0.08), Vector2(-0.25, -0.12), Vector2(-0.33, -0.14), Vector2(0.3, -0.08), Vector2(0.25, -0.12), Vector2(0.33, -0.14)], fz - 0.01)
-	_jaw = _lips(h, -0.14, fz + 0.03, 0.14, Color(1.0, 0.5, 0.65), false)
+	_dots(_head, [Vector2(-0.3, -0.1), Vector2(-0.24, -0.14), Vector2(-0.33, -0.17), Vector2(0.3, -0.1), Vector2(0.24, -0.14), Vector2(0.33, -0.17)], fz - 0.03)
 	# stuwring met gloed
 	_ring(_body, Vector3(0, -1.45, 0), 0.4, 0.1, _m(Color(0.3, 0.3, 0.38), 0.3, 0.8), Vector3(10, 0, 0))
 	_tube(_body, Vector3(0, -1.75, 0), 0.3, 0.5, _m(Color(0.4, 0.9, 1.0), 0.3, 0.0, 1.8, false), Vector3.ZERO, 0.05, 8)
@@ -613,10 +643,11 @@ func _kit() -> void:
 
 # Admiraal Vorn (schets 1, linksonder): kaal klokhoofd met zwarte hoorntjes en een krulletje,
 # zware zwarte wenkbrauwen, loerende ogen met dikke oogleden, een grote knobbelneus, rimpels,
-# enorme lippen met voortanden, elfenoren en grote ringoorbellen. Zwarte admiraalsjas.
+# elfenoren en grote ringoorbellen. Zwarte admiraalsjas.
 func _vorn() -> void:
+	var skin_c := Color(0.74, 0.3, 0.24)
 	_torso({jacket = Color(0.09, 0.09, 0.11), trim = Color(0.6, 0.08, 0.08), shirt = Color(0.25, 0.05, 0.06),
-		glove = Color(0.06, 0.06, 0.07), w = 0.9, skin = Color(0.74, 0.3, 0.24)})
+		glove = Color(0.06, 0.06, 0.07), w = 0.9, skin = skin_c})
 	var b := _body
 	var gold := _m(Color(1.0, 0.75, 0.3), 0.25, 0.9, 0.2)
 	var steel := _m(Color(0.35, 0.36, 0.4), 0.3, 0.8)
@@ -625,26 +656,24 @@ func _vorn() -> void:
 	for i in 3:
 		_box(b, Vector3(-0.42 + i * 0.12, -1.5, 0.68), Vector3(0.08, 0.1, 0.02), _m([Color(0.8, 0.1, 0.1), Color(0.2, 0.2, 0.8), Color(0.9, 0.8, 0.2)][i]))
 		_ball(b, Vector3(-0.42 + i * 0.12, -1.6, 0.69), 0.045, gold, Vector3(1, 1, 0.4), 6, 3)
-	var h := _head
-	h.position = Vector3(0, 0.0, 0)
-	var skin := _m(Color(0.74, 0.3, 0.24), 0.55)
+	_head.position = Vector3(0, 0.0, 0)
+	var u := _up
+	var skin := _m(skin_c, 0.55)
 	var horn := _m(Color(0.1, 0.08, 0.1), 0.4)
 	var ink := _m(INK, 0.6, 0.0, 0.0, false)
-	_tube(h, Vector3(0, -0.1, 0), 0.62, 1.0, skin, Vector3.ZERO, 0.5, 8).scale = Vector3(1, 1, 0.82)
-	_dome(h, Vector3(0, 0.4, 0), 0.5, skin, Vector3(1, 0.75, 0.82))
+	_split(0.62, 0.5, -0.6, 0.4, -0.24, 0.82, skin, 8, false)
+	_dome(u, Vector3(0, 0.4, 0), 0.5, skin, Vector3(1, 0.75, 0.82))
 	var fz := 0.48
 	for s in [-1.0, 1.0]:
-		_tube(h, Vector3(s * 0.52, 0.62, 0), 0.12, 0.32, horn, Vector3(0, 0, s * -55), 0.07, 6)
-		_tube(h, Vector3(s * 0.66, 0.84, 0), 0.075, 0.3, horn, Vector3(0, 0, s * -10), 0.0, 6)
-		_brow(h, Vector3(s * 0.22, 0.33, fz), 0.26, s * -6, 0.45)
-		_eye(h, Vector3(s * 0.2, 0.15, fz + 0.01), 0.1, Vector2(s * -0.3, -0.3), 0.45)
-		_box(h, Vector3(s * 0.2, 0.03, fz + 0.02), Vector3(0.14, 0.018, 0.02), ink, Vector3(0, 0, s * 8))
-		_box(h, Vector3(s * 0.3, -0.13, fz - 0.01), Vector3(0.025, 0.24, 0.03), ink, Vector3(0, 0, s * 25))
-		_elf_ear(h, Vector3(s * 0.56, 0.05, 0), s, 0.4, skin, Color(0.5, 0.15, 0.12))
-		_hoop(h, Vector3(s * 0.62, -0.32, 0.06), 0.13)
-	# krulletje bovenop
-	_ring(h, Vector3(0.0, 0.82, 0.05), 0.07, 0.022, horn, Vector3(90, 0, 0))
-	_tube(h, Vector3(0.0, 0.74, 0.05), 0.02, 0.08, horn)
-	_nose(h, 0.3, -0.08, fz - 0.03, 0.12, skin, 0.1)
-	_jaw = _lips(h, -0.3, fz + 0.04, 0.42, Color(0.5, 0.12, 0.14))
-	_wedge(h, Vector3(0, -0.58, fz - 0.03), Vector3(0.08, 0.06, 0.03), ink, Vector3(0, 0, 180))
+		_tube(u, Vector3(s * 0.52, 0.62, 0), 0.12, 0.32, horn, Vector3(0, 0, s * -55), 0.07, 6)
+		_tube(u, Vector3(s * 0.66, 0.84, 0), 0.075, 0.3, horn, Vector3(0, 0, s * -10), 0.0, 6)
+		_brow(u, Vector3(s * 0.22, 0.33, fz), 0.26, s * -6, 0.45)
+		_eye(u, Vector3(s * 0.2, 0.15, fz + 0.01), 0.1, Vector2(s * -0.3, -0.3), 0.45)
+		_box(u, Vector3(s * 0.2, 0.03, fz + 0.02), Vector3(0.14, 0.018, 0.02), ink, Vector3(0, 0, s * 8))
+		_box(u, Vector3(s * 0.3, -0.12, fz - 0.01), Vector3(0.025, 0.2, 0.03), ink, Vector3(0, 0, s * 25))
+		_elf_ear(u, Vector3(s * 0.56, 0.05, 0), s, 0.4, skin, Color(0.5, 0.15, 0.12))
+		_hoop(u, Vector3(s * 0.62, -0.32, 0.06), 0.13)
+	_ring(u, Vector3(0.0, 0.82, 0.05), 0.07, 0.022, horn, Vector3(90, 0, 0))
+	_tube(u, Vector3(0.0, 0.74, 0.05), 0.02, 0.08, horn)
+	_nose(u, 0.3, -0.06, fz - 0.03, 0.12, skin, 0.1)
+	_wedge(_head, Vector3(0, -0.5, fz + 0.02), Vector3(0.08, 0.06, 0.03), ink, Vector3(0, 0, 180))
