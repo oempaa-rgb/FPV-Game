@@ -1016,6 +1016,13 @@ func _swarm_test(dir: String) -> void:
 		if a.begins_with("--swarmweap="):
 			for w in a.trim_prefix("--swarmweap=").split(","):
 				g.weapons[w] = 5
+	# --swarmabil: alle trick-abilities op lv 3; om de 5 s doet de test een trick (een strakke flip:
+	# de drone staat stil, dus hij vliegt "recht door"), plus één keer een dubbele flip die moet mislukken.
+	var abil := OS.get_cmdline_user_args().has("--swarmabil")
+	var abil_tricks := [[3.0, "Front Flip"], [6.0, "Trippy Spin"], [9.0, "Back Flip"], [12.0, "Split-S"], [15.0, "Front Flip"], [15.2, "Front Flip"]]
+	if abil:
+		for id: String in SwarmUpgrades.ABILITIES:
+			g.abilities[id] = 3
 	session.drone.freeze = true
 	session.drone.armed = true
 	var t0 := Time.get_ticks_msec()
@@ -1036,6 +1043,11 @@ func _swarm_test(dir: String) -> void:
 		var dt := get_process_delta_time()
 		t += dt
 		frames += 1
+		if abil and not abil_tricks.is_empty() and t >= float(abil_tricks[0][0]):
+			var tr: String = abil_tricks.pop_front()[1]
+			g.ab_cd.clear()
+			g._on_trick(tr, 100)
+			print("t=%.1f trick %s -> wacht %s, schild %.1f, storm %.1f, boost %.1f" % [t, tr, g._ab_pending, g.shield_t, g.storm_t, g.boost_t])
 		var yaw := t * 0.6
 		var ht := 2.5 if map_id == "swarm" else 7.0
 		session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-8.0), yaw, 0)), Vector3(sin(t * 0.2) * 6.0, ht + sin(t * 0.5), cos(t * 0.2) * 6.0) * s)

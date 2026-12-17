@@ -52,6 +52,16 @@ var auto_pick := false
 
 var weapons := {"blaster": 1}
 var passives := {}
+## Trick-abilities (id -> level) en hun toestand
+var abilities := {}
+var ab_cd := {}           # id -> resterende cooldown
+var _ab_pending := {}     # {id, t, calm}: trick gedaan, wacht tot je strak doorvliegt
+var shield_t := 0.0
+var storm_t := 0.0
+var _storm_tick := 0.0
+var boost_t := 0.0
+var _boost_dir := Vector3.ZERO
+var _shield_mesh: MeshInstance3D
 var cds := {}
 
 var dpos := Vector3.ZERO
@@ -214,6 +224,7 @@ func _process(delta: float) -> void:
 	inv = maxf(0.0, inv - dt)
 	hurt_flash = maxf(0.0, hurt_flash - dt)
 	trick_boost = maxf(0.0, trick_boost - dt)
+	_update_abilities(dt)
 	_pickup_snd -= dt
 	_shoot_snd -= dt
 	var nano: int = passives.get("nano", 0)
@@ -1016,6 +1027,12 @@ func _boss_dead(e: SwarmEnemy) -> void:
 func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void:
 	if inv > 0.0 or over:
 		return
+	if shield_t > 0.0:
+		# Het schild vangt alles op
+		inv = 0.3
+		add_fx(dpos, 0.3 * s, 1.2 * s, 0.2, Color(0.4, 0.85, 1.0, 0.9))
+		Sound.play("hit", 1.8, -6.0)
+		return
 	hp -= amount
 	inv = 0.55
 	hurt_flash = 0.35
@@ -1064,6 +1081,189 @@ func _on_trick(n: String, _p: int) -> void:
 	trick_boost = 2.5
 	gain_xp(2)
 	ui.boost_flash()
+	_ability_trick(n)
+
+
+# ================================================================== trick-abilities
+
+## Een trick gedaan: hoort er een ability bij? Flips moeten "strak" zijn: precies één flip
+## en dan rechtdoor vliegen. Een tweede flip of een roll erachteraan maakt hem ongeldig.
+func _ability_trick(n: String) -> void:
+	# Alleen draai-tricks maken een "strakke" flip ongeldig (een Dive of Wall Ride erna mag)
+	const SPINS := ["Front Flip", "Back Flip", "Power Loop", "Roll", "Barrel Roll", "Corkscrew", "Split-S",
+		"Reverse Split-S", "Matty Flip", "Juicy Flick", "Trippy Spin", "360 Yaw"]
+	if not _ab_pending.is_empty() and n in SPINS:
+		var pa: Dictionary = SwarmUpgrades.ABILITIES[_ab_pending.id]
+		hud.show_message("TOO MANY TRICKS: no %s" % pa.name, Color(1.0, 0.5, 0.4), 1.2)
+		_ab_pending = {}
+		return
+	for id: String in abilities:
+		var a: Dictionary = SwarmUpgrades.ABILITIES[id]
+		if String(a.trick) != n:
+			continue
+		if float(ab_cd.get(id, 0.0)) > 0.0:
+			hud.add_feed("%s recharging (%d s)" % [a.name, int(ceil(float(ab_cd[id])))])
+			return
+		if bool(a.clean):
+			_ab_pending = {id = id, t = 0.0, calm = 0.0}
+		else:
+			_fire_ability(id)
+		return
+
+
+func _update_abilities(dt: float) -> void:
+	for id in ab_cd.keys():
+		ab_cd[id] = maxf(0.0, float(ab_cd[id]) - dt)
+	# Wachten op "strak doorvliegen": weinig draaien gedurende 0,3 s, binnen 1,3 s na de trick
+	if not _ab_pending.is_empty():
+		_ab_pending.t = float(_ab_pending.t) + dt
+		if drone.angular_velocity.length() < 2.6:
+			_ab_pending.calm = float(_ab_pending.calm) + dt
+		else:
+			_ab_pending.calm = 0.0
+		if float(_ab_pending.calm) >= 0.3:
+			var id: String = _ab_pending.id
+			_ab_pending = {}
+			_fire_ability(id)
+		elif float(_ab_pending.t) > 1.3:
+			hud.show_message("NOT CLEAN: fly straight after the trick", Color(1.0, 0.5, 0.4), 1.2)
+			_ab_pending = {}
+	# Schild
+	if shield_t > 0.0:
+		shield_t -= dt
+		if _shield_mesh == null:
+			_shield_mesh = MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.5
+			sm.height = 1.0
+			_shield_mesh.mesh = sm
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.albedo_color = Color(0.25, 0.65, 1.0, 0.35)
+			_shield_mesh.material_override = m
+			_shield_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			level.get_parent().add_child(_shield_mesh)
+		_shield_mesh.visible = true
+		var blink := 1.0 if shield_t > 1.2 else (0.5 + 0.5 * sin(time * 30.0))
+		_shield_mesh.global_position = dpos
+		_shield_mesh.scale = Vector3.ONE * 0.75 * s * (1.0 + 0.04 * sin(time * 9.0))
+		(_shield_mesh.material_override as StandardMaterial3D).albedo_color.a = 0.32 * blink
+		if shield_t <= 0.0:
+			hud.add_feed("Shield down")
+	elif _shield_mesh != null:
+		_shield_mesh.visible = false
+	# Bliksemstorm: om de zoveel tijd een kettingbliksem in een willekeurige richting
+	if storm_t > 0.0:
+		storm_t -= dt
+		_storm_tick -= dt
+		var st := SwarmUpgrades.ability_stats("spin_storm", int(abilities.get("spin_storm", 1)))
+		if _storm_tick <= 0.0:
+			_storm_tick = float(st.every)
+			_storm_bolt(st)
+	# Snelheidsboost: duwt je vooruit en je ramt vijanden kapot
+	if boost_t > 0.0:
+		boost_t -= dt
+		var st := SwarmUpgrades.ability_stats("split_boost", int(abilities.get("split_boost", 1)))
+		var fwd := drone.linear_velocity
+		if fwd.length() < 1.0 * s:
+			fwd = _boost_dir
+		fwd = fwd.normalized()
+		var want := float(st.push) * s
+		var along := drone.linear_velocity.dot(fwd)
+		if along < want:
+			drone.linear_velocity += fwd * minf(want - along, want * 4.0 * dt)
+		for e: SwarmEnemy in query(dpos, 1.6 * s):
+			if e.hp > 0.0 and not e.objective and e.position.distance_to(dpos) < e.radius + 0.8 * s and e.blade_cd <= 0.0:
+				e.blade_cd = 0.3
+				damage(e, float(st.dmg) * _mult_dmg(), dpos)
+		for k in 3:
+			debris.append({p = dpos - fwd * 0.3 * s, v = -fwd * rng.randf_range(3.0, 6.0) * s + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * s,
+				t = 0.35, life = 0.35, col = Color(0.4, 1.0, 0.6) if k % 2 == 0 else Color(1, 1, 1), sz = 0.1 * s, g = 0.0})
+		inv = maxf(inv, 0.1)
+
+
+func _fire_ability(id: String) -> void:
+	var lv := int(abilities.get(id, 1))
+	var st := SwarmUpgrades.ability_stats(id, lv)
+	var a: Dictionary = SwarmUpgrades.ABILITIES[id]
+	ab_cd[id] = float(st.cd)
+	hud.show_message("%s!" % String(a.name).to_upper(), a.color, 1.2)
+	match id:
+		"flip_blast":
+			var r := float(st.radius) * s
+			add_fx(dpos, 0.2 * s, r * 0.3, 0.12, Color(1, 1, 0.9, 1.0))
+			add_fx(dpos, 0.3 * s, r, 0.5, Color(1.0, 0.5, 0.15, 0.85))
+			add_fx(dpos, 0.2 * s, r * 0.75, 0.35, Color(1.0, 0.85, 0.4, 0.9))
+			add_fx(dpos, 0.5 * s, r * 1.2, 0.7, Color(1.0, 0.3, 0.1, 0.3))
+			for e: SwarmEnemy in enemies.duplicate():
+				if not is_instance_valid(e) or e.hp <= 0.0:
+					continue
+				var to := e.position - dpos
+				var d := to.length()
+				if d < r + e.radius:
+					damage(e, float(st.dmg) * _mult_dmg() * (1.0 - 0.4 * clampf(d / r, 0.0, 1.0)), dpos)
+					if is_instance_valid(e) and e.hp > 0.0 and not e.boss:
+						e.vel += to.normalized() * 12.0 * s
+			webs.blast(dpos, r, float(st.dmg) * 2.0)
+			loot.blast(dpos, r * 0.5)
+			for k in 40:
+				var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
+				debris.append({p = dpos, v = dir * r * rng.randf_range(1.5, 2.6), t = 0.6, life = 0.6,
+					col = [Color(1.0, 0.85, 0.3), Color(1.0, 0.45, 0.1), Color(0.3, 0.25, 0.2)][k % 3], sz = 0.16 * s, g = 0.0})
+			Sound.play("boom_big", 1.0, -2.0)
+		"spin_storm":
+			storm_t = float(st.time)
+			_storm_tick = 0.0
+			Sound.play("zap", 0.6, -2.0)
+		"split_boost":
+			boost_t = float(st.time)
+			_boost_dir = cam_fwd
+			Sound.play("launch", 1.4, -3.0)
+		"flip_shield":
+			shield_t = float(st.time)
+			add_fx(dpos, 0.2 * s, 1.6 * s, 0.3, Color(0.4, 0.8, 1.0, 0.9))
+			Sound.play("levelup", 1.5, -4.0)
+
+
+## Eén kettingbliksem van de bliksemstorm: naar een vijand in een willekeurige richting,
+## en dan door naar de volgende. Zonder vijanden in de buurt: een losse bliksemstraal in de lucht.
+func _storm_bolt(st: Dictionary) -> void:
+	var reach := float(st.reach) * s
+	var cands: Array = []
+	for e in enemies:
+		if e.hp > 0.0 and not e.shielded and e.position.distance_to(dpos) < reach:
+			cands.append(e)
+	var col := Color(0.6, 0.5, 1.0)
+	if cands.is_empty():
+		var tip := dpos + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized() * reach * 0.4
+		bolts.append({pts = PackedVector3Array([dpos, tip]), t = 0.2, t0 = 0.2, w = 0.06, jit = 0.4, col = col})
+		return
+	var cur: SwarmEnemy = cands[rng.randi() % cands.size()]
+	var pts := PackedVector3Array([dpos])
+	var hit: Array = []
+	for j in int(st.jumps) + 1:
+		hit.append(cur)
+		var hp0 := cur.position + up_at(cur.position) * cur.radius * 0.4
+		pts.append(hp0)
+		add_fx(hp0, 0.05 * s, 1.0 * s, 0.2, Color(0.75, 0.65, 1.0, 0.9))
+		damage(cur, float(st.dmg) * _mult_dmg(), pts[pts.size() - 2])
+		var nxt: SwarmEnemy = null
+		var nd := 8.0 * s
+		for e in enemies:
+			if e in hit or e.hp <= 0.0:
+				continue
+			var d := e.position.distance_to(cur.position)
+			if d < nd:
+				nd = d
+				nxt = e
+		if nxt == null:
+			break
+		cur = nxt
+	bolts.append({pts = pts, t = 0.28, t0 = 0.28, w = 0.08, jit = 0.35, col = col})
+	_play2d("zap", rng.randf_range(0.8, 1.3), -7.0)
 
 
 # ================================================================== energie / levels
@@ -1110,7 +1310,7 @@ func _open_choice() -> void:
 	# Tijdens de pauze lopen de wapens niet: geen oude (misschien al vernietigde) doelen bewaren
 	smart_targets.clear()
 	Sound.play("levelup")
-	var ch := SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons())
+	var ch := SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities)
 	if auto_pick:
 		_apply_choice(ch[rng.randi_range(0, ch.size() - 1)])
 		return
@@ -1140,6 +1340,10 @@ func _apply_choice(c: Dictionary) -> void:
 				max_hp += 25.0
 				hp = minf(max_hp, hp + 25.0)
 			hud.add_feed("%s  lv %d" % [SwarmUpgrades.PASSIVES[c.id].name, int(c.lv)])
+		"ability":
+			abilities[c.id] = int(c.lv)
+			var a: Dictionary = SwarmUpgrades.ABILITIES[c.id]
+			hud.add_feed("%s  lv %d: %s" % [a.name, int(c.lv), a.trick])
 		"heal":
 			hp = minf(max_hp, hp + 50.0)
 		"score":

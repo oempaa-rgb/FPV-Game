@@ -67,6 +67,25 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 			ci.draw_colored_polygon(pts, col)
 			pts.append(pts[0])
 			ci.draw_polyline(pts, Color(1, 1, 1, col.a), w * 0.5)
+		"flip_blast":
+			# Pijl in een rondje (flip) met een explosie-ster
+			ci.draw_arc(c, r * 0.6, PI * 0.2, PI * 1.8, 24, col, w)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0.55, -0.45) * r, c + Vector2(0.85, -0.05) * r, c + Vector2(0.35, -0.05) * r]), col)
+			_star(ci, c, r * 0.38, 8, Color(1.0, 0.85, 0.3, col.a))
+		"spin_storm":
+			ci.draw_arc(c, r * 0.75, 0, PI * 1.5, 24, col, w * 0.8)
+			var zz := PackedVector2Array([c + Vector2(0.1, -0.7) * r, c + Vector2(-0.25, 0.0) * r, c + Vector2(0.15, 0.0) * r, c + Vector2(-0.15, 0.7) * r])
+			ci.draw_polyline(zz, Color(1, 1, 1, col.a), w * 1.3)
+		"split_boost":
+			for k in 3:
+				var o := Vector2(-0.45 + k * 0.35, 0)
+				ci.draw_polyline(PackedVector2Array([c + (o + Vector2(-0.15, -0.45)) * r, c + (o + Vector2(0.2, 0)) * r, c + (o + Vector2(-0.15, 0.45)) * r]),
+					Color(col, col.a * (0.4 + k * 0.3)), w * 1.3)
+		"flip_shield":
+			var sh := PackedVector2Array([c + Vector2(0, -0.85) * r, c + Vector2(0.7, -0.55) * r, c + Vector2(0.6, 0.25) * r,
+				c + Vector2(0, 0.85) * r, c + Vector2(-0.6, 0.25) * r, c + Vector2(-0.7, -0.55) * r, c + Vector2(0, -0.85) * r])
+			ci.draw_polyline(sh, col, w * 1.2)
+			ci.draw_arc(c, r * 0.3, PI * 0.2, PI * 1.8, 16, Color(1, 1, 1, col.a), w * 0.8)
 		"overload":
 			# Grote ster met bliksemstralen naar buiten
 			for k in 8:

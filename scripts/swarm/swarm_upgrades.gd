@@ -36,6 +36,40 @@ const WEAPONS := {
 		lv = ["", "bigger", "+50% damage", "more often", "much bigger and stronger"]},
 }
 
+## Trick-abilities: gaan af als je een bepaalde trick strak vliegt (één flip en dan recht door).
+## clean = je moet na de trick even rustig rechtdoor vliegen, anders telt hij niet.
+const MAX_ABILITIES := 2
+const ABILITIES := {
+	"flip_blast": {name = "Flip Blast", trick = "Front Flip", clean = true, color = Color(1.0, 0.5, 0.15), cap = 3,
+		info = "Do ONE clean front flip and fly on straight: a huge explosion around you.",
+		lv = ["", "bigger and stronger", "gigantic, faster cooldown"]},
+	"spin_storm": {name = "Spin Storm", trick = "Trippy Spin", clean = false, color = Color(0.6, 0.5, 1.0), cap = 3,
+		info = "Trippy Spin: chain lightning shoots in all directions for a few seconds.",
+		lv = ["", "longer and more bolts", "5 seconds, lightning everywhere"]},
+	"split_boost": {name = "Split-S Boost", trick = "Split-S", clean = true, color = Color(0.3, 1.0, 0.6), cap = 3,
+		info = "Clean Split-S: a speed boost. Ram straight through enemies while it lasts.",
+		lv = ["", "faster and longer", "huge boost, more ram damage"]},
+	"flip_shield": {name = "Flip Shield", trick = "Back Flip", clean = true, color = Color(0.35, 0.8, 1.0), cap = 3,
+		info = "Do ONE clean back flip and fly on straight: a shield that blocks all damage.",
+		lv = ["", "lasts longer", "lasts much longer, faster cooldown"]},
+}
+
+
+## Waarden van een trick-ability op een level.
+static func ability_stats(id: String, lv: int) -> Dictionary:
+	match id:
+		"flip_blast":
+			return {radius = [8.0, 11.0, 15.0][lv - 1], dmg = [30.0, 48.0, 75.0][lv - 1], cd = [7.0, 6.0, 4.5][lv - 1]}
+		"spin_storm":
+			return {time = [3.0, 4.0, 5.0][lv - 1], every = [0.3, 0.22, 0.15][lv - 1], dmg = [8.0, 10.0, 13.0][lv - 1],
+				reach = [12.0, 14.0, 17.0][lv - 1], jumps = [2, 3, 4][lv - 1], cd = 10.0}
+		"split_boost":
+			return {time = [2.5, 3.2, 4.0][lv - 1], push = [9.0, 12.0, 15.0][lv - 1], dmg = [12.0, 18.0, 28.0][lv - 1], cd = 5.0}
+		"flip_shield":
+			return {time = [4.0, 6.0, 8.0][lv - 1], cd = [12.0, 11.0, 9.0][lv - 1]}
+	return {}
+
+
 const PASSIVES := {
 	"power": {name = "Power Cell", info = "+15% damage for all weapons", cap = 5},
 	"cooling": {name = "Turbo Cooling", info = "+12% fire rate for all weapons", cap = 5},
@@ -85,7 +119,7 @@ static func stats(id: String, lv: int) -> Dictionary:
 
 ## Drie keuzes voor een level-up.
 ## exclude: wapens die in deze spelvorm niet passen (bommen in de ruimte, de magneet op de grond).
-static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator, exclude: Array = []) -> Array:
+static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator, exclude: Array = [], abilities: Dictionary = {}) -> Array:
 	var pool: Array = []
 	for id: String in WEAPONS:
 		if id in exclude:
@@ -97,6 +131,12 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 			# Nieuwe wapens wat vaker aanbieden zolang je er weinig hebt
 			var w := 3.0 if lv == 0 and weapons.size() < 3 else (1.6 if lv > 0 else 1.0)
 			pool.append({kind = "weapon", id = id, lv = lv + 1, w = w})
+	for id: String in ABILITIES:
+		var lv: int = abilities.get(id, 0)
+		if lv == 0 and abilities.size() >= MAX_ABILITIES:
+			continue
+		if lv < int(ABILITIES[id].cap):
+			pool.append({kind = "ability", id = id, lv = lv + 1, w = 1.4 if lv == 0 else 1.2})
 	for id: String in PASSIVES:
 		var lv: int = passives.get(id, 0)
 		if lv == 0 and passives.size() >= MAX_PASSIVES:
@@ -126,6 +166,8 @@ static func title(c: Dictionary) -> String:
 			return WEAPONS[c.id].name
 		"passive":
 			return PASSIVES[c.id].name
+		"ability":
+			return "%s  (%s)" % [ABILITIES[c.id].name, ABILITIES[c.id].trick]
 		"heal":
 			return "Repair"
 	return "Bonus points"
@@ -148,4 +190,6 @@ static func color(c: Dictionary) -> Color:
 		return WEAPONS[c.id].color
 	if String(c.kind) == "passive":
 		return Color(0.6, 0.85, 1.0)
+	if String(c.kind) == "ability":
+		return ABILITIES[c.id].color
 	return Color(0.5, 1.0, 0.6)

@@ -320,6 +320,14 @@ func _draw_loadout(c: Control, font: Font, sz: Vector2) -> void:
 		rows.append([id, SwarmUpgrades.WEAPONS[id].name, int(g.weapons[id]), int(SwarmUpgrades.WEAPONS[id].cap), SwarmUpgrades.WEAPONS[id].color])
 	for id: String in g.passives:
 		rows.append([id, SwarmUpgrades.PASSIVES[id].name, int(g.passives[id]), int(SwarmUpgrades.PASSIVES[id].cap), Color(0.6, 0.85, 1.0)])
+	for id: String in g.abilities:
+		var a: Dictionary = SwarmUpgrades.ABILITIES[id]
+		var cd := float(g.ab_cd.get(id, 0.0))
+		var state := "READY" if cd <= 0.0 else "%ds" % int(ceil(cd))
+		if g._ab_pending.get("id", "") == id:
+			state = "FLY STRAIGHT!"
+		rows.append([id, "%s · %s · %s" % [a.name, a.trick, state], int(g.abilities[id]), int(a.cap),
+			a.color if cd <= 0.0 else Color(a.color, 0.45)])
 	var y := sz.y - 120.0 - rows.size() * 24.0
 	for r: Array in rows:
 		var col: Color = r[4]
