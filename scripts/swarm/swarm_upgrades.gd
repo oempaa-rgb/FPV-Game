@@ -7,37 +7,37 @@ const MAX_WEAPONS := 5
 const MAX_PASSIVES := 4
 
 const WEAPONS := {
-	"blaster": {name = "Pulslaser", color = Color(0.3, 0.9, 1.0), cap = 5,
-		info = "Schiet recht vooruit, waar je camera kijkt. Een klein beetje richthulp.",
-		lv = ["", "+1 schade", "2 lasers tegelijk", "+35% vuursnelheid", "3 lasers, schoten gaan door 1 vijand heen"]},
-	"smart": {name = "Richtkop (auto-aim)", color = Color(1.0, 0.85, 0.2), cap = 5,
-		info = "Richt zelf op vijanden binnen de gele cirkel en schiet ze af.",
-		lv = ["", "+30% vuursnelheid", "grotere richtcirkel", "+2 schade", "2 doelen tegelijk, nog grotere cirkel"]},
-	"bombs": {name = "Bommen", color = Color(1.0, 0.45, 0.15), cap = 5,
-		info = "Laat elke paar seconden een bom vallen. Top tegen alles op de grond.",
-		lv = ["", "vaker bommen", "grotere explosie", "+60% schade", "2 bommen tegelijk"]},
-	"missiles": {name = "Raketten", color = Color(1.0, 0.3, 0.3), cap = 5,
-		info = "Zoekraketten die zelf een doelwit kiezen, ook achter je.",
-		lv = ["", "+1 raket", "+50% schade", "vaker", "+2 raketten"]},
-	"blades": {name = "Rotormessen", color = Color(0.6, 1.0, 0.4), cap = 5,
-		info = "Gloeiende messen die om je drone draaien. Vlieg door de zwerm heen!",
-		lv = ["", "+1 mes", "groter rondje", "+60% schade", "+2 messen, sneller"]},
-	"tesla": {name = "Bliksemspoel", color = Color(0.65, 0.55, 1.0), cap = 5,
-		info = "Bliksem springt naar de dichtstbijzijnde vijand en van daar naar de volgende.",
-		lv = ["", "+2 sprongen", "+50% schade", "vaker", "+3 sprongen, verder bereik"]},
-	"nova": {name = "Schokgolf", color = Color(1.0, 0.5, 0.9), cap = 5,
-		info = "Een schokgolf rond je drone die alles wegduwt.",
-		lv = ["", "groter", "+50% schade", "vaker", "veel groter en harder"]},
+	"blaster": {name = "Pulse Laser", color = Color(0.3, 0.9, 1.0), cap = 5,
+		info = "Fires straight ahead, where your camera looks. A little aim assist.",
+		lv = ["", "+1 damage", "2 lasers at once", "+35% fire rate", "3 lasers, shots pierce 1 enemy"]},
+	"smart": {name = "Seeker (auto-aim)", color = Color(1.0, 0.85, 0.2), cap = 5,
+		info = "Aims by itself at enemies inside the yellow circle and shoots them.",
+		lv = ["", "+30% fire rate", "bigger aim circle", "+2 damage", "2 targets at once, even bigger circle"]},
+	"bombs": {name = "Bombs", color = Color(1.0, 0.45, 0.15), cap = 5,
+		info = "Drops a bomb every few seconds. Great against anything on the ground.",
+		lv = ["", "more frequent bombs", "bigger explosion", "+60% damage", "2 bombs at once"]},
+	"missiles": {name = "Missiles", color = Color(1.0, 0.3, 0.3), cap = 5,
+		info = "Homing missiles that pick their own target, even behind you.",
+		lv = ["", "+1 missile", "+50% damage", "more often", "+2 missiles"]},
+	"blades": {name = "Rotor Blades", color = Color(0.6, 1.0, 0.4), cap = 5,
+		info = "Glowing blades that spin around your drone. Fly right through the swarm!",
+		lv = ["", "+1 blade", "wider orbit", "+60% damage", "+2 blades, faster"]},
+	"tesla": {name = "Tesla Coil", color = Color(0.65, 0.55, 1.0), cap = 5,
+		info = "Lightning jumps to the nearest enemy and from there to the next.",
+		lv = ["", "+2 jumps", "+50% damage", "more often", "+3 jumps, longer reach"]},
+	"nova": {name = "Shockwave", color = Color(1.0, 0.5, 0.9), cap = 5,
+		info = "A shockwave around your drone that pushes everything away.",
+		lv = ["", "bigger", "+50% damage", "more often", "much bigger and stronger"]},
 }
 
 const PASSIVES := {
-	"power": {name = "Krachtcel", info = "+15% schade voor alle wapens", cap = 5},
-	"cooling": {name = "Turbokoeling", info = "+12% vuursnelheid voor alle wapens", cap = 5},
-	"magnet": {name = "Magneet", info = "+40% bereik om energie op te zuigen", cap = 4},
-	"armor": {name = "Pantser", info = "+25 max HP (en meteen gerepareerd)", cap = 5},
-	"nano": {name = "Nanobots", info = "+0,7 HP per seconde herstel", cap = 4},
-	"optics": {name = "Optiek", info = "+20% kogelsnelheid en meer richthulp", cap = 4},
-	"crit": {name = "Kritiek", info = "+7% kans op een kritieke treffer en +35% kritieke schade", cap = 5},
+	"power": {name = "Power Cell", info = "+15% damage for all weapons", cap = 5},
+	"cooling": {name = "Turbo Cooling", info = "+12% fire rate for all weapons", cap = 5},
+	"magnet": {name = "Magnet", info = "+40% energy pickup range", cap = 4},
+	"armor": {name = "Armor", info = "+25 max HP (and instantly repaired)", cap = 5},
+	"nano": {name = "Nanobots", info = "+0.7 HP regen per second", cap = 4},
+	"optics": {name = "Optics", info = "+20% projectile speed and more aim assist", cap = 4},
+	"crit": {name = "Critical", info = "+7% critical hit chance and +35% critical damage", cap = 5},
 }
 
 
@@ -111,8 +111,8 @@ static func title(c: Dictionary) -> String:
 		"passive":
 			return PASSIVES[c.id].name
 		"heal":
-			return "Reparatie"
-	return "Bonuspunten"
+			return "Repair"
+	return "Bonus points"
 
 
 static func describe(c: Dictionary) -> String:
@@ -124,7 +124,7 @@ static func describe(c: Dictionary) -> String:
 			return PASSIVES[c.id].info
 		"heal":
 			return "+50 HP"
-	return "+2500 punten"
+	return "+2500 points"
 
 
 static func color(c: Dictionary) -> Color:

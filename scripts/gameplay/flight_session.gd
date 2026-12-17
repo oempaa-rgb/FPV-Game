@@ -132,14 +132,14 @@ func _ready() -> void:
 			for g in level.race_gates:
 				(g as RaceGate).passed.connect(_on_race_gate)
 			_update_race_gates()
-			hud.add_feed("RACE: %d gates in volgorde" % level.race_gates.size())
+			hud.add_feed("RACE: %d gates in order" % level.race_gates.size())
 		else:
 			if level_def.get("survival", false):
 				swarm = SpaceGame.new() if level_def.get("space", false) else SwarmGame.new()
 				swarm.setup(self)
 				add_child(swarm)
 			else:
-				hud.add_feed("Vrij vliegen: geen timer, accu raakt niet leeg")
+				hud.add_feed("Free flight: no timer, battery never runs out")
 			if level.bando is IslandMap:
 				var lore := IslandLore.new()
 				lore.setup(level.bando as IslandMap, drone, hud, combo, level.s)
@@ -147,9 +147,9 @@ func _ready() -> void:
 			var spots := SpotChallenges.for_map(level_def.id)
 			var open_spots := spots.filter(func(sp: Dictionary) -> bool: return not GameState.spots_done.has(sp.id))
 			if not open_spots.is_empty():
-				hud.add_feed("Spots: %d/%d nog te halen (zie README)" % [open_spots.size(), spots.size()])
+				hud.add_feed("Spots: %d/%d left to find (see README)" % [open_spots.size(), spots.size()])
 
-	hud.show_message("Throttle omlaag om te armen", UI.TEXT, 0.0)
+	hud.show_message("Throttle down to arm", UI.TEXT, 0.0)
 	if not build.is_valid():
 		hud.show_message(build.validate(), UI.BAD, 0.0)
 
@@ -192,7 +192,7 @@ func _process(_delta: float) -> void:
 		trip_time = maxf(0.0, trip_time - _delta)
 		if trip_time == 0.0:
 			combo.point_mult = 1.0
-			hud.add_feed("Trip voorbij")
+			hud.add_feed("Trip over")
 	var trip_amount := clampf(trip_time / 1.5, 0.0, 1.0)
 	(view_container.material as ShaderMaterial).set_shader_parameter("trip", trip_amount)
 
@@ -227,7 +227,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				GameState.pixel_size = GameState.pixel_size % 5 + 1
 				GameState.save_game()
 				_apply_pixel_size()
-				hud.add_feed("Pixelgrootte: %d" % GameState.pixel_size)
+				hud.add_feed("Pixel size: %d" % GameState.pixel_size)
 			KEY_PAGEUP, KEY_BRACKETRIGHT, KEY_KP_ADD, KEY_EQUAL:
 				_change_camera_angle(5)
 			KEY_PAGEDOWN, KEY_BRACKETLEFT, KEY_KP_SUBTRACT, KEY_MINUS:
@@ -240,7 +240,7 @@ func _change_camera_angle(step: int) -> void:
 	GameState.camera_angle = clampi(cur + step, GameState.CAMERA_ANGLE_MIN, GameState.CAMERA_ANGLE_MAX)
 	GameState.save_game()
 	drone.set_camera_angle(GameState.camera_angle)
-	hud.show_message("Camerahoek %d°" % GameState.camera_angle, UI.BLUE, 0.8)
+	hud.show_message("Camera angle %d°" % GameState.camera_angle, UI.BLUE, 0.8)
 	Sound.play("click", 1.0 + step * 0.03)
 
 
@@ -261,7 +261,7 @@ func _on_trick(n: String, p: int) -> void:
 			lesson_done = true
 			var reward := GameState.complete_lesson(lesson.id, int(lesson.reward))
 			Sound.play("fanfare")
-			var msg := "%s GELEERD!" % lesson.title.to_upper()
+			var msg := "%s LEARNED!" % lesson.title.to_upper()
 			if reward > 0:
 				msg += "  +%d credits" % reward
 			hud.show_message(msg, UI.GOOD, 3.0)
@@ -285,7 +285,7 @@ func _on_crash(impact: float) -> void:
 	combo.bail()
 	Sound.play("crash", randf_range(0.9, 1.1))
 	if drone.last_hit != "":
-		hud.show_message("GERAAKT: " + drone.last_hit + "!", UI.BAD, 1.2)
+		hud.show_message("HIT: " + drone.last_hit + "!", UI.BAD, 1.2)
 		drone.last_hit = ""
 	else:
 		hud.show_message("CRASH!  (%.0f km/h)" % (impact * 3.6), UI.BAD, 0.9)
@@ -296,7 +296,7 @@ func _reset_to_checkpoint() -> void:
 	tricks.reset()
 	drone.reset_to(level.respawn_transform())
 	drone.input_enabled = true
-	hud.show_message("Throttle omlaag om te armen", UI.TEXT, 2.0)
+	hud.show_message("Throttle down to arm", UI.TEXT, 2.0)
 
 
 func _restart() -> void:
@@ -321,7 +321,7 @@ func _on_gap(gap_name: String, points: int) -> void:
 		extras.tight_bonus(points)
 	if level.trip_gaps.has(gap_name):
 		if trip_time <= 0.0:
-			hud.show_message("TRIPPING!  2× punten", Color(1.0, 0.4, 0.9), 1.5)
+			hud.show_message("TRIPPING!  2× points", Color(1.0, 0.4, 0.9), 1.5)
 			Sound.play("trip")
 		trip_time = TRIP_DURATION
 		combo.point_mult = 2.0
@@ -337,7 +337,7 @@ func _on_combo_landed(points: int, entries: PackedStringArray) -> void:
 
 func _on_combo_bailed(lost: int) -> void:
 	if lost > 0:
-		hud.add_feed("Combo kwijt (-%d)" % lost)
+		hud.add_feed("Combo lost (-%d)" % lost)
 		Sound.play("bail")
 
 
@@ -359,7 +359,7 @@ func _on_finished() -> void:
 		time_bonus = 0
 	combo.add_bonus(time_bonus + clean_bonus)
 	if not race_mode and swarm == null:
-		hud.show_message("SESSIE KLAAR" if free_mode else ("TIJD OM!" if level_def.has("time_limit") else "FINISH!"), UI.GOOD, 0.0)
+		hud.show_message("SESSION DONE" if free_mode else ("TIME'S UP!" if level_def.has("time_limit") else "FINISH!"), UI.GOOD, 0.0)
 	drone.input_enabled = false
 	var result := {
 		"level_id": level_def.id,
@@ -676,7 +676,7 @@ func _check_spots(name: String, is_gap: bool) -> void:
 		return
 	for sp in SpotChallenges.check(level_def.id, name, is_gap, drone.global_position, level.s):
 		var reward := GameState.complete_spot(sp.id, int(sp.reward))
-		hud.show_message("SPOT GEHAALD: %s  +%d credits" % [sp.title, reward], UI.GOOD, 2.5)
+		hud.show_message("SPOT CLEARED: %s  +%d credits" % [sp.title, reward], UI.GOOD, 2.5)
 		Sound.play("fanfare")
 
 
@@ -691,7 +691,7 @@ func _on_race_gate(g: RaceGate) -> void:
 	var total := level.race_gates.size()
 	if race_next >= total:
 		var record := GameState.record_race(level_def.id, race_time)
-		hud.show_message("FINISH  %s%s" % [UI.format_time(race_time), "  NIEUW RECORD!" if record else ""], UI.GOOD, 0.0)
+		hud.show_message("FINISH  %s%s" % [UI.format_time(race_time), "  NEW RECORD!" if record else ""], UI.GOOD, 0.0)
 		race_record = record
 		_on_finished()
 	else:

@@ -23,7 +23,7 @@ class AnglePreview extends Control:
 		# Bij vooruit vliegen hangt de drone voorover; daarom wijst de camera dan recht vooruit.
 		var body_tilt := -tilt
 		draw_line(Vector2(0, size.y - 10), Vector2(size.x, size.y - 10), Color(0.3, 0.5, 1.0, 0.4), 2.0)
-		draw_string(ThemeDB.fallback_font, Vector2(size.x - 170, size.y - 16), "vliegrichting →",
+		draw_string(ThemeDB.fallback_font, Vector2(size.x - 170, size.y - 16), "flight direction →",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.DIM)
 		var dir := Vector2(cos(body_tilt), sin(-body_tilt))
 		# Beeldveld (wig)
@@ -43,7 +43,7 @@ class AnglePreview extends Control:
 		draw_circle(c + dir * 20.0, 9.0, Color(0.15, 0.15, 0.2))
 		draw_circle(c + dir * 26.0 + cam_dir * 2.0, 4.0, UI.YELLOW)
 		draw_string(ThemeDB.fallback_font, Vector2(10, 22),
-			"Bij %d° hangt je drone %d° voorover als je recht vooruit kijkt" % [int(angle), int(angle)],
+			"At %d° your drone tilts %d° forward when you look straight ahead" % [int(angle), int(angle)],
 			HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 14, UI.DIM)
 
 
@@ -52,7 +52,7 @@ func _ready() -> void:
 	theme = UI.theme()
 	_build = GameState.current_build()
 	var outer := UI.screen(self, 900.0)
-	outer.add_child(UI.neon_label("INSTELLINGEN", 40, UI.ACCENT))
+	outer.add_child(UI.neon_label("SETTINGS", 40, UI.ACCENT))
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(900, 660)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -63,7 +63,7 @@ func _ready() -> void:
 	sc.add_child(vb)
 
 	# ---------- Camera ----------
-	vb.add_child(UI.label("CAMERAHOEK (uptilt)", 16, UI.BLUE))
+	vb.add_child(UI.label("CAMERA ANGLE (uptilt)", 16, UI.BLUE))
 	var row := UI.hbox(14)
 	_angle_slider = HSlider.new()
 	_angle_slider.min_value = GameState.CAMERA_ANGLE_MIN
@@ -77,7 +77,7 @@ func _ready() -> void:
 	_angle_value.custom_minimum_size.x = 70
 	row.add_child(_angle_value)
 	_auto = CheckBox.new()
-	_auto.text = "Automatisch (camera-onderdeel: %d°)" % int(_build.camera_tilt())
+	_auto.text = "Automatic (camera part: %d°)" % int(_build.camera_tilt())
 	_auto.button_pressed = GameState.camera_angle < GameState.CAMERA_ANGLE_MIN
 	_auto.toggled.connect(_on_auto)
 	row.add_child(_auto)
@@ -87,26 +87,26 @@ func _ready() -> void:
 	_preview.clip_contents = true
 	_preview.fov = _build.camera_fov()
 	vb.add_child(_preview)
-	var hint := UI.label("Weinig hoek (0-15°) = rustig, goed voor whoops binnen. Veel hoek (30-50°) = hard vooruit vliegen, voor 5\" freestyle/race. Tijdens het vliegen: [ en ] (of Page Up/Down) = ±5°.", 14, UI.DIM)
+	var hint := UI.label("Low angle (0-15°) = calm, good for whoops indoors. High angle (30-50°) = flying fast forward, for 5\" freestyle/race. While flying: [ and ] (or Page Up/Down) = ±5°.", 14, UI.DIM)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(hint)
 	_update_angle()
 
 	vb.add_child(HSeparator.new())
 	# ---------- Geluid ----------
-	vb.add_child(UI.label("GELUID", 16, UI.BLUE))
+	vb.add_child(UI.label("SOUND", 16, UI.BLUE))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 20)
 	vb.add_child(grid)
-	_volume(grid, "Totaal", "vol_master")
-	_volume(grid, "Muziek", "vol_music")
-	_volume(grid, "Effecten", "vol_sfx")
-	_volume(grid, "Motoren", "vol_motor")
+	_volume(grid, "Master", "vol_master")
+	_volume(grid, "Music", "vol_music")
+	_volume(grid, "Effects", "vol_sfx")
+	_volume(grid, "Motors", "vol_motor")
 
 	vb.add_child(HSeparator.new())
 	# ---------- Rates & beeld ----------
-	vb.add_child(UI.label("RATES (Betaflight actual) & BEELD", 16, UI.BLUE))
+	vb.add_child(UI.label("RATES (Betaflight actual) & DISPLAY", 16, UI.BLUE))
 	var g2 := GridContainer.new()
 	g2.columns = 2
 	g2.add_theme_constant_override("h_separation", 20)
@@ -115,44 +115,44 @@ func _ready() -> void:
 	_rate(g2, "Max rate (°/s)", "max", 400, 1400, 10)
 	_rate(g2, "Expo", "expo", 0.0, 0.9, 0.05)
 	var px := _slider(1, 6, 1, GameState.pixel_size)
-	var pxl := UI.label("Pixelgrootte: %d" % GameState.pixel_size, 16)
+	var pxl := UI.label("Pixel size: %d" % GameState.pixel_size, 16)
 	pxl.custom_minimum_size.x = 220
 	px.value_changed.connect(func(v: float) -> void:
 		GameState.pixel_size = int(v)
-		pxl.text = "Pixelgrootte: %d" % int(v)
+		pxl.text = "Pixel size: %d" % int(v)
 		GameState.save_game())
 	g2.add_child(pxl)
 	g2.add_child(px)
 
 	vb.add_child(HSeparator.new())
 	# ---------- OSD, videoverbinding en licht ----------
-	vb.add_child(UI.label("OSD · VIDEOVERBINDING · LICHT", 16, UI.BLUE))
+	vb.add_child(UI.label("OSD · VIDEO LINK · LIGHTING", 16, UI.BLUE))
 	var g3 := GridContainer.new()
 	g3.columns = 2
 	g3.add_theme_constant_override("h_separation", 20)
 	g3.add_theme_constant_override("v_separation", 8)
 	vb.add_child(g3)
-	_option(g3, "OSD-stijl", "osd_preset", [
+	_option(g3, "OSD style", "osd_preset", [
 		["betaflight", "Betaflight (crosshair, horizon, V/A/mAh, LQ)"],
-		["dji", "DJI / digitaal (signaalbalk, Mbps, latency)"],
-		["race", "Race (timer + spanning)"],
-		["minimal", "Minimaal (alleen tijd + spanning)"]])
-	_option(g3, "Fisheye-lens", "fisheye", [
-		["light", "Licht – breder beeld, randen iets gebogen (zoals een FPV-cam)"],
-		["strong", "Sterk – nog breder, duidelijk bol beeld"],
-		["off", "Uit – recht beeld"]])
-	_option(g3, "Videoverbinding", "video_link", [
-		["hd", "Digitaal HD – strak, bij slecht signaal blokjes/haperen"],
-		["analog", "Analoog – ruis en sneeuw achter muren en op afstand"],
-		["clean", "Schoon – geen storing"]])
-	_check(g3, "Global illumination", "gi_enabled", "Mooier, warmer licht (zwaarder voor de videokaart)")
-	_check(g3, "Dag-modus", "day_mode", "Dag in plaats van nacht (ook in het hoofdmenu te kiezen)")
-	_check(g3, "Voorleesstem eiland", "lore_voice", "Laat Dr. Vos en de logboeken voorlezen (als Windows een Nederlandse stem heeft)")
-	_check(g3, "Ghost", "ghost_enabled", "Je beste run vliegt als ghost-drone met je mee")
+		["dji", "DJI / digital (signal bar, Mbps, latency)"],
+		["race", "Race (timer + voltage)"],
+		["minimal", "Minimal (time + voltage only)"]])
+	_option(g3, "Fisheye lens", "fisheye", [
+		["light", "Light – wider view, edges slightly curved (like an FPV cam)"],
+		["strong", "Strong – even wider, clearly bulging image"],
+		["off", "Off – straight image"]])
+	_option(g3, "Video link", "video_link", [
+		["hd", "Digital HD – crisp, blocky/stuttering with a bad signal"],
+		["analog", "Analog – noise and snow behind walls and at range"],
+		["clean", "Clean – no interference"]])
+	_check(g3, "Global illumination", "gi_enabled", "Nicer, warmer light (heavier on the graphics card)")
+	_check(g3, "Day mode", "day_mode", "Day instead of night (also in the main menu)")
+	_check(g3, "Island narration voice", "lore_voice", "Have Dr. Vos and the logbooks read aloud (uses a Windows English voice)")
+	_check(g3, "Ghost", "ghost_enabled", "Your best run flies along as a ghost drone")
 
 	var bottom := UI.hbox(12)
-	bottom.add_child(UI.button("◀  TERUG", func() -> void: back.emit(), 22))
-	bottom.add_child(UI.button("Rates standaard", func() -> void:
+	bottom.add_child(UI.button("◀  BACK", func() -> void: back.emit(), 22))
+	bottom.add_child(UI.button("Default rates", func() -> void:
 		for k in _rate_sliders:
 			(_rate_sliders[k] as HSlider).value = GameState.DEFAULT_RATES[k], 16))
 	outer.add_child(bottom)

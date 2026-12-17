@@ -24,7 +24,7 @@ func _ready() -> void:
 	add_child(root)
 
 	var head := UI.hbox(24)
-	head.add_child(UI.neon_label("🏆 SCOREBORD", 44, UI.YELLOW))
+	head.add_child(UI.neon_label("🏆 SCOREBOARD", 44, UI.YELLOW))
 	var total := 0
 	var runs := 0
 	for id in GameState.best_scores:
@@ -32,14 +32,14 @@ func _ready() -> void:
 	for id in GameState.score_history:
 		runs += (GameState.score_history[id] as Array).size()
 	var info := VBoxContainer.new()
-	info.add_child(UI.label("totaal van je beste scores: %d" % total, 18, UI.TEXT))
-	info.add_child(UI.label("%d runs bewaard  ·  %d doelen gehaald  ·  %d spot-challenges" % [
+	info.add_child(UI.label("total of your best scores: %d" % total, 18, UI.TEXT))
+	info.add_child(UI.label("%d runs saved  ·  %d goals reached  ·  %d spot challenges" % [
 		runs, GameState.goals_reached.size(), GameState.spots_done.size()], 15, UI.DIM))
 	head.add_child(info)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(fill)
-	head.add_child(UI.button("← TERUG", func() -> void: back.emit(), 20))
+	head.add_child(UI.button("← BACK", func() -> void: back.emit(), 20))
 	root.add_child(head)
 
 	var scroll := ScrollContainer.new()
@@ -80,11 +80,11 @@ func _card(l: Dictionary) -> Control:
 	var title := UI.label(l.name, 17, UI.TEXT)
 	title.clip_text = true
 	vb.add_child(title)
-	vb.add_child(UI.label(("vrij vliegen" if free else "tier %d  ·  doel %d" % [int(l.tier), int(l.goal)]), 13, UI.DIM))
+	vb.add_child(UI.label(("free flight" if free else "tier %d  ·  goal %d" % [int(l.tier), int(l.goal)]), 13, UI.DIM))
 	var list: Array = GameState.score_history.get(l.id, [])
 	if list.is_empty():
 		var best: int = GameState.best_scores.get(l.id, 0)
-		vb.add_child(UI.label(("beste: %d" % best) if best > 0 else "nog geen runs", 14, UI.DIM))
+		vb.add_child(UI.label(("best: %d" % best) if best > 0 else "no runs yet", 14, UI.DIM))
 		return pc
 	for i in mini(5, list.size()):
 		var e: Dictionary = list[i]

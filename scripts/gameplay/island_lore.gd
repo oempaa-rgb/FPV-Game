@@ -106,7 +106,7 @@ func _setup_voice() -> void:
 		return
 	if not ProjectSettings.get_setting("audio/general/text_to_speech", false):
 		return
-	var voices := DisplayServer.tts_get_voices_for_language("nl")
+	var voices := DisplayServer.tts_get_voices_for_language("en")
 	if voices.is_empty():
 		return
 	_voice = voices[0]
@@ -129,10 +129,10 @@ func _process(delta: float) -> void:
 		_intro_done = true
 		Sound.play("radio")
 		say(VOS, [
-			"Hier Dr. Vos, vanaf de Kestrel. Hoor je me? Mooi.",
-			"Tien jaar geleden ging het onderzoeksstation op dit eiland ineens op zwart. Geen noodoproep. Alleen een radiosignaal dat sindsdien elke nacht hetzelfde zegt.",
-			"Vlieg rond, kijk overal, en zoek de bandrecorders die ze hebben achtergelaten. Je herkent ze aan de lichtzuil.",
-			"We moeten weten wat hier gebeurd is."], VOS_COLOR)
+			"Dr. Vos here, from the Kestrel. Can you hear me? Good.",
+			"Ten years ago the research station on this island suddenly went dark. No distress call. Just a radio signal that has said the same thing every night since.",
+			"Fly around, look everywhere, and find the tape recorders they left behind. You'll spot them by the pillar of light.",
+			"We need to know what happened here."], VOS_COLOR)
 	_check_t -= delta
 	if _check_t <= 0.0:
 		_check_t = 0.2
@@ -160,7 +160,7 @@ func _check_triggers() -> void:
 			if first:
 				GameState.complete_spot("lore_" + String(lp.id), 50)
 				combo.add_bonus(1000)
-			hud.show_message("LOCATIE ONTDEKT: %s" % String(lp.name).to_upper() if first else String(lp.name).to_upper(), VOS_COLOR, 2.5)
+			hud.show_message("LOCATION DISCOVERED: %s" % String(lp.name).to_upper() if first else String(lp.name).to_upper(), VOS_COLOR, 2.5)
 			Sound.play("radio")
 			say(VOS, lp.lines, VOS_COLOR, 1.0, "loc")
 			_update_counter()
@@ -176,9 +176,9 @@ func _check_triggers() -> void:
 				combo.add_bonus(2500)
 			_beam_off(lg)
 			var n := _count_logs()
-			hud.show_message("LOGBOEK %d/%d GEVONDEN" % [n, map.logs.size()], LOG_COLOR, 2.5)
+			hud.show_message("LOGBOOK %d/%d FOUND" % [n, map.logs.size()], LOG_COLOR, 2.5)
 			Sound.play("ding")
-			var who := "LOGBOEK  ·  " + String(lg.who).to_upper()
+			var who := "LOGBOOK  ·  " + String(lg.who).to_upper()
 			var pitch := 0.85 if String(lg.who).contains("Halden") or String(lg.who).contains("Doran") or String(lg.who).contains("Okafor") or String(lg.who).contains("Varga") else 1.12
 			if String(lg.who).contains("Lotte"):
 				pitch = 1.35
@@ -187,9 +187,9 @@ func _check_triggers() -> void:
 			if n == map.logs.size() and not _all_done_told:
 				_all_done_told = true
 				say(VOS, [
-					"Dat was de laatste. Nu weten we het hele verhaal.",
-					"Ze hadden een tegengif, en ze zijn toch gebleven. Misschien leven ze nog, ergens hoog in die bomen.",
-					"Kom maar terug naar de boot, piloot. Sommige eilanden kun je beter met rust laten. Maar... vlieg gerust nog een rondje."], VOS_COLOR)
+					"That was the last one. Now we know the whole story.",
+					"They had an antidote, and they stayed anyway. Maybe they're still alive, somewhere high up in those trees.",
+					"Come on back to the boat, pilot. Some islands are better left alone. But... feel free to fly another lap."], VOS_COLOR)
 
 
 func _count_logs() -> int:
@@ -209,8 +209,8 @@ func _count_places() -> int:
 
 
 func _update_counter() -> void:
-	_counter.text = "LOCATIES  %d/%d\nLOGBOEKEN  %d/%d" % [_count_places(), map.lore_points.size(), _count_logs(), map.logs.size()]
-	_hint.text = "" if _count_logs() == map.logs.size() else "volg de lichtzuilen"
+	_counter.text = "LOCATIONS  %d/%d\nLOGBOOKS  %d/%d" % [_count_places(), map.lore_points.size(), _count_logs(), map.logs.size()]
+	_hint.text = "" if _count_logs() == map.logs.size() else "follow the pillars of light"
 
 
 func _beam_off(lg: Dictionary) -> void:

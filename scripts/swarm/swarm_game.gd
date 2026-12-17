@@ -12,9 +12,9 @@ const WAVE_LEN := 60.0
 const BOSSES := ["queen", "mother", "titan"]
 const DIFF := [
 	# naam, vijand-snelheid, schade, hp, spawn-tempo, richthulp-extra
-	["Makkelijk", 0.8, 0.55, 0.8, 0.75, 4.0],
-	["Normaal", 1.0, 1.0, 1.0, 1.0, 0.0],
-	["Zwaar", 1.18, 1.45, 1.3, 1.35, -1.5],
+	["Easy", 0.8, 0.55, 0.8, 0.75, 4.0],
+	["Normal", 1.0, 1.0, 1.0, 1.0, 0.0],
+	["Hard", 1.18, 1.45, 1.3, 1.35, -1.5],
 ]
 
 var session: FlightSession
@@ -155,8 +155,8 @@ func _ready() -> void:
 
 
 func _intro() -> void:
-	hud.add_feed("ZWERM (%s): arm en vlieg!" % DIFF[diff][0])
-	hud.add_feed("Wapens vuren vanzelf. Zuig de energie op.")
+	hud.add_feed("SWARM (%s): arm and fly!" % DIFF[diff][0])
+	hud.add_feed("Weapons fire on their own. Vacuum up the energy.")
 
 
 ## Naam van het record in GameState (zwerm en ruimtestation hebben elk hun eigen record).
@@ -182,7 +182,7 @@ func _process(delta: float) -> void:
 	if not started:
 		if drone.armed:
 			started = true
-			hud.show_message("GOLF 1", Color(1.0, 0.85, 0.3), 2.0)
+			hud.show_message("WAVE 1", Color(1.0, 0.85, 0.3), 2.0)
 			Sound.play("boss", 1.6, -6.0)
 		_render()
 		return
@@ -215,7 +215,7 @@ func _process(delta: float) -> void:
 	if webs.drone_check(dpos) and stuck <= 0.0:
 		stuck = 1.3
 		hurt(5.0, "spinnenweb")
-		hud.show_message("VAST IN HET WEB!", Color(0.9, 0.9, 1.0), 1.2)
+		hud.show_message("STUCK IN THE WEB!", Color(0.9, 0.9, 1.0), 1.2)
 	if stuck > 0.0:
 		stuck -= dt
 		# Kleverig: de drone wordt flink afgeremd en hangt even in de draden
@@ -344,7 +344,7 @@ func _spawn(dt: float) -> void:
 		for i in 6 + wave * 2:
 			if enemies.size() < cap + 20:
 				spawn_enemy(k, c + Vector3(rng.randf_range(-2, 2), rng.randf_range(-1, 2), rng.randf_range(-2, 2)) * s)
-		hud.add_feed("Er komt een zwerm aan!")
+		hud.add_feed("A swarm is coming!")
 
 
 func _spawn_point(force_air: bool) -> Vector3:
@@ -388,7 +388,7 @@ func _spawn_boss() -> void:
 	boss = spawn_enemy(k, p)
 	boss.hp *= 1.0 + 0.6 * cycle
 	boss.max_hp = boss.hp
-	hud.show_message("⚠  BAAS: %s  ⚠" % boss.display_name(), Color(1.0, 0.3, 0.3), 3.0)
+	hud.show_message("⚠  BOSS: %s  ⚠" % boss.display_name(), Color(1.0, 0.3, 0.3), 3.0)
 	Sound.play("boss")
 
 
@@ -758,7 +758,7 @@ func _update_eproj(dt: float) -> void:
 			var cp := Geometry3D.get_closest_point_to_segment(dpos, old, p.p)
 			if cp.distance_to(dpos) < dr + float(p.r):
 				alive = false
-				hurt(float(p.dmg), "zuur" if float(p.g) > 0.0 else ("laser" if String(p.get("kind", "")) == "bolt" else "angel"), p.v)
+				hurt(float(p.dmg), "acid" if float(p.g) > 0.0 else ("laser" if String(p.get("kind", "")) == "bolt" else "stinger"), p.v)
 				_spark(p.p, p.col, 6)
 		if alive:
 			keep.append(p)
@@ -833,7 +833,7 @@ func _boss_dead(e: SwarmEnemy) -> void:
 	combo.add_bonus(1000 * wave)
 	hp = minf(max_hp, hp + 35.0)
 	loot.spawn_chest(e.position, true)
-	hud.show_message("%s VERSLAGEN!  GOLF %d" % [e.display_name(), wave + 1], Color(0.5, 1.0, 0.5), 3.0)
+	hud.show_message("%s DEFEATED!  WAVE %d" % [e.display_name(), wave + 1], Color(0.5, 1.0, 0.5), 3.0)
 	Sound.play("fanfare")
 	wave += 1
 	wave_time = 0.0
@@ -849,7 +849,7 @@ func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void
 	Sound.play("hurt", rng.randf_range(0.9, 1.1), -4.0)
 	if from_dir.length() > 0.01:
 		drone.apply_central_impulse(from_dir.normalized() * drone.mass * 1.2 * s)
-	hud.add_feed("Geraakt: %s (-%d)" % [what, int(amount)])
+	hud.add_feed("Hit: %s (-%d)" % [what, int(amount)])
 	if hp <= 0.0:
 		hp = 0.0
 		_game_over()
@@ -877,7 +877,7 @@ func shockwave(p: Vector3, r: float, dmg: float) -> void:
 	add_fx(p + Vector3(0, 0.2 * s, 0), 0.5 * s, r, 0.5, Color(1.0, 0.45, 0.2, 0.6))
 	play_at("boom", p, 0.7)
 	if dpos.distance_to(p) < r and alt(dpos) < 3.0 * s:
-		hurt(dmg, "schokgolf", dpos - p)
+		hurt(dmg, "shockwave", dpos - p)
 
 
 func _on_crash(_impact: float) -> void:
@@ -986,7 +986,7 @@ func shoot_web(from: Vector3) -> void:
 
 func heal(amount: float, why: String) -> void:
 	hp = minf(max_hp, hp + amount)
-	hud.add_feed("%s: +%d pantser" % [why, int(amount)])
+	hud.add_feed("%s: +%d armor" % [why, int(amount)])
 	Sound.play("pickup", 0.7, -4.0)
 
 
@@ -1002,7 +1002,7 @@ func _game_over() -> void:
 	if choosing:
 		get_tree().paused = false
 		choosing = false
-	hud.show_message("DRONE VERNIETIGD", Color(1.0, 0.25, 0.2), 0.0)
+	hud.show_message("DRONE DESTROYED", Color(1.0, 0.25, 0.2), 0.0)
 	Sound.play("boom_big")
 	explode(dpos, 2.0 * s, 0.0)
 	drone.input_enabled = false

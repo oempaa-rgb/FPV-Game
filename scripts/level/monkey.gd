@@ -203,7 +203,7 @@ class Stone:
 			var hit_r := 0.1 * s + drone.build.size_m() * 0.7
 			var d := _seg_dist(drone.global_position, from, to)
 			if d < hit_r and drone.armed:
-				drone.hit(vel.normalized() + Vector3.UP * 0.2, 2.5 * s, "steen van een aap")
+				drone.hit(vel.normalized() + Vector3.UP * 0.2, 2.5 * s, "a monkey's rock")
 				queue_free()
 				return
 			# Rakelings gemist?

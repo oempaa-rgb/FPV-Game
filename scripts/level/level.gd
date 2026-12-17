@@ -959,7 +959,7 @@ func add_pole(base: Vector3, h: float, r: float) -> void:
 	cyl.height = h
 	tz.position = base + Vector3(0, h * 0.5, 0)
 	add_child(tz)
-	tz.setup("pole", "Paal", ["Trippy Spin", "360 Yaw"], 500, cyl)
+	tz.setup("pole", "Pole", ["Trippy Spin", "360 Yaw"], 500, cyl)
 	tz.orbit_radius = r + 2.2 * s
 	trick_zones.append(tz)
 	var l := OmniLight3D.new()
@@ -1020,7 +1020,7 @@ func window_ladder(pos: Vector3, wall_w: float, wall_h: float, n: int, wall_col:
 		_box(Vector3(x0, by + y + bh * 0.5, pos.z), Vector3(win.x, bh, t), col)
 		y += bar
 	var sign_lbl := Label3D.new()
-	sign_lbl.text = "SPLIT-S LADDER  ×%d\nraam → Split-S → raam eronder" % n
+	sign_lbl.text = "SPLIT-S LADDER  ×%d\nwindow → Split-S → window below" % n
 	sign_lbl.font_size = 56
 	sign_lbl.pixel_size = 0.003 * s * win_scale
 	sign_lbl.outline_size = 8

@@ -24,16 +24,16 @@ func part(slot: String) -> DronePart:
 func validate() -> String:
 	for slot in DronePart.SLOTS:
 		if not parts.has(slot):
-			return "Geen %s gekozen." % DronePart.SLOT_LABELS[slot].to_lower()
+			return "No %s selected." % DronePart.SLOT_LABELS[slot].to_lower()
 	var frame := part("frame")
 	for slot in ["motors", "props"]:
 		var p := part(slot)
 		if p.size_class != frame.size_class:
-			return "%s (%s) past niet op dit frame (%s)." % [p.display_name, p.size_label(), frame.size_label()]
+			return "%s (%s) doesn't fit this frame (%s)." % [p.display_name, p.size_label(), frame.size_label()]
 	if part("battery").cells > part("motors").max_cells:
-		return "%s is te zwaar voor deze motoren (max %dS)." % [part("battery").display_name, part("motors").max_cells]
+		return "%s is too heavy for these motors (max %dS)." % [part("battery").display_name, part("motors").max_cells]
 	if twr() < 1.3:
-		return "Te zwaar: thrust/gewicht is maar %.1f. Hij komt nauwelijks van de grond." % twr()
+		return "Too heavy: thrust/weight is only %.1f. It barely gets off the ground." % twr()
 	return ""
 
 

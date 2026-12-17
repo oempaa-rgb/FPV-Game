@@ -55,10 +55,10 @@ func active_source() -> Source:
 func source_label() -> String:
 	match active_source():
 		Source.TRANSMITTER:
-			return "Zender: %s" % device_name
+			return "Radio: %s" % device_name
 		Source.GAMEPAD:
 			return "Gamepad: %s" % Input.get_joy_name(Input.get_connected_joypads()[0])
-	return "Toetsenbord"
+	return "Keyboard"
 
 
 ## Leest de sticks. delta is nodig voor de toetsenbord-throttle (die oploopt).

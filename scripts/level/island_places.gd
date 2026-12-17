@@ -123,12 +123,12 @@ func place_beach(shore: Vector3) -> Vector3:
 	default_moss = 0.45
 	var sg := v(x - 7.0, 0, shore.z - 22.0)
 	sg.y = gy(sg.x, sg.z)
-	var sgn := signboard(sg, 8.0, "ONDERZOEKSSTATION VIREO\nMERIDIAN FOUNDATION\nwelkom", "corp", 4.6, 2.0, 1.6)
+	var sgn := signboard(sg, 8.0, "VIREO RESEARCH STATION\nMERIDIAN FOUNDATION\nwelcome", "corp", 4.6, 2.0, 1.6)
 	wall_vines(sgn, v(0, 0, 0.05), 4.0, 3.4, 0.8)
-	add_log("log01", sg + v(1.6, 0.0, 1.2), 30.0, "Kapitein R. Doran · dag 1", [
-		"Logboek van kapitein Doran, Meridian Star. Dag één.",
-		"Lading gelost: vierhonderd vaten VERDANT-7. De directeur wil alles in de fabriek hebben voor het stormseizoen begint.",
-		"Mooi eiland. Stil. Te stil, zeggen de jongens. Ik zeg: geniet ervan."])
+	add_log("log01", sg + v(1.6, 0.0, 1.2), 30.0, "Captain R. Doran · day 1", [
+		"Log of Captain Doran, Meridian Star. Day one.",
+		"Cargo unloaded: four hundred barrels of VERDANT-7. The director wants it all in the factory before storm season starts.",
+		"Beautiful island. Quiet. Too quiet, the lads say. I say: enjoy it."])
 	var rb_ := sub(L, v(x - 16.0, gy(x - 16.0, shore.z - 4.0) + 0.5, shore.z - 4.0), v(180, 40, 8))
 	part(rb_, "sphere", v(0, 0, 0), v(1.6, 1.0, 4.2), wd(Color(0.3, 0.45, 0.55), 0.3), v(0, 0, 0))
 	bx(rb_, v(0, -0.1, 0), v(1.5, 0.1, 3.6), wd(Color(0.45, 0.35, 0.25)), Vector3.ZERO, false)
@@ -227,10 +227,10 @@ func place_ship(p: Vector3, yaw: float) -> void:
 	var cc := [Color(0.7, 0.2, 0.15), Color(0.15, 0.35, 0.6), Color(0.85, 0.6, 0.1)]
 	_container(g, v(-6.0, -1.5, -3.5), v(0, 12, 0), cc[0])
 	_container(g, v(12.0, -0.5, 2.0), v(0, -8, 25), cc[1])
-	add_log("log02", wp(g, v(-6.0, 1.3, -3.5)), yaw, "Kapitein R. Doran · dag 3", [
-		"Doran, dag drie.",
-		"Er groeit mos op het dek. Gisteren was het dek nog kaal, ik zweer het.",
-		"De mannen willen niet meer aan boord slapen. Ze zeggen dat ze het schip 's nachts horen kraken. Alsof er iets tegen de romp aan groeit."])
+	add_log("log02", wp(g, v(-6.0, 1.3, -3.5)), yaw, "Captain R. Doran · day 3", [
+		"Doran, day three.",
+		"There's moss growing on the deck. Yesterday the deck was bare, I swear.",
+		"The men won't sleep aboard anymore. They say they hear the ship creak at night. As if something is growing against the hull."])
 	# Containers op het dek, een paar in zee
 	for k in 6:
 		var cx := 12.0 + (k % 3) * 6.5
@@ -283,10 +283,10 @@ func place_ship(p: Vector3, yaw: float) -> void:
 	# Gaps
 	gapl(g, "Hull Breach", 700, v(-7.0, 2.8, 7.5), v(9.0, 4.0, 1.2), v(0, 90, 0), true)
 	gapl(g, "Cargo Hatch", 900, v(4.0, dy - 0.5, 0), v(7.0, 5.5, 1.5), v(90, 0, 0), true, true)
-	add_lore("ship", "Het vrachtschip", p, 55.0, [
-		"Dat is de Meridian Star, het bevoorradingsschip van het station.",
-		"Kijk naar die containers. Ze waren aan het lossen toen het gebeurde, en niemand is ze ooit komen halen.",
-		"Er zit een gat in de romp. Daar kun je het ruim in, maar het is ondergelopen. Pas op met je props."])
+	add_lore("ship", "The cargo ship", p, 55.0, [
+		"That's the Meridian Star, the station's supply ship.",
+		"Look at those containers. They were unloading when it happened, and nobody ever came to collect them.",
+		"There's a hole in the hull. You can get into the hold through it, but it's flooded. Mind your props."])
 
 
 func _container(parent: Node3D, p: Vector3, rot: Vector3, c: Color) -> void:
@@ -338,10 +338,10 @@ func place_plane(c: Vector3, yaw: float) -> void:
 	for k in 6:
 		bx(fr, v(-0.9 + k * 0.35, 0.72, 4.3), v(0.18, 0.12, 0.02), glo(pick([Color(1, 0.3, 0.2), Color(0.3, 1, 0.4), Color(1, 0.8, 0.2)]), 0.6), Vector3.ZERO, false)
 	lab(fr, v(2.62, 0.4, -1.0), "MF-12", Color(0.15, 0.3, 0.55), 0.02, v(0, 90, 0), 64)
-	add_log("log06", wp(fr, v(0.6, -0.2, 2.2)), yaw, "Piloot J. Varga · dag 58", [
-		"Varga hier. Dag achtenvijftig. De startbaan is in twee weken dichtgegroeid.",
-		"We hebben het toch geprobeerd. Bij de start zogen de motoren een wolk zaden en wortels op.",
-		"Als je dit vindt: iedereen leeft nog. We lopen terug naar het kamp. Bewaar een plekje bij het vuur."])
+	add_log("log06", wp(fr, v(0.6, -0.2, 2.2)), yaw, "Pilot J. Varga · day 58", [
+		"Varga here. Day fifty-eight. The runway grew over in two weeks.",
+		"We tried anyway. On takeoff the engines sucked up a cloud of seeds and roots.",
+		"If you find this: everyone's still alive. We're walking back to the camp. Save us a spot by the fire."])
 	# Staartstuk verderop, schuin in de bomen
 	var tl := sub(g, v(-3.0, 4.5, -26.0), v(18, -25, -10))
 	tube(tl, v(0, 0, 0), v(90, 0, 0), 2.2, 9.0, 16, 0.16, white)
@@ -376,11 +376,11 @@ func place_plane(c: Vector3, yaw: float) -> void:
 		bx(g, sp, v(0.7, 0.5, 0.25), fb(bc, 0.3), v(rng.randf_range(-80, 80), rng.randf_range(0, 180), 0), false)
 	var sos := sub(g, v(6.0, 0, -6.0), v(0, 40, 0))
 	bx(sos, v(0, 1.3, 0), v(3.0, 2.0, 0.1), white, v(-10, 0, 0))
-	lab(sos, v(0, 1.3, 0.08), "HULP\n58 OVERLEVENDEN\n→ KAMP", Color(0.7, 0.1, 0.08), 0.008, v(-10, 0, 0), 64)
-	add_lore("plane", "Het vliegtuigwrak", v(c.x, y, c.z), 40.0, [
-		"Een evacuatievlucht van Meridian. Ze probeerden weg te komen.",
-		"Kijk naar de motoren... die zitten vol wortels. Wortels! In een vliegtuigmotor!",
-		"Er ligt een bord: achtenvijftig overlevenden. Ze zijn naar het kamp gelopen."])
+	lab(sos, v(0, 1.3, 0.08), "HELP\n58 SURVIVORS\n→ CAMP", Color(0.7, 0.1, 0.08), 0.008, v(-10, 0, 0), 64)
+	add_lore("plane", "The plane wreck", v(c.x, y, c.z), 40.0, [
+		"A Meridian evacuation flight. They were trying to get away.",
+		"Look at the engines... they're full of roots. Roots! In a jet engine!",
+		"There's a sign: fifty-eight survivors. They walked to the camp."])
 
 
 # =================================================================== woonkamp
@@ -408,12 +408,12 @@ func place_village(c: Vector3) -> void:
 			b03 = bg
 	# Graffiti en verhaal-details
 	var gw := v(c.x + sin(deg_to_rad(-150.0 + 4 * 37.5)) * 30.0, y, c.z + cos(deg_to_rad(-150.0 + 4 * 37.5)) * 30.0)
-	label(gw + v(0, 2.6, 0) + (v(c.x, 0, c.z) - v(gw.x, 0, gw.z)).normalized() * 3.25, "ZE ZIJN IN DE BOMEN", Color(0.75, 0.08, 0.06), 0.0075,
+	label(gw + v(0, 2.6, 0) + (v(c.x, 0, c.z) - v(gw.x, 0, gw.z)).normalized() * 3.25, "THEY ARE IN THE TREES", Color(0.75, 0.08, 0.06), 0.0075,
 		rad_to_deg(atan2(c.x - gw.x, c.z - gw.z)), 0.0, false, 64)
-	add_log("log03", wp(b03, v(2.4, 1.6, -1.4)), 0.0, "Dagboek van Lotte (11 jaar)", [
-		"Lieve dagboek. Papa zegt dat de bomen 's nachts kraken omdat ze groeien. Ik vind het eng.",
-		"Mijn tomatenplant is nu groter dan ik. Groter dan papa zelfs!",
-		"Morgen gaan we misschien met het vliegtuig weg. Ik neem Beer mee. Beer is niet bang."])
+	add_log("log03", wp(b03, v(2.4, 1.6, -1.4)), 0.0, "Lotte's diary (age 11)", [
+		"Dear diary. Dad says the trees creak at night because they're growing. It scares me.",
+		"My tomato plant is taller than me now. Even taller than Dad!",
+		"Maybe we're leaving on the plane tomorrow. I'm taking Bear. Bear isn't scared."])
 	# Reuze-tomatenplant en reuzenpompoenen (het groeimiddel!)
 	var tp := wp(b03, v(-6.0, 0, 2.0))
 	tp.y = gy(tp.x, tp.z)
@@ -466,7 +466,7 @@ func place_village(c: Vector3) -> void:
 		bx(L, gp + v(sx * 4.5, 2.2, 0), v(0.6, 4.4, 0.6), cn())
 		fence(gp + v(sx * 4.8, 0, 0), gp + v(sx * 36.0, gy(gp.x + sx * 36.0, gp.z - 10.0) - gp.y, -10.0), 2.4, 0.2)
 	bx(L, gp + v(0, 4.6, 0), v(9.6, 0.5, 0.4), pt(Color(0.12, 0.3, 0.5), 0.3))
-	lab(L, gp + v(0, 4.6, 0.22), "WOONKAMP  ·  MERIDIAN FOUNDATION", Color(0.95, 0.95, 0.95), 0.0042, Vector3.ZERO, 48)
+	lab(L, gp + v(0, 4.6, 0.22), "LIVING QUARTERS  ·  MERIDIAN FOUNDATION", Color(0.95, 0.95, 0.95), 0.0042, Vector3.ZERO, 48)
 	var gate := sub(L, gp + v(-4.1, 0, 0.2), v(0, -70, 0))
 	bx(gate, v(2.0, 1.2, 0), v(4.0, 2.2, 0.05), glass(Color(0.25, 0.27, 0.27), 0.45), Vector3.ZERO, false)
 	plank(gate, v(0, 2.3, 0), v(4.0, 2.3, 0), 0.08, 0.08, mt(Color(0.5, 0.5, 0.5)), false)
@@ -477,11 +477,11 @@ func place_village(c: Vector3) -> void:
 	wall_x(booth, v(-1.5, 0, 0), 3.0, 2.6, 0.15, wd(Color(0.9, 0.9, 0.85), 0.4), [[-0.9, 0.9, 1.0, 2.0]], 90.0)
 	bx(booth, v(0, 2.7, 0), v(3.6, 0.15, 3.6), pt(Color(0.3, 0.45, 0.35), 0.6))
 	desk(booth, v(0, 0, -0.8), 0.0, Color(0, 0, 0))
-	signboard(gp + v(-8.0, 0, 2.0), 10.0, "HOU DE POORT DICHT\nNA ZONSONDERGANG", "white", 2.6, 1.0, 1.2)
-	add_lore("village", "Het woonkamp", v(c.x, y, c.z), 42.0, [
-		"Hier woonden de onderzoekers, met hun gezinnen. Kijk, er hangt nog wasgoed aan de lijn.",
-		"Ze zijn halsoverkop vertrokken. Borden staan nog op tafel.",
-		"En wat is dat... een tomatenplant van zes meter? Wat hebben ze hier gekweekt?"])
+	signboard(gp + v(-8.0, 0, 2.0), 10.0, "KEEP THE GATE CLOSED\nAFTER SUNSET", "white", 2.6, 1.0, 1.2)
+	add_lore("village", "The camp", v(c.x, y, c.z), 42.0, [
+		"The researchers lived here, with their families. Look, there's still laundry on the line.",
+		"They left in a hurry. The plates are still on the table.",
+		"And what's that... a six-metre tomato plant? What were they growing here?"])
 
 
 # =================================================================== fabriek
@@ -552,7 +552,7 @@ func place_factory(c: Vector3) -> void:
 		part(L, "hemi", mp + v(0, 5.0, 0), v(4.0, 1.8, 0), stl(Color(0.75, 0.77, 0.78)))
 		part(L, "cyl", mp + v(0, 5.6, 0), v(3.2, 0.1, 0), glo(Color(0.35, 1.0, 0.25), 2.2), Vector3.ZERO, false)
 		bx(L, mp + v(0, 2.6, 2.02), v(0.4, 3.8, 0.04), glo(Color(0.35, 1.0, 0.25), 1.6), Vector3.ZERO, false)
-		lab(L, mp + v(0, 4.4, 2.05), "MENGER %d" % (k + 1), Color(0.1, 0.1, 0.1), 0.006, Vector3.ZERO, 48)
+		lab(L, mp + v(0, 4.4, 2.05), "MIXER %d" % (k + 1), Color(0.1, 0.1, 0.1), 0.006, Vector3.ZERO, 48)
 	# Loopbrug langs de mengers
 	var cw := wp(g, v(12.5, 6.2, -0.8))
 	bx(L, cw, v(20.0, 0.12, 1.4), mt(Color(0.4, 0.4, 0.42)))
@@ -571,16 +571,16 @@ func place_factory(c: Vector3) -> void:
 	wall_x(booth, v(0, 0, 3.0), 8.0, 3.2, 0.15, ps(Color(0.85, 0.85, 0.8)), [[-3.0, 3.0, 1.0, 2.6]])
 	wall_x(booth, v(-4.0, 0, 0), 6.0, 3.2, 0.15, ps(Color(0.85, 0.85, 0.8)), [[-1.5, -0.5, 0, 2.2]], 90.0)
 	bx(booth, v(0, 3.3, 0), v(8.2, 0.2, 6.2), cn())
-	desk(booth, v(0, 0, 1.6), 180.0, Color(0.3, 1.0, 0.4), "TANK 3\nDRUK: KRITIEK\n> _")
-	desk(booth, v(2.6, 0, -1.6), 0.0, Color(1.0, 0.25, 0.15), "ALARM\nLEK GEDETECTEERD")
-	add_log("log04", wp(booth, v(-1.0, 0.85, 1.5)), 180.0, "Ing. Sami Okafor · dag 40", [
-		"Okafor, procestechniek. Dag veertig.",
-		"Lek in tank drie. Het spul is via de goot in de rivier gelopen. Duizenden liters.",
-		"De directeur zegt dat het geen kwaad kan, dat het alleen planten raakt. Ik geloof hem niet. Ik zie de mieren al twee keer zo groot worden."])
+	desk(booth, v(0, 0, 1.6), 180.0, Color(0.3, 1.0, 0.4), "TANK 3\nPRESSURE: CRITICAL\n> _")
+	desk(booth, v(2.6, 0, -1.6), 0.0, Color(1.0, 0.25, 0.15), "ALARM\nLEAK DETECTED")
+	add_log("log04", wp(booth, v(-1.0, 0.85, 1.5)), 180.0, "Eng. Sami Okafor · day 40", [
+		"Okafor, process engineering. Day forty.",
+		"Leak in tank three. The stuff ran down the gutter into the river. Thousands of litres.",
+		"The director says it's harmless, that it only affects plants. I don't believe him. I can already see the ants growing twice as big."])
 	# Reuzenboom door het ingestorte dak
 	giant_tree(wp(g, v(4.0, 0.2, 2.0)) - v(0, 0.2, 0), 46.0, 0.8, 0.9, false)
 	# Grote letters op de gevel
-	label(wp(g, v(0, 7.8, DZ * 0.5 + 0.25)), "MERIDIAN  ·  VERDANT-7 VERWERKING", Color(0.95, 0.95, 0.92), 0.022, 0.0, 0.0, false, 64)
+	label(wp(g, v(0, 7.8, DZ * 0.5 + 0.25)), "MERIDIAN  ·  VERDANT-7 PROCESSING", Color(0.95, 0.95, 0.92), 0.022, 0.0, 0.0, false, 64)
 	# Buiten: tankpark, pijpenbrug, schoorsteen, laadperron, vrachtwagens, hek
 	var tx := c.x + 46.0
 	for k in 4:
@@ -590,7 +590,7 @@ func place_factory(c: Vector3) -> void:
 		if k == 2:
 			part(L, "cyl", tpp + v(-6.0, 0.05, 4.0), v(16.0, 0.03, 0), glo(Color(0.35, 1.0, 0.2), 1.6), Vector3.ZERO, false)
 			particles(tpp + v(-4.0, 0.5, 3.0), v(5, 0.3, 4), 50, 3.0, v(0, 0.3, 0), Vector2(0.1, 0.4), [Color(0.5, 1.0, 0.3)], 0.15, 90.0)
-			warn_triangle(tpp + v(-8.0, 0, 7.0), 30.0, "!", "LEK TANK 3")
+			warn_triangle(tpp + v(-8.0, 0, 7.0), 30.0, "!", "LEAK TANK 3")
 	var pr_y := y + 9.0
 	for k in 5:
 		var px := c.x + 28.0 + k * 4.0
@@ -622,15 +622,15 @@ func place_factory(c: Vector3) -> void:
 		fb_.y = gy(fb_.x, fb_.z)
 		if k != 1:
 			fence(fa, fb_, 2.6, 0.25)
-	signboard(v(c.x - 2.0, gy(c.x - 2.0, c.z + 43.0), c.z + 43.0), 0.0, "VERDANT-7 VERWERKING\nALLEEN BEVOEGD PERSONEEL", "corp", 4.0, 1.4, 1.2)
-	warn_triangle(v(c.x + 6.0, gy(c.x + 6.0, c.z + 43.0), c.z + 43.0), 0.0, "!", "BIOGEVAAR")
+	signboard(v(c.x - 2.0, gy(c.x - 2.0, c.z + 43.0), c.z + 43.0), 0.0, "VERDANT-7 PROCESSING\nAUTHORIZED PERSONNEL ONLY", "corp", 4.0, 1.4, 1.2)
+	warn_triangle(v(c.x + 6.0, gy(c.x + 6.0, c.z + 43.0), c.z + 43.0), 0.0, "!", "BIOHAZARD")
 	particles(v(c.x, y + 4.0, c.z), v(40, 4, 25), 260, 8.0, v(0, 0.05, 0), Vector2(0.05, 0.25), [Color(0.6, 1.0, 0.4), Color(0.9, 1.0, 0.5)], 0.08, 180.0)
 	gapr("Factory Run", 600, v(c.x + 8.0, y + 3.5, c.z), v(7.0, 6.0, 1.0), Vector3.ZERO, true)
 	light(v(c.x + 12.0, y + 6.0, c.z - 3.0), Color(0.4, 1.0, 0.3), 3.0, 22.0)
-	add_lore("factory", "De fabriek", v(c.x, y, c.z), 48.0, [
-		"VERDANT-7. Dat staat hier overal op.",
-		"Een groeiversneller. Ze wilden er hongersnood mee oplossen: gewassen in een week in plaats van een seizoen.",
-		"Die groene gloed in de ketels... het spul is na tien jaar nog steeds actief."])
+	add_lore("factory", "The factory", v(c.x, y, c.z), 48.0, [
+		"VERDANT-7. It's written on everything here.",
+		"A growth accelerator. They wanted to end famine with it: crops in a week instead of a season.",
+		"That green glow in the tanks... the stuff is still active after ten years."])
 
 
 func _chimney_opening(cp: Vector3) -> void:
@@ -685,10 +685,10 @@ func place_hospital(c: Vector3) -> void:
 	fl.omni_range = 7.0 * s
 	fl.position = wp(g, v(-LX * 0.5 + 27.5, FH - 0.5, 0)) * s
 	L.add_child(fl)
-	add_log("log05", wp(g, v(-LX * 0.5 + 3.3 + 2 * (LX / 6.0) - 0.8, 1.0, 4.6)), 0.0, "Dr. Ines Marquez · dag 52", [
-		"Marquez, medische dienst. Dag tweeënvijftig.",
-		"Negentien patiënten. Koorts, en groene vlekjes op de huid. Groeikoorts, noemen de verpleegkundigen het.",
-		"De sporen zitten nu in de lucht. Ik heb om evacuatie gevraagd. De directeur zegt: nog even wachten."])
+	add_log("log05", wp(g, v(-LX * 0.5 + 3.3 + 2 * (LX / 6.0) - 0.8, 1.0, 4.6)), 0.0, "Dr. Ines Marquez · day 52", [
+		"Marquez, medical service. Day fifty-two.",
+		"Nineteen patients. Fever, and green spots on the skin. Growth fever, the nurses call it.",
+		"The spores are in the air now. I've asked for evacuation. The director says: wait a little longer."])
 	# Verdieping
 	bx(g, v(0, FH + 0.2, 0), v(LX, 0.3, DZ), cn(Color(0.7, 0.7, 0.68)))
 	wall_x(g, v(0, FH + 0.35, DZ * 0.5), LX, FH, 0.25, wm, [[-17.0, -14.0, 1.0, 3.0], [-11.0, -8.0, 1.0, 3.0], [-5.0, -2.0, 1.0, 3.0], [2.0, 5.0, 1.0, 3.0], [8.0, 11.0, 1.0, 3.0], [14.0, 17.0, 1.0, 3.0]])
@@ -710,7 +710,7 @@ func place_hospital(c: Vector3) -> void:
 	for sx: float in [-1.0, 1.0]:
 		part(g, "cyl", v(sx * 3.6, 1.8, DZ * 0.5 + 3.7), v(0.3, 3.2, 0), stl())
 	bx(g, v(0, FH + 2.5, DZ * 0.5 + 0.2), v(10.0, 1.1, 0.15), pt(Color(0.95, 0.95, 0.95), 0.2), Vector3.ZERO, false)
-	lab(g, v(0, FH + 2.5, DZ * 0.5 + 0.3), "MEDISCH CENTRUM VIREO", Color(0.75, 0.1, 0.08), 0.0075, Vector3.ZERO, 64)
+	lab(g, v(0, FH + 2.5, DZ * 0.5 + 0.3), "VIREO MEDICAL CENTER", Color(0.75, 0.1, 0.08), 0.0075, Vector3.ZERO, 64)
 	for sz: float in [-1.0, 1.0]:
 		var cz := sz * (DZ * 0.5 + 0.2)
 		var crs := sub(g, v(-LX * 0.5 + 4.0, FH * 2 - 1.0, cz), v(0, 0.0 if sz > 0 else 180.0, 0))
@@ -732,7 +732,7 @@ func place_hospital(c: Vector3) -> void:
 		rod(L, a + v(0, 1.2, 0), b + v(0, 1.2, 0), 2.0, glass(Color(0.85, 0.9, 0.9), 0.25), false)
 	for k in 8:
 		var bp := wp(g, v(rng.randf_range(-20, 20), 0, DZ * 0.5 + rng.randf_range(6, 30)))
-		barrel(v(bp.x, gy(bp.x, bp.z), bp.z), Color(0.95, 0.75, 0.05), rng.randf() < 0.3, false, "BIOGEVAAR")
+		barrel(v(bp.x, gy(bp.x, bp.z), bp.z), Color(0.95, 0.75, 0.05), rng.randf() < 0.3, false, "BIOHAZARD")
 	var fa := wp(g, v(-26.0, 0, DZ * 0.5 + 36.0))
 	var fbp := wp(g, v(26.0, 0, DZ * 0.5 + 36.0))
 	fa.y = gy(fa.x, fa.z)
@@ -740,18 +740,18 @@ func place_hospital(c: Vector3) -> void:
 	fence(fa, fa.lerp(fbp, 0.42), 2.6, 0.2)
 	fence(fa.lerp(fbp, 0.58), fbp, 2.6, 0.2)
 	var qs := wp(g, v(0, 0, DZ * 0.5 + 37.0))
-	signboard(v(qs.x, gy(qs.x, qs.z), qs.z), gyaw(g), "QUARANTAINE\nNIET BETREDEN", "red", 3.2, 1.3, 1.2)
+	signboard(v(qs.x, gy(qs.x, qs.z), qs.z), gyaw(g), "QUARANTINE\nDO NOT ENTER", "red", 3.2, 1.3, 1.2)
 	var amb := wp(g, v(14.0, 0, DZ * 0.5 + 8.0))
 	_ambulance(v(amb.x, gy(amb.x, amb.z), amb.z), gyaw(g) + 70.0)
 	var wb := sub(L, wp(g, v(-6.0, 0.2, DZ * 0.5 + 5.0)), v(0, gyaw(g) + 10.0, 0))
 	for sx: float in [-1.0, 1.0]:
 		rod(wb, v(sx * 1.0, 0, 0), v(sx * 1.0, 2.2, 0), 0.06, stl(), false)
 	bx(wb, v(0, 1.6, 0), v(2.2, 1.2, 0.05), pt(Color(0.95, 0.95, 0.95), 0.1), Vector3.ZERO, false)
-	lab(wb, v(0, 1.6, 0.04), "PATIËNTEN: 19\nNIEUW VANDAAG: 4\nEVACUATIE: ???", Color(0.1, 0.2, 0.6), 0.0045, Vector3.ZERO, 48)
-	add_lore("hospital", "Het ziekenhuis", v(c.x, y, c.z), 40.0, [
-		"Quarantaine. Dus ze werden ziek.",
-		"Groeikoorts noemen ze het in hun verslagen. Sporen in de longen.",
-		"Ik ben heel blij dat jij een drone bent en geen mens."])
+	lab(wb, v(0, 1.6, 0.04), "PATIENTS: 19\nNEW TODAY: 4\nEVACUATION: ???", Color(0.1, 0.2, 0.6), 0.0045, Vector3.ZERO, 48)
+	add_lore("hospital", "The hospital", v(c.x, y, c.z), 40.0, [
+		"Quarantine. So they got sick.",
+		"Growth fever, they call it in their reports. Spores in the lungs.",
+		"I'm very glad you're a drone and not a person."])
 
 
 func _tent(p: Vector3, yaw: float, k: int) -> void:
@@ -805,26 +805,26 @@ func place_lab(c: Vector3) -> void:
 	# Kapotte glazen schuifdeuren bij de ingang
 	for sx: float in [-1.0, 1.0]:
 		bx(g, v(sx * 2.0, 1.7, DZ * 0.5 + 0.05), v(1.0, 3.3, 0.05), glass(Color(0.6, 0.75, 0.8), 0.25), v(0, 0, sx * 4), false)
-	lab(g, v(0, 4.2, DZ * 0.5 + 0.2), "HOOFDLABORATORIUM  ·  PROJECT VERDANT", Color(0.92, 0.95, 1.0), 0.0085, Vector3.ZERO, 64)
+	lab(g, v(0, 4.2, DZ * 0.5 + 0.2), "MAIN LABORATORY  ·  PROJECT VERDANT", Color(0.92, 0.95, 1.0), 0.0085, Vector3.ZERO, 64)
 	# Binnen: rij specimen-tanks, bureaus met computers, stellingen, whiteboard, bord "dagen zonder incident"
 	var tank_cols := [Color(0.35, 1.0, 0.35), Color(0.3, 0.85, 1.0), Color(1.0, 0.4, 0.85)]
 	for k in 6:
 		specimen_tank(g, v(-12.0 + k * 4.8, 0.2, -5.5), tank_cols[k % 3], 2.4, k == 2 or k == 4)
-	desk(g, v(-10.0, 0.2, 3.5), 180.0, Color(0.3, 1.0, 0.45), "GROEI: x40\nSTABIEL? NEE")
-	desk(g, v(-5.5, 0.2, 3.5), 180.0, Color(0.3, 1.0, 0.45), "MONSTER 7\nKIEMKRACHT 100%")
+	desk(g, v(-10.0, 0.2, 3.5), 180.0, Color(0.3, 1.0, 0.45), "GROWTH: x40\nSTABLE? NO")
+	desk(g, v(-5.5, 0.2, 3.5), 180.0, Color(0.3, 1.0, 0.45), "SAMPLE 7\nGERMINATION 100%")
 	desk(g, v(6.0, 0.2, 4.0), 160.0, Color(0, 0, 0))
-	desk(g, v(10.5, 0.2, 2.5), 200.0, Color(0.3, 0.8, 1.0), "KAS 2\nTEMP 41 C")
+	desk(g, v(10.5, 0.2, 2.5), 200.0, Color(0.3, 0.8, 1.0), "GREENHOUSE 2\nTEMP 41 C")
 	shelf(g, v(-14.5, 0.2, 2.0), 90.0, true, 2.0, 2.2)
 	shelf(g, v(14.5, 0.2, -1.0), -90.0, true, 2.0, 2.2)
 	var wb := sub(g, v(0, 1.0, -DZ * 0.5 + 0.25), Vector3.ZERO)
 	bx(wb, v(-7.0, 1.6, 0), v(5.0, 2.0, 0.06), pt(Color(0.95, 0.95, 0.95), 0.05), Vector3.ZERO, false)
-	lab(wb, v(-7.0, 1.6, 0.05), "VERDANT-7\nzaad + V7 = oogst in 6 dagen\nbijwerking: ???\n(niet aan Halden laten zien)", Color(0.1, 0.25, 0.6), 0.0045, Vector3.ZERO, 48)
+	lab(wb, v(-7.0, 1.6, 0.05), "VERDANT-7\nseed + V7 = harvest in 6 days\nside effects: ???\n(don't show Halden)", Color(0.1, 0.25, 0.6), 0.0045, Vector3.ZERO, 48)
 	bx(wb, v(7.0, 1.8, 0), v(4.0, 1.4, 0.06), pt(Color(0.15, 0.25, 0.2), 0.0), Vector3.ZERO, false)
-	lab(wb, v(7.0, 1.8, 0.05), "DAGEN ZONDER\nINCIDENT:  0", Color(0.95, 0.95, 0.9), 0.0065, Vector3.ZERO, 64)
-	add_log("log07", wp(g, v(-5.5, 1.1, 3.0)), 0.0, "Directeur A. Halden · dag 1", [
-		"Directeur Halden. Dag één van de veldproef.",
-		"Project VERDANT is een succes. Tarwe in zes dagen, rijst in acht.",
-		"Over een jaar is honger iets uit de geschiedenisboeken. En dit eiland... dit eiland wordt de tuin van de wereld."])
+	lab(wb, v(7.0, 1.8, 0.05), "DAYS WITHOUT\nINCIDENT:  0", Color(0.95, 0.95, 0.9), 0.0065, Vector3.ZERO, 64)
+	add_log("log07", wp(g, v(-5.5, 1.1, 3.0)), 0.0, "Director A. Halden · day 1", [
+		"Director Halden. Day one of the field trial.",
+		"Project VERDANT is a success. Wheat in six days, rice in eight.",
+		"In a year, hunger will be something from the history books. And this island... this island will be the garden of the world."])
 	light(wp(g, v(0, 3.5, -2.0)), Color(0.5, 1.0, 0.6), 2.0, 14.0)
 	# Schotelantenne en mast op het dak
 	var dish := sub(g, v(9.0, WH + 0.7, -4.0), v(-35, 30, 0))
@@ -841,10 +841,10 @@ func place_lab(c: Vector3) -> void:
 		var kp := wp(g, v(-13.0 + k * 13.0, 0, -DZ * 0.5 - 13.0))
 		kp.y = gy(kp.x, kp.z)
 		_greenhouse(kp, 8.0 if k != 1 else 10.0, k == 1, k)
-	add_lore("lab", "Het lab", v(c.x, y, c.z), 40.0, [
-		"Het hoofdlab. Hier is het begonnen.",
-		"Kijk naar die kassen... de planten zijn dwars door het glas gegroeid.",
-		"Dagen zonder incident: nul. Iemand had gevoel voor humor."])
+	add_lore("lab", "The lab", v(c.x, y, c.z), 40.0, [
+		"The main lab. This is where it started.",
+		"Look at those greenhouses... the plants grew right through the glass.",
+		"Days without incident: zero. Someone had a sense of humour."])
 
 
 func _greenhouse(p: Vector3, r: float, burst: bool, k: int) -> void:
@@ -937,18 +937,18 @@ func place_woods(c: Vector3) -> void:
 		var a: Vector3 = decks[k]
 		var b: Vector3 = decks[(k + 1) % 3]
 		_rope_bridge(a, b, 4.5)
-	add_log("log08", decks[0] + v(1.5, 0.3, 1.5), 0.0, "Ing. Sami Okafor · dag 210", [
-		"Okafor. Dag tweehonderdtien.",
-		"Hier boven zijn geen sporen. We wonen nu in de bomen, met z'n achtentwintigen.",
-		"Elke ochtend is de grond een stukje verder weg. De bomen nemen ons gewoon mee omhoog."])
-	add_lore("woods", "Het reuzenwoud", c, 60.0, [
-		"Dit... deze bomen zijn hooguit tien jaar oud. Dat kan helemaal niet.",
-		"Een normale boom doet er duizend jaar over om zo groot te worden.",
-		"Vlieg eens tussen de takken door. Voorzichtig."])
-	add_lore("treehouse", "De boomhut", decks[0], 14.0, [
-		"Iemand heeft hier boven gewoond. Lang.",
-		"Turflijsten op de planken... honderden dagen.",
-		"Wacht. Dat vuur brandt nog. Dat vuur brandt nog!"], decks[0].y - 6.0, decks[0].y + 12.0)
+	add_log("log08", decks[0] + v(1.5, 0.3, 1.5), 0.0, "Eng. Sami Okafor · day 210", [
+		"Okafor. Day two hundred and ten.",
+		"There are no spores up here. We live in the trees now, twenty-eight of us.",
+		"Every morning the ground is a little further away. The trees just carry us up with them."])
+	add_lore("woods", "The giant woods", c, 60.0, [
+		"These... these trees are ten years old at most. That's impossible.",
+		"A normal tree takes a thousand years to grow this big.",
+		"Try flying between the branches. Carefully."])
+	add_lore("treehouse", "The treehouse", decks[0], 14.0, [
+		"Someone lived up here. For a long time.",
+		"Tally marks on the planks... hundreds of days.",
+		"Wait. That fire is still burning. That fire is still burning!"], decks[0].y - 6.0, decks[0].y + 12.0)
 	gapr("Rope Bridge", 400, (decks[0] + decks[1]) * 0.5 - v(0, 2.5, 0), v(2.0, 3.0, 6.0), v(0, rad_to_deg(atan2(decks[1].x - decks[0].x, decks[1].z - decks[0].z)), 0), true)
 	# Gloeiende paddenstoelen en sporen op de bosbodem
 	for k in 40:
@@ -1068,21 +1068,21 @@ func place_radio(c: Vector3) -> void:
 	for k in 12:
 		bx(rack, v(-0.9 + (k % 6) * 0.36, 1.0 + (k / 6) * 0.5, 0.31), v(0.1, 0.1, 0.02), glo(pick([Color(1, 0.3, 0.2), Color(0.3, 1, 0.4), Color(1, 0.8, 0.2)]), 1.2), Vector3.ZERO, false)
 	bx(rack, v(0.4, 1.4, 0.31), v(0.8, 0.4, 0.02), glo(Color(0.3, 1.0, 0.5), 1.0), Vector3.ZERO, false)
-	lab(rack, v(0.4, 1.4, 0.33), "TX 118.4\nLUS 1/1", Color(0.6, 1.0, 0.7), 0.0018, Vector3.ZERO, 40)
-	desk(hut, v(1.0, 0, -1.7), 0.0, Color(0.3, 1.0, 0.5), "NIET LANDEN\nNIET LANDEN")
+	lab(rack, v(0.4, 1.4, 0.33), "TX 118.4\nLOOP 1/1", Color(0.6, 1.0, 0.7), 0.0018, Vector3.ZERO, 40)
+	desk(hut, v(1.0, 0, -1.7), 0.0, Color(0.3, 1.0, 0.5), "DO NOT LAND\nDO NOT LAND")
 	light(wp(hut, v(0, 2.0, 0)), Color(0.5, 1.0, 0.6), 1.2, 6.0)
 	for k in 3:
 		solar_panel(v(c.x - 8.0 + k * 2.4, gy(c.x - 8.0 + k * 2.4, c.z + 10.0), c.z + 10.0), 180.0, 35.0)
 	generator(v(c.x + 14.0, gy(c.x + 14.0, c.z - 2.0), c.z - 2.0), 60.0)
-	signboard(v(c.x + 5.0, gy(c.x + 5.0, c.z + 14.0), c.z + 14.0), 160.0, "NOODZENDER\nNIET UITSCHAKELEN", "warn", 2.8, 1.2, 1.0)
-	add_log("log09", wp(hut, v(1.0, 0.85, -1.6)), 0.0, "Directeur A. Halden · dag 70", [
-		"Halden. Dag zeventig.",
-		"Ik heb het noodsignaal aangezet. Op alle frequenties: niet landen. Niet landen.",
-		"Niemand mag dit eiland op of af, tot we een tegengif hebben. Het spijt me. Het spijt me echt."])
-	add_lore("radio", "De radiomast", v(c.x, y, c.z), 32.0, [
-		"Daar is het: de bron van het signaal. Het zendt nog steeds, op zonnepanelen.",
-		"'Niet landen. Niet landen.' Tien jaar lang, elke nacht.",
-		"Vlieg eens een rondje om die mast. Het uitzicht moet geweldig zijn."])
+	signboard(v(c.x + 5.0, gy(c.x + 5.0, c.z + 14.0), c.z + 14.0), 160.0, "EMERGENCY BEACON\nDO NOT SWITCH OFF", "warn", 2.8, 1.2, 1.0)
+	add_log("log09", wp(hut, v(1.0, 0.85, -1.6)), 0.0, "Director A. Halden · day 70", [
+		"Halden. Day seventy.",
+		"I've switched on the emergency signal. On all frequencies: do not land. Do not land.",
+		"No one may come onto or leave this island until we have an antidote. I'm sorry. I'm truly sorry."])
+	add_lore("radio", "The radio mast", v(c.x, y, c.z), 32.0, [
+		"There it is: the source of the signal. It's still transmitting, on solar panels.",
+		"'Do not land. Do not land.' For ten years, every night.",
+		"Fly a lap around that mast. The view must be amazing."])
 
 
 # =================================================================== waterval, grot en bunker
@@ -1121,13 +1121,13 @@ func place_cave_and_bunker(top_y: float) -> void:
 	light(v(X, F + 4.0, -485.0), Color(0.4, 0.85, 1.0), 2.0, 14.0)
 	light(v(X, F + 4.0, -498.0), Color(0.5, 0.9, 1.0), 1.6, 12.0)
 	gapr("Secret Cave", 1200, v(X, F + 3.8, -477.5), v(8.0, 6.5, 1.5), Vector3.ZERO, false, true)
-	add_log("log10", v(X + 3.0, F + 0.05, -499.0), -90.0, "Dr. Ines Marquez · dag 75", [
-		"Marquez. Dag vijfenzeventig.",
-		"De directeur heeft een bunker die op geen enkele bouwtekening staat. Achter de waterval!",
-		"We gaan naar beneden met wie er nog over is. Daar is de lucht schoon. Zegt hij."])
-	add_lore("cave", "De geheime grot", v(X, F + 4.0, -488.0), 14.0, [
-		"Wacht... er zit iets achter de waterval. Een grot!",
-		"En die gang gaat verder. Beton. Dit staat op geen enkele kaart."])
+	add_log("log10", v(X + 3.0, F + 0.05, -499.0), -90.0, "Dr. Ines Marquez · day 75", [
+		"Marquez. Day seventy-five.",
+		"The director has a bunker that isn't on any blueprint. Behind the waterfall!",
+		"We're going down with whoever is left. The air is clean down there. Or so he says."])
+	add_lore("cave", "The secret cave", v(X, F + 4.0, -488.0), 14.0, [
+		"Wait... there's something behind the waterfall. A cave!",
+		"And that tunnel goes on. Concrete. This isn't on any map."])
 	# De waterval zelf (voor de grot), meer en nevel
 	var wf := ShaderMaterial.new()
 	wf.shader = WATERFALL_SH
@@ -1144,9 +1144,9 @@ func place_cave_and_bunker(top_y: float) -> void:
 		L.add_child(sheet)
 	particles(v(X, F + 1.0, -470.0), v(8, 1.0, 3), 200, 2.5, v(0, 0.4, 0), Vector2(0.5, 2.5), [Color(0.9, 0.95, 1.0, 0.55)], 0.7, 70.0)
 	particles(v(X, (top_y + F) * 0.5, -473.6), v(7, (top_y - F) * 0.5, 0.3), 160, 1.6, v(0, -12.0, 0), Vector2(0.5, 1.5), [Color(0.85, 0.95, 1.0, 0.7)], 0.3, 15.0, Vector3.DOWN)
-	add_lore("falls", "De waterval", v(X, F + 8.0, -462.0), 30.0, [
-		"Wat een waterval. Daar boven ligt een hoogvlakte, recht tegen de vulkaan aan.",
-		"Kijk eens goed naar de onderkant van het water. Zie je dat blauwe licht?"])
+	add_lore("falls", "The waterfall", v(X, F + 8.0, -462.0), 30.0, [
+		"What a waterfall. Up there is a plateau, right up against the volcano.",
+		"Take a good look at the bottom of the water. See that blue light?"])
 	_bunker()
 
 
@@ -1165,7 +1165,7 @@ func _bunker() -> void:
 	for k in 6:
 		part(door, "cyl", v(-3.4 + cos(k * 1.05) * 2.6, sin(k * 1.05) * 2.6, 0.65), v(0.5, 0.2, 0), stl(), v(90, 0, 0), false)
 	part(door, "torus", v(-3.4, 0, 0.75), v(2.0, 0, 0.12), mt(Color(0.8, 0.15, 0.1)), v(90, 0, 0), false)
-	label(v(X, F + 8.3, dz + 0.65), "STATION 6  ·  SCHUILKELDER", Color(0.95, 0.85, 0.2), 0.008, 0.0, 0.0, false, 64)
+	label(v(X, F + 8.3, dz + 0.65), "STATION 6  ·  SHELTER", Color(0.95, 0.85, 0.2), 0.008, 0.0, 0.0, false, 64)
 	gapr("Blast Door", 500, v(X, F + 4.0, dz), v(6.0, 6.0, 1.5), Vector3.ZERO, false)
 	# Hellende gang naar beneden (z -507 .. -545, y F .. -6)
 	var za := -507.0
@@ -1196,17 +1196,17 @@ func _bunker() -> void:
 	var hz := HUB.z
 	_room(v(hx, hy, hz), 28.0, 18.0, 8.0, con, con_d, {"s": [-4.5, 4.5], "n": [-3.0, 3.0], "w": [-3.0, 3.0], "e": [-3.0, 3.0]})
 	for k in 4:
-		desk(L, v(hx - 9.0 + k * 6.0, hy, hz + 2.0), 180.0, Color(0.3, 1.0, 0.45), ["STATION 6\nLUCHT: SCHOON", "GROEI BUITEN\n+3%/DAG", "TEGENGIF\nPROEF 14: OK", "DEUR 3\nVERGRENDELD"][k])
+		desk(L, v(hx - 9.0 + k * 6.0, hy, hz + 2.0), 180.0, Color(0.3, 1.0, 0.45), ["STATION 6\nAIR: CLEAN", "GROWTH OUTSIDE\n+3%/DAY", "ANTIDOTE\nTRIAL 14: OK", "DOOR 3\nLOCKED"][k])
 	# Grote kaart van het eiland op de muur + statusbord
 	var mp := v(hx, hy + 4.5, hz - 8.8)
 	bx(L, mp, v(10.0, 5.0, 0.1), pt(Color(0.12, 0.2, 0.25), 0.0), Vector3.ZERO, false)
 	part(L, "cyl", mp + v(0, 0, 0.08), v(7.0, 0.02, 0), pt(Color(0.35, 0.55, 0.3), 0.0), v(90, 0, 0), false)
-	for q: Array in [[v(0.3, 1.2, 0), "VULKAAN"], [v(-2.4, 0.6, 0), "STATION 6"], [v(2.2, -0.3, 0), "FABRIEK"], [v(-2.0, -0.6, 0), "ZIEKENHUIS"],
-			[v(0.2, -0.2, 0), "LAB"], [v(2.0, -1.4, 0), "KAMP"], [v(-0.5, -2.0, 0), "STRAND"]]:
+	for q: Array in [[v(0.3, 1.2, 0), "VOLCANO"], [v(-2.4, 0.6, 0), "STATION 6"], [v(2.2, -0.3, 0), "FACTORY"], [v(-2.0, -0.6, 0), "HOSPITAL"],
+			[v(0.2, -0.2, 0), "LAB"], [v(2.0, -1.4, 0), "CAMP"], [v(-0.5, -2.0, 0), "BEACH"]]:
 		part(L, "sphere", mp + q[0] + v(0, 0, 0.12), v(0.25, 0.25, 0), glo(Color(1, 0.3, 0.2), 2.0), Vector3.ZERO, false)
 		label(mp + q[0] + v(0, 0.35, 0.12), q[1], Color(0.95, 0.95, 0.9), 0.0035, 0.0, 0.0, false, 40)
 	bx(L, v(hx + 11.0, hy + 4.5, hz - 8.8), v(5.0, 3.0, 0.1), glo(Color(0.2, 0.35, 0.25), 0.6), Vector3.ZERO, false)
-	label(v(hx + 11.0, hy + 4.5, hz - 8.7), "DAG 3612\nBEWONERS: 31\nNIEUWS VAN BUITEN: GEEN", Color(0.6, 1.0, 0.7), 0.0055, 0.0, 0.0, false, 48)
+	label(v(hx + 11.0, hy + 4.5, hz - 8.7), "DAY 3612\nRESIDENTS: 31\nNEWS FROM OUTSIDE: NONE", Color(0.6, 1.0, 0.7), 0.0055, 0.0, 0.0, false, 48)
 	for k in 3:
 		lamp(v(hx - 9.0 + k * 9.0, hy + 6.5, hz), Color(1.0, 0.8, 0.55), 1.5, 12.0)
 	# Rode alarmlampen die nog draaien
@@ -1220,14 +1220,14 @@ func _bunker() -> void:
 		sl.spot_angle = 30.0
 		sl.rotation_degrees = v(-20, 90, 0)
 		al.add_child(sl)
-	add_log("log11", v(hx + 3.0, hy + 0.8, hz + 2.0), 180.0, "Directeur A. Halden · dag 300", [
-		"Halden. Dag driehonderd.",
-		"Het tegengif werkt. Proef veertien: niemand meer ziek. We zouden weg kunnen.",
-		"Maar het eiland wil niet meer terug. En eerlijk gezegd... ik ook niet. Wie wil er terug naar een wereld die niet groeit?"])
+	add_log("log11", v(hx + 3.0, hy + 0.8, hz + 2.0), 180.0, "Director A. Halden · day 300", [
+		"Halden. Day three hundred.",
+		"The antidote works. Trial fourteen: no one is sick anymore. We could leave.",
+		"But the island doesn't want to go back. And honestly... neither do I. Who wants to go back to a world that doesn't grow?"])
 	add_lore("bunker", "Station 6", v(hx, hy + 4.0, hz), 15.0, [
-		"Een bunker. Diep onder de vulkaan. Hier zijn ze naartoe gegaan, op het eind.",
-		"Je signaal wordt zwak hier beneden. Blijf dicht bij de gang.",
-		"Dag drieduizend zeshonderdtwaalf... de teller loopt nog. Ze waren hier tot vorige maand, of nog langer."], hy - 2.0, hy + 10.0)
+		"A bunker. Deep under the volcano. This is where they went, in the end.",
+		"Your signal gets weak down here. Stay close to the tunnel.",
+		"Day three thousand six hundred and twelve... the counter is still running. They were here until last month, or even longer."], hy - 2.0, hy + 10.0)
 	# Slaapzaal (west) met het luik-schacht naar boven
 	var dx := hx - 26.0
 	_corridor(v(hx - 14.0, hy, hz), v(dx + 9.0, hy, hz), 6.0, 6.0, con, con_d)
@@ -1261,11 +1261,11 @@ func _bunker() -> void:
 	var lid := sub(L, hc + v(0, 0.75, -2.6), v(-105, 0, 0))
 	part(lid, "cyl", v(0, 0, 2.6), v(5.2, 0.35, 0), mt(Color(0.4, 0.42, 0.4), 0.5), Vector3.ZERO, false)
 	part(lid, "torus", v(0, 0.2, 2.6), v(1.6, 0, 0.1), ru(), Vector3.ZERO, false)
-	label(hc + v(0, 0.72, 3.62), "QUARANTAINE  ·  STATION 6", Color(0.95, 0.85, 0.2), 0.005, 0.0, 0.0, false, 48)
+	label(hc + v(0, 0.72, 3.62), "QUARANTINE  ·  STATION 6", Color(0.95, 0.85, 0.2), 0.005, 0.0, 0.0, false, 48)
 	light(hc + v(0, 2.0, 0), Color(1.0, 0.75, 0.45), 1.5, 8.0)
-	add_lore("hatch", "Het luik", hc + v(0, 2.0, 0), 12.0, [
-		"Een luik! Midden in de jungle.",
-		"Hier kwamen ze dus naar buiten. Om eten te zoeken, of om naar de sterren te kijken."])
+	add_lore("hatch", "The hatch", hc + v(0, 2.0, 0), 12.0, [
+		"A hatch! In the middle of the jungle.",
+		"So this is where they came out. To look for food, or to look at the stars."])
 	# Generatorhal (oost)
 	var gx := hx + 26.0
 	_corridor(v(hx + 14.0, hy, hz), v(gx - 13.0, hy, hz), 6.0, 6.0, con, con_d)
@@ -1286,7 +1286,7 @@ func _bunker() -> void:
 		rod(L, v(gx - 12.0, hy + 4.1, hz + sz * 8.6), v(gx + 12.0, hy + 4.1, hz + sz * 8.6), 0.07, mt(Color(0.9, 0.7, 0.1)), false)
 	for k in 4:
 		lamp(v(gx - 9.0 + k * 6.0, hy + 12.0, hz), Color(1.0, 0.75, 0.45), 1.6, 14.0)
-	label(v(gx - 12.7, hy + 8.0, hz - 6.0), "GENERATOR  ·  NIET AANRAKEN", Color(0.95, 0.85, 0.2), 0.009, 90.0, 0.0, false, 64)
+	label(v(gx - 12.7, hy + 8.0, hz - 6.0), "GENERATOR  ·  DO NOT TOUCH", Color(0.95, 0.85, 0.2), 0.009, 90.0, 0.0, false, 64)
 	# Kern (noord): cilindervormige kamer met het oer-monster
 	_corridor(v(hx, hy, hz - 9.0), v(hx, hy, CORE.z + 11.0), 6.0, 6.0, con, con_d, true)
 	_core()
@@ -1393,14 +1393,14 @@ func _core() -> void:
 		part(L, "sphere", end, v(0.5, 0.5, 0), glo(Color(0.6, 1.0, 0.4), 3.0), Vector3.ZERO, false)
 	particles(c + v(0, H * 0.5, 0), v(R * 0.8, H * 0.4, R * 0.8), 300, 8.0, v(0, 0.15, 0), Vector2(0.1, 0.4), [Color(0.6, 1.0, 0.4), Color(0.9, 1.0, 0.6)], 0.1, 180.0)
 	pole_zone(c + v(0, ry, 0), 12.0, 2.4)
-	add_log("log12", c + v(0, ry + 0.15, R * 0.5 - 2.0), 0.0, "Dr. Ines Marquez · laatste log", [
-		"Marquez. Ik weet niet meer welke dag het is.",
-		"Wie dit vindt: het monster in de kern mag nooit van het eiland af. Nooit.",
-		"Wij blijven hier. Het is hier mooi, eigenlijk. Zeg tegen mijn zus dat het goed met me gaat."])
-	add_lore("core", "De kern", c + v(0, ry + 4.0, 0), 11.0, [
-		"Dat licht... dat is het oermonster. Waar alles mee begon.",
-		"Het groeit nog steeds. Kijk naar die wortels, ze kruipen er vanuit de rots naartoe.",
-		"Raak niks aan. Ik denk... ik denk dat we genoeg weten."], c.y - 2.0, c.y + H)
+	add_log("log12", c + v(0, ry + 0.15, R * 0.5 - 2.0), 0.0, "Dr. Ines Marquez · final log", [
+		"Marquez. I don't know what day it is anymore.",
+		"Whoever finds this: the sample in the core must never leave the island. Never.",
+		"We're staying here. It's beautiful here, actually. Tell my sister I'm doing fine."])
+	add_lore("core", "The core", c + v(0, ry + 4.0, 0), 11.0, [
+		"That light... that's the original sample. Where it all began.",
+		"It's still growing. Look at those roots, they're creeping toward it out of the rock.",
+		"Don't touch anything. I think... I think we know enough."], c.y - 2.0, c.y + H)
 
 
 # =================================================================== vulkaan
@@ -1410,6 +1410,6 @@ func place_volcano(c: Vector3, top: float) -> void:
 	part(L, "cyl", c + v(0, top - 12.0, 0), v(26.0, 0.4, 0), glo(Color(1.0, 0.35, 0.08), 2.5), Vector3.ZERO, false)
 	light(c + v(0, top - 6.0, 0), Color(1.0, 0.4, 0.1), 4.0, 40.0)
 	gapr("Crater Dive", 1000, c + v(0, top + 2.0, 0), v(22.0, 3.0, 22.0), v(90, 0, 0), false, true)
-	add_lore("volcano", "De vulkaan", c + v(0, top, 0), 40.0, [
-		"Je zit hoog nu. Dat is de vulkaan, en hij rookt nog een beetje.",
-		"Van hieruit zie je het hele eiland. Daar beneden, bij de waterval, ligt de hoogvlakte."])
+	add_lore("volcano", "The volcano", c + v(0, top, 0), 40.0, [
+		"You're up high now. That's the volcano, and it's still smoking a little.",
+		"From here you can see the whole island. Down there, by the waterfall, is the plateau."])

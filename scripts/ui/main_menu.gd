@@ -36,7 +36,7 @@ func _ready() -> void:
 	title.add_child(UI.neon_label("FPV", 92, UI.ACCENT))
 	title.add_child(UI.neon_label("TRICK RUN", 46, UI.BLUE))
 	left.add_child(title)
-	left.add_child(UI.label("door de nacht · flips · combo's", 16, UI.DIM))
+	left.add_child(UI.label("through the night · flips · combos", 16, UI.DIM))
 	left.add_child(_spacer(6))
 
 	var card := _info_card(build)
@@ -44,54 +44,54 @@ func _ready() -> void:
 
 	var err := build.validate()
 	if err != "":
-		var el := UI.label("⚠ " + err + " Ga naar de garage.", 16, UI.BAD)
+		var el := UI.label("⚠ " + err + " Go to the garage.", 16, UI.BAD)
 		el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		left.add_child(el)
 
 	left.add_child(_spacer(6))
 	var next := _next_level()
-	var fly := UI.button("▶  VLIEGEN", func() -> void: level_selected.emit(next), 30)
+	var fly := UI.button("▶  FLY", func() -> void: level_selected.emit(next), 30)
 	fly.disabled = next == "" or err != ""
 	_accent_button(fly, UI.ACCENT)
 	if next != "":
 		fly.tooltip_text = LevelDefs.get_level(next).name
 	left.add_child(fly)
 	if next != "":
-		left.add_child(UI.label("volgende: " + LevelDefs.get_level(next).name, 14, UI.DIM))
+		left.add_child(UI.label("next: " + LevelDefs.get_level(next).name, 14, UI.DIM))
 	var school := UI.button("🎓  TRICK SCHOOL", func() -> void: open_school.emit(), 22)
 	_accent_button(school, UI.BLUE, false)
 	school.disabled = err != ""
 	left.add_child(school)
-	var free := UI.button("🌍  VRIJ VLIEGEN  ·  bando, school, utopia…", func() -> void: open_free.emit(), 19)
+	var free := UI.button("🌍  FREE FLIGHT  ·  bando, school, utopia…", func() -> void: open_free.emit(), 19)
 	_accent_button(free, Color("c25bff"), false)
 	free.disabled = err != ""
-	free.tooltip_text = "Open maps zonder tijd en zonder lege accu. Met een race-optie per map."
+	free.tooltip_text = "Open maps with no timer and no empty battery. Each map has a race option."
 	left.add_child(free)
-	left.add_child(UI.button("GARAGE  ·  drone bouwen", func() -> void: open_garage.emit(), 22))
+	left.add_child(UI.button("GARAGE  ·  build your drone", func() -> void: open_garage.emit(), 22))
 	var row := UI.hbox(8)
-	var cal := UI.button("ZENDER", func() -> void: open_calibration.emit(), 18)
+	var cal := UI.button("RADIO", func() -> void: open_calibration.emit(), 18)
 	cal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cal.tooltip_text = "Zender kalibreren"
+	cal.tooltip_text = "Calibrate radio"
 	row.add_child(cal)
-	var st := UI.button("INSTELLINGEN", func() -> void: open_settings.emit(), 18)
+	var st := UI.button("SETTINGS", func() -> void: open_settings.emit(), 18)
 	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(st)
 	left.add_child(row)
 	var row2 := UI.hbox(8)
-	var sb := UI.button("🏆 SCOREBORD", func() -> void: open_scores.emit(), 18)
+	var sb := UI.button("🏆 SCOREBOARD", func() -> void: open_scores.emit(), 18)
 	sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(sb)
-	var dn := UI.button("☀ DAG" if GameState.day_mode else "☾ NACHT", func() -> void: pass, 18)
+	var dn := UI.button("☀ DAY" if GameState.day_mode else "☾ NIGHT", func() -> void: pass, 18)
 	dn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dn.tooltip_text = "Kies of je overdag of 's nachts vliegt"
+	dn.tooltip_text = "Choose whether you fly by day or by night"
 	dn.pressed.connect(func() -> void:
 		GameState.day_mode = not GameState.day_mode
 		GameState.save_game()
-		dn.text = "☀ DAG" if GameState.day_mode else "☾ NACHT"
+		dn.text = "☀ DAY" if GameState.day_mode else "☾ NIGHT"
 		showroom.set_day(GameState.day_mode))
 	row2.add_child(dn)
 	left.add_child(row2)
-	left.add_child(UI.button("AFSLUITEN", func() -> void: get_tree().quit(), 16))
+	left.add_child(UI.button("QUIT", func() -> void: get_tree().quit(), 16))
 
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -136,7 +136,7 @@ func _ready() -> void:
 	add_child(sv)
 
 	# ---------- Onder: besturing ----------
-	var hint := UI.label("Toetsenbord: W/S gas · A/D yaw · pijlen pitch/roll · R reset · Backspace herstart · F2 pixels · [ ] camerahoek · Esc menu", 14, UI.DIM, 4)
+	var hint := UI.label("Keyboard: W/S throttle · A/D yaw · arrows pitch/roll · R reset · Backspace restart · F2 pixels · [ ] camera angle · Esc menu", 14, UI.DIM, 4)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hint.offset_top = -30
@@ -171,10 +171,10 @@ func _info_card(build: DroneBuild) -> Control:
 	vb.add_theme_constant_override("separation", 2)
 	pc.add_child(vb)
 	var frame := build.part("frame")
-	vb.add_child(UI.label("JOUW DRONE", 13, UI.DIM))
-	vb.add_child(UI.label(frame.display_name if frame != null else "geen frame", 20))
+	vb.add_child(UI.label("YOUR DRONE", 13, UI.DIM))
+	vb.add_child(UI.label(frame.display_name if frame != null else "no frame", 20))
 	if build.is_valid():
-		vb.add_child(UI.label("%.0f g  ·  TWR %.1f : 1  ·  %d:%02d vliegtijd" % [
+		vb.add_child(UI.label("%.0f g  ·  TWR %.1f : 1  ·  %d:%02d flight time" % [
 			build.mass_kg() * 1000.0, build.twr(),
 			int(build.est_flight_time_s() / 60.0), int(build.est_flight_time_s()) % 60], 15, UI.DIM))
 	var cr := UI.hbox(6)
@@ -215,7 +215,7 @@ func _level_card(l: Dictionary, unlocked: bool) -> Control:
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name.clip_text = true
 	txt.add_child(name)
-	txt.add_child(UI.label("doel %d  ·  beste %d" % [l.goal, best], 14, UI.GOOD if reached else UI.DIM))
+	txt.add_child(UI.label("goal %d  ·  best %d" % [l.goal, best], 14, UI.GOOD if reached else UI.DIM))
 	row.add_child(txt)
 	for c in row.get_children():
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -281,11 +281,11 @@ class LiveSticks:
 		var y0 := 8.0
 		var pos_l := Vector2(w * 0.5 - 90.0 - g * 0.5, y0)
 		var pos_r := Vector2(w * 0.5 + 90.0 - g * 0.5, y0)
-		_gimbal(pos_l, g, float(st.yaw), float(st.throttle) * 2.0 - 1.0, "GAS / YAW")
+		_gimbal(pos_l, g, float(st.yaw), float(st.throttle) * 2.0 - 1.0, "THROTTLE / YAW")
 		_gimbal(pos_r, g, float(st.roll), float(st.pitch), "PITCH / ROLL")
 		var txt := showroom.action_text()
 		if txt == "":
-			txt = "beweeg je sticks: de drone doet het voor"
+			txt = "move your sticks: the drone shows you"
 		var col := UI.ACCENT if showroom.active else UI.DIM
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 15).x
 		draw_string(font, Vector2((w - tw) * 0.5, y0 + g + 40.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)

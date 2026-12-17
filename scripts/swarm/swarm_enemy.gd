@@ -22,9 +22,9 @@ const STATS := {
 	"mother": [2.8, 1.35, 4.6, 320.0, 22.0, 50, 4000, true],
 	"titan": [4.4, 2.1, 2.2, 520.0, 28.0, 70, 6000, false],
 }
-const NAMES := {"queen": "KONINGIN-MIER", "mother": "MOEDERWESP", "titan": "KORFTITAAN"}
-const DUTCH := {"ant": "mier", "spitter": "spuwkever", "fly": "vlieg", "wasp": "wesp", "dragonfly": "libel",
-	"jumper": "springspin", "weaver": "webspin"}
+const NAMES := {"queen": "QUEEN ANT", "mother": "MOTHER WASP", "titan": "HIVE TITAN"}
+const DUTCH := {"ant": "ant", "spitter": "spitter beetle", "fly": "fly", "wasp": "wasp", "dragonfly": "dragonfly",
+	"jumper": "jumping spider", "weaver": "web spider"}
 ## Pas-snelheid (stappen per seconde × 2π), zwaai en optillen van de poten per soort
 const GAIT := {
 	"ant": [17.0, 0.42, 0.45], "queen": [8.0, 0.35, 0.4], "spitter": [10.0, 0.32, 0.35], "titan": [6.0, 0.3, 0.3],

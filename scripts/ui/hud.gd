@@ -164,7 +164,7 @@ func show_lesson(title: String, steps: Array, reps: int) -> void:
 	vb.add_child(_lesson_dots)
 	_lesson_count = UI.label("0 / %d" % reps, 16, UI.DIM, 3)
 	vb.add_child(_lesson_count)
-	vb.add_child(UI.label("Esc = terug naar de school · R = reset", 12, UI.DIM, 3))
+	vb.add_child(UI.label("Esc = back to school · R = reset", 12, UI.DIM, 3))
 
 
 func set_lesson_progress(n: int, total: int) -> void:
@@ -179,7 +179,7 @@ func set_lesson_progress(n: int, total: int) -> void:
 
 func lesson_complete() -> void:
 	if _lesson_count != null:
-		_lesson_count.text = "✔ GELEERD — oefen gerust verder"
+		_lesson_count.text = "✔ LEARNED — keep practising if you like"
 		_lesson_count.add_theme_color_override("font_color", UI.GOOD)
 
 
@@ -300,8 +300,8 @@ func set_osd(drone: Drone) -> void:
 			var alt_m := maxf(_space_alt, 0.0)
 			_overlay.alt = alt_m
 			osd_top.text = ""
-			osd_left.text = "◢ DOELCOMPUTER  %s\nSNH %3d   HGT %3d" % [tm, int(kmh), int(alt_m)]
-			osd_right.text = "SCHILD %d%%   %s\nENERGIE %d%%   %.1fV" % [int(round(_space_shield * 100.0)), link_txt, int(round(charge * 100.0)), volt]
+			osd_left.text = "◢ TARGETING COMPUTER  %s\nSPD %3d   ALT %3d" % [tm, int(kmh), int(alt_m)]
+			osd_right.text = "SHIELD %d%%   %s\nENERGY %d%%   %.1fV" % [int(round(_space_shield * 100.0)), link_txt, int(round(charge * 100.0)), volt]
 		"race":
 			osd_top.text = ""
 			osd_left.text = "⏱ %s\n%3d km/h" % [tm, int(kmh)]
@@ -311,7 +311,7 @@ func set_osd(drone: Drone) -> void:
 			osd_left.text = "%s   ⏱ %s\n%3d km/h   THR %3d%%" % [state, tm, int(kmh), int(thr * 100.0)]
 			osd_right.text = "%.1fV  %.1fA  %d mAh\n%s   %s" % [volt, amps, int(drone.used_mah), link_txt, Calibration.source_label()]
 	if not drone.armed and _fly_time == 0.0:
-		osd_left.text = "DISARMED – throttle omlaag\n" + osd_left.text.get_slice("\n", 1)
+		osd_left.text = "DISARMED – throttle down\n" + osd_left.text.get_slice("\n", 1)
 	osd_right.add_theme_color_override("font_color", UI.BAD if low else UI.TEXT)
 	# Waarschuwingen in het midden (knipperen), zoals de Betaflight-warnings
 	var warn := ""

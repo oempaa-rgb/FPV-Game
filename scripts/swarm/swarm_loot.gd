@@ -116,9 +116,9 @@ func spawn_chest(p: Vector3, gold: bool) -> void:
 	add_child(root)
 	chests.append({node = root, lid = lid, beam = beam, light = light, gold = gold, open = -1.0, hp = 3.0, t = 0.0})
 	if gold:
-		game.hud.add_feed("De baas liet een GOUDEN KIST achter!")
+		game.hud.add_feed("The boss dropped a GOLDEN CHEST!")
 	else:
-		game.hud.add_feed("Er is een schatkist verschenen!")
+		game.hud.add_feed("A treasure chest appeared!")
 
 
 ## Kist-posities voor de HUD-pijltjes (alleen dichte kisten).
@@ -193,12 +193,12 @@ func _open(c: Dictionary) -> void:
 		n_cats = 2
 	for k in n_cats:
 		_spawn_cat((c.node as Node3D).position + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.6 * s)
-	var msg := "KIST OPEN: %d munten" % n_coins
+	var msg := "CHEST OPEN: %d coins" % n_coins
 	if n_cats > 0:
-		msg += ", %d %s!" % [n_cats, "rups" if n_cats == 1 else "rupsen"]
+		msg += ", %d %s!" % [n_cats, "caterpillar" if n_cats == 1 else "caterpillars"]
 	game.hud.add_feed(msg)
 	if gold:
-		game.hud.show_message("GOUDEN KIST: gratis upgrade!", Color(1.0, 0.5, 1.0), 2.0)
+		game.hud.show_message("GOLDEN CHEST: free upgrade!", Color(1.0, 0.5, 1.0), 2.0)
 		game.free_upgrade()
 
 
@@ -305,7 +305,7 @@ func _update_cats(dt: float) -> void:
 		var to := game.dpos - node.position
 		var flat := Vector2(to.x, to.z)
 		if to.length() < 0.75 * s:
-			game.heal(20.0, "Rups gevangen")
+			game.heal(20.0, "Caterpillar caught")
 			game.add_fx(node.position + Vector3(0, 0.2 * s, 0), 0.1 * s, 1.2 * s, 0.3, Color(0.4, 1.0, 0.3, 0.8))
 			node.queue_free()
 			continue

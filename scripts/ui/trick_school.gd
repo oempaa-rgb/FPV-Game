@@ -28,7 +28,7 @@ func _ready() -> void:
 	for l in TrickLessons.LESSONS:
 		if GameState.lessons_done.has(l.id):
 			done += 1
-	left.add_child(UI.label("%d / %d tricks geleerd" % [done, TrickLessons.LESSONS.size()], 16, UI.YELLOW))
+	left.add_child(UI.label("%d / %d tricks learned" % [done, TrickLessons.LESSONS.size()], 16, UI.YELLOW))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -52,11 +52,11 @@ func _ready() -> void:
 		_list.add_child(b)
 		_buttons[l.id] = b
 	var row := UI.hbox(8)
-	var free := UI.button("VRIJ VLIEGEN", func() -> void: free_practice.emit(), 16)
+	var free := UI.button("FREE FLIGHT", func() -> void: free_practice.emit(), 16)
 	free.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	free.tooltip_text = "De arena in zonder les: alles telt, gewoon spelen."
+	free.tooltip_text = "Into the arena without a lesson: everything counts, just play."
 	row.add_child(free)
-	var bk := UI.button("◀ TERUG", func() -> void: back.emit(), 16)
+	var bk := UI.button("◀ BACK", func() -> void: back.emit(), 16)
 	row.add_child(bk)
 	left.add_child(row)
 
@@ -102,7 +102,7 @@ func _select(id: String) -> void:
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(badge)
 	if learned:
-		var ok := UI.label("✔ geleerd", 16, UI.GOOD)
+		var ok := UI.label("✔ learned", 16, UI.GOOD)
 		ok.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		head.add_child(ok)
 	_detail.add_child(head)
@@ -115,7 +115,7 @@ func _select(id: String) -> void:
 	_detail.add_child(_demo)
 	_demo.set_sequence(l.demo)
 
-	_detail.add_child(UI.label("ZO DOE JE HET  (Mode 2)", 15, UI.ACCENT))
+	_detail.add_child(UI.label("HOW TO DO IT  (Mode 2)", 15, UI.ACCENT))
 	var i := 1
 	for st: String in l.steps:
 		var r := UI.hbox(10)
@@ -133,12 +133,12 @@ func _select(id: String) -> void:
 	_detail.add_child(tip)
 
 	var row := UI.hbox(14)
-	var go := UI.button("▶  OEFENEN", func() -> void: start_lesson.emit(_selected), 26)
+	var go := UI.button("▶  PRACTISE", func() -> void: start_lesson.emit(_selected), 26)
 	MainMenu._accent_button(go, UI.ACCENT)
 	go.custom_minimum_size.x = 260
 	row.add_child(go)
-	var goal := UI.label("Doel: %d× %s  ·  beloning ◆ %d%s" % [l.reps, l.title, l.reward,
-		"  (al gehaald)" if learned else ""], 16, UI.DIM)
+	var goal := UI.label("Goal: %d× %s  ·  reward ◆ %d%s" % [l.reps, l.title, l.reward,
+		"  (already done)" if learned else ""], 16, UI.DIM)
 	goal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(goal)
 	_detail.add_child(row)

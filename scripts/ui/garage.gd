@@ -39,7 +39,7 @@ func _ready() -> void:
 	_stats_box.add_theme_constant_override("separation", 8)
 	_stats_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(_stats_box)
-	left.add_child(UI.button("◀  TERUG", func() -> void: back.emit(), 22))
+	left.add_child(UI.button("◀  BACK", func() -> void: back.emit(), 22))
 
 	# ---------- Rechts: onderdelen + shop ----------
 	var right := UI.side_panel(self, false, 560.0)
@@ -67,7 +67,7 @@ func _fill_stats(build: DroneBuild) -> void:
 	for c in _stats_box.get_children():
 		c.queue_free()
 	var frame := build.part("frame")
-	_stats_box.add_child(UI.label(frame.display_name if frame != null else "geen frame", 20))
+	_stats_box.add_child(UI.label(frame.display_name if frame != null else "no frame", 20))
 	if frame != null and frame.description != "":
 		var d := UI.label(frame.description, 14, UI.DIM)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -84,12 +84,12 @@ func _fill_stats(build: DroneBuild) -> void:
 	var agility := build.angular_response()
 	var top := sqrt(build.max_thrust_n() / maxf(build.drag(), 0.0001)) * 3.6
 	var crash := build.crash_speed() * 3.6
-	_stats_box.add_child(UI.stat_bar("Gewicht", "%.0f g" % grams, 1.0 - log(grams / 15.0) / log(60.0), UI.BLUE))
-	_stats_box.add_child(UI.stat_bar("Thrust / gewicht", "%.1f : 1" % twr, twr / 14.0, UI.ACCENT))
-	_stats_box.add_child(UI.stat_bar("Topsnelheid", "±%.0f km/h" % top, top / 180.0, Color("ff4d6d")))
-	_stats_box.add_child(UI.stat_bar("Wendbaarheid", "%.0f" % agility, (agility - 20.0) / 50.0, UI.YELLOW))
-	_stats_box.add_child(UI.stat_bar("Vliegtijd", "%d:%02d" % [int(ft / 60.0), int(ft) % 60], ft / 360.0, UI.GOOD))
-	_stats_box.add_child(UI.stat_bar("Crashbestendig", "%.0f km/h" % crash, crash / 50.0, Color("c25bff")))
+	_stats_box.add_child(UI.stat_bar("Weight", "%.0f g" % grams, 1.0 - log(grams / 15.0) / log(60.0), UI.BLUE))
+	_stats_box.add_child(UI.stat_bar("Thrust / weight", "%.1f : 1" % twr, twr / 14.0, UI.ACCENT))
+	_stats_box.add_child(UI.stat_bar("Top speed", "±%.0f km/h" % top, top / 180.0, Color("ff4d6d")))
+	_stats_box.add_child(UI.stat_bar("Agility", "%.0f" % agility, (agility - 20.0) / 50.0, UI.YELLOW))
+	_stats_box.add_child(UI.stat_bar("Flight time", "%d:%02d" % [int(ft / 60.0), int(ft) % 60], ft / 360.0, UI.GOOD))
+	_stats_box.add_child(UI.stat_bar("Crash resistance", "%.0f km/h" % crash, crash / 50.0, Color("c25bff")))
 	_stats_box.add_child(UI.label("Camera %d° FOV · %d° tilt" % [int(build.camera_fov()), int(build.camera_tilt())], 14, UI.DIM))
 
 
@@ -100,7 +100,7 @@ func _fill_list(build: DroneBuild) -> void:
 	_rects.clear()
 	var want: Array[String] = []
 
-	_list.add_child(UI.neon_label("JOUW BUILD", 26, UI.BLUE))
+	_list.add_child(UI.neon_label("YOUR BUILD", 26, UI.BLUE))
 	for slot in DronePart.SLOTS:
 		_list.add_child(UI.label(DronePart.SLOT_LABELS[slot].to_upper(), 14, UI.DIM))
 		var flow := HFlowContainer.new()
@@ -176,7 +176,7 @@ func _owned_card(p: DronePart, equipped: bool, build: DroneBuild) -> Control:
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(n)
 	if equipped:
-		var tag := UI.label("GEMONTEERD", 10, UI.ACCENT)
+		var tag := UI.label("MOUNTED", 10, UI.ACCENT)
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(tag)

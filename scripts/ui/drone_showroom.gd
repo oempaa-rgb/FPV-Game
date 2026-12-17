@@ -121,13 +121,13 @@ func action_text() -> String:
 		return ""
 	var names := []
 	if absf(sticks.roll) > 0.15:
-		names.append("ROLL " + ("rechts" if sticks.roll > 0 else "links"))
+		names.append("ROLL " + ("right" if sticks.roll > 0 else "left"))
 	if absf(sticks.pitch) > 0.15:
-		names.append("PITCH " + ("voorover (front flip)" if sticks.pitch > 0 else "achterover (back flip)"))
+		names.append("PITCH " + ("forward (front flip)" if sticks.pitch > 0 else "backward (back flip)"))
 	if absf(sticks.yaw) > 0.15:
-		names.append("YAW " + ("rechts" if sticks.yaw > 0 else "links"))
+		names.append("YAW " + ("right" if sticks.yaw > 0 else "left"))
 	if float(sticks.throttle) > 0.15:
-		names.append("GAS %d%%" % int(float(sticks.throttle) * 100))
+		names.append("THROTTLE %d%%" % int(float(sticks.throttle) * 100))
 	return "  ·  ".join(names)
 
 

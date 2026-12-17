@@ -21,8 +21,8 @@ func setup(sess: FlightSession) -> void:
 
 
 func _intro() -> void:
-	hud.add_feed("STERRENFORT (%s): arm en vlieg!" % DIFF[diff][0])
-	hud.add_feed("Geschut en jagers: blijf bewegen. Wapens vuren vanzelf.")
+	hud.add_feed("STAR FORTRESS (%s): arm and fly!" % DIFF[diff][0])
+	hud.add_feed("Turrets and fighters: keep moving. Weapons fire on their own.")
 
 
 func best_key() -> String:
@@ -116,7 +116,7 @@ func _spawn(dt: float) -> void:
 			if enemies.size() < cap + 10:
 				var e := spawn_space("fighter", c + side * (i - (n - 1) * 0.5) * 3.0 * s - to * absf(i - (n - 1) * 0.5) * 2.0 * s) as SpaceEnemy
 				e._fwd = to
-		hud.add_feed("Eskader jagers in aantocht!")
+		hud.add_feed("Fighter squadron incoming!")
 		Sound.play("launch", 0.8, -6.0)
 
 
@@ -172,5 +172,5 @@ func _spawn_boss() -> void:
 	boss = spawn_space(k, p)
 	boss.hp *= 1.0 + 0.6 * cycle
 	boss.max_hp = boss.hp
-	hud.show_message("⚠  %s NADERT  ⚠" % boss.display_name(), Color(1.0, 0.3, 0.2), 3.0)
+	hud.show_message("⚠  %s APPROACHING  ⚠" % boss.display_name(), Color(1.0, 0.3, 0.2), 3.0)
 	Sound.play("boss")

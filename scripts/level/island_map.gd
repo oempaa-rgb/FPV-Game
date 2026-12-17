@@ -383,20 +383,20 @@ func _road_props() -> void:
 			acc += ln
 		power_line(pts)
 	var posts := [
-		[Vector2(10, -42), [["STRAND", 175.0], ["WOONKAMP", 40.0], ["LAB", -90.0]]],
-		[Vector2(-2, -244), [["LAB", -95.0], ["REUZENWOUD", 140.0], ["STRAND", 90.0]]],
-		[Vector2(-62, -334), [["ZIEKENHUIS", 175.0], ["LAB", 0.0]]],
-		[Vector2(40, -336), [["FABRIEK", -20.0], ["RADIOMAST", -110.0]]],
+		[Vector2(10, -42), [["BEACH", 175.0], ["CAMP", 40.0], ["LAB", -90.0]]],
+		[Vector2(-2, -244), [["LAB", -95.0], ["GIANT WOODS", 140.0], ["BEACH", 90.0]]],
+		[Vector2(-62, -334), [["HOSPITAL", 175.0], ["LAB", 0.0]]],
+		[Vector2(40, -336), [["FACTORY", -20.0], ["RADIO MAST", -110.0]]],
 	]
 	for pp: Array in posts:
 		var p2: Vector2 = pp[0]
 		signpost(v(p2.x + 4.0, gy(p2.x + 4.0, p2.y), p2.y), pp[1])
 	var signs := [
-		[Vector2(26, -78), "VERBODEN TOEGANG\nVOOR ONBEVOEGDEN", "white", 10.0],
-		[Vector2(-130, -310), "QUARANTAINEZONE\n500 m", "red", 100.0],
-		[Vector2(70, -470), "NOODZENDER\nSTATION 3", "corp", 20.0],
-		[Vector2(-20, -250), "NIET VERDER\nDE BOMEN GROEIEN", "wood", 140.0],
-		[Vector2(160, -330), "VERDANT-7\nGEVAARLIJKE STOFFEN", "bio", 200.0],
+		[Vector2(26, -78), "NO ENTRY\nAUTHORIZED PERSONNEL ONLY", "white", 10.0],
+		[Vector2(-130, -310), "QUARANTINE ZONE\n500 m", "red", 100.0],
+		[Vector2(70, -470), "EMERGENCY BEACON\nSTATION 3", "corp", 20.0],
+		[Vector2(-20, -250), "GO NO FURTHER\nTHE TREES ARE GROWING", "wood", 140.0],
+		[Vector2(160, -330), "VERDANT-7\nHAZARDOUS SUBSTANCES", "bio", 200.0],
 	]
 	for sg: Array in signs:
 		var p3: Vector2 = sg[0]
@@ -404,7 +404,7 @@ func _road_props() -> void:
 	for k in 5:
 		var p4 := Vector2(rng.randf_range(-80, 140), rng.randf_range(-450, -60))
 		if _road_dist(p4.x, p4.y) < 8.0 and gy(p4.x, p4.y) > 3.0:
-			warn_triangle(v(p4.x, gy(p4.x, p4.y), p4.y), rng.randf_range(0, 360), "!", "BIOGEVAAR")
+			warn_triangle(v(p4.x, gy(p4.x, p4.y), p4.y), rng.randf_range(0, 360), "!", "BIOHAZARD")
 
 
 # =================================================================== vegetatie

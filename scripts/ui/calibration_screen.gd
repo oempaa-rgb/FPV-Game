@@ -16,10 +16,10 @@ const MAX_AXES := 8
 const HOLD_TIME := 0.8
 
 const DETECT_STEPS := [
-	{channel = "throttle", text = "Zet THROTTLE helemaal OMHOOG en houd vast…", positive = true},
-	{channel = "yaw", text = "Duw YAW (meestal linker stick) helemaal naar RECHTS en houd vast…", positive = true},
-	{channel = "pitch", text = "Duw PITCH (meestal rechter stick) helemaal naar VOREN (van je af) en houd vast…", positive = true},
-	{channel = "roll", text = "Duw ROLL (meestal rechter stick) helemaal naar RECHTS en houd vast…", positive = true},
+	{channel = "throttle", text = "Push THROTTLE all the way UP and hold…", positive = true},
+	{channel = "yaw", text = "Push YAW (usually left stick) all the way RIGHT and hold…", positive = true},
+	{channel = "pitch", text = "Push PITCH (usually right stick) all the way FORWARD (away from you) and hold…", positive = true},
+	{channel = "roll", text = "Push ROLL (usually right stick) all the way RIGHT and hold…", positive = true},
 ]
 
 enum Step { PICK, REST, RANGE, DETECT, DONE }
@@ -47,18 +47,18 @@ var _updating_manual: bool = false
 
 func _ready() -> void:
 	var vb := UI.screen(self, 900.0)
-	vb.add_child(UI.label("ZENDER KALIBREREN", 40, UI.ACCENT))
+	vb.add_child(UI.label("CALIBRATE RADIO", 40, UI.ACCENT))
 	_status = UI.label("", 18, UI.DIM)
 	vb.add_child(_status)
 	_update_status()
 
 	var row := UI.hbox()
-	row.add_child(UI.label("Apparaat:", 20))
+	row.add_child(UI.label("Device:", 20))
 	_device_opt = OptionButton.new()
 	_device_opt.custom_minimum_size.x = 420
 	_device_opt.add_theme_font_size_override("font_size", 18)
 	row.add_child(_device_opt)
-	row.add_child(UI.button("Vernieuwen", _refresh_devices, 18))
+	row.add_child(UI.button("Refresh", _refresh_devices, 18))
 	vb.add_child(row)
 	_refresh_devices()
 	Input.joy_connection_changed.connect(func(_d: int, _c: bool) -> void: _refresh_devices())
@@ -71,10 +71,10 @@ func _ready() -> void:
 	var cols := UI.hbox(40)
 	vb.add_child(cols)
 	var raw := VBoxContainer.new()
-	raw.add_child(UI.label("Ruwe assen", 18, UI.DIM))
+	raw.add_child(UI.label("Raw axes", 18, UI.DIM))
 	for i in MAX_AXES:
 		var r := UI.hbox()
-		var l := UI.label("As %d" % i, 16, UI.DIM)
+		var l := UI.label("Axis %d" % i, 16, UI.DIM)
 		l.custom_minimum_size.x = 160
 		r.add_child(l)
 		var b := _bar(-1.0, 1.0)
@@ -85,7 +85,7 @@ func _ready() -> void:
 	cols.add_child(raw)
 
 	var mapped := VBoxContainer.new()
-	mapped.add_child(UI.label("Kanalen", 18, UI.DIM))
+	mapped.add_child(UI.label("Channels", 18, UI.DIM))
 	for ch in Calibration.CHANNELS:
 		var r := UI.hbox()
 		var l := UI.label(ch.capitalize(), 16)
@@ -98,14 +98,14 @@ func _ready() -> void:
 	cols.add_child(mapped)
 
 	var btns := UI.hbox()
-	_next_btn = UI.button("Start calibratie", _on_next)
+	_next_btn = UI.button("Start calibration", _on_next)
 	btns.add_child(_next_btn)
-	btns.add_child(UI.button("Wis calibratie", func() -> void:
+	btns.add_child(UI.button("Clear calibration", func() -> void:
 		Calibration.clear_calibration()
 		mapping = {}
 		_refresh_manual()
 		_update_status()))
-	btns.add_child(UI.button("Terug", func() -> void: back.emit()))
+	btns.add_child(UI.button("Back", func() -> void: back.emit()))
 	vb.add_child(btns)
 
 	vb.add_child(HSeparator.new())
@@ -135,16 +135,16 @@ func _bar(lo: float, hi: float) -> ProgressBar:
 ## Handmatig corrigeren: per kanaal de as kiezen en eventueel omkeren.
 func _manual_rows() -> Control:
 	var box := VBoxContainer.new()
-	box.add_child(UI.label("Handmatig corrigeren (wordt direct opgeslagen)", 18, UI.DIM))
+	box.add_child(UI.label("Manual correction (saved immediately)", 18, UI.DIM))
 	var row := UI.hbox(14)
 	for ch in Calibration.CHANNELS:
 		row.add_child(UI.label(ch.capitalize(), 16))
 		var opt := OptionButton.new()
 		opt.add_item("–", -1)
 		for i in MAX_AXES:
-			opt.add_item("As %d" % i, i)
+			opt.add_item("Axis %d" % i, i)
 		var chk := CheckBox.new()
-		chk.text = "Omkeren"
+		chk.text = "Invert"
 		opt.item_selected.connect(func(_idx: int) -> void: _on_manual_changed(ch))
 		chk.toggled.connect(func(_on: bool) -> void: _on_manual_changed(ch))
 		row.add_child(opt)
@@ -174,7 +174,7 @@ func _on_manual_changed(ch: String) -> void:
 	if device < 0:
 		device = _selected_device()
 		if device < 0:
-			_instr.text = "Kies eerst je zender bovenaan."
+			_instr.text = "Pick your radio at the top first."
 			_refresh_manual()
 			return
 	var opt: OptionButton = _manual[ch]["axis"]
@@ -194,12 +194,12 @@ func _on_manual_changed(ch: String) -> void:
 	if mapping.size() == Calibration.CHANNELS.size():
 		Calibration.set_calibration(device, mapping.duplicate(true))
 		_update_status()
-		_instr.text = "Aangepast en opgeslagen. Controleer de kanaalbalken."
+		_instr.text = "Changed and saved. Check the channel bars."
 
 
 func _rates_row() -> Control:
 	var box := VBoxContainer.new()
-	box.add_child(UI.label("Rates (Betaflight Actual) – geldt voor roll, pitch en yaw", 18, UI.DIM))
+	box.add_child(UI.label("Rates (Betaflight Actual) – applies to roll, pitch and yaw", 18, UI.DIM))
 	var row := UI.hbox(16)
 	for key in ["center", "max", "expo"]:
 		row.add_child(UI.label({"center": "Center °/s", "max": "Max °/s", "expo": "Expo"}[key], 16))
@@ -228,15 +228,15 @@ func _refresh_devices() -> void:
 		if Input.get_joy_name(pad) == Calibration.device_name:
 			_device_opt.select(_device_opt.item_count - 1)
 	if _device_opt.item_count == 0:
-		_device_opt.add_item("Geen joystick gevonden – sluit je zender aan via USB (joystick-modus)", -1)
+		_device_opt.add_item("No joystick found – connect your radio via USB (joystick mode)", -1)
 
 
 func _update_status() -> void:
 	if Calibration.is_calibrated():
-		_status.text = "Gekalibreerd: %s%s" % [Calibration.device_name,
-			"" if Calibration.transmitter_connected() else " (niet aangesloten)"]
+		_status.text = "Calibrated: %s%s" % [Calibration.device_name,
+			"" if Calibration.transmitter_connected() else " (not connected)"]
 	else:
-		_status.text = "Nog niet gekalibreerd. Zonder calibratie gebruikt het spel gamepad of toetsenbord."
+		_status.text = "Not calibrated yet. Without calibration the game uses gamepad or keyboard."
 
 
 func _selected_device() -> int:
@@ -254,22 +254,22 @@ func _set_step(s: Step) -> void:
 	_next_btn.visible = true
 	match s:
 		Step.PICK:
-			_instr.text = "Sluit je zender aan via USB en kies 'USB Joystick' op de zender. Kies hem hierboven en klik Start."
-			_next_btn.text = "Start calibratie"
+			_instr.text = "Connect your radio via USB and choose 'USB Joystick' on the radio. Select it above and click Start."
+			_next_btn.text = "Start calibration"
 		Step.REST:
-			_instr.text = "Laat de sticks los (midden) en zet THROTTLE helemaal OMLAAG. Klik dan Volgende."
-			_next_btn.text = "Volgende"
+			_instr.text = "Let go of the sticks (centre) and put THROTTLE all the way DOWN. Then click Next."
+			_next_btn.text = "Next"
 		Step.RANGE:
-			_instr.text = "Draai BEIDE sticks een paar keer rustig in volle rondjes, tot in alle hoeken. Laat ze daarna los (throttle omlaag) en klik Volgende."
-			_next_btn.text = "Volgende"
+			_instr.text = "Slowly rotate BOTH sticks in full circles a few times, into every corner. Then let go (throttle down) and click Next."
+			_next_btn.text = "Next"
 		Step.DETECT:
 			_instr.text = DETECT_STEPS[detect_index].text
 			_next_btn.visible = false
 			_hold_axis = -1
 			_hold_time = 0.0
 		Step.DONE:
-			_instr.text = "Klaar! Beweeg je sticks en kijk of de kanaalbalken goed meebewegen. Klopt het? Klik Opslaan."
-			_next_btn.text = "Opslaan"
+			_instr.text = "Done! Move your sticks and check that the channel bars follow. Looks right? Click Save."
+			_next_btn.text = "Save"
 
 
 func _on_next() -> void:
@@ -277,7 +277,7 @@ func _on_next() -> void:
 		Step.PICK:
 			device = _selected_device()
 			if device < 0:
-				_instr.text = "Geen zender gekozen. Sluit hem aan en klik Vernieuwen."
+				_instr.text = "No radio selected. Connect it and click Refresh."
 				return
 			_set_step(Step.REST)
 		Step.REST:
@@ -300,7 +300,7 @@ func _on_next() -> void:
 		Step.DONE:
 			Calibration.set_calibration(device, mapping.duplicate(true))
 			_update_status()
-			_instr.text = "Opgeslagen! Je kunt nu vliegen met je zender."
+			_instr.text = "Saved! You can now fly with your radio."
 			_next_btn.visible = false
 
 
@@ -311,7 +311,7 @@ func _process(delta: float) -> void:
 		for ch in mapping:
 			if int(mapping[ch]["axis"]) == i:
 				used = " → " + ch
-		_axis_labels[i].text = "As %d%s" % [i, used]
+		_axis_labels[i].text = "Axis %d%s" % [i, used]
 
 	if step in [Step.RANGE, Step.DETECT, Step.DONE] and not rest.is_empty():
 		for i in MAX_AXES:
@@ -341,7 +341,7 @@ func _detect(delta: float) -> void:
 		else:
 			_hold_axis = best_axis
 			_hold_time = 0.0
-		_instr.text = "%s\nAs %d gevonden… vasthouden (%d%%)" % [DETECT_STEPS[detect_index].text, best_axis,
+		_instr.text = "%s\nAxis %d found… hold (%d%%)" % [DETECT_STEPS[detect_index].text, best_axis,
 			int(_hold_time / HOLD_TIME * 100.0)]
 		if _hold_time >= HOLD_TIME:
 			_capture(best_axis)
@@ -384,7 +384,7 @@ func _capture(axis: int) -> void:
 		_refresh_manual()
 	else:
 		_set_step(Step.DETECT)
-		_instr.text = "✓ %s = as %d.  Laat de stick los.\n%s" % [ch, axis, DETECT_STEPS[detect_index].text]
+		_instr.text = "✓ %s = axis %d.  Release the stick.\n%s" % [ch, axis, DETECT_STEPS[detect_index].text]
 
 
 func _update_channel_preview() -> void:

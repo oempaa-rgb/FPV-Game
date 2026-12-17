@@ -5,9 +5,9 @@ extends Resource
 const SLOTS: Array[String] = ["frame", "motors", "props", "battery", "camera"]
 const SLOT_LABELS := {
 	"frame": "Frame",
-	"motors": "Motoren",
+	"motors": "Motors",
 	"props": "Props",
-	"battery": "Batterij",
+	"battery": "Battery",
 	"camera": "Camera",
 }
 const SIZE_LABELS := {
@@ -46,7 +46,7 @@ const SIZE_LABELS := {
 @export var size_m: float = 0.085
 @export var ducted: bool = false
 
-@export_group("Motoren")
+@export_group("Motors")
 ## Stuwkracht per motor in gram, op het nominale aantal cellen.
 @export var thrust_g: float = 20.0
 @export var rated_cells: int = 1
@@ -62,7 +62,7 @@ const SIZE_LABELS := {
 ## Hoe strak de drone draait (vermenigvuldiger op draai-respons).
 @export var grip: float = 1.0
 
-@export_group("Batterij")
+@export_group("Battery")
 @export var cells: int = 1
 @export var mah: float = 250.0
 
@@ -85,7 +85,7 @@ func slot_label() -> String:
 
 
 func size_label() -> String:
-	return SIZE_LABELS.get(size_class, "universeel")
+	return SIZE_LABELS.get(size_class, "universal")
 
 
 ## Korte stat-regel voor in de garage/shop.

@@ -921,7 +921,7 @@ func pole_zone(base: Vector3, h: float, r: float) -> void:
 	cyl.height = h * s
 	tz.position = (base + Vector3(0, h * 0.5, 0)) * s
 	L.add_child(tz)
-	tz.setup("pole", "Paal", ["Trippy Spin", "360 Yaw"], 500, cyl)
+	tz.setup("pole", "Pole", ["Trippy Spin", "360 Yaw"], 500, cyl)
 	tz.orbit_radius = (r + 2.2) * s
 	L.trick_zones.append(tz)
 

@@ -242,7 +242,7 @@ func _load_ghost() -> void:
 	_ghost.add_child(_ghost_label)
 	level.add_child(_ghost)
 	_ghost.global_position = _ghost_pos[0]
-	hud.add_feed("Ghost: je beste run vliegt mee (%s)" % str(data.get("label", "")))
+	hud.add_feed("Ghost: your best run flies along (%s)" % str(data.get("label", "")))
 
 
 ## Aan het eind van een run: is dit een nieuwe beste? Dan opslaan als ghost.
@@ -271,7 +271,7 @@ func finish_run(result: Dictionary) -> void:
 	else:
 		var sc: int = result.get("score", 0)
 		better = old.is_empty() or sc > int(old.get("value", -1))
-		label = "%d pnt" % sc
+		label = "%d pts" % sc
 		if better:
 			old = {"value": sc}
 	if not better:

@@ -74,9 +74,9 @@ func _process(delta: float) -> void:
 	_boost = maxf(0.0, _boost - delta)
 	var g := game
 	var t := int(g.time)
-	info.text = "GOLF %d     %d:%02d     %d kills" % [g.wave, t / 60, t % 60, g.kills]
+	info.text = "WAVE %d     %d:%02d     %d kills" % [g.wave, t / 60, t % 60, g.kills]
 	lvl_label.text = "LV %d" % g.lvl
-	hp_label.text = "PANTSER  %d / %d" % [int(ceil(g.hp)), int(g.max_hp)]
+	hp_label.text = "ARMOR  %d / %d" % [int(ceil(g.hp)), int(g.max_hp)]
 	weap_label.text = "TRICK BOOST!" if g.trick_boost > 0.0 else ""
 	boss_label.text = g.boss.display_name() if g.boss != null else ""
 	if choice_root.visible:
@@ -223,7 +223,7 @@ func draw_overlay(c: Control) -> void:
 		var tri := PackedVector2Array([edge + Vector2(16, 0).rotated(ang), edge + Vector2(-8, 10).rotated(ang), edge + Vector2(-8, -10).rotated(ang)])
 		c.draw_colored_polygon(tri, col)
 		if e.boss:
-			c.draw_string(font, edge + Vector2(-20, 26), "BAAS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+			c.draw_string(font, edge + Vector2(-20, 26), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 		shown += 1
 
 
@@ -300,7 +300,7 @@ func _draw_aim_box(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: Vect
 	c.draw_polyline(pts, bc, 2.0)
 	c.draw_line(mid, sp, Color(bc, 0.25), 1.0)
 	var dist := int(tg.position.distance_to(g.dpos) / g.s)
-	var txt := ("DOEL %dm" % dist) if not space else ("DOELWIT VERGRENDELD  %dm" % dist)
+	var txt := ("TARGET %dm" % dist) if not space else ("TARGET LOCKED  %dm" % dist)
 	c.draw_string_outline(font, sp + Vector2(r + 6, 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
 	c.draw_string(font, sp + Vector2(r + 6, 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, bc)
 
@@ -380,7 +380,7 @@ func _build_choices() -> void:
 	vb.custom_minimum_size = Vector2(1120, 0)
 	vb.add_theme_constant_override("separation", 18)
 	choice_root.add_child(vb)
-	var title := UI.neon_label("LEVEL UP!  Kies een upgrade", 40, Color(0.4, 1.0, 0.85))
+	var title := UI.neon_label("LEVEL UP!  Choose an upgrade", 40, Color(0.4, 1.0, 0.85))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
 	var row := UI.hbox(20)
@@ -403,7 +403,7 @@ func _build_choices() -> void:
 		pc.add_child(cvb)
 		row.add_child(pc)
 		cards.append(pc)
-	var hint := UI.label("Kies met 1 / 2 / 3, klik, of rol-stick ← → en houd de pitch-stick vooruit", 16, UI.DIM)
+	var hint := UI.label("Pick with 1 / 2 / 3, click, or roll stick ← → and hold the pitch stick forward", 16, UI.DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(hint)
 
@@ -420,7 +420,7 @@ func show_choices(ch: Array) -> void:
 			k.queue_free()
 		var c: Dictionary = ch[i]
 		var col := SwarmUpgrades.color(c)
-		var tag := "NIEUW" if int(c.lv) == 1 and String(c.kind) != "heal" and String(c.kind) != "score" else ("LV %d" % int(c.lv) if int(c.lv) > 0 else "")
+		var tag := "NEW" if int(c.lv) == 1 and String(c.kind) != "heal" and String(c.kind) != "score" else ("LV %d" % int(c.lv) if int(c.lv) > 0 else "")
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 14)
 		head.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -27,15 +27,15 @@ func _ready() -> void:
 	var head := UI.hbox(20)
 	var t := VBoxContainer.new()
 	t.add_theme_constant_override("separation", -10)
-	t.add_child(UI.neon_label("VRIJ", 50, Color("c25bff")))
-	t.add_child(UI.neon_label("VLIEGEN", 36, UI.BLUE))
+	t.add_child(UI.neon_label("FREE", 50, Color("c25bff")))
+	t.add_child(UI.neon_label("FLIGHT", 36, UI.BLUE))
 	head.add_child(t)
-	var sub := UI.label("Geen timer, geen lege accu: gewoon vliegen, tricks en lijnen zoeken.\nOf druk op RACE: vlieg de gates in volgorde zo snel als je kan.", 16, UI.DIM)
+	var sub := UI.label("No timer, no empty battery: just fly, find tricks and lines.\nOr press RACE: fly the gates in order as fast as you can.", 16, UI.DIM)
 	head.add_child(sub)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(fill)
-	head.add_child(UI.button("← TERUG", func() -> void: back.emit(), 20))
+	head.add_child(UI.button("← BACK", func() -> void: back.emit(), 20))
 	root.add_child(head)
 
 	var scroll := ScrollContainer.new()
@@ -81,12 +81,12 @@ func _card(m: Dictionary) -> Control:
 			done += 1
 	var best: int = GameState.best_scores.get(m.id, 0)
 	var race_best: float = GameState.race_times.get(m.id, 0.0)
-	vb.add_child(UI.label("beste vrije sessie: %d  ·  race-record: %s  ·  spots %d/%d" % [
+	vb.add_child(UI.label("best free session: %d  ·  race record: %s  ·  spots %d/%d" % [
 		best, UI.format_time(race_best) if race_best > 0.0 else "-", done, spots.size()], 13, UI.DIM))
 	if m.get("survival", false):
 		return _survival_card(m, pc, vb)
 	var row := UI.hbox(10)
-	var fly := UI.button("▶  VRIJ VLIEGEN", func() -> void: start_map.emit(m.id, false), 20)
+	var fly := UI.button("▶  FREE FLIGHT", func() -> void: start_map.emit(m.id, false), 20)
 	fly.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(fly)
 	var race := UI.button("🏁  START RACE", func() -> void: start_map.emit(m.id, true), 20)
@@ -101,8 +101,8 @@ func _survival_card(m: Dictionary, pc: Control, vb: VBoxContainer) -> Control:
 	# De regel met spots/race-record past hier niet: vervangen door het zwerm-record.
 	vb.get_child(vb.get_child_count() - 1).queue_free()
 	var sb: Dictionary = GameState.space_best if m.get("space", false) else GameState.swarm_best
-	vb.add_child(UI.label("record: golf %d · %s · %d kills" % [int(sb.get("wave", 0)), UI.format_time(float(sb.get("time", 0.0))),
-		int(sb.get("kills", 0))] if not sb.is_empty() else "nog geen record", 13, UI.DIM))
+	vb.add_child(UI.label("record: wave %d · %s · %d kills" % [int(sb.get("wave", 0)), UI.format_time(float(sb.get("time", 0.0))),
+		int(sb.get("kills", 0))] if not sb.is_empty() else "no record yet", 13, UI.DIM))
 	var row := UI.hbox(10)
 	for i in SwarmGame.DIFF.size():
 		var idx := i

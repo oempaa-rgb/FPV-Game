@@ -67,8 +67,8 @@ func _draw() -> void:
 	var h := size.y
 	var gs := minf(h - 50.0, 160.0)
 	var y0 := (h - gs) * 0.5 - 8.0
-	_gimbal(Vector2(10, y0), gs, _shown.yaw, _shown.throttle * 2.0 - 1.0, "GAS / YAW", "links")
-	_gimbal(Vector2(20 + gs, y0), gs, _shown.roll, _shown.pitch, "PITCH / ROLL", "rechts")
+	_gimbal(Vector2(10, y0), gs, _shown.yaw, _shown.throttle * 2.0 - 1.0, "THROTTLE / YAW", "left")
+	_gimbal(Vector2(20 + gs, y0), gs, _shown.roll, _shown.pitch, "PITCH / ROLL", "right")
 	var dc := Vector2(30 + gs * 2.0 + (size.x - 30 - gs * 2.0) * 0.5, h * 0.48)
 	_drone(dc, minf(h * 0.32, (size.x - 40 - gs * 2.0) * 0.32))
 
@@ -128,5 +128,5 @@ func _drone(c: Vector2, sc: float) -> void:
 	var nose := _project(view, Vector3(0, 0.05, -0.55), c, sc)
 	draw_line(_project(view, Vector3(0, 0.05, -0.3), c, sc), nose, UI.YELLOW, 4.0)
 	draw_circle(nose, 5.0, UI.YELLOW)
-	draw_string(_font, Vector2(c.x - sc * 1.6, c.y + sc * 1.25 + 18), "geel = voorkant · groen = bovenkant",
+	draw_string(_font, Vector2(c.x - sc * 1.6, c.y + sc * 1.25 + 18), "yellow = front · green = top",
 		HORIZONTAL_ALIGNMENT_CENTER, sc * 3.2, 12, UI.DIM)

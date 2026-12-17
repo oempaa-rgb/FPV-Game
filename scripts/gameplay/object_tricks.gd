@@ -56,7 +56,7 @@ func _on_trick(n: String, _p: int) -> void:
 				tz.used = true
 				combo.add_trick("★ " + tz.label, tz.points)
 				combo.multiplier += 1  # bord-bonus: één extra multiplier
-				hud.show_message("BORD-BONUS: %s!  +1×" % tz.label.to_upper(), UI.YELLOW, 1.4)
+				hud.show_message("SIGN BONUS: %s!  +1×" % tz.label.to_upper(), UI.YELLOW, 1.4)
 				Sound.play("ding", 1.2)
 				tz.light_up()
 			"pole":
@@ -109,7 +109,7 @@ func _on_ladder_window(ladder_id: int, index: int, total: int) -> void:
 		Sound.play("ding", 1.0 + c * 0.06)
 		if c >= total - 1:
 			combo.add_trick("LADDER MASTER", 3000)
-			hud.show_message("LADDER MASTER!  alle %d ramen" % total, UI.GOOD, 2.5)
+			hud.show_message("LADDER MASTER!  all %d windows" % total, UI.GOOD, 2.5)
 			Sound.play("fanfare")
 	else:
 		st = {count = 0, dir = 0}

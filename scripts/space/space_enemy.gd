@@ -19,8 +19,8 @@ const SPACE := {
 	"ace": [1.5, 1.2, 19.0, 240.0, 9.0, 50, 5000],
 	"cruiser": [1.0, 8.0, 3.5, 700.0, 10.0, 80, 8000],
 }
-const SPACE_NAMES := {"ace": "SCHADUW-ACE", "cruiser": "KRUISER"}
-const SPACE_DUTCH := {"turret": "geschutskoepel", "fighter": "jager", "bomber": "bommenwerper"}
+const SPACE_NAMES := {"ace": "SHADOW ACE", "cruiser": "CRUISER"}
+const SPACE_DUTCH := {"turret": "turret", "fighter": "fighter", "bomber": "bomber"}
 
 var head: MeshInstance3D
 var turn := 1.6
@@ -204,7 +204,7 @@ func _fighter(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) ->
 			for k in 2:
 				var e := g.spawn_space("fighter", position + _fwd.cross(g.up_at(position)) * (k * 2 - 1) * 4.0 * s)
 				(e as SpaceEnemy)._fwd = _fwd
-			g.hud.add_feed("De Schaduw-ace roept escorte op!")
+			g.hud.add_feed("The Shadow Ace calls in escorts!")
 
 
 func _shoot_pair(g: SwarmGame, dp: Vector3, dist: float) -> void:
@@ -274,5 +274,5 @@ func _cruiser(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) ->
 			var p := global_transform * Vector3((k - 1) * 3.0, -2.5, 2.0)
 			var e := g.spawn_space("fighter", p)
 			(e as SpaceEnemy)._fwd = (to.normalized() + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))).normalized()
-		g.hud.add_feed("De kruiser lanceert jagers!")
+		g.hud.add_feed("The cruiser launches fighters!")
 		g.play_at("launch", position, 0.4, 4.0)
