@@ -35,6 +35,14 @@ var _boom_t := 0.0
 var _flash := 0.0
 var _blast: MeshInstance3D
 var _blast_t := -1.0
+## Moederschip (startplek buiten het fort), satellieten (missie 1) en de stargate.
+var carrier: Node3D
+var sats: Array = []
+var gate: Node3D
+var gate_r := 7.0
+var _gate_xf := Transform3D()
+var _gate_prev := 0.0
+var _wave_no := 0
 
 
 func setup(sess: FlightSession) -> void:
@@ -44,6 +52,57 @@ func setup(sess: FlightSession) -> void:
 	wave = int(mission.level)
 	# Geen automatische baas aan het einde van een "golf": de missie bepaalt wanneer.
 	boss_spawned = true
+	_build_start()
+
+
+## Start buiten het fort, op het dek van het moederschip. In missie 1 hangen er drie
+## sensorsatellieten rond het fort (eerst met schild; één voor één gaan ze open).
+func _build_start() -> void:
+	var up := Vector3.UP
+	var toward := Vector3(0.35, 0, -1).normalized()
+	var nsat := int(mission.get("sats", 0))
+	var sat_dirs: Array = []
+	for i in nsat:
+		var a := deg_to_rad([0.0, 115.0, -120.0][i % 3])
+		var arc: float = float([62.0, 78.0, 84.0][i % 3]) * s / smap.R
+		var t := toward.rotated(up, a)
+		sat_dirs.append(up.rotated(up.cross(t).normalized(), arc).normalized())
+	if not sat_dirs.is_empty():
+		var d0: Vector3 = sat_dirs[0]
+		toward = (d0 - up * d0.dot(up)).normalized()
+	# Moederschip: 40 m boven de romp, met de boeg naar het eerste doel
+	var z := -toward
+	var x := up.cross(z).normalized()
+	var cb := Basis(x, up, z)
+	carrier = SBProps.carrier(s)
+	carrier.transform = Transform3D(cb, smap.C + up * (smap.R + 40.0 * s))
+	level.get_parent().add_child.call_deferred(carrier)
+	var deck: Vector3 = carrier.get_meta("deck")
+	var xf := Transform3D(cb, carrier.transform * deck)
+	level.spawn_transform = xf
+	if level.checkpoints.is_empty():
+		level.checkpoints.append(xf)
+	else:
+		level.checkpoints[0] = xf
+	level.last_checkpoint = 0
+	drone.global_transform = xf
+	drone.linear_velocity = Vector3.ZERO
+	for i in sat_dirs.size():
+		var d: Vector3 = sat_dirs[i]
+		var t := SBTarget.new()
+		t.setup_target("satellite", s, 1.0)
+		t.shielded = true
+		var h := 24.0 * s
+		var b := smap.surface_basis(d, rng.randf() * TAU)
+		level.get_parent().add_child.call_deferred(t)
+		t.place(smap.C + d * (smap.R + h), b)
+		sats.append(t)
+	# De stargate: ver weg aan de andere kant, 55 m hoog, dwars op de bol (vlieg er recht doorheen)
+	var gd := up.rotated(up.cross(-toward).normalized(), 95.0 * s / smap.R).normalized()
+	var gz := (-toward - gd * (-toward).dot(gd)).normalized()
+	var gx := gd.cross(gz).normalized()
+	_gate_xf = Transform3D(Basis(gx, gd, gz), smap.C + gd * (smap.R + 55.0 * s))
+	gate_r = 7.0 * s
 
 
 func _ready() -> void:
@@ -61,6 +120,9 @@ func _intro() -> void:
 
 
 func _on_start() -> void:
+	for t: SBTarget in sats:
+		if is_instance_valid(t) and not enemies.has(t):
+			enemies.append(t)
 	hud.show_message(String(mission.title), mission.col, 2.5)
 	Sound.play("boss", 1.3, -6.0)
 	voice.say(mission.start)
@@ -94,7 +156,7 @@ func _wave_kinds() -> Dictionary:
 
 
 func _spawn(dt: float) -> void:
-	if ending:
+	if ending or not bool(mission.get("spawn", true)):
 		return
 	# Missies draaien om de doelen: niet te veel vijanden tegelijk.
 	if enemies.size() >= 12 + 3 * int(mission.level) + obj_total:
@@ -186,7 +248,7 @@ func _next_phase() -> void:
 			var k := String(phase.kind)
 			var p := spawn_rel(0.0, 50.0 * s, alt(dpos) + 10.0 * s)
 			boss = spawn_space(k, p)
-			boss.hp *= 1.3
+			boss.hp *= float(phase.get("hp", 1.3))
 			boss.max_hp = boss.hp
 			objectives = [boss]
 			hud.show_message("⚠  %s APPROACHING  ⚠" % boss.display_name(), Color(1.0, 0.3, 0.2), 3.0)
@@ -204,6 +266,42 @@ func _next_phase() -> void:
 					objectives.append(p[0])
 			hud.show_message("⚠  IRON VERDICT  ⚠", Color(1.0, 0.3, 0.2), 3.0)
 			Sound.play("boss", 0.7)
+		"sat":
+			var t: SBTarget = sats[int(phase.index)]
+			t.shielded = false
+			objectives = [t]
+			hud.show_message("TARGET: SENSOR SATELLITE %d" % (int(phase.index) + 1), Color(1.0, 0.85, 0.3), 2.5)
+		"levelup":
+			gain_xp(maxi(1, xp_need - xp))
+			hud.show_message("LEVEL UP!", Color(0.5, 1.0, 0.5), 2.0)
+		"wave":
+			_wave_no += 1
+			var list: Array = []
+			var c := _space_point("fighter")
+			var to := (dpos - c).normalized()
+			var side := to.cross(up_at(c)).normalized()
+			var nf := int(phase.get("fighters", 3))
+			for i in nf:
+				var e := spawn_space("fighter", c + side * (i - (nf - 1) * 0.5) * 3.0 * s - to * absf(i - (nf - 1) * 0.5) * 2.0 * s) as SpaceEnemy
+				e._fwd = to
+				list.append(e)
+			for i in int(phase.get("bombers", 0)):
+				list.append(spawn_space("bomber", _space_point("bomber")))
+			objectives = list
+			hud.show_message("WAVE %d" % _wave_no, Color(1.0, 0.55, 0.3), 2.0)
+			Sound.play("launch", 0.8, -4.0)
+		"gate":
+			gate = SBProps.stargate(s, gate_r)
+			gate.transform = _gate_xf
+			gate.scale = Vector3.ONE * 0.05
+			level.get_parent().add_child(gate)
+			_gate_prev = (_gate_xf.affine_inverse() * dpos).z
+			var tw := gate.create_tween()
+			tw.tween_property(gate, "scale", Vector3.ONE, 1.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			hud.show_message("FLY THROUGH THE STARGATE!", Color(0.4, 0.85, 1.0), 3.0)
+			Sound.play("levelup", 0.6)
+			for i in int(phase.get("chasers", 0)):
+				spawn_space("fighter", _space_point("fighter"))
 		"escape":
 			escape_t = float(phase.time)
 			ending = true
@@ -304,8 +402,22 @@ func _hull_sites(n: int) -> Array:
 
 func _phase_done() -> bool:
 	match String(phase.get("type", "")):
-		"targets", "convoy":
+		"targets", "convoy", "sat", "wave":
 			return _alive_objectives() == 0
+		"levelup":
+			return not choosing and pending == 0
+		"gate":
+			if gate == null:
+				return false
+			var lp := gate.global_transform.affine_inverse() * dpos
+			var crossed := signf(lp.z) != signf(_gate_prev) and Vector2(lp.x, lp.y).length() < gate_r
+			_gate_prev = lp.z
+			if crossed:
+				_flash = 0.9
+				Sound.play("launch", 0.5)
+				hud.show_message("JUMP!", Color(0.5, 0.9, 1.0), 2.0)
+				_complete()
+			return false
 		"boss":
 			return boss == null or not is_instance_valid(boss) or boss.hp <= 0.0
 		"capital":
@@ -599,6 +711,10 @@ class MissionHUD:
 			line = "%s  %d / %d m" % [ph.label, int(g.alt(g.dpos) / g.s), int(ph.alt)]
 		elif String(ph.type) == "boss":
 			line = "DESTROY: %s" % ph.label
+		elif String(ph.type) == "levelup":
+			line = "PICK AN UPGRADE"
+		elif String(ph.type) == "gate":
+			line = "ESCAPE: STARGATE  %d m" % int((g.gate.global_position.distance_to(g.dpos) if g.gate != null else 0.0) / g.s)
 		else:
 			var done := g.obj_total - g._alive_objectives()
 			line = "%s  %d / %d" % [ph.get("label", "TARGETS"), done, g.obj_total]
@@ -631,6 +747,8 @@ class MissionHUD:
 				_mark(cam, t.position, t.display_name(), t.hp / maxf(t.max_hp, 1.0), t is SBTarget and (t as SBTarget).shielded, sz)
 				if host != null and is_instance_valid(host):
 					shown_ship[host] = true
+			if g.gate != null and String(g.phase.get("type", "")) == "gate":
+				_mark(cam, g.gate.global_position, "STARGATE", 1.0, true, sz)
 		# Flits (station ontploft / kanon vuurt)
 		if g._flash > 0.0:
 			_c.draw_rect(Rect2(Vector2.ZERO, sz), Color(1.0, 0.95, 0.85, g._flash))
@@ -651,7 +769,7 @@ class MissionHUD:
 			_c.draw_rect(hb, Color(0, 0, 0, 0.6))
 			_c.draw_rect(Rect2(hb.position, Vector2(hb.size.x * clampf(hpk, 0.0, 1.0), hb.size.y)), col)
 			_txt(sp + Vector2(r + 8, -4), nm, 13, col)
-			_txt(sp + Vector2(r + 8, 14), ("SHIELDED · get close  " if shielded and nm == "SHIELD GENERATOR" else ("SHIELDED  " if shielded else "")) + "%d m" % int(dist), 13, Color(1, 1, 1, 0.8))
+			_txt(sp + Vector2(r + 8, 14), ("SHIELDED · get close  " if shielded and nm == "SHIELD GENERATOR" else ("SHIELDED  " if shielded and nm != "STARGATE" else "")) + "%d m" % int(dist), 13, Color(1, 1, 1, 0.8))
 			return
 		var local := cam.global_transform.affine_inverse() * p
 		var d2 := Vector2(local.x, -local.y)

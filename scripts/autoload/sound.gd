@@ -82,6 +82,11 @@ func _vol(bus: String, v: float) -> void:
 	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.001)))
 
 
+## De ruwe geluidsstream (voor wie zelf een speler heeft, zoals de praatpiepjes).
+func stream(sfx_name: String) -> AudioStream:
+	return _sfx.get(sfx_name)
+
+
 func play(sfx_name: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
 	if not _sfx.has(sfx_name):
 		return
@@ -123,6 +128,8 @@ func _make_sfx() -> void:
 	_sfx["boss"] = _wav(_tone([[110.0, 0.0, 0.9], [116.5, 0.0, 0.9], [82.4, 0.5, 1.2]], "pulse", 0.35, 0.05, 1.2))
 	_sfx["launch"] = _wav(_whoosh(0.3))
 	# Einde van een sessie: zachte synthwave-afsluiter (gehaald) of een rustige uitloop (game over/crash)
+	# Praatpiepje (8-bit) voor de dialogen in Starbreaker
+	_sfx["blip"] = _wav(_tone([[620.0, 0.0, 0.045]], "pulse", 0.22, 0.001, 30.0))
 	_sfx["done"] = _wav(_done(true))
 	_sfx["done_soft"] = _wav(_done(false))
 

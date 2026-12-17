@@ -18,11 +18,13 @@ var _voices: PackedStringArray = []
 var _panel: PanelContainer
 var _who: Label
 var _text: Label
-var _portrait: Portrait
+var _portrait: SBBust
 var _time := 0.0
 ## Groot (briefing-scherm) of klein (tijdens het vliegen).
 var big := false
 var muted := false
+var _blip: AudioStreamPlayer
+var _blip_n := 0
 ## Horizontale plek van het ondertitelpaneel (0..1 van de schermbreedte).
 var anchor_x := 0.5
 
@@ -49,14 +51,14 @@ func _ready() -> void:
 	_panel.anchor_right = anchor_x
 	_panel.offset_left = -w * 0.5
 	_panel.offset_right = w * 0.5
-	_panel.offset_top = -(210.0 if big else 250.0)
+	_panel.offset_top = -(240.0 if big else 268.0)
 	_panel.offset_bottom = -(70.0 if big else 128.0)
 	root.add_child(_panel)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 14)
 	_panel.add_child(hb)
-	_portrait = Portrait.new()
-	_portrait.custom_minimum_size = Vector2(96, 96) if big else Vector2(74, 74)
+	_portrait = SBBust.new()
+	_portrait.custom_minimum_size = Vector2(140, 140) if big else Vector2(116, 116)
 	hb.add_child(_portrait)
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -68,6 +70,10 @@ func _ready() -> void:
 	_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(_text)
 	_panel.modulate.a = 0.0
+	_blip = AudioStreamPlayer.new()
+	_blip.bus = "SFX"
+	_blip.stream = Sound.stream("blip")
+	add_child(_blip)
 	_setup_tts()
 
 
@@ -122,8 +128,21 @@ func _process(delta: float) -> void:
 		_start(_queue.pop_front())
 	_panel.modulate.a = minf(1.0, _panel.modulate.a + delta * 5.0)
 	var total: int = String(_cur.text).length()
+	var before := int(_shown)
 	_shown += delta * 48.0
 	_text.visible_characters = int(_shown)
+	# 8-bit praatgeluidjes: een piepje per paar letters, met de stemhoogte van het personage
+	if not muted and int(_shown) > before and int(_shown) <= total:
+		for i in range(before, mini(int(_shown), total)):
+			var ch := String(_cur.text)[i]
+			if ch == " " or ch == "." or ch == ",":
+				continue
+			_blip_n += 1
+			if _blip_n % 2 == 0:
+				var who: Dictionary = SBStory.CAST.get(_cur.who, SBStory.CAST.reyes)
+				_blip.pitch_scale = float(who.pitch) * (0.9 + 0.2 * float(ch.unicode_at(0) % 7) / 6.0)
+				_blip.volume_db = -16.0 if _tts else -7.0
+				_blip.play()
 	var speaking := _tts and DisplayServer.tts_is_speaking()
 	_portrait.talk = speaking or int(_shown) < total
 	if int(_shown) >= total:
@@ -145,6 +164,8 @@ func _start(c: Dictionary) -> void:
 	(_panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color = Color(who.col, 0.9)
 	_text.text = c.text
 	_text.visible_characters = 0
+	if _portrait.who != String(c.who):
+		_portrait.pop = 1.0
 	_portrait.who = String(c.who)
 	_portrait.queue_redraw()
 	Sound.play("radio", 1.0, -10.0)
@@ -158,48 +179,3 @@ func _start(c: Dictionary) -> void:
 func _exit_tree() -> void:
 	if _tts:
 		DisplayServer.tts_stop()
-
-
-## Portret: getekend hologram met initiaal, ring en een geluidsbalkje als iemand praat.
-class Portrait:
-	extends Control
-	var who := "reyes"
-	var talk := false
-	var _t := 0.0
-
-	func _process(d: float) -> void:
-		_t += d
-		queue_redraw()
-
-	func _draw() -> void:
-		var c: Dictionary = SBStory.CAST.get(who, SBStory.CAST.reyes)
-		var col: Color = c.col
-		var sz := size
-		var ctr := sz * 0.5
-		var r := minf(sz.x, sz.y) * 0.46
-		draw_rect(Rect2(Vector2.ZERO, sz), Color(col, 0.08))
-		# Scanlijnen
-		var y := fmod(_t * 14.0, 4.0)
-		while y < sz.y:
-			draw_line(Vector2(0, y), Vector2(sz.x, y), Color(col, 0.07), 1.0)
-			y += 4.0
-		draw_arc(ctr, r, 0, TAU, 48, Color(col, 0.8), 2.0)
-		draw_arc(ctr, r * 0.86, _t * 0.8, _t * 0.8 + PI * 1.2, 24, Color(col, 0.45), 2.0)
-		# Silhouet: hoofd en schouders
-		var head := ctr + Vector2(0, -r * 0.18)
-		draw_circle(head, r * 0.3, Color(col, 0.35))
-		var sh := PackedVector2Array()
-		for k in 17:
-			var a := PI + PI * k / 16.0
-			sh.append(ctr + Vector2(cos(a) * r * 0.62, r * 0.78 + sin(a) * r * 0.5))
-		draw_colored_polygon(sh, Color(col, 0.28))
-		var f := ThemeDB.fallback_font
-		var fs := int(r * 0.7)
-		var ini := String(c.initials)
-		var tw := f.get_string_size(ini, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
-		draw_string(f, head + Vector2(-tw * 0.5, fs * 0.36), ini, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col.lightened(0.4), 0.95))
-		if talk:
-			for k in 7:
-				var hgt := (0.25 + 0.75 * absf(sin(_t * (9.0 + k * 1.7) + k))) * r * 0.32
-				var x := ctr.x - r * 0.55 + k * r * 0.18
-				draw_rect(Rect2(x, sz.y - 6.0 - hgt, r * 0.1, hgt), Color(col, 0.9))

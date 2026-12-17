@@ -1104,6 +1104,7 @@ func _sb_bot(tr: SBTraining, drone: Drone) -> Dictionary:
 
 
 var _sb_thr_i := 0.0
+var _sb_gate_go := false
 
 
 ## Stickwaarde die (met jouw rates) ongeveer deze draaisnelheid in graden/s geeft.
@@ -1200,7 +1201,20 @@ func _sb_mission_test(dir: String) -> void:
 			if is_instance_valid(o) and (o as SwarmEnemy).hp > 0.0:
 				target = o
 				break
-		if String(g.phase.get("type", "")) == "escape" and g.escape_t > 0.0:
+		if String(g.phase.get("type", "")) == "gate" and g.gate != null:
+			# Recht door de stargate vliegen
+			var gz := g.gate.global_basis.z
+			var sd := signf((g.gate.global_transform.affine_inverse() * hold.origin).z)
+			if sd == 0.0:
+				sd = 1.0
+			var want_g := g.gate.global_position + gz * sd * 10.0 * s
+			if hold.origin.distance_to(want_g) < 2.0 * s or _sb_gate_go:
+				_sb_gate_go = true
+				hold.origin += -gz * sd * dt * 6.0 * s
+			else:
+				hold.origin = hold.origin.move_toward(want_g, dt * 25.0 * s)
+			hold.basis = Basis.looking_at(-gz * sd, g.up_at(hold.origin))
+		elif String(g.phase.get("type", "")) == "escape" and g.escape_t > 0.0:
 			climb += dt * 4.0 * s
 			var up := g.up_at(hold.origin)
 			hold.origin += up * dt * 4.0 * s
@@ -1247,6 +1261,21 @@ func _sb_menu_test(dir: String) -> void:
 	m.test_mode = true
 	add_child(m)
 	var shots := [
+		["portraits", func() -> void:
+			var root := m._screen(Color("ff4a3d"), false)
+			var keys := ["thomas", "reyes", "brannock", "kit", "vorn"]
+			for i in keys.size():
+				for row in 2:
+					var b := SBBust.new()
+					b.who = keys[i]
+					b.talk = row == 1
+					b.position = Vector2(30 + i * 248, 40 + row * 330)
+					b.size = Vector2(230, 230)
+					root.add_child(b)
+					var l := UI.label(keys[i] + (" (talking)" if row == 1 else ""), 18, Color.WHITE)
+					l.position = b.position + Vector2(0, 240)
+					root.add_child(l)
+			],
 		["title", func() -> void: m.show_title()],
 		["training", func() -> void: m.show_training()],
 		["missions_locked", func() -> void: m.show_title(false)],

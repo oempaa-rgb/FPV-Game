@@ -516,7 +516,7 @@ func find_target_box(origin: Vector3, cb: Basis, half: float, reach: float) -> S
 	var th := tan(half)
 	var inv := cb.inverse()
 	for e in enemies:
-		if e.hp <= 0.0:
+		if e.hp <= 0.0 or e.shielded:
 			continue
 		var to := e.position + up_at(e.position) * e.radius * 0.3 - origin
 		var d := to.length()
@@ -544,7 +544,7 @@ func find_target(origin: Vector3, axis: Vector3, cone: float, reach: float, excl
 	var best_a := cone
 	var cos_c := cos(cone)
 	for e in enemies:
-		if e in exclude:
+		if e in exclude or e.shielded:
 			continue
 		var to := e.position + Vector3(0, e.radius * 0.3, 0) - origin
 		var d := to.length()
@@ -565,7 +565,7 @@ func find_target(origin: Vector3, axis: Vector3, cone: float, reach: float, excl
 func _random_targets(n: int, reach: float) -> Array:
 	var near: Array = []
 	for e in enemies:
-		if e.position.distance_to(dpos) < reach:
+		if e.position.distance_to(dpos) < reach and not e.shielded:
 			near.append(e)
 	near.sort_custom(func(a: SwarmEnemy, b: SwarmEnemy) -> bool: return a.position.distance_squared_to(dpos) < b.position.distance_squared_to(dpos))
 	var out: Array = []

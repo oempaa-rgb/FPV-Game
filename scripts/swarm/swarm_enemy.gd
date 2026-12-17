@@ -58,6 +58,8 @@ var blade_cd := 0.0
 var anchored := false
 ## Missiedoel (Starbreaker): eigen markering in de HUD, geen "BOSS"-pijltje.
 var objective := false
+## Afgeschermd (bv. missiedoel met schild): wapens richten er niet op.
+var shielded := false
 var _yaw := 0.0
 var _pitch := 0.0
 

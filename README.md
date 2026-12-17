@@ -109,7 +109,7 @@ Dezelfde survival als de Zwerm (wapens, upgrades, energie, kisten, munten), maar
 ## STARBREAKER: Thomas' missies 🚀
 Een **losse game** in hetzelfde project, met een eigen titelscherm en eigen scène (`scenes/starbreaker.tscn`). Start hem via de knop **STARBREAKER** in het hoofdmenu; met **◀ FPV TRICK RUN** ga je terug. Je kalibratie (zender/gamepad) wordt gedeeld, de voortgang staat apart (`user://starbreaker.cfg`).
 
-**Het verhaal.** Het Dominion heeft het Sterrenfort boven Calder's World geparkeerd. Geen oorlogsschip komt dichtbij, maar een drone zo groot als je hand wel. Piloot: **Thomas** (roepnaam Ember Six). Met hem praten **Cmdr. Reyes**, **Sgt. Brannock** (de instructeur), **KIT** (de boordcomputer) en de vijand, **Admiraal Vorn**. Alle dialogen worden uitgesproken (tekst-naar-spraak van je computer, elk personage een eigen stemhoogte) met ondertitels en een hologram-portret.
+**Het verhaal.** Het Dominion heeft het Sterrenfort boven Calder's World geparkeerd. Geen oorlogsschip komt dichtbij, maar een drone zo groot als je hand wel. Piloot: **Thomas** (roepnaam Ember Six). Met hem praten **Cmdr. Reyes**, **Sgt. Brannock** (de instructeur), **KIT** (de boordcomputer) en de vijand, **Admiraal Vorn**. Alle dialogen worden uitgesproken (tekst-naar-spraak van je computer, elk personage een eigen stemhoogte) met ondertitels en een **3D-portret**: een halve figuur in low-poly stijl (platte vlakjes en een dunne inktrand), gebaseerd op schetsen uit een schetsboek: blokhoofden, twee tot vier ronde ogen, lange driehoeksneuzen, volle lippen met voortanden, elfenoren en ringoorbellen. Tijdens het praten gaat de kaak open en dicht, gebaren ze met een arm, knipperen ze en hoor je **8-bit praatgeluidjes** (elk personage een eigen toonhoogte), ook tijdens het vliegen.
 
 **Simulator-training (throttle training).** Vier eindeloze parcoursen in een neon-simulator: obstakels komen op je af, je vliegt tot je crasht en krijgt een **topscore** (afstand + bonus voor gepasseerde rijen en *close calls*, met een multiplier voor reeksen). Haal **250 m** om het volgende parcours te openen:
 1. **Throttle control:** de simulator vliegt je vooruit; je kan alleen stijgen en dalen met de throttle (zweven ≈ 40%). Gaten in muren, trappen, lage en hoge balken.
@@ -117,8 +117,8 @@ Een **losse game** in hetzelfde project, met een eigen titelscherm en eigen scè
 3. **Full acro:** alles samen, echte acro zonder zelfnivellering: pitch naar voren om te vliegen, gas om je hoogte te houden, roll en yaw om te ontwijken. Een langzame **purge wall** jaagt je op.
 4. **Ace exam:** hetzelfde in acro, maar met bewegende obstakels en een snellere muur.
 
-**Missies.** Na de eerste drie parcoursen gaan de missies open. Elke missie begint met een **briefing** (gesproken, met een tactisch hologram) en speelt op het Sterrenfort, met alles uit de ruimte-survival (geschutskoepels, jagers, bommenwerpers, upgrades). De bazen zijn **stilstaande doelen op de romp** en **grote schepen in een baan rond het station**:
-1. **First Strike:** 3 sensorrelais (grote schotels) vernietigen.
+**Missies.** Na de eerste drie parcoursen gaan de missies open. Elke missie start vanaf het dek van het moederschip **Resolute**, net buiten het Sterrenfort, en begint met een **briefing** (gesproken, met een tactisch hologram) en speelt op het Sterrenfort, met alles uit de ruimte-survival (geschutskoepels, jagers, bommenwerpers, upgrades). De bazen zijn **stilstaande doelen op de romp** en **grote schepen in een baan rond het station**:
+1. **First Strike** (voor nieuwe piloten): een verrassingsaanval op de eerste van 3 **sensorsatellieten**. Daarna ga je meteen een level omhoog en kies je een upgrade; dan komen 2 golven jagers en een baas (gunship). Daarna heb je tijd voor de tweede satelliet, weer een upgrade, 2 zwaardere golven en de zwarte jager, en dan de derde satelliet. Tot slot vlieg je naar een **stargate** om te ontsnappen. Satellieten hebben een schild tot ze aan de beurt zijn.
 2. **Shield Breakers:** 4 schildgeneratoren; hun schild valt pas weg als je er heel dichtbij vliegt. Daarna komt de Schaduw-ace.
 3. **Supply Line:** 3 vrachtschepen in een baan; schiet hun motoren kapot voordat ze aanmeren (tijdslimiet).
 4. **The Big Gun:** de krater is een superlaser. Eerst 4 condensatorpilaren op de rand (elke pilaar geeft je 20 s extra), dan de kern. Te laat? Dan vuurt het kanon.
@@ -126,6 +126,8 @@ Een **losse game** in hetzelfde project, met een eigen titelscherm en eigen scè
 6. **Starbreaker:** 3 koelventielen in de geul, dan de reactor in de krater, en dan **klimmen naar 70 m** voordat het station ontploft.
 
 Doelen hebben markeringen met hun afstand en levensbalk, en pijlen aan de rand als ze buiten beeld zijn.
+
+**Rustiger station.** Het Sterrenfort heeft de helft minder losse 3D-objecten op de romp; in plaats daarvan staan er meer platte details op de romp zelf: waarschuwingsstrepen, ventilatieroosters, pijlen, lichtpuntjes en knipperende looplichten.
 
 **Vijanden vliegen niet door objecten.** Jagers en bommenwerpers kijken met een straal vooruit en buigen om torens, bruggen en schepen heen; als ze toch iets raken, worden ze teruggezet en kaatsen ze af. Hun lasers (en die van jou) stoppen ook bij muren. Koepels verschijnen alleen op een vrije plek.
 
@@ -239,7 +241,8 @@ scripts/
   gameplay/trick_lessons.gd lessen van de Trick School
   level/bando_map.gd        de open bando-map (basis voor alle vrije maps)
   starbreaker/              STARBREAKER: menu (sb_main), verhaal en dialogen (sb_story), stemmen (sb_voice),
-                            simulator (sb_sim_map, sb_training), missies (sb_mission, sb_target, sb_ship), opslag (sb_save)
+                            simulator (sb_sim_map, sb_training), missies (sb_mission, sb_target, sb_ship), opslag (sb_save),
+                            3D-portretten (sb_bust), moederschip en stargate (sb_props)
   level/school_map.gd       vrije map School
   level/living_map.gd       vrije map Huiskamer
   level/utopia_map.gd       vrije map Utopia

@@ -215,7 +215,7 @@ func _towers_and_greebles() -> void:
 	var tips_c: Array = []
 	var wins: Array = []
 	var up0 := Vector3.UP
-	for i in 5200:
+	for i in 2300:
 		var dir := Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized()
 		if dir.angle_to(up0) * RADIUS < 9.0:
 			continue
@@ -223,13 +223,13 @@ func _towers_and_greebles() -> void:
 			continue
 		if dir.angle_to(crater_dir) < crater_ang * 1.05:
 			continue
-		var size := Vector3(_rng.randf_range(0.8, 4.5), _rng.randf_range(0.2, 1.6), _rng.randf_range(0.8, 4.5)) * s
+		var size := Vector3(_rng.randf_range(0.8, 4.5), _rng.randf_range(0.15, 0.9), _rng.randf_range(0.8, 4.5)) * s
 		if _rng.randf() < 0.1:
 			size.y *= 2.2
 		gre.append(_box_xf(dir, size, _rng.randf() * TAU))
 		var g := 0.28 + _rng.randf() * 0.2
 		gre_c.append(Color(g, g, g * 1.04))
-	for i in 170:
+	for i in 85:
 		var dir := Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized()
 		if dir.angle_to(up0) * RADIUS < 16.0:
 			continue

@@ -133,8 +133,8 @@ func show_title(play_intro := true) -> void:
 	var cast := CastStrip.new()
 	cast.anchor_left = 0.42
 	cast.anchor_right = 0.96
-	cast.anchor_top = 0.04
-	cast.anchor_bottom = 0.2
+	cast.anchor_top = 0.03
+	cast.anchor_bottom = 0.27
 	root.add_child(cast)
 	if play_intro and not SBSave.seen_intro:
 		_voice.say(SBStory.INTRO)
@@ -285,10 +285,10 @@ func show_briefing(id: String) -> void:
 	p.add_child(UI.neon_label(String(m.title), 46, col))
 	p.add_child(UI.label(String(m.sub), 20, UI.TEXT))
 	p.add_child(_wrap("OBJECTIVE\n" + String(m.goal), 18, Color("ffd23f")))
-	var phases := ""
+	var labels: Array = []
 	for ph: Dictionary in m.phases:
-		phases += "▸ %s\n" % String(ph.get("label", ph.type))
-	p.add_child(_wrap(phases.strip_edges(), 15, UI.DIM))
+		labels.append(String(ph.get("label", ph.type)))
+	p.add_child(_wrap("  →  ".join(labels), 14, UI.DIM))
 	p.add_child(_wrap("Weapons fire on their own: keep targets inside the aiming square. Turrets and fighters drop energy. Level-ups give upgrades.", 14, UI.DIM))
 	p.add_child(_fill())
 	var row := UI.hbox(10)
@@ -545,32 +545,42 @@ class Backdrop:
 			y += 6.0
 
 
-## De vijf personages met hun kleur en initiaal.
+## De vijf personages als 3D-koppen (SBBust), met hun naam eronder. Om de beurt "praat" er een.
 class CastStrip:
 	extends Control
 	var _t := 0.0
+	var _busts: Array[SBBust] = []
+	const KEYS := ["thomas", "reyes", "brannock", "kit", "vorn"]
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for k in KEYS:
+			var b := SBBust.new()
+			b.who = k
+			add_child(b)
+			_busts.append(b)
+		resized.connect(_layout)
+		_layout()
+
+	func _layout() -> void:
+		var w := size.x / KEYS.size()
+		var side := minf(size.y * 0.78, w * 0.86)
+		for i in _busts.size():
+			_busts[i].position = Vector2(w * (i + 0.5) - side * 0.5, 0)
+			_busts[i].size = Vector2(side, side)
 
 	func _process(d: float) -> void:
 		_t += d
+		for i in _busts.size():
+			_busts[i].talk = fmod(_t + i * 2.0, 10.0) < 1.2
 		queue_redraw()
 
 	func _draw() -> void:
 		var f := ThemeDB.fallback_font
-		var keys := ["thomas", "reyes", "brannock", "kit", "vorn"]
-		var w := size.x / keys.size()
-		for i in keys.size():
-			var c: Dictionary = SBStory.CAST[keys[i]]
-			var col: Color = c.col
-			var p := Vector2(w * (i + 0.5), size.y * 0.38)
-			var r := minf(size.y * 0.3, w * 0.3)
-			draw_circle(p, r, Color(col, 0.12))
-			draw_arc(p, r, 0, TAU, 40, Color(col, 0.8), 2.0, true)
-			draw_arc(p, r + 4.0 + 2.0 * sin(_t * 2.0 + i), 0, TAU * 0.3, 20, Color(col, 0.5), 2.0, true)
-			draw_string(f, p + Vector2(-r, r * 0.35), String(c.initials), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 1.0), col)
-			draw_string(f, Vector2(w * i, size.y * 0.95), String(c.name), HORIZONTAL_ALIGNMENT_CENTER, w, 13, Color(col, 0.9))
+		var w := size.x / KEYS.size()
+		for i in KEYS.size():
+			var c: Dictionary = SBStory.CAST[KEYS[i]]
+			draw_string(f, Vector2(w * i, size.y * 0.97), String(c.name), HORIZONTAL_ALIGNMENT_CENTER, w, 13, Color(c.col, 0.95))
 
 
 ## Kleine stickjes: welke assen je in dit parcours gebruikt.
@@ -670,6 +680,20 @@ class TargetHolo:
 				draw_arc(c, R * 1.3, 0, TAU, 96, Color(col, 0.25), 1.0, true)
 			"boss":
 				spots.append(c)
+			"sat":
+				# Drie satellieten in een baan, en het moederschip buiten het fort
+				draw_arc(c, R * 1.3, 0, TAU, 96, Color(col, 0.25), 1.0, true)
+				for k in 3:
+					var a := -PI * 0.5 + TAU * k / 3.0 + _t * 0.15
+					var sp := c + Vector2(cos(a), sin(a)) * R * 1.3
+					spots.append(sp)
+					draw_line(sp - Vector2(16, 0), sp + Vector2(16, 0), Color(col, 0.9), 3.0)
+				var cp2 := c + Vector2(-R * 1.25, -R * 1.05)
+				draw_rect(Rect2(cp2 - Vector2(22, 6), Vector2(44, 12)), Color(0.4, 0.85, 1.0, 0.9), false, 2.0)
+				draw_string(ThemeDB.fallback_font, cp2 + Vector2(-30, -12), "RESOLUTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.4, 0.85, 1.0))
+				var gp := c + Vector2(R * 1.35, R * 0.95)
+				draw_arc(gp, 12.0, 0, TAU, 24, Color(0.4, 0.85, 1.0, 0.9), 3.0, true)
+				draw_string(ThemeDB.fallback_font, gp + Vector2(-30, 28), "STARGATE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.4, 0.85, 1.0))
 		for p: Vector2 in spots:
 			var k := 0.5 + 0.5 * sin(_t * 5.0)
 			draw_circle(p, 5.0, Color(1.0, 0.85, 0.3))

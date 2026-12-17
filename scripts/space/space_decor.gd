@@ -239,6 +239,14 @@ func setup(map: SpaceMap) -> void:
 
 # ================================================================== animatie
 
+## Hoeveel van elk soort detail (0.5 = de helft): het station moet overzichtelijk blijven.
+const DENSITY := 0.5
+
+
+func _n(count: int) -> int:
+	return maxi(1, int(round(count * DENSITY)))
+
+
 func _process(dt: float) -> void:
 	_t += dt
 	for a: Array in _spin:
@@ -565,7 +573,7 @@ func _satellite() -> Node3D:
 
 func _satellites() -> void:
 	_range = 0.0
-	for i in 8:
+	for i in _n(8):
 		var axis := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
 		var start := axis.cross(Vector3.UP if absf(axis.y) < 0.9 else Vector3.RIGHT).normalized()
 		var pivot := Node3D.new()
@@ -588,7 +596,7 @@ func _satellites() -> void:
 # ================================================================== 2. liften
 
 func _lifts_build() -> void:
-	for i in 7:
+	for i in _n(7):
 		var st := _site(_pick(0.7, 6.0))
 		# Lobby met ramen
 		_box(st, Vector3(0, 1.5, 0), Vector3(7, 3, 7), _metal(0.3), true)
@@ -624,7 +632,7 @@ func _lifts_build() -> void:
 
 func _hull_lamps() -> void:
 	var kinds := ["red", "red", "strobe", "amber", "amber", "green", "amber_blink", "cyan", "blue"]
-	for i in 900:
+	for i in _n(900):
 		var d := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
 		if i < 350:
 			var a := rng.randf_range(10.0, 90.0) / SpaceMap.RADIUS
@@ -636,7 +644,7 @@ func _hull_lamps() -> void:
 		var h := rng.randf_range(0.15, 1.8)
 		_pool_add(k, Transform3D(Basis.from_scale(Vector3.ONE * rng.randf_range(0.18, 0.35) * s), C + d * (R + h * s)))
 	# Raamrijen in de romp (lange lichtstroken)
-	for i in 160:
+	for i in _n(160):
 		var d := _rand_near(0.5)
 		if not _clear_line(d):
 			continue
@@ -655,7 +663,7 @@ func _rand_near(near: float) -> Vector3:
 # ================================================================== 4. schotelantennes
 
 func _dishes() -> void:
-	for i in 9:
+	for i in _n(9):
 		var st := _site(_pick(0.55, 5.0))
 		_box(st, Vector3(0, 0.6, 0), Vector3(3.5, 1.2, 3.5), _metal(0.28), true)
 		_cyl(st, Vector3(0, 2.6, 0), 0.45, 0.6, 3.0, _metal(0.4))
@@ -676,7 +684,7 @@ func _dishes() -> void:
 # ================================================================== 5. looplichten
 
 func _chase_runs() -> void:
-	for i in 12:
+	for i in _n(12):
 		var d0 := _rand_near(0.7)
 		var t := Vector3(rng.randfn(), rng.randfn(), rng.randfn())
 		t = (t - d0 * t.dot(d0)).normalized()
@@ -695,7 +703,7 @@ func _chase_runs() -> void:
 # ================================================================== 6. stuwmotoren
 
 func _thrusters() -> void:
-	for i in 10:
+	for i in _n(10):
 		var st := _site(_pick(0.5, 5.0))
 		var blue := i % 3 == 0
 		_box(st, Vector3(0, 0.75, 0), Vector3(5, 1.5, 5), _metal(0.22), true)
@@ -715,7 +723,7 @@ func _thrusters() -> void:
 # ================================================================== 7. fakkels
 
 func _gas_flares() -> void:
-	for i in 8:
+	for i in _n(8):
 		var st := _site(_pick(0.6, 4.0))
 		_cyl(st, Vector3(0, 1.0, 0), 1.5, 1.7, 2.0, _metal(0.3))
 		_cyl(st, Vector3(0, 6.0, 0), 0.3, 0.38, 9.0, _metal(0.4))
@@ -739,7 +747,7 @@ func _gas_flares() -> void:
 # ================================================================== 8. zoeklichten
 
 func _searchlights() -> void:
-	for i in 7:
+	for i in _n(7):
 		var st := _site(_pick(0.65, 4.0))
 		_box(st, Vector3(0, 0.6, 0), Vector3(2.4, 1.2, 2.4), _metal(0.25), true)
 		var arm := Node3D.new()
@@ -758,7 +766,7 @@ func _searchlights() -> void:
 # ================================================================== 9. radars
 
 func _radars() -> void:
-	for i in 8:
+	for i in _n(8):
 		var st := _site(_pick(0.5, 3.0))
 		_cyl(st, Vector3(0, 3.5, 0), 0.22, 0.35, 7.0, _metal(0.4))
 		m._collide(_gxf(st) * Transform3D(Basis.IDENTITY, Vector3(0, 3.5, 0) * s), Vector3(0.7, 7.0, 0.7) * s)
@@ -795,7 +803,7 @@ func _shuttle(cargo: bool) -> Node3D:
 
 
 func _hangars() -> void:
-	for i in 4:
+	for i in _n(4):
 		var st := _site(_pick(0.85, 10.0), 0.8)
 		var w := 15.0
 		var hh := 7.5
@@ -827,7 +835,7 @@ func _hangars() -> void:
 # ================================================================== 11. tractorstralen
 
 func _tractor_beams() -> void:
-	for i in 2:
+	for i in _n(2):
 		var st := _site(_pick(0.8, 8.0), 0.6)
 		_cyl(st, Vector3(0, 1.0, 0), 3.6, 4.2, 2.0, _metal(0.3), Vector3.ZERO, 20)
 		m._collide(_gxf(st) * Transform3D(Basis.IDENTITY, Vector3(0, 1.0, 0) * s), Vector3(7.0, 2.0, 7.0) * s)
@@ -867,7 +875,7 @@ func _crater_pulses() -> void:
 # ================================================================== 13. zonnepanelen
 
 func _solar_fields() -> void:
-	for i in 10:
+	for i in _n(10):
 		var st := _site(_pick(0.5, 9.0), 0.3)
 		for gx in 6:
 			for gz in 4:
@@ -901,7 +909,7 @@ func _steam_vents() -> void:
 	curve.add_point(Vector2(1, 2.5))
 	var ct := CurveTexture.new()
 	ct.curve = curve
-	for i in 9:
+	for i in _n(9):
 		var st := _site(_pick(0.6, 3.0), 0.2)
 		_box(st, Vector3(0, 0.25, 0), Vector3(2.6, 0.5, 2.6), _metal(0.2))
 		for k in 5:
@@ -934,7 +942,7 @@ func _steam_vents() -> void:
 
 
 func _pipelines() -> void:
-	for i in 7:
+	for i in _n(7):
 		var d0 := _rand_near(0.6)
 		var t := Vector3(rng.randfn(), rng.randfn(), rng.randfn())
 		t = (t - d0 * t.dot(d0)).normalized()
@@ -967,7 +975,7 @@ func _pipelines() -> void:
 
 func _shuttles() -> void:
 	_range = 0.0
-	for i in 7:
+	for i in _n(7):
 		var axis := Vector3(rng.randfn(), rng.randfn() * 0.3, rng.randfn()).normalized()
 		var start := (Vector3.UP - axis * axis.dot(Vector3.UP)).normalized()
 		var pivot := Node3D.new()
@@ -986,7 +994,7 @@ func _shuttles() -> void:
 # ================================================================== 16. hijskranen
 
 func _cranes() -> void:
-	for i in 5:
+	for i in _n(5):
 		var st := _site(_pick(0.6, 9.0))
 		_box(st, Vector3(0, 0.6, 0), Vector3(3.2, 1.2, 3.2), _metal(0.25), true)
 		_box(st, Vector3(0, 8.0, 0), Vector3(1.0, 14.0, 1.0), _metal(0.6, Color(1.0, 0.75, 0.3)), true)
@@ -1043,7 +1051,7 @@ func _bridges() -> void:
 # ================================================================== 18. hologrammen
 
 func _holograms() -> void:
-	for i in 3:
+	for i in _n(3):
 		var st := _site(_pick(0.8, 6.0))
 		_cyl(st, Vector3(0, 0.6, 0), 1.6, 2.0, 1.2, _metal(0.3), Vector3.ZERO, 16)
 		_torus(st, Vector3(0, 1.25, 0), 1.3, 0.1, _lamp_mat("cyan"), Vector3.ZERO)
@@ -1078,7 +1086,7 @@ func _asteroids() -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = rock
 	mm.instance_count = 320
-	for i in 320:
+	for i in _n(320):
 		var a := rng.randf() * TAU
 		var r := R + rng.randf_range(75.0, 135.0) * s
 		var p := Vector3(cos(a) * r, rng.randfn() * 6.0 * s, sin(a) * r)
@@ -1096,7 +1104,7 @@ func _asteroids() -> void:
 # ================================================================== 20. reparatiedroids
 
 func _droids_build() -> void:
-	for i in 18:
+	for i in _n(18):
 		var tw: Array = m.towers[rng.randi() % m.towers.size()]
 		var d: Vector3 = tw[0]
 		var b := m.surface_basis(d, rng.randf() * TAU)
@@ -1115,7 +1123,7 @@ func _droids_build() -> void:
 # ================================================================== 21. lichtsnoeren
 
 func _light_strings() -> void:
-	for i in 6:
+	for i in _n(6):
 		var st := _site(_pick(0.75, 9.0))
 		var half := rng.randf_range(7.0, 10.0)
 		var h := rng.randf_range(7.0, 10.0)
@@ -1161,7 +1169,7 @@ func _landing_strip() -> void:
 # ================================================================== 23. energiespoelen
 
 func _tesla_coils() -> void:
-	for i in 6:
+	for i in _n(6):
 		var st := _site(_pick(0.6, 4.0))
 		_cyl(st, Vector3(0, 0.5, 0), 1.2, 1.5, 1.0, _metal(0.25))
 		_cyl(st, Vector3(0, 4.5, 0), 0.35, 0.45, 7.0, _metal(0.45))
@@ -1176,7 +1184,7 @@ func _tesla_coils() -> void:
 # ================================================================== 24. observatiekoepels
 
 func _domes() -> void:
-	for i in 6:
+	for i in _n(6):
 		var st := _site(_pick(0.65, 8.0), 0.2)
 		var r := rng.randf_range(4.0, 5.5)
 		_cyl(st, Vector3(0, 0.4, 0), r + 0.5, r + 0.8, 0.8, _metal(0.28), Vector3.ZERO, 24)
@@ -1254,7 +1262,7 @@ func _far_ring() -> void:
 
 func _batteries() -> void:
 	var bolt_mat := _smat(PULSE_SH, {col = Color(1.0, 0.2, 0.12), e = 5.0})
-	for i in 5:
+	for i in _n(5):
 		var st := _site(_pick(0.6, 6.0))
 		_box(st, Vector3(0, 0.8, 0), Vector3(4.5, 1.6, 4.5), _metal(0.24), true)
 		_cyl(st, Vector3(0, 2.0, 0), 1.6, 1.9, 0.8, _metal(0.35), Vector3.ZERO, 16)
@@ -1304,7 +1312,7 @@ func _buoys() -> void:
 # ================================================================== 28. schildgenerators
 
 func _shield_generators() -> void:
-	for i in 2:
+	for i in _n(2):
 		var st := _site(_pick(0.8, 14.0), 0.3)
 		_cyl(st, Vector3(0, 0.6, 0), 3.0, 3.4, 1.2, _metal(0.3), Vector3.ZERO, 20)
 		_cyl(st, Vector3(0, 3.5, 0), 0.8, 1.2, 5.0, _metal(0.45), Vector3.ZERO, 12)

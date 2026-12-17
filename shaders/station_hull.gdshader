@@ -65,6 +65,34 @@ void fragment() {
 		float blink = step(0.85, fract(dot(uv, vec2(0.37, 0.21)) * 0.25));
 		emit += vec3(1.0, 0.25, 0.15) * blink * groove * 1.5;
 	}
+	// ---- 2D-details (in plaats van losse 3D-objecten) ----
+	// Gele/zwarte waarschuwingsstrepen langs de randen van de groeven
+	float edge = smoothstep(1.2, 1.5, g) * (1.0 - smoothstep(1.5, 2.1, g));
+	float hz = step(0.5, fract((uv.x + uv.y) * 0.9));
+	col = mix(col, mix(vec3(0.08), vec3(0.85, 0.62, 0.1), hz), edge * 0.85);
+	// Ventilatieroosters: fijne donkere lamellen op sommige platen
+	if (hb > 0.12 && hb < 0.2) {
+		float slat = step(0.5, fract(f1.x * 14.0));
+		float inside = step(0.2, f1.y) * step(f1.y, 0.8) * step(0.2, f1.x) * step(f1.x, 0.8);
+		col *= 1.0 - slat * inside * 0.5;
+	}
+	// Grote geschilderde markeringen: pijlen en nummerblokken op enkele platen
+	if (hb > 0.2 && hb < 0.245) {
+		float ch = abs(fract(f1.y * 3.0) - 0.5) * 2.0;
+		float arrow = step(abs(f1.x - 0.5 - (ch - 0.5) * 0.25), 0.07) * step(0.15, f1.y) * step(f1.y, 0.85);
+		col = mix(col, vec3(0.75, 0.75, 0.72), arrow * 0.8);
+	}
+	// Lichtpuntjes in een raster die rustig pulseren (landingsvelden, dekken)
+	if (hb > 0.5 && hb < 0.56) {
+		vec2 lq = fract(f1 * 5.0) - 0.5;
+		float dot_l = 1.0 - smoothstep(0.05, 0.11, length(lq));
+		float pulse = 0.5 + 0.5 * sin(TIME * 2.0 + (f1.x + f1.y) * 8.0 + hb * 40.0);
+		emit += vec3(0.35, 0.8, 1.0) * dot_l * (0.4 + 1.6 * pulse);
+	}
+	// Looplichtjes langs de lengtegraden: oranje streepjes die rondlopen
+	float lon_c = abs(fract(atan(n.z, n.x) * rad / 24.0) - 0.5) * 24.0;
+	float run = (1.0 - smoothstep(0.1, 0.25, lon_c)) * step(0.82, fract(lat * 0.25 - TIME * 0.6));
+	emit += vec3(1.0, 0.55, 0.15) * run * 1.8 * (1.0 - groove);
 	// De geul: bodem donkerder met een lichtstreep in het midden
 	float td = abs(dot(n, trench_n)) * rad;
 	if (td < trench_half) {

@@ -18,13 +18,25 @@ const T := {
 	"engine_big": [2.8, 160.0, 15, 2500, 0.0],
 	"battery": [1.8, 110.0, 10, 1500, 0.0],
 	"bridge": [4.2, 520.0, 40, 8000, 0.0],
+	"satellite": [3.6, 140.0, 10, 2000, 0.0],
 }
 const TNAMES := {"relay": "SENSOR RELAY", "shieldgen": "SHIELD GENERATOR", "pylon": "CAPACITOR PYLON",
 	"core": "SUPERLASER CORE", "vent": "COOLING VENT", "reactor": "REACTOR", "engine": "ENGINE",
-	"engine_big": "ENGINE", "battery": "GUN BATTERY", "bridge": "BRIDGE"}
+	"engine_big": "ENGINE", "battery": "GUN BATTERY", "bridge": "BRIDGE", "satellite": "SENSOR SATELLITE"}
 
-## Schild: zolang dit aan staat doen schoten niets.
-var shielded := false
+const SOLAR_SH := "shader_type spatial;
+render_mode specular_schlick_ggx;
+uniform vec3 cell_col = vec3(0.08, 0.16, 0.42);
+void fragment() {
+	vec2 g = fract(UV * vec2(14.0, 5.0));
+	float line = 1.0 - step(0.06, min(min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y)));
+	ALBEDO = mix(cell_col, vec3(0.75), line);
+	METALLIC = 0.7;
+	ROUGHNESS = 0.25;
+	EMISSION = cell_col * 0.6 * (1.0 - line);
+}"
+
+## Schild (var shielded staat in SwarmEnemy): zolang dat aan staat doen schoten niets.
 ## Schildgenerator: de bel valt weg als de drone binnen deze afstand komt.
 var bubble_r := 0.0
 var shield_mi: MeshInstance3D
@@ -75,6 +87,7 @@ func setup_target(k: String, scale_s: float, hp_mult: float) -> void:
 		"engine_big": _build_engine(2.6)
 		"battery": _build_battery()
 		"bridge": _build_bridge()
+		"satellite": _build_satellite()
 
 
 func display_name() -> String:
@@ -265,6 +278,37 @@ func _shield(r: float, col: Color) -> void:
 	shield_mi.material_override = m
 	shield_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(shield_mi)
+
+
+## Sensorsatelliet (missie 1): zweeft los in de ruimte rond het fort. Romp met ringen, twee grote
+## zonnepanelen, een draaiende schotel en knipperlichten.
+func _build_satellite() -> void:
+	var dark := _metal(0.25)
+	var hullm := _metal(0.6, Color(0.95, 0.93, 0.85))
+	_add(_cyl(1.3, 1.3, 3.6, 12), hullm, Vector3.ZERO)
+	_add(_cyl(0.9, 1.3, 0.8, 12), dark, Vector3(0, -2.2, 0))
+	_add(_torm(1.45, 0.12), _glow(Color(1.0, 0.35, 0.2), 2.5), Vector3(0, 1.0, 0))
+	_add(_torm(1.45, 0.12), _glow(Color(1.0, 0.35, 0.2), 2.5), Vector3(0, -1.0, 0))
+	_cyl_col(1.4, 4.4, Vector3(0, -0.3, 0))
+	var solar := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = SOLAR_SH
+	solar.shader = sh
+	for side: float in [-1.0, 1.0]:
+		_add(_cyl(0.12, 0.12, 2.0), dark, Vector3(side * 2.2, 0, 0), Vector3(0, 0, 90))
+		var w := _add(_boxm(6.5, 0.1, 2.6), solar, Vector3(side * 6.4, 0, 0))
+		w.rotation_degrees = Vector3(18.0 * side, 0, 0)
+		_box_col(6.5, 0.4, 2.6, Vector3(side * 6.4, 0, 0))
+		_blink(Color(1.0, 0.15, 0.1) if side < 0 else Color(0.2, 1.0, 0.3), 2.5, Vector3(side * 9.8, 0, 0), 0.3)
+	var head_n := Node3D.new()
+	head_n.position = Vector3(0, 2.1, 0) * s
+	visual.add_child(head_n)
+	spinners.append([head_n, Vector3.UP, 0.5])
+	_add(_cyl(0.15, 0.25, 1.2), dark, Vector3(0, 0.4, 0), Vector3.ZERO, head_n)
+	var dish := _add(_sphm(1.9, true), _metal(0.75, Color(0.95, 0.97, 1.0)), Vector3(0, 1.2, 0.3), Vector3(-130, 0, 0), head_n)
+	dish.scale = Vector3(1.0, 0.35, 1.0)
+	_blink(Color(0.4, 1.0, 1.0), 1.6, Vector3(0, 1.9, -1.0), 0.3, head_n)
+	_shield(10.5, Color(0.4, 0.8, 1.0))
 
 
 ## Sensorrelais: voet, mast, grote schotel die langzaam ronddraait, rode bakens.
