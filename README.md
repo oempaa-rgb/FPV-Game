@@ -27,6 +27,9 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 
 **Instellingen** (knop in het hoofdmenu): camerahoek (uptilt, -10° t/m 60°, of automatisch volgens het camera-onderdeel) met een tekening van wat de hoek doet, volumes (totaal, muziek, effecten, motoren), rates (Betaflight "Actual": center, max, expo) en pixelgrootte.
 
+## Fisheye-lens
+Echte FPV-camera's hebben een fisheye-lens. In **Instellingen → Fisheye-lens** kies je *Licht* (standaard), *Sterk* of *Uit*. Met fisheye kijkt de camera breder en wordt het beeld bol vervormd: het midden blijft even groot, aan de randen zie je meer.
+
 ## Zender kalibreren
 1. Sluit je zender (EdgeTX/OpenTX) via USB aan en kies **USB Joystick (HID)**.
 2. Ga naar **Zender kalibreren** in het menu en volg de stappen:
@@ -84,6 +87,7 @@ Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-
 - **Spinnen:** de **springspin** sluipt in schokjes dichterbij, zakt even in elkaar (dat is je waarschuwing!) en springt je dan uit de lucht. De **webspin** blijft op afstand en schiet **webben** dwars door je vliegroute. Vlieg je erin, dan zit je even vast en kost het pantser. Webben kan je kapotschieten, opblazen of doorsnijden met de rotormessen.
 - Alle beestjes lopen met een echte **looppas**: insecten met de driepootgang (drie poten tegelijk), spinnen met vier tegelijk. Het lijf deint mee en het achterlijf zwiept.
 - **Schatkisten** verschijnen af en toe in de buurt, met een lichtzuil en een pijltje met afstand op je scherm. Vlieg ertegenaan of schiet erop: er komen **munten** (elk 5 credits voor de garage), energie en soms **rupsen** uit. Rupsen kruipen weg: vang ze voor +20 pantser. Elke verslagen baas laat een **gouden kist** achter met een gratis upgrade.
+- **Schadegetallen en kritieke treffers:** elke treffer laat een getal opspringen. Een **kritieke treffer** (standaard 8% kans, 2× schade) geeft een groot goud/oranje getal met een "!", een ster en vonken. Tijdens een trick boost is de kans 15% hoger. De upgrade **Kritiek** (tot lv 5) geeft per level +7% kans en +35% kritieke schade.
 - **Energie** (de gloeiende bolletjes) zuig je op door er dichtbij te vliegen. Vol balkje = **LEVEL UP**: het spel pauzeert en je kiest 1 van 3 upgrades (toets 1/2/3, klikken, of rol-stick links/rechts en pitch-stick vooruit houden).
 - Elke upgrade heeft een eigen **pictogram** (op de keuzekaarten en in de lijst linksonder).
 - **Wapens (max 5, elk tot lv 5):** Pulslaser · **Richtkop** (auto-aim: een tweede, wijdere cirkel die zelf richt) · **Bommen** · **Raketten** (zoeken zelf hun doel) · **Rotormessen** (draaien om je drone) · **Bliksemspoel** (springt van insect naar insect) · **Schokgolf**. **Extra's (max 4):** vermogen, koeling, magneet, pantser, nanobots, optiek.

@@ -416,6 +416,7 @@ func _apply_pixel_size() -> void:
 	mat.set_shader_parameter("pixel_size", float(px))
 	mat.set_shader_parameter("dither_strength", 0.0 if px == 1 else 0.55)
 	mat.set_shader_parameter("color_levels", 64.0 if px == 1 else 20.0)
+	mat.set_shader_parameter("fisheye", GameState.fisheye_k())
 
 
 func _build_environment() -> void:

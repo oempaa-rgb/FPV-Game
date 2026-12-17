@@ -37,6 +37,7 @@ const PASSIVES := {
 	"armor": {name = "Pantser", info = "+25 max HP (en meteen gerepareerd)", cap = 5},
 	"nano": {name = "Nanobots", info = "+0,7 HP per seconde herstel", cap = 4},
 	"optics": {name = "Optiek", info = "+20% kogelsnelheid en meer richthulp", cap = 4},
+	"crit": {name = "Kritiek", info = "+7% kans op een kritieke treffer en +35% kritieke schade", cap = 5},
 }
 
 

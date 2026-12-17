@@ -27,6 +27,8 @@ func _ready() -> void:
 			GameState.day_mode = true
 		if a.begins_with("--shotosd="):
 			_osd_shots.call_deferred(a.trim_prefix("--shotosd="))
+		if a.begins_with("--numtest="):
+			_num_test.call_deferred(a.trim_prefix("--numtest="))
 		if a.begins_with("--spacetour="):
 			_space_tour.call_deferred(a.trim_prefix("--spacetour="))
 		if a.begins_with("--spacezoo="):
@@ -626,6 +628,54 @@ func _jungle_test(dir: String) -> void:
 
 
 ## Zwerm-dierentuin: close-ups van de beestjes (looppas), webben, kisten en rupsen.
+## Schadegetallen en kritieke treffers (test): beestjes vlak voor de camera die geraakt worden.
+## --numtest=<map> [--swarmmap=station]
+func _num_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	var map_id := "swarm"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--swarmmap="):
+			map_id = a.trim_prefix("--swarmmap=")
+	start_level(map_id)
+	var session := _current as FlightSession
+	var g := session.swarm
+	var s := session.level.s
+	var dr := session.drone
+	dr.freeze = true
+	dr.armed = true
+	await tree.create_timer(1.0).timeout
+	g.over = true
+	g.started = true
+	g.passives["crit"] = 3
+	var h := 1.2 if map_id == "swarm" else 7.0
+	dr.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, h, 6) * s)
+	await tree.process_frame
+	var cam := dr.camera
+	var kinds := ["ant", "wasp", "spitter", "jumper"] if map_id == "swarm" else ["fighter", "turret", "bomber", "fighter"]
+	var es: Array = []
+	for i in kinds.size():
+		var p := cam.global_position - cam.global_basis.z * (5.0 + i * 1.5) * s + cam.global_basis.x * (i - 1.5) * 2.2 * s - cam.global_basis.y * 0.5 * s
+		var e: SwarmEnemy = g.spawn_enemy(kinds[i], p)
+		e.position = p
+		e.hp = 9999.0
+		e.max_hp = 9999.0
+		es.append(e)
+	var shot := 0
+	for f in 150:
+		await tree.process_frame
+		if f % 9 == 0:
+			for e: SwarmEnemy in es:
+				if g.rng.randf() < 0.6:
+					g.damage(e, g.rng.randf_range(1.5, 9.0), g.dpos)
+		if f in [40, 75, 110, 145]:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/num_%d.png" % [dir, shot])
+			shot += 1
+	print("NUMTEST crits %d, getallen %d" % [g.crits, g.dmg_nums.size()])
+	tree.quit()
+
+
 ## Rondleiding langs de details van het Sterrenfort (test): één screenshot per soort + overzichten.
 func _space_tour(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -859,7 +909,7 @@ func _swarm_zoo(dir: String) -> void:
 
 
 ## Zwerm-test: drone hangt stil en draait rond, upgrades worden automatisch gekozen.
-## --swarmtest=<map> [--swarmmap=station] [--gravtest] [--swarmtime=60] [--swarmdiff=1] [--swarmboss] [--swarmweap=smart,bombs,...] [--swarmpick] [--swarmkinds=jumper,weaver] [--swarmchest]
+## --swarmtest=<map> [--swarmmap=station] [--gravtest] [--swarmtime=60] [--swarmdiff=1] [--swarmboss] [--swarmweap=smart,bombs,...] [--swarmpick] [--swarmkinds=jumper,weaver] [--swarmchest] [--swarmcrit]
 func _swarm_test(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var tree := get_tree()
@@ -901,6 +951,8 @@ func _swarm_test(dir: String) -> void:
 		if a.begins_with("--swarmkinds="):
 			for k in a.trim_prefix("--swarmkinds=").split(","):
 				g.force_kinds[k] = 1.0
+		if a == "--swarmcrit":
+			g.passives["crit"] = 5
 		if a == "--swarmchest":
 			g.loot._next_chest = 2.0
 		if a.begins_with("--swarmweap="):

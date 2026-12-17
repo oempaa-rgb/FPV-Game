@@ -45,6 +45,9 @@ var pending := 0
 var choosing := false
 var kills := 0
 var trick_boost := 0.0
+## Zwevende schadegetallen: {p, up, val, crit, t, life, eid, side}
+var dmg_nums: Array = []
+var crits := 0
 var auto_pick := false
 
 var weapons := {"blaster": 1}
@@ -172,6 +175,7 @@ func _process(delta: float) -> void:
 		map.update(dpos)
 	_update_fx(delta)
 	_update_debris(delta)
+	_update_nums(delta)
 	if over:
 		_render()
 		return
@@ -763,9 +767,30 @@ func _update_eproj(dt: float) -> void:
 
 # ================================================================== schade
 
+## Kans op een kritieke treffer (0..1) en de vermenigvuldiger. Upgrade "Kritiek" verhoogt
+## allebei; tijdens een trick boost is de kans extra groot.
+func crit_chance() -> float:
+	return 0.08 + 0.07 * int(passives.get("crit", 0)) + (0.15 if trick_boost > 0.0 else 0.0)
+
+
+func crit_mult() -> float:
+	return 2.0 + 0.35 * int(passives.get("crit", 0))
+
+
 func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 	if not is_instance_valid(e) or e.hp <= 0.0:
 		return
+	var crit := rng.randf() < crit_chance()
+	if crit:
+		amount *= crit_mult()
+		crits += 1
+		var hp0 := e.position + up_at(e.position) * e.radius * 0.6
+		add_fx(hp0, 0.05 * s, (0.6 + e.radius * 0.6), 0.16, Color(1.0, 0.85, 0.3, 0.8))
+		for k in 5:
+			debris.append({p = hp0, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 5.0 * s,
+				t = 0.35, life = 0.35, col = Color(1.0, 0.9, 0.4), sz = 0.06 * s, g = 0.0})
+		play_at("hit", e.position, rng.randf_range(1.5, 1.8), -1.0)
+	_add_num(e, amount, crit)
 	e.hp -= amount
 	e.flash = 0.07
 	if not e.boss:
@@ -946,7 +971,7 @@ func _apply_choice(c: Dictionary) -> void:
 
 ## Uitslag voor het resultatenscherm (ook als je tussentijds stopt met Esc).
 func make_result() -> Dictionary:
-	return {"survival": true, "wave": wave, "kills": kills, "survived": time, "lvl": lvl,
+	return {"survival": true, "wave": wave, "kills": kills, "crits": crits, "survived": time, "lvl": lvl,
 		"difficulty": DIFF[diff][0], "swarm_record": false, "coins": loot.collected,
 		"coin_credits": loot.collected * SwarmLoot.COIN_CREDITS}
 
@@ -1073,6 +1098,31 @@ func _update_fx(dt: float) -> void:
 		if f.t < f.life:
 			keep.append(f)
 	fx = keep
+
+
+func _add_num(e: SwarmEnemy, amount: float, crit: bool) -> void:
+	var eid := e.get_instance_id()
+	# Snelle treffers op hetzelfde beest tellen op in één getal (geen getallenregen)
+	for i in range(dmg_nums.size() - 1, maxi(-1, dmg_nums.size() - 25), -1):
+		var n: Dictionary = dmg_nums[i]
+		if int(n.eid) == eid and bool(n.crit) == crit and float(n.t) < 0.18:
+			n.val = float(n.val) + amount
+			n.t = 0.0
+			return
+	if dmg_nums.size() >= 70:
+		dmg_nums.pop_front()
+	var u := up_at(e.position)
+	dmg_nums.append({p = e.position + u * e.radius * (0.7 if not e.boss else 0.4), up = u, val = amount, crit = crit, t = 0.0,
+		life = 1.15 if crit else 0.8, eid = eid, side = rng.randf_range(-1.0, 1.0)})
+
+
+func _update_nums(dt: float) -> void:
+	var keep: Array = []
+	for n: Dictionary in dmg_nums:
+		n.t = float(n.t) + dt
+		if float(n.t) < float(n.life):
+			keep.append(n)
+	dmg_nums = keep
 
 
 func _update_debris(dt: float) -> void:

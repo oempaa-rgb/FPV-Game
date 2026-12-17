@@ -101,6 +101,15 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 			ci.draw_polyline(pts, col, w)
 			ci.draw_rect(Rect2(c + Vector2(-0.12, -0.5) * r, Vector2(0.24, 1.0) * r), Color(0.4, 1.0, 0.5, col.a))
 			ci.draw_rect(Rect2(c + Vector2(-0.5, -0.12) * r, Vector2(1.0, 0.24) * r), Color(0.4, 1.0, 0.5, col.a))
+		"crit":
+			# Kritiek: richtkruis met een felle ster en een uitroepteken
+			ci.draw_arc(c, r * 0.72, 0, TAU, 32, col, w)
+			for k in 4:
+				var d := Vector2.from_angle(k * PI * 0.5)
+				ci.draw_line(c + d * r * 0.5, c + d * r * 0.98, col, w)
+			_star(ci, c, r * 0.42, 8, Color(1.0, 0.8, 0.25, col.a))
+			ci.draw_rect(Rect2(c + Vector2(-0.07, -0.3) * r, Vector2(0.14, 0.38) * r), Color(0.6, 0.1, 0.05, col.a))
+			ci.draw_rect(Rect2(c + Vector2(-0.07, 0.16) * r, Vector2(0.14, 0.13) * r), Color(0.6, 0.1, 0.05, col.a))
 		"optics":
 			var top := PackedVector2Array()
 			var bot := PackedVector2Array()

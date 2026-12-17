@@ -11,6 +11,8 @@ uniform float trip : hint_range(0.0, 1.0) = 0.0;
 // Videoverbinding: 0 = schoon, 1 = analoog (ruis/sneeuw), 2 = digitaal HD (blokjes/haperen)
 uniform int link_mode = 0;
 uniform float link_loss : hint_range(0.0, 1.0) = 0.0;
+// Fisheye: het midden wordt vergroot en de randen samengedrukt (hoeken blijven hoeken).
+uniform float fisheye : hint_range(0.0, 0.8) = 0.0;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -33,6 +35,13 @@ const float BAYER[16] = float[](
 
 void fragment() {
 	vec2 uv = UV;
+	if (fisheye > 0.001) {
+		float asp = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
+		vec2 fd = (uv - 0.5) * vec2(asp, 1.0);
+		float rc2 = 0.25 * (asp * asp + 1.0);
+		fd *= (1.0 - fisheye) + fisheye * dot(fd, fd) / rc2;
+		uv = fd / vec2(asp, 1.0) + 0.5;
+	}
 	if (trip > 0.001) {
 		uv += vec2(sin(UV.y * 28.0 + TIME * 4.0), cos(UV.x * 22.0 + TIME * 3.1)) * 0.008 * trip;
 	}

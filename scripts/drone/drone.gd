@@ -240,7 +240,8 @@ func _build_camera() -> void:
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	# Echte FPV-camera's hebben fisheye; een rechtlijnige projectie met dezelfde
 	# FOV oogt te uitgerekt, dus we schalen hem iets terug.
-	camera.fov = clampf(build.camera_fov() * 0.85, 70.0, 125.0)
+	# Met fisheye (instelling) kijkt de camera breder en vervormt de post-shader het beeld.
+	camera.fov = GameState.fisheye_fov(build.camera_fov())
 	camera.near = 0.01
 	camera.far = 3000.0
 	add_child(camera)

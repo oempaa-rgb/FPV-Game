@@ -98,7 +98,7 @@ func game_over() -> void:
 func _to_screen(cam: Camera3D, p: Vector3) -> Vector2:
 	var vp := cam.get_viewport().get_visible_rect().size
 	var sc := overlay.size / vp
-	return cam.unproject_position(p) * sc
+	return GameState.fisheye_point(cam.unproject_position(p) * sc, overlay.size)
 
 
 func draw_overlay(c: Control) -> void:
@@ -175,12 +175,13 @@ func draw_overlay(c: Control) -> void:
 	c.draw_circle(mid, 1.5, cc)
 	if g.weapons.has("blaster"):
 		_draw_aim_box(c, cam, font, mid, sz, cc, space)
+	_draw_numbers(c, cam, font)
 	# Gele richtcirkel van de Richtkop
 	if g.weapons.has("smart"):
 		var st := SwarmUpgrades.stats("smart", int(g.weapons.smart))
 		var cone := deg_to_rad(float(st.cone) + 4.0 * int(g.passives.get("optics", 0)) + float(SwarmGame.DIFF[g.diff][5]))
 		var half_v := deg_to_rad(cam.fov) * 0.5
-		var r := tan(cone) / tan(half_v) * sz.y * 0.5
+		var r := GameState.fisheye_point(mid + Vector2(tan(cone) / tan(half_v) * sz.y * 0.5, 0), sz).x - mid.x
 		c.draw_arc(mid, r, 0, TAU, 72, Color(1.0, 0.85, 0.2, 0.55), 2.0)
 		for k in 4:
 			var a := k * PI * 0.5 + PI * 0.25
@@ -226,12 +227,54 @@ func draw_overlay(c: Control) -> void:
 		shown += 1
 
 
+## Zwevende schadegetallen. Ze springen eruit (pop), zweven omhoog en vervagen.
+## Kritieke treffers: groter, goud/oranje met een rode rand, een ster erachter en een "!".
+func _draw_numbers(c: Control, cam: Camera3D, font: Font) -> void:
+	var g := game
+	for n: Dictionary in g.dmg_nums:
+		var t: float = n.t
+		var life: float = n.life
+		var crit: bool = n.crit
+		var up: Vector3 = n.up
+		var rise := (0.5 + 1.4 * (1.0 - exp(-t * 3.5))) * g.s * (1.4 if crit else 1.0)
+		var wp: Vector3 = (n.p as Vector3) + up * rise
+		if cam.is_position_behind(wp):
+			continue
+		var dist := cam.global_position.distance_to(wp)
+		if dist > 70.0 * g.s:
+			continue
+		var sp := _to_screen(cam, wp) + Vector2(float(n.side) * t * 26.0, 0)
+		var shown := maxi(1, int(round(float(n.val) * 10.0)))
+		var near_k := clampf(14.0 * g.s / maxf(dist, 0.01), 0.65, 1.35)
+		var base := 17.0 + minf(log(float(shown)) * 2.6, 14.0)
+		var pop := 1.0 + (1.3 if crit else 0.7) * exp(-t * 13.0)
+		var fs := int(base * near_k * pop * (1.55 if crit else 1.0))
+		var a := 1.0 - smoothstep(life * 0.6, life, t)
+		var txt := str(shown) + ("!" if crit else "")
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var at := sp + Vector2(-tw * 0.5, fs * 0.35)
+		if crit:
+			var star := Color(1.0, 0.55, 0.1, 0.55 * a * clampf(1.0 - t * 2.5, 0.0, 1.0))
+			SwarmIcons._star(c, sp, fs * 0.95 * pop, 10, star)
+			var col := Color(1.0, 0.86, 0.2, a).lerp(Color(1.0, 0.45, 0.1, a), clampf(t * 2.0, 0.0, 1.0))
+			c.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 7, Color(0.45, 0.02, 0.0, a))
+			c.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		else:
+			var col := Color(1, 1, 1, a).lerp(Color(1.0, 0.95, 0.6, a), clampf(float(shown) / 120.0, 0.0, 1.0))
+			c.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.85 * a))
+			c.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
 ## Het auto-aim-vierkant: hoeken (geen volle rand, zodat je er doorheen kijkt) en een slot
 ## (ruit + afstand) op het doelwit waar de Pulslaser nu op richt.
 func _draw_aim_box(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: Vector2, cc: Color, space: bool) -> void:
 	var g := game
 	var half_v := deg_to_rad(cam.fov) * 0.5
-	var h := tan(deg_to_rad(g.aim_box_deg())) / tan(half_v) * sz.y * 0.5
+	var h0 := tan(deg_to_rad(g.aim_box_deg())) / tan(half_v) * sz.y * 0.5
+	# Met fisheye wordt het midden vergroot: het vierkant op het scherm groeit mee
+	var corner := GameState.fisheye_point(mid + Vector2(h0, h0), sz) - mid
+	var h := corner.y
+	var hx := corner.x
 	var tg: SwarmEnemy = null
 	if is_instance_valid(g.aim_target):
 		tg = g.aim_target
@@ -240,15 +283,15 @@ func _draw_aim_box(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: Vect
 	var L := h * 0.28
 	for sx: float in [-1.0, 1.0]:
 		for sy: float in [-1.0, 1.0]:
-			var p := mid + Vector2(sx * h, sy * h)
+			var p := mid + Vector2(sx * hx, sy * h)
 			c.draw_line(p, p - Vector2(sx * L, 0), bc, 2.5)
 			c.draw_line(p, p - Vector2(0, sy * L), bc, 2.5)
 	if space:
 		# Doelcomputer-streepjes langs de randen
 		for k in range(-3, 4):
 			var o := k * h / 4.0
-			c.draw_line(mid + Vector2(o, -h - 4), mid + Vector2(o, -h - (10 if k == 0 else 7)), Color(bc, 0.6), 1.5)
-			c.draw_line(mid + Vector2(-h - 4, o), mid + Vector2(-h - (10 if k == 0 else 7), o), Color(bc, 0.6), 1.5)
+			c.draw_line(mid + Vector2(o * hx / h, -h - 4), mid + Vector2(o * hx / h, -h - (10 if k == 0 else 7)), Color(bc, 0.6), 1.5)
+			c.draw_line(mid + Vector2(-hx - 4, o), mid + Vector2(-hx - (10 if k == 0 else 7), o), Color(bc, 0.6), 1.5)
 	if not locked:
 		return
 	var sp := _to_screen(cam, tg.position + g.up_at(tg.position) * tg.radius * 0.3)

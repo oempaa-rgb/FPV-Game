@@ -137,6 +137,10 @@ func _ready() -> void:
 		["dji", "DJI / digitaal (signaalbalk, Mbps, latency)"],
 		["race", "Race (timer + spanning)"],
 		["minimal", "Minimaal (alleen tijd + spanning)"]])
+	_option(g3, "Fisheye-lens", "fisheye", [
+		["light", "Licht – breder beeld, randen iets gebogen (zoals een FPV-cam)"],
+		["strong", "Sterk – nog breder, duidelijk bol beeld"],
+		["off", "Uit – recht beeld"]])
 	_option(g3, "Videoverbinding", "video_link", [
 		["hd", "Digitaal HD – strak, bij slecht signaal blokjes/haperen"],
 		["analog", "Analoog – ruis en sneeuw achter muren en op afstand"],

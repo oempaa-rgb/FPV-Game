@@ -36,6 +36,8 @@ var swarm_best: Dictionary = {}
 var space_best: Dictionary = {}
 ## OSD-stijl in beeld: "betaflight", "minimal", "dji", "race".
 var osd_preset: String = "betaflight"
+## Fisheye-lens zoals echte FPV-camera's: "off", "light" of "strong".
+var fisheye: String = "light"
 ## Videoverbinding: "hd" (digitaal, strak beeld) of "analog" (ruis en breakup bij slecht signaal).
 var video_link: String = "hd"
 var ghost_enabled: bool = true
@@ -79,6 +81,44 @@ func current_build() -> DroneBuild:
 
 
 ## Camerahoek die echt gebruikt wordt voor deze build.
+## Sterkte van de fisheye-vervorming (post-shader) en hoeveel breder de camera dan kijkt.
+## De lens vergroot het midden, dus de camera kijkt breder: midden blijft even groot,
+## aan de randen zie je veel meer (net als een echte FPV-lens).
+func fisheye_k() -> float:
+	return {"off": 0.0, "light": 0.3, "strong": 0.45}.get(fisheye, 0.3)
+
+
+func fisheye_fov(cam_fov: float) -> float:
+	match fisheye:
+		"off":
+			return clampf(cam_fov * 0.85, 70.0, 125.0)
+		"strong":
+			return clampf(cam_fov * 1.12, 95.0, 150.0)
+	return clampf(cam_fov * 1.0, 85.0, 138.0)
+
+
+## Waar een punt van het (onvervormde) camerabeeld na de fisheye op het scherm komt.
+## p en size in schermpixels. Omgekeerde van de vervorming in pixel_post.gdshader.
+func fisheye_point(p: Vector2, size: Vector2) -> Vector2:
+	var k := fisheye_k()
+	if k <= 0.001 or size.y <= 0.0:
+		return p
+	var asp := size.x / size.y
+	var src := (p / size - Vector2(0.5, 0.5)) * Vector2(asp, 1.0)
+	var rc2 := 0.25 * (asp * asp + 1.0)
+	var rs := src.length()
+	if rs < 0.00001:
+		return p
+	# r * ((1 - k) + k * r^2 / rc2) = rs  (Newton)
+	var r := rs
+	for i in 6:
+		var f := r * ((1.0 - k) + k * r * r / rc2) - rs
+		var df := (1.0 - k) + 3.0 * k * r * r / rc2
+		r -= f / df
+	var dst := src / rs * r
+	return (dst / Vector2(asp, 1.0) + Vector2(0.5, 0.5)) * size
+
+
 func camera_angle_for(b: DroneBuild) -> float:
 	if camera_angle < CAMERA_ANGLE_MIN:
 		return b.camera_tilt()
@@ -246,6 +286,7 @@ func save_game() -> void:
 	cfg.set_value("progress", "swarm_best", swarm_best)
 	cfg.set_value("progress", "space_best", space_best)
 	cfg.set_value("settings", "osd_preset", osd_preset)
+	cfg.set_value("settings", "fisheye", fisheye)
 	cfg.set_value("settings", "video_link", video_link)
 	cfg.set_value("settings", "ghost_enabled", ghost_enabled)
 	cfg.save(SAVE_PATH)
@@ -281,6 +322,7 @@ func load_game() -> bool:
 	swarm_best = cfg.get_value("progress", "swarm_best", {})
 	space_best = cfg.get_value("progress", "space_best", {})
 	osd_preset = cfg.get_value("settings", "osd_preset", "betaflight")
+	fisheye = cfg.get_value("settings", "fisheye", "light")
 	video_link = cfg.get_value("settings", "video_link", "hd")
 	ghost_enabled = cfg.get_value("settings", "ghost_enabled", true)
 	# Onderdelen die niet meer bestaan opruimen.
