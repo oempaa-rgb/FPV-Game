@@ -13,17 +13,23 @@ Een arcade FPV-dronegame in **Godot 4.6**. Je vliegt door lineaire levels vol ob
 | Yaw | linker stick links/rechts | linker stick links/rechts | A / D |
 | Pitch | rechter stick op/neer | rechter stick op/neer | ↑ / ↓ |
 | Roll | rechter stick links/rechts | rechter stick links/rechts | ← / → |
-| Reset naar checkpoint | – | Y | R |
-| Level herstarten | | | Backspace |
+| Rechtzetten (turtle) | – | Y | R (1×) |
+| Level herstarten | | Y Y (2× snel) | R R (2× snel) of Backspace |
 | Pixelgrootte wisselen | | | F2 |
 | Camerahoek ±5° | | | [ / ] (of Page Up / Page Down) |
-| Menu | | | Esc |
+| Pauze | | | Esc |
 
 **Armen:** zet de throttle helemaal omlaag. Dat moet ook na een reset naar een checkpoint.
 
 **Crash recovery staat aan:** na een harde klap zet de drone zichzelf kort recht en vlieg je door (je combo ben je wel kwijt). Lig je op je kop op de grond, geef dan gas: turtle mode draait je om.
 
 De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV-quad.
+
+**Pauze (Esc):** het spel staat stil en je krijgt even een "rust je duimen"-moment. Kies **hervatten**, **level herstarten**, **drone aanpassen** (alleen bij vrij vliegen), **instellingen** of **terug naar het menu** (bij Starbreaker: missie afbreken).
+
+**Rates per as** staan in het hoofdmenu onder de sticks, net als de rates-tabel in Betaflight: per as (roll, pitch, yaw) de center-gevoeligheid, max rate en expo. Met **RESET RATES** ga je terug naar de standaard.
+
+**Past je drone bij het level?** Kies je een level met een drone die te snel (te groot) of te traag (te klein) is voor die tier, dan krijg je een waarschuwing met advies welke drone je beter kan bouwen. Je kan alsnog vliegen of meteen naar de garage.
 
 **Instellingen** (knop in het hoofdmenu): camerahoek (uptilt, -10° t/m 60°, of automatisch volgens het camera-onderdeel) met een tekening van wat de hoek doet, volumes (totaal, muziek, effecten, motoren), rates (Betaflight "Actual": center, max, expo) en pixelgrootte.
 
@@ -86,11 +92,11 @@ Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-
 - **Vijanden over de grond:** mieren (springen op je af als je laag vliegt) en spuiters (blijven op afstand en spugen zuur in een boog). **Vanuit de lucht:** vliegen, wespen (hangen even stil en duiken dan op je af) en libellen (cirkelen en duiken).
 - **Spinnen:** de **springspin** sluipt in schokjes dichterbij, zakt even in elkaar (dat is je waarschuwing!) en springt je dan uit de lucht. De **webspin** blijft op afstand en schiet **webben** dwars door je vliegroute. Vlieg je erin, dan zit je even vast en kost het pantser. Webben kan je kapotschieten, opblazen of doorsnijden met de rotormessen.
 - Alle beestjes lopen met een echte **looppas**: insecten met de driepootgang (drie poten tegelijk), spinnen met vier tegelijk. Het lijf deint mee en het achterlijf zwiept.
-- **Schatkisten** verschijnen af en toe in de buurt, met een lichtzuil en een pijltje met afstand op je scherm. Vlieg ertegenaan of schiet erop: er komen **munten** (elk 5 credits voor de garage), energie en soms **rupsen** uit. Rupsen kruipen weg: vang ze voor +20 pantser. Elke verslagen baas laat een **gouden kist** achter met een gratis upgrade.
+- **Schatkisten** vallen af en toe met een vuurstaart uit de lucht en landen met een klap in de buurt (in de ruimte zijn het **bevoorradingscapsules** van het moederschip, met landingspoten en een luik), met een lichtzuil en een pijltje met afstand op je scherm. Vlieg ertegenaan of schiet erop: er komen **munten** (elk 5 credits voor de garage), energie en soms **rupsen** uit. Rupsen kruipen weg: vang ze voor +20 pantser. Elke verslagen baas laat een **gouden kist** achter met een gratis upgrade.
 - **Schadegetallen en kritieke treffers:** elke treffer laat een getal opspringen. Een **kritieke treffer** (standaard 8% kans, 2× schade) geeft een groot goud/oranje getal met een "!", een ster en vonken. Tijdens een trick boost is de kans 15% hoger. De upgrade **Kritiek** (tot lv 5) geeft per level +7% kans en +35% kritieke schade.
-- **Energie** (de gloeiende bolletjes) zuig je op door er dichtbij te vliegen. Vol balkje = **LEVEL UP**: het spel pauzeert en je kiest 1 van 3 upgrades (toets 1/2/3, klikken, of rol-stick links/rechts en pitch-stick vooruit houden).
+- **Energie** (de gloeiende bolletjes) zuig je op door er dichtbij te vliegen. Vol balkje = **LEVEL UP**: het spel pauzeert en je kiest 1 van 3 upgrades (toets 1/2/3, klikken, of met je sticks: roll links/rechts om te kiezen, gas- of pitch-stick naar voren houden om te bevestigen).
 - Elke upgrade heeft een eigen **pictogram** (op de keuzekaarten en in de lijst linksonder).
-- **Wapens (max 5, elk tot lv 5):** Pulslaser · **Richtkop** (auto-aim: een tweede, wijdere cirkel die zelf richt) · **Bommen** · **Raketten** (zoeken zelf hun doel) · **Rotormessen** (draaien om je drone) · **Bliksemspoel** (springt van insect naar insect) · **Schokgolf**. **Extra's (max 4):** vermogen, koeling, magneet, pantser, nanobots, optiek.
+- **Wapens (max 5, elk tot lv 5):** Pulslaser · **Richtkop** (auto-aim: een tweede, wijdere cirkel die zelf richt) · **Bommen** (alleen op de grond) · **Magneetklem** (alleen in de ruimte: pakt de 2 vijanden het dichtst bij je vizier en knalt ze tegen elkaar, met een blauwe magneetstraal) · **Raketten** (zoeken zelf hun doel) · **Rotormessen** (draaien om je drone) · **Bliksemspoel** (springt van insect naar insect, met dikke gloeiende bliksemstralen, zijtakjes en vonken) · **Schokgolf** · **Overload** (elke 10 seconden een enorme ontlading rond je drone die alles in de buurt wegblaast; voor de momenten dat de zwerm je overspoelt). **Extra's (max 4):** vermogen, koeling, magneet, pantser, nanobots, optiek.
 - **Elke golf duurt 60 seconden en eindigt met een baas:** de Koningin-mier (springt en maakt schokgolven), de Moederwesp (vuurt angels en stormt op je af) en de Titan-spuiter. Versla hem voor de volgende golf (en 35 pantser terug). Daarna begint het rijtje opnieuw, maar sterker.
 - **Tricks lonen:** elke trick geeft 2,5 s sneller vuren en wat extra energie.
 - Je **pantser** staat onderaan; botsen kost ook pantser. Rode pijltjes aan de rand laten zien waar insecten vlakbij zijn. Kies de moeilijkheid (Makkelijk / Normaal / Zwaar) op de kaart bij Vrij vliegen. Je record wordt bewaard.
@@ -118,12 +124,14 @@ Een **losse game** in hetzelfde project, met een eigen titelscherm en eigen scè
 4. **Ace exam:** hetzelfde in acro, maar met bewegende obstakels en een snellere muur.
 
 **Missies.** Na de eerste drie parcoursen gaan de missies open. Elke missie start vanaf het dek van het moederschip **Resolute**, net buiten het Sterrenfort, en begint met een **briefing** (gesproken, met een tactisch hologram) en speelt op het Sterrenfort, met alles uit de ruimte-survival (geschutskoepels, jagers, bommenwerpers, upgrades). De bazen zijn **stilstaande doelen op de romp** en **grote schepen in een baan rond het station**:
-1. **First Strike** (voor nieuwe piloten): een verrassingsaanval op de eerste van 3 **sensorsatellieten**. Daarna ga je meteen een level omhoog en kies je een upgrade; dan komen 2 golven jagers en een baas (gunship). Daarna heb je tijd voor de tweede satelliet, weer een upgrade, 2 zwaardere golven en de zwarte jager, en dan de derde satelliet. Tot slot vlieg je naar een **stargate** om te ontsnappen. Satellieten hebben een schild tot ze aan de beurt zijn.
+1. **First Strike** (voor nieuwe piloten): een verrassingsaanval op de eerste van 3 **sensorsatellieten**. Daarna ga je meteen een level omhoog en kies je een upgrade; dan komen 2 golven jagers en een baas (gunship). Daarna heb je tijd voor de tweede satelliet, weer een upgrade, 2 zwaardere golven en de zwarte jager, en dan de derde satelliet. Tot slot verschijnt de **stargate** (een gepantserde ring met een draaiende binnenring, steunarmen met knipperlichten en een draaikolk vol lichtstrepen). Tot je erdoorheen vliegt blijven er golven jagers komen; zodra je erdoor gaat spring je in **hyperspace** en is de missie meteen klaar. Satellieten hebben een schild tot ze aan de beurt zijn.
 2. **Shield Breakers:** 4 schildgeneratoren; hun schild valt pas weg als je er heel dichtbij vliegt. Daarna komt de Schaduw-ace.
 3. **Supply Line:** 3 vrachtschepen in een baan; schiet hun motoren kapot voordat ze aanmeren (tijdslimiet).
 4. **The Big Gun:** de krater is een superlaser. Eerst 4 condensatorpilaren op de rand (elke pilaar geeft je 20 s extra), dan de kern. Te laat? Dan vuurt het kanon.
 5. **Iron Admiral:** het vlaggenschip *Iron Verdict*: eerst de 4 geschutsbatterijen en 2 motoren, dan ligt de brug open. Het schip lanceert zelf jagers.
 6. **Starbreaker:** 3 koelventielen in de geul, dan de reactor in de krater, en dan **klimmen naar 70 m** voordat het station ontploft.
+
+**Golven.** In de missies komen de vijanden in golven: eerst ±12 s rust, dan een eskader dat langzaam groter wordt (sneller als je alles opgeruimd hebt). Vijanden schieten minder snel dan in de survival en worden per missie minder snel taai.
 
 Doelen hebben markeringen met hun afstand en levensbalk, en pijlen aan de rand als ze buiten beeld zijn.
 
@@ -136,11 +144,11 @@ Doelen hebben markeringen met hun afstand en levensbalk, en pijlen aan de rand a
 ## BANDO: Verlaten Fabriek
 Open map, onderdeel van **VRIJ VLIEGEN** (zie hieronder). Geen timer, de accu raakt niet leeg. De map schaalt mee met je drone.
 - **Fabriekshal** met kapotte ramen, gaten in het dak, een slingerende kraanhaak, loopbrug, oven, lasvonken en een half dichte roldeur.
-- **Schoorstenen** met rook en knipperlichten. De grote is **hol**: vlieg onderin naar binnen en boven eruit voor *Chimney Sweep* (1500 + trip!). De omgevallen schoorsteen ligt als buis op de grond (*Pipe Dream*).
-- **Koeltoren**: hol, onderin open, boven eruit.
+- **Schoorstenen** met rook en knipperlichten. Alle drie zijn **hol** met uitgebroken gaten: vlieg onderin naar binnen, halverwege door een gat weer naar buiten (*Chimney Window*, *Chimney Hole*) of helemaal boven eruit voor *Chimney Sweep* (1500 + trip!). De omgevallen schoorsteen ligt als buis op de grond (*Pipe Dream*).
+- **Koeltoren**: hol, onderin open, boven eruit, en de wand zit vol **kapotte stukken**: gaten waar je in en uit kan (*Tower Breach*), met brokstukken op de grond.
 - **Ingestorte snelweg**: één stuk ligt als helling op de grond, één stuk ontbreekt (*Mind The Gap*), auto's balanceren op de rand en er hangt er één bevroren in de lucht.
 - **Winkelcentrum "MEGA MALL"** met gaten in het dak, een kapot glazen koepeldak (*Skylight Dive*), atrium met roltrappen, winkels met neon en een fontein met reuze neon-flamingo.
-- **Neergestort vliegtuig**: vlieg door de romp (*Fuselage Run*) en de staart.
+- **Neergestort vliegtuig**: elk stuk is hol. Vlieg door de romp (*Fuselage Run*), door de staart en de open staartkegel (*Tail Section*, *Tail Cone*), door de losse cockpit (*Cockpit*) en door de lege motormantels (*Engine Thread*).
 - **Autokerkhof** met stapels platte auto's en een kraan met magneet, **containers** om doorheen te vliegen, **watertoren**, **hoogspanningsmast** met vonkende kabel, **brandende olietank**, een **zeppelin** en **zoeklichten**.
 - **Vogels**: kraaien rond de schoorstenen, meeuwen boven de mall, een zwerm spreeuwen die een groot rondje over het terrein vliegt, en duiven op de brug en het fabrieksdak die opvliegen als je langskomt. Vlieg vlak naast een vogel in dezelfde richting voor de doorlopende trick **Bird Buddy**. Vogels kijken vooruit en buigen af voor muren, daken en schoorstenen: ze vliegen nergens meer doorheen.
 - **Murmuration**: hoog boven alles (boven de zeppelin) golft een wolk van ruim 300 spreeuwen die samen uitrekt, draait en ademt. Vlieg erin mee voor de doorlopende trick **Murmuration** (meer punten dan Bird Buddy). Kom je te dichtbij, dan wijkt de zwerm voor je uit.
@@ -168,9 +176,13 @@ Elk level-thema heeft nu een eigen inrichting in plaats van alleen tunnelwanden:
 - **Garage**: olievlekken, gereedschapswand, werkbank, banden, een fiets en tl-buizen.
 - **Magazijn**: stellingen met pallets en dozen, hallampen, ZONE-borden en een heftruck.
 - **Gymzaal**: veldlijnen, matten, wandrekken, basketbalring, klimtouwen en een scorebord.
-- **Skatepark**: graffiti, quarterpipes, lantaarns en bomen.
+- **Skatepark** (open lucht, bij zonsopgang): een echt park met richels met coping, een gaashek met bomen erachter, graffiti, bankjes, boards tegen het hek en lantaarns. De obstakels zijn echte skatepark-elementen: quarterpipes, een halfpipe, een stair set met handrail, een full pipe, een funbox, een bowl, een rail garden, een kicker-gap en een manual pad. Overal rijden **skaters** die tricks doen: kickflips, boardslides, carven in de bowl en rondjes in de full pipe. Raak ze niet!
 - **Groeve**: rotsblokken, gesteentelagen, bandensporen, lichtmasten en een dumptruck.
 - **Parkeergarage** en **bando** zijn de night drive-thema's (zie hieronder).
+
+**Thema-obstakels.** Elke race krijgt naast de vaste bibliotheek eigen obstakels die bij het thema passen, en ook de bibliotheek krijgt een thema-skin (de bewegende bollen worden voetballen in huis, dozen in het magazijn, olievaten op de scrapyard, rotsblokken in de groeve). Voorbeelden: een voetbalwedstrijd en een kussenfort (huis), gereedschapswand en hangende fietsen (garage), basketbalringen en klimtouwen (gym), palletstellingen, een heftruck en een lopende band (magazijn), slagbomen (parkeergarage), geplette autowrakken, een kraan met magneet en rollende vaten (scrapyard), rollende rotsblokken, een graafmachine en een dumptruck (groeve).
+
+**Dichte tunnels.** Waar de tunnel breder of hoger wordt zit nu altijd een overgangsstuk, en buiten-levels hebben onzichtbare muren tot ver boven de wanden en aan begin en eind: je kan niet meer uit de baan vliegen.
 
 ## Night drive (tunnel-levels)
 De parkeergarage- en bando-levels voelen als een nachtrit: **lantaarnpalen aan het dak** (natrium-oranje, LED-blauw of geel, met lichtkegel naar beneden), **vangrails** met reflectoren en **struiken** langs de kant. Buiten staan de lantaarnpalen op een paal met arm.

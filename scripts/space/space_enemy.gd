@@ -79,7 +79,7 @@ func update(dt: float, g: SwarmGame) -> void:
 	var dist := to.length()
 	timer -= dt
 	timer2 -= dt
-	_fire_cd -= dt
+	_fire_cd -= dt * g.enemy_fire_mult
 	anim += dt
 	match kind:
 		"turret":

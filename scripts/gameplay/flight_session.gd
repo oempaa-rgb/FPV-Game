@@ -8,6 +8,7 @@ extends Node
 
 signal run_finished(result: Dictionary)
 signal quit_requested
+signal garage_requested
 
 const PIXEL_SHADER := preload("res://shaders/pixel_post.gdshader")
 const FIREFLY_SHADER := preload("res://shaders/firefly.gdshader")
@@ -57,6 +58,8 @@ var done: bool = false
 var trip_time: float = 0.0
 const TRIP_DURATION := 6.0
 var _reset_held: bool = false
+var _r_last: int = -10000
+var _pause: PauseMenu
 ## Zwerm-survival (alleen op de zwerm-map) en extra velden voor de uitslag.
 var swarm: SwarmGame
 ## Starbreaker-simulator (oefenparcoursen).
@@ -213,7 +216,15 @@ func _process(_delta: float) -> void:
 
 	var reset := Calibration.reset_pressed()
 	if reset and not _reset_held and not done:
-		_reset_to_checkpoint()
+		# 1x R: rechtzetten waar je bent (turtle). 2x snel R: terug naar het begin van het level.
+		var now := Time.get_ticks_msec()
+		if now - _r_last < 450 and not level_def.has("sb"):
+			_r_last = -10000
+			_restart()
+			hud.show_message("RESTART", UI.YELLOW, 1.0)
+		else:
+			_r_last = now
+			drone.flip_upright()
 	_reset_held = reset
 
 	var below := drone.global_position.y < -5.0 * level.s
@@ -225,12 +236,11 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if level_def.has("sb"):
-			quit_requested.emit()  # Starbreaker regelt zelf de uitslag
-		elif free_mode and not race_mode and combo.score + combo.combo_value() > 0 and not done:
-			_on_finished()  # sessie afsluiten: score bewaren
-		else:
-			quit_requested.emit()
+		get_viewport().set_input_as_handled()
+		if _pause == null and not done:
+			_open_pause()
+		elif done:
+			_quit_session()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).physical_keycode:
 			KEY_BACKSPACE:
@@ -245,6 +255,32 @@ func _unhandled_input(event: InputEvent) -> void:
 				_change_camera_angle(5)
 			KEY_PAGEDOWN, KEY_BRACKETLEFT, KEY_KP_SUBTRACT, KEY_MINUS:
 				_change_camera_angle(-5)
+
+
+
+## Pauzescherm: het spel staat stil tot je verder gaat of iets kiest.
+func _open_pause() -> void:
+	_pause = PauseMenu.new()
+	var sb := level_def.has("sb")
+	_pause.can_restart = not sb and not level_def.get("arena", false)
+	_pause.can_edit = bool(level_def.get("free", false)) and not sb
+	_pause.quit_text = "ABORT MISSION" if sb else "MAIN MENU"
+	_pause.restart.connect(func() -> void:
+		_restart()
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN)
+	_pause.edit_drone.connect(garage_requested.emit)
+	_pause.quit.connect(_quit_session)
+	_pause.tree_exited.connect(func() -> void: _pause = null)
+	add_child(_pause)
+
+
+func _quit_session() -> void:
+	if level_def.has("sb"):
+		quit_requested.emit()  # Starbreaker regelt zelf de uitslag
+	elif free_mode and not race_mode and combo.score + combo.combo_value() > 0 and not done:
+		_on_finished()  # sessie afsluiten: score bewaren
+	else:
+		quit_requested.emit()
 
 
 ## Camerahoek (uptilt) aanpassen tijdens het vliegen; wordt bewaard.

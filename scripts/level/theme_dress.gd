@@ -603,39 +603,120 @@ func _parked_car(side: float, z: float, w: float) -> void:
 # =================================================================== skatepark (buiten)
 
 func _d_skatepark(z0: float, z1: float, w: float, h: float) -> void:
+	# Een echt skatepark bij zonsondergang: lage betonnen muurtjes met coping, daarboven een
+	# gaashek waar je doorheen kijkt (de echte grens is onzichtbaar), bankjes, prullenbakken,
+	# boards tegen de muur, graffiti-murals, parklampen en bomen erachter.
+	var concrete := Color("9a9890")
+	var ledge_h := 0.9 * s
+	var fence_h := minf(h * 0.55, 3.2 * s)
+	if _fence_mat == null:
+		_fence_mat = ShaderMaterial.new()
+		_fence_mat.shader = load("res://shaders/chain_fence.gdshader")
+		_fence_mat.set_shader_parameter("cell", 0.2 * s)
+		_fence_mat.set_shader_parameter("thick", 0.045)
 	var ln := z0 - z1
 	var mid := (z0 + z1) * 0.5
+	# Dilatatievoegen in de vloer
+	var jz := z0 - 1.25 * s
+	while jz > z1:
+		box(Vector3(0, 0.004 * s, jz), Vector3(w, 0.008 * s, 0.03 * s), Color("5a5852"))
+		jz -= 2.5 * s
+	box(Vector3(0, 0.004 * s, mid), Vector3(0.03 * s, 0.008 * s, ln), Color("5a5852"))
 	for side: float in [-1.0, 1.0]:
-		var x := wx(side, w, 0.0)
-		# Graffiti-muur (lage muur met kleurvlakken)
-		var gz := z0 - 0.3 * s
-		while gz > z1:
-			var gw := r.randf_range(0.8, 1.8) * s
-			var gh := r.randf_range(0.5, 1.4) * s
-			glow(Vector3(x - side * 0.11 * s, r.randf_range(0.4, 1.2) * s, gz - gw * 0.5), Vector3(0.01 * s, gh, gw), GRAFFITI[r.randi() % GRAFFITI.size()], 0.9)
-			gz -= gw + r.randf_range(0.1, 0.6) * s
-		# Quarter pipe langs de kant
-		if r.randf() < 0.7:
-			var qz := r.randf_range(z1 + 2.0 * s, z0 - 2.0 * s)
-			var ramp := box(Vector3(wx(side, w, 0.35 * s), 0.3 * s, qz), Vector3(0.9 * s, 0.08 * s, 2.5 * s), Color("8a8a92"), true)
-			ramp.rotation.z = side * 0.6
-			box(Vector3(wx(side, w, 0.05 * s), 0.6 * s, qz), Vector3(0.1 * s, 0.05 * s, 2.5 * s), Color("c0c0c8"))
-		# Parklamp
-		for z: float in slots(z0, z1, 5.0 * s):
-			var lx := wx(side, w, 0.25 * s)
-			cyl(Vector3(lx, h * 0.45, z), 0.04 * s, h * 0.9, Color("2a2a30"))
-			sphere(Vector3(lx, h * 0.92, z), Vector3(0.3, 0.3, 0.3) * s, Color.WHITE, L._neon(Color(1.0, 0.85, 0.55), 3.0))
-	omni(Vector3(0, h * 0.8, mid), Color(1.0, 0.82, 0.55), 2.0, w * 1.4)
-	# Bomen achter de muur
-	for k in 4:
-		var side := side_of(k)
-		var tz := r.randf_range(z1, z0)
-		var tx := side * (w * 0.5 + r.randf_range(0.8, 2.5) * s)
-		cyl(Vector3(tx, 1.0 * s, tz), 0.12 * s, 2.0 * s, Color("4a3020"))
-		sphere(Vector3(tx, 2.4 * s, tz), Vector3(1.8, 1.6, 1.8) * s, Color("2f6a2a").lightened(r.randf() * 0.15))
-	# Rails/bankje in het midden van de vloer? Nee: de vloer blijft vrij. Wel een "SKATE"-tekst op de muur.
-	if r.randf() < 0.5:
-		label(Vector3(wx(-1.0, w, 0.12 * s), 1.0 * s, mid), ["SKATE", "FPV", "SEND IT", "RIP", "GAP!"][r.randi() % 5], GRAFFITI[r.randi() % GRAFFITI.size()], 0.008 * s, 90)
+		# Laag muurtje (ledge) met stalen coping erop
+		box(Vector3(wx(side, w, 0.25 * s), ledge_h * 0.5, mid), Vector3(0.5 * s, ledge_h, ln), concrete, true)
+		cyl(Vector3(wx(side, w, 0.02 * s), ledge_h + 0.03 * s, mid), 0.045 * s, ln, Color("c8ccd2"), Vector3(90, 0, 0))
+		box(Vector3(wx(side, w, 0.25 * s), ledge_h + 0.005 * s, mid), Vector3(0.5 * s, 0.01 * s, ln), Color("6a6862"))
+		# Gaashek met palen
+		var fx := wx(side, w, 0.45 * s)
+		var fm := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.02 * s, fence_h, ln)
+		fm.mesh = bm
+		fm.material_override = _fence_mat
+		fm.position = Vector3(fx, ledge_h + fence_h * 0.5, mid)
+		fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		L.add_child(fm)
+		cyl(Vector3(fx, ledge_h + fence_h, mid), 0.03 * s, ln, Color("8a8e94"), Vector3(90, 0, 0))
+		for z: float in slots(z0, z1, 2.5 * s):
+			cyl(Vector3(fx, ledge_h + fence_h * 0.5, z), 0.04 * s, fence_h, Color("7a7e84"))
+		# Graffiti-mural op de ledge (felle verf in vlekken)
+		if r.randf() < 0.75:
+			var gw := r.randf_range(2.0, 4.0) * s
+			var gm := MeshInstance3D.new()
+			var gb := BoxMesh.new()
+			gb.size = Vector3(0.01 * s, ledge_h * 0.8, gw)
+			gm.mesh = gb
+			gm.material_override = _graffiti()
+			gm.position = Vector3(wx(side, w, 0.505 * s), ledge_h * 0.45, r.randf_range(z1 + gw * 0.5, z0 - gw * 0.5))
+			L.add_child(gm)
+		# Rommel langs de kant: bankje, prullenbak, board tegen de muur, pion
+		var dz := r.randf_range(z1 + 1.0 * s, z0 - 1.0 * s)
+		match r.randi() % 4:
+			0:
+				_bench(Vector3(wx(side, w, 0.95 * s), 0, dz), side)
+			1:
+				cyl(Vector3(wx(side, w, 0.8 * s), 0.35 * s, dz), 0.22 * s, 0.7 * s, Color("2f5a3a"))
+				cyl(Vector3(wx(side, w, 0.8 * s), 0.72 * s, dz), 0.24 * s, 0.05 * s, Color("1f3a26"))
+			2:
+				_leaning_board(Vector3(wx(side, w, 0.56 * s), 0, dz), side)
+				_leaning_board(Vector3(wx(side, w, 0.56 * s), 0, dz + 0.35 * s), side)
+			3:
+				var cone := cyl(Vector3(wx(side, w, 0.8 * s), 0.25 * s, dz), 0.16 * s, 0.5 * s, Color("ff6a1a"))
+				(cone.mesh as CylinderMesh).top_radius = 0.02 * s
+		# Parklamp met warm licht
+		for z: float in slots(z0, z1, 6.0 * s):
+			var lx := wx(side, w, 0.45 * s)
+			cyl(Vector3(lx, (ledge_h + h * 0.75) * 0.5, z), 0.05 * s, h * 0.75 - ledge_h, Color("2a2a30"))
+			box(Vector3(lx - side * 0.3 * s, h * 0.75, z), Vector3(0.6 * s, 0.06 * s, 0.12 * s), Color("2a2a30"))
+			sphere(Vector3(lx - side * 0.55 * s, h * 0.74, z), Vector3(0.22, 0.12, 0.22) * s, Color.WHITE, L._neon(Color(1.0, 0.8, 0.5), 2.5))
+		# Bomen achter het hek
+		for k in 2:
+			var tz := r.randf_range(z1, z0)
+			var tx := side * (w * 0.5 + r.randf_range(1.0, 3.0) * s)
+			cyl(Vector3(tx, 1.2 * s, tz), 0.14 * s, 2.4 * s, Color("4a3020"))
+			sphere(Vector3(tx, 2.9 * s, tz), Vector3(2.2, 1.9, 2.2) * s, Color("3f7a2a").lightened(r.randf() * 0.15))
+			sphere(Vector3(tx + 0.4 * s, 3.5 * s, tz - 0.3 * s), Vector3(1.4, 1.2, 1.4) * s, Color("4a8a32").lightened(r.randf() * 0.1))
+	omni(Vector3(0, h * 0.7, mid), Color(1.0, 0.75, 0.5), 1.2, w * 1.4)
+	if r.randf() < 0.45:
+		label(Vector3(wx(-1.0, w, 0.52 * s), ledge_h * 0.5, mid), ["SKATE OR DIE", "FPV", "SEND IT", "GRIND", "GAP!", "LOCALS ONLY"][r.randi() % 6],
+			GRAFFITI[r.randi() % GRAFFITI.size()], 0.007 * s, 90)
+
+
+var _fence_mat: ShaderMaterial
+var _graf_mat: ShaderMaterial
+
+
+func _graffiti() -> ShaderMaterial:
+	if _graf_mat == null:
+		_graf_mat = ShaderMaterial.new()
+		_graf_mat.shader = load("res://shaders/theme_skin.gdshader")
+		_graf_mat.set_shader_parameter("mode", 7)
+		_graf_mat.set_shader_parameter("col_b", Color(0.55, 0.54, 0.5))
+		_graf_mat.set_shader_parameter("scale", s * 0.6)
+	return _graf_mat
+
+
+func _bench(p: Vector3, side: float) -> void:
+	var wood := Color("8a5a32")
+	box(p + Vector3(0, 0.45 * s, 0), Vector3(0.45 * s, 0.06 * s, 1.6 * s), wood, true)
+	box(p + Vector3(side * 0.2 * s, 0.75 * s, 0), Vector3(0.05 * s, 0.35 * s, 1.6 * s), wood)
+	for k: float in [-0.65, 0.65]:
+		box(p + Vector3(0, 0.22 * s, k * s), Vector3(0.4 * s, 0.44 * s, 0.06 * s), Color("2a2a2e"))
+
+
+## Skateboard schuin tegen de muur.
+func _leaning_board(p: Vector3, side: float) -> void:
+	var deck := box(p + Vector3(-side * 0.12 * s, 0.4 * s, 0), Vector3(0.03 * s, 0.82 * s, 0.22 * s), GRAFFITI[r.randi() % GRAFFITI.size()])
+	deck.rotation.z = side * 0.3
+	for k: float in [-0.28, 0.28]:
+		var wl := cyl(p + Vector3(-side * (0.2 + k * 0.25) * s, (0.4 + k) * s, 0), 0.03 * s, 0.2 * s, Color("f0e8d0"), Vector3(90, 0, 0))
+		wl.position.x -= side * 0.03 * s
+
+
+## Skatepark: de zijmuren zijn onzichtbaar (je kijkt door het hek naar buiten).
+func open_walls() -> bool:
+	return style == "skatepark"
 
 
 # =================================================================== bando / sloopterrein (night drive)

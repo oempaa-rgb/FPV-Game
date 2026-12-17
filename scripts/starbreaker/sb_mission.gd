@@ -43,6 +43,9 @@ var gate_r := 7.0
 var _gate_xf := Transform3D()
 var _gate_prev := 0.0
 var _wave_no := 0
+## Golvenregisseur: eerst rust, dan om de zoveel tijd (of zodra alles weg is) een nieuwe golf
+var _dir_t := 12.0
+var _dir_wave := 0
 
 
 func setup(sess: FlightSession) -> void:
@@ -50,6 +53,9 @@ func setup(sess: FlightSession) -> void:
 	mission = SBStory.mission(String(sess.level_def.get("sb_id", "m1")))
 	diff = 1
 	wave = int(mission.level)
+	# Missies: vijanden in golven, schieten wat minder snel en worden minder snel taai
+	enemy_fire_mult = 0.6
+	hp_per_wave = 0.15
 	# Geen automatische baas aan het einde van een "golf": de missie bepaalt wanneer.
 	boss_spawned = true
 	_build_start()
@@ -156,12 +162,51 @@ func _wave_kinds() -> Dictionary:
 
 
 func _spawn(dt: float) -> void:
-	if ending or not bool(mission.get("spawn", true)):
+	if ending:
 		return
-	# Missies draaien om de doelen: niet te veel vijanden tegelijk.
-	if enemies.size() >= 12 + 3 * int(mission.level) + obj_total:
+	# Missie 1 heeft vaste golven, maar bij de stargate blijven ze komen tot jij springt
+	var gate_phase := String(phase.get("type", "")) == "gate"
+	if not bool(mission.get("spawn", true)) and not gate_phase:
 		return
-	super._spawn(dt)
+	var hostile := 0
+	for e in enemies:
+		if not e.objective and e != boss and not e.kind == "turret":
+			hostile += 1
+	var lvl := int(mission.level)
+	var cap := 5 + mini(lvl, 5) + (2 if gate_phase else 0)
+	_dir_t -= dt
+	# Alles opgeruimd: de volgende golf komt sneller
+	if hostile == 0 and _dir_t > 5.0 and _dir_wave > 0:
+		_dir_t = 5.0
+	if _dir_t > 0.0 or hostile >= cap:
+		return
+	_dir_wave += 1
+	_dir_t = maxf(18.0, 32.0 - 1.5 * lvl - 0.5 * _dir_wave) if not gate_phase else 14.0
+	var room := cap - hostile
+	var nf := mini(2 + _dir_wave / 2 + (lvl - 1) / 2, mini(6, room))
+	_squadron(nf)
+	var nb := 0
+	if lvl >= 2 and _dir_wave % 2 == 0:
+		nb = 1 + (1 if lvl >= 5 and _dir_wave > 3 else 0)
+	for i in mini(nb, maxi(0, room - nf)):
+		spawn_space("bomber", _space_point("bomber"))
+	if lvl >= 3 and _count("turret") < 2 + lvl / 2:
+		spawn_space("turret", _space_point("turret"))
+	hud.add_feed("Enemy wave %d incoming!" % _dir_wave)
+
+
+## Eskader jagers in V-formatie, op afstand, die op je af komen.
+func _squadron(n: int) -> Array:
+	var list: Array = []
+	var c := _space_point("fighter")
+	var to := (dpos - c).normalized()
+	var side := to.cross(up_at(c)).normalized()
+	for i in n:
+		var e := spawn_space("fighter", c + side * (i - (n - 1) * 0.5) * 3.0 * s - to * absf(i - (n - 1) * 0.5) * 2.0 * s) as SpaceEnemy
+		e._fwd = to
+		list.append(e)
+	Sound.play("launch", 0.8, -6.0)
+	return list
 
 
 ## Missiedoelen en scheepsonderdelen blijven waar ze zijn.
@@ -276,15 +321,7 @@ func _next_phase() -> void:
 			hud.show_message("LEVEL UP!", Color(0.5, 1.0, 0.5), 2.0)
 		"wave":
 			_wave_no += 1
-			var list: Array = []
-			var c := _space_point("fighter")
-			var to := (dpos - c).normalized()
-			var side := to.cross(up_at(c)).normalized()
-			var nf := int(phase.get("fighters", 3))
-			for i in nf:
-				var e := spawn_space("fighter", c + side * (i - (nf - 1) * 0.5) * 3.0 * s - to * absf(i - (nf - 1) * 0.5) * 2.0 * s) as SpaceEnemy
-				e._fwd = to
-				list.append(e)
+			var list: Array = _squadron(int(phase.get("fighters", 3)))
 			for i in int(phase.get("bombers", 0)):
 				list.append(spawn_space("bomber", _space_point("bomber")))
 			objectives = list
@@ -413,9 +450,7 @@ func _phase_done() -> bool:
 			var crossed := signf(lp.z) != signf(_gate_prev) and Vector2(lp.x, lp.y).length() < gate_r
 			_gate_prev = lp.z
 			if crossed:
-				_flash = 0.9
-				Sound.play("launch", 0.5)
-				hud.show_message("JUMP!", Color(0.5, 0.9, 1.0), 2.0)
+				_hyperjump()
 				_complete()
 			return false
 		"boss":
@@ -625,6 +660,51 @@ func _fx_extra(dt: float) -> void:
 			_blast.queue_free()
 			_blast = null
 			_blast_t = -1.0
+
+
+## Door de stargate: sterren rekken uit tot strepen, het beeld wordt wit en je bent weg.
+func _hyperjump() -> void:
+	Sound.play("launch", 0.4)
+	Sound.play("boss", 1.8, -4.0)
+	hud.show_message("HYPERSPACE JUMP!", Color(0.5, 0.9, 1.0), 3.0)
+	drone.input_enabled = false
+	drone.freeze = true
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	var rect := ColorRect.new()
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sm := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+uniform float k = 0.0;
+float h(float n) { return fract(sin(n * 91.7) * 43758.5453); }
+void fragment() {
+	vec2 p = (UV - 0.5) * vec2(16.0 / 9.0, 1.0);
+	float r = length(p);
+	float a = atan(p.y, p.x);
+	float lane = floor((a / 6.2832 + 0.5) * 220.0);
+	float sp = 0.4 + h(lane) * 1.6;
+	float pos = fract(h(lane + 7.0) + TIME * sp * (0.5 + k * 3.0));
+	float len = 0.02 + k * k * 0.6;
+	float d = r - pos * 1.2;
+	float streak = smoothstep(-len, 0.0, d) * smoothstep(0.01, 0.0, d) * step(0.35, h(lane + 3.0));
+	vec3 col = mix(vec3(0.5, 0.8, 1.0), vec3(1.0), h(lane + 11.0));
+	float tunnel = smoothstep(0.1, 0.9, r) * k * 0.35;
+	vec3 c = col * streak * (0.4 + k) + vec3(0.2, 0.45, 1.0) * tunnel;
+	float white = smoothstep(0.75, 1.0, k);
+	COLOR = vec4(mix(c, vec3(1.0), white), clamp(streak * k * 1.5 + tunnel + white, 0.0, 1.0));
+}"""
+	sm.shader = sh
+	rect.material = sm
+	layer.add_child(rect)
+	var tw := create_tween()
+	tw.tween_method(func(v: float) -> void: sm.set_shader_parameter("k", v), 0.0, 0.7, 1.4).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(drone.camera, "fov", minf(drone.camera.fov + 40.0, 140.0), 1.6).set_ease(Tween.EASE_IN)
+	tw.tween_method(func(v: float) -> void: sm.set_shader_parameter("k", v), 0.7, 1.0, 0.8)
+	tw.tween_interval(1.0)
+	tw.tween_method(func(v: float) -> void: sm.set_shader_parameter("k", v), 1.0, 0.85, 1.5)
 
 
 func _complete() -> void:

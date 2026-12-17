@@ -135,10 +135,12 @@ func show_calibration() -> void:
 	_swap(c)
 
 
-func start_level(level_id: String, race: bool = false) -> void:
+func start_level(level_id: String, race: bool = false, force: bool = false) -> void:
 	var build := GameState.current_build()
 	if not build.is_valid():
 		show_garage()
+		return
+	if not force and _tier_warning(level_id, race, build):
 		return
 	_last_level = level_id
 	var def := LevelDefs.get_level(level_id).duplicate()
@@ -150,8 +152,54 @@ func start_level(level_id: String, race: bool = false) -> void:
 	session.setup(def, build)
 	session.run_finished.connect(show_results)
 	session.quit_requested.connect(show_free if def.get("free", false) else show_menu)
+	session.garage_requested.connect(show_garage)
 	_swap(session)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+## Welke drone-klassen (frame-tier) passen bij een level-tier. De jungle is voor whoops en toothpicks.
+const TIER_FITS := {1: [1], 2: [2], 3: [3], 4: [4], 5: [2, 3]}
+
+
+## Waarschuwing als je drone te snel of te traag is voor de tier van dit level, met advies.
+## Geeft true als er een venster geopend is (dan start het level pas na "Fly anyway").
+func _tier_warning(level_id: String, race: bool, build: DroneBuild) -> bool:
+	if not OS.get_cmdline_user_args().is_empty():
+		return false  # automatische tests: nooit vragen
+	var def := LevelDefs.get_level(level_id)
+	if def.is_empty() or def.get("free", false) or def.get("scale_by_build", false) or def.has("sb"):
+		return false
+	var lt := int(def.get("tier", 1))
+	var fits: Array = TIER_FITS.get(lt, [lt])
+	var bt := build.tier()
+	if bt in fits:
+		return false
+	var too_fast := bt > int(fits.max())
+	var want := " or ".join(fits.map(func(t: int) -> String: return LevelDefs.TIER_NAMES.get(t, "tier %d" % t)))
+	var msg := ""
+	if too_fast:
+		msg = "Your %s is too FAST and too big for %s (tier %d).\nThe gaps are tight: you will crash a lot and miss the tricks." % [
+			LevelDefs.TIER_NAMES.get(bt, "drone"), def.name, lt]
+	else:
+		msg = "Your %s is too SLOW and too small for %s (tier %d).\nThe track is huge for it: it will feel like crawling and you won't make the par time." % [
+			LevelDefs.TIER_NAMES.get(bt, "drone"), def.name, lt]
+	msg += "\n\nAdvice: build a %s in the garage." % want
+	var dlg := ConfirmationDialog.new()
+	dlg.title = "Drone doesn't fit this tier"
+	dlg.dialog_text = msg
+	dlg.ok_button_text = "Fly anyway"
+	dlg.cancel_button_text = "Garage"
+	dlg.theme = UI.theme()
+	dlg.confirmed.connect(func() -> void:
+		dlg.queue_free()
+		start_level(level_id, race, true))
+	dlg.canceled.connect(func() -> void:
+		dlg.queue_free()
+		show_garage())
+	add_child(dlg)
+	dlg.popup_centered(Vector2i(620, 0))
+	Sound.play("click", 0.7)
+	return true
 
 
 func show_results(result: Dictionary) -> void:
@@ -159,7 +207,7 @@ func show_results(result: Dictionary) -> void:
 		{"time": result.get("time", 0.0), "crashes": result.get("crashes", 0)})
 	var r := ResultsScreen.new()
 	r.setup(result, reward)
-	r.retry.connect(func() -> void: start_level(_last_level, _last_race))
+	r.retry.connect(func() -> void: start_level(_last_level, _last_race, true))
 	r.back_to_menu.connect(show_menu)
 	r.open_garage.connect(show_garage)
 	_swap(r)
@@ -1176,12 +1224,13 @@ func _sb_mission_test(dir: String) -> void:
 	# --sbweapons: alle wapens meteen op het hoogste niveau
 	if OS.get_cmdline_user_args().has("--sbweapons"):
 		for w in SwarmUpgrades.WEAPONS:
-			g.weapons[w] = 5
+			if not w in g.excluded_weapons():
+				g.weapons[w] = 5
 	drone.freeze = true
 	drone.armed = true
 	var s := g.s
 	var t := 0.0
-	var shot := 3.0
+	var shot := 0.8
 	var next_kill := 6.0
 	var next_print := 0.0
 	var last_phase := -2
@@ -1230,6 +1279,8 @@ func _sb_mission_test(dir: String) -> void:
 			climb += dt * 4.0 * s
 			var up := g.up_at(hold.origin)
 			hold.origin += up * dt * 4.0 * s
+		elif t < 1.5:
+			pass  # eerst even stil op het startpunt (screenshot van het startbeeld)
 		elif target != null:
 			var tp := target.global_position
 			var up := g.up_at(tp)

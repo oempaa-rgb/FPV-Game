@@ -66,6 +66,12 @@ var orbs: Array = []
 var debris: Array = []
 var fx: Array = []
 var bolts: Array = []
+## Magneetklem: paren vijanden die naar elkaar toe getrokken worden
+var magnet_pairs: Array = []
+## Hoe snel vijanden opnieuw schieten (missies zetten dit lager)
+var enemy_fire_mult := 1.0
+## Extra vijand-hp per golf
+var hp_per_wave := 0.3
 var smart_targets: Array = []
 ## Doelwit binnen het richtvierkant (voor de HUD)
 var aim_target: SwarmEnemy = null
@@ -124,6 +130,10 @@ func _ready() -> void:
 	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	lm.vertex_color_use_as_albedo = true
 	lm.albedo_color = Color(2.5, 2.5, 3.0)
+	lm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lm.no_depth_test = false
 	lightning.material_override = lm
 	lightning.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(lightning)
@@ -475,6 +485,9 @@ func _weapons(dt: float) -> void:
 						var p := dpos + grav_dir(dpos) * 0.1 * s + drone.global_basis.x * (k * 0.3 * s)
 						proj.append({p = p, v = dvel * 0.7 + grav_dir(dpos) * 1.0 * s, dmg = float(st.dmg), life = 6.0,
 							r = 0.25 * s, col = Color(1.0, 0.4, 0.1), pierce = 0, kind = "bomb", blast = float(st.radius) * s, hit = []})
+			"tractor":
+				if _cd(id, dt, float(st.interval)):
+					_magnet_grab(origin, st)
 			"missiles":
 				if _cd(id, dt, float(st.interval)):
 					var picks := _random_targets(int(st.count), 45.0 * s)
@@ -491,12 +504,16 @@ func _weapons(dt: float) -> void:
 			"tesla":
 				if _cd(id, dt, float(st.interval)):
 					_tesla(st)
+			"overload":
+				if _cd(id, dt, float(st.interval)):
+					_overload(st)
 			"nova":
 				if _cd(id, dt, float(st.interval)):
 					shockwave_player(float(st.radius) * s, float(st.dmg))
 	if not weapons.has("blades"):
 		for b in blades:
 			b.visible = false
+	_update_magnet(dt)
 
 
 func _fire(p: Vector3, v: Vector3, dmg: float, reach: float, col: Color, pierce: int, kind: String) -> void:
@@ -613,6 +630,116 @@ func _blades(dt: float, st: Dictionary) -> void:
 		e.blade_cd -= dt
 
 
+## Magneetklem: pak de twee vijanden het dichtst bij je vizier en trek ze naar elkaar toe.
+## Als ze botsen ontploffen ze samen (en alles eromheen krijgt de klap mee).
+func _magnet_grab(origin: Vector3, st: Dictionary) -> void:
+	var busy: Array = []
+	for m: Dictionary in magnet_pairs:
+		busy.append(m.a)
+		busy.append(m.b)
+	var cone := deg_to_rad(float(st.cone) + 4.0 * int(passives.get("optics", 0)))
+	for k in int(st.pairs):
+		var a := find_target(origin, cam_fwd, cone, float(st.reach) * s, busy)
+		if a == null:
+			return
+		busy.append(a)
+		# Tweede: de dichtstbijzijnde buur van de eerste (liefst ook in beeld)
+		var b: SwarmEnemy = null
+		var bd := 26.0 * s
+		for e in enemies:
+			if e in busy or e.hp <= 0.0 or e.shielded or (e.boss and a.boss):
+				continue
+			var d := e.position.distance_to(a.position)
+			if d < bd:
+				bd = d
+				b = e
+		if b == null:
+			return
+		busy.append(b)
+		magnet_pairs.append({a = a, b = b, t = 0.0, dmg = float(st.dmg), r = float(st.radius) * s, pull = float(st.pull) * s})
+		_play2d("zap", 0.55, -6.0)
+
+
+func _update_magnet(dt: float) -> void:
+	var keep: Array = []
+	for m: Dictionary in magnet_pairs:
+		var a: Variant = m.a
+		var b: Variant = m.b
+		if not (is_instance_valid(a) and is_instance_valid(b)) or (a as SwarmEnemy).hp <= 0.0 or (b as SwarmEnemy).hp <= 0.0 \
+				or not (a as SwarmEnemy).is_inside_tree() or not (b as SwarmEnemy).is_inside_tree():
+			continue
+		var ea := a as SwarmEnemy
+		var eb := b as SwarmEnemy
+		m.t = float(m.t) + dt
+		# Steeds harder trekken; een baas blijft staan en de ander vliegt erin
+		var sp := float(m.pull) * (0.4 + float(m.t) * 1.6)
+		var mid := (ea.position + eb.position) * 0.5
+		if ea.boss:
+			mid = ea.position
+		elif eb.boss:
+			mid = eb.position
+		for e: SwarmEnemy in [ea, eb]:
+			if not e.boss:
+				e.position = e.position.move_toward(mid, sp * dt)
+				e.vel = Vector3.ZERO
+		var gap := ea.position.distance_to(eb.position)
+		if gap < (ea.radius + eb.radius) * 0.9 or float(m.t) > 2.5:
+			var p := (ea.position + eb.position) * 0.5
+			# Beide flink raken, daarna de explosie voor de omgeving
+			damage(ea, float(m.dmg) * _mult_dmg(), p)
+			damage(eb, float(m.dmg) * _mult_dmg(), p)
+			explode(p, float(m.r), float(m.dmg) * 0.6)
+			add_fx(p, 0.2 * s, float(m.r) * 1.2, 0.3, Color(0.4, 0.8, 1.0, 0.8))
+			continue
+		# Magneetstraal: van het vizier naar allebei, en tussen de twee in
+		var cp := cam_pos + cam_fwd * 0.6 * s - drone.camera.global_basis.y * 0.15 * s
+		bolts.append({pts = PackedVector3Array([ea.position, eb.position]), t = 0.02, col = Color(0.4, 0.85, 1.0), jit = 0.12})
+		bolts.append({pts = PackedVector3Array([cp, ea.position]), t = 0.02, col = Color(0.3, 0.6, 1.0, 0.6), jit = 0.05})
+		bolts.append({pts = PackedVector3Array([cp, eb.position]), t = 0.02, col = Color(0.3, 0.6, 1.0, 0.6), jit = 0.05})
+		keep.append(m)
+	magnet_pairs = keep
+
+
+## Overbelasting: om de zoveel seconden een enorme ontlading rond de drone. Alles in de buurt krijgt
+## een flinke klap, wordt weggeduwd en bliksem schiet naar de getroffen vijanden.
+func _overload(st: Dictionary) -> void:
+	var r := float(st.radius) * s
+	var dmg := float(st.dmg) * _mult_dmg()
+	var col := Color(1.0, 0.85, 0.3)
+	# Eerst een korte "oplaad"-flits, dan de ontploffing in drie ringen
+	add_fx(dpos, 0.1 * s, r * 0.25, 0.15, Color(1.0, 1.0, 0.9, 1.0))
+	add_fx(dpos, 0.3 * s, r, 0.55, Color(col.r, col.g, col.b, 0.75))
+	add_fx(dpos, 0.2 * s, r * 0.7, 0.35, Color(1.0, 0.6, 0.15, 0.8))
+	add_fx(dpos, 0.5 * s, r * 1.15, 0.8, Color(1.0, 0.95, 0.6, 0.35))
+	var hits := 0
+	for e: SwarmEnemy in enemies.duplicate():
+		if not is_instance_valid(e) or e.hp <= 0.0:
+			continue
+		var to := e.position - dpos
+		var d := to.length()
+		if d > r + e.radius:
+			continue
+		var f := 1.0 - 0.35 * clampf(d / r, 0.0, 1.0)
+		if hits < 14:
+			var mid := (dpos + e.position) * 0.5 + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * d * 0.15
+			bolts.append({pts = PackedVector3Array([dpos, mid, e.position + up_at(e.position) * e.radius * 0.4]), t = 0.35, t0 = 0.35,
+				w = 0.08, jit = 0.35, col = col})
+		hits += 1
+		damage(e, dmg * f, dpos)
+		if is_instance_valid(e) and e.hp > 0.0 and not e.boss:
+			e.vel += to.normalized() * 14.0 * s
+			e.position += to.normalized() * 1.2 * s
+	webs.blast(dpos, r, dmg * 2.0)
+	loot.blast(dpos, r * 0.5)
+	for k in 36:
+		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.3, 1), rng.randf_range(-1, 1)).normalized()
+		debris.append({p = dpos + dir * 0.5 * s, v = dir * r * rng.randf_range(1.2, 2.2), t = 0.5, life = 0.5,
+			col = Color(1.0, 0.9, 0.5) if k % 2 == 0 else Color(1.0, 0.55, 0.15), sz = 0.12 * s, g = 0.0})
+	Sound.play("boom_big", rng.randf_range(1.1, 1.3), -3.0)
+	if hits >= 6:
+		hud.add_feed("OVERLOAD: %d hits!" % hits)
+
+
 func _tesla(st: Dictionary) -> void:
 	var first: SwarmEnemy = null
 	var bd := float(st.reach) * s
@@ -643,8 +770,18 @@ func _tesla(st: Dictionary) -> void:
 		if nxt == null:
 			break
 		cur = nxt
-	bolts.append({pts = pts, t = 0.14})
-	_play2d("zap", rng.randf_range(0.9, 1.2), -8.0)
+	bolts.append({pts = pts, t = 0.32, t0 = 0.32, w = 0.07, jit = 0.3, col = Color(0.55, 0.45, 1.0)})
+	# Zijtakjes en een lichtflits bij elke treffer
+	for i in range(1, pts.size()):
+		var hp0 := pts[i]
+		add_fx(hp0, 0.05 * s, 1.1 * s, 0.22, Color(0.7, 0.6, 1.0, 0.9))
+		for k in 2:
+			var tip := hp0 + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 1), rng.randf_range(-1, 1)) * 1.4 * s
+			bolts.append({pts = PackedVector3Array([hp0, tip]), t = 0.18, t0 = 0.18, w = 0.035, jit = 0.25, col = Color(0.6, 0.5, 1.0)})
+		for k in 4:
+			debris.append({p = hp0, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 6.0 * s,
+				t = 0.3, life = 0.3, col = Color(0.85, 0.8, 1.0), sz = 0.07 * s, g = 0.0})
+	_play2d("zap", rng.randf_range(0.9, 1.2), -6.0)
 
 
 func shockwave_player(r: float, dmg: float) -> void:
@@ -973,12 +1110,17 @@ func _open_choice() -> void:
 	# Tijdens de pauze lopen de wapens niet: geen oude (misschien al vernietigde) doelen bewaren
 	smart_targets.clear()
 	Sound.play("levelup")
-	var ch := SwarmUpgrades.choices(weapons, passives, rng)
+	var ch := SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons())
 	if auto_pick:
 		_apply_choice(ch[rng.randi_range(0, ch.size() - 1)])
 		return
 	get_tree().paused = true
 	ui.show_choices(ch)
+
+
+## Wapens die in deze spelvorm niet aangeboden worden.
+func excluded_weapons() -> Array:
+	return ["tractor"]
 
 
 func apply_choice(c: Dictionary) -> void:
@@ -1249,24 +1391,41 @@ func _render() -> void:
 	# Bliksem
 	_imesh.clear_surfaces()
 	if not bolts.is_empty():
-		_imesh.surface_begin(Mesh.PRIMITIVE_LINES)
+		# Dikke, gloeiende linten die naar de camera kijken: een brede, zachte gloed en een witte kern
+		_imesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 		for b: Dictionary in bolts:
 			var pts: PackedVector3Array = b.pts
+			var bc: Color = b.get("col", Color(0.55, 0.45, 1.0))
+			var jit: float = b.get("jit", 0.25)
+			var wid: float = b.get("w", 0.05) * s
+			var fade := clampf(float(b.t) / maxf(float(b.get("t0", b.t)), 0.001), 0.0, 1.0)
+			var line := PackedVector3Array()
 			for i in pts.size() - 1:
 				var a := pts[i]
 				var c := pts[i + 1]
-				var prev := a
-				for j in 6:
-					var t := float(j + 1) / 6.0
-					var q := a.lerp(c, t)
-					if j < 5:
-						q += Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.25 * s
-					_imesh.surface_set_color(Color(0.8, 0.75, 1.0))
-					_imesh.surface_add_vertex(prev)
-					_imesh.surface_set_color(Color(0.8, 0.75, 1.0))
-					_imesh.surface_add_vertex(q)
-					prev = q
+				line.append(a)
+				var nseg := clampi(int(a.distance_to(c) / (0.6 * s)), 3, 10)
+				for j in range(1, nseg):
+					line.append(a.lerp(c, float(j) / nseg) + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * jit * s)
+			line.append(pts[pts.size() - 1])
+			_ribbon(line, wid * 4.0, Color(bc.r, bc.g, bc.b) * 0.35 * fade)
+			_ribbon(line, wid * 1.6, Color(bc.r, bc.g, bc.b) * 0.8 * fade)
+			_ribbon(line, wid * 0.55, Color(1.0, 1.0, 1.0) * fade)
 		_imesh.surface_end()
+
+
+## Lint langs een lijn, altijd met de platte kant naar de camera.
+func _ribbon(line: PackedVector3Array, w: float, col: Color) -> void:
+	for i in line.size() - 1:
+		var a := line[i]
+		var c := line[i + 1]
+		var side := (c - a).cross(cam_pos - a)
+		if side.length() < 0.0001:
+			continue
+		side = side.normalized() * w * 0.5
+		for v3: Vector3 in [a - side, a + side, c + side, a - side, c + side, c - side]:
+			_imesh.surface_set_color(col)
+			_imesh.surface_add_vertex(v3)
 
 
 # ================================================================== geluid

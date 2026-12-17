@@ -33,6 +33,16 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 			var fuse := PackedVector2Array([bc + Vector2(0.37, -0.7) * r, bc + Vector2(0.55, -0.95) * r, bc + Vector2(0.75, -0.9) * r])
 			ci.draw_polyline(fuse, Color(0.9, 0.8, 0.6, col.a), w * 0.7)
 			_star(ci, bc + Vector2(0.8, -0.95) * r, r * 0.28, 5, Color(1.0, 0.85, 0.2, col.a))
+		"tractor":
+			# Hoefijzermagneet met twee bolletjes die naar elkaar toe vliegen
+			var mc := c + Vector2(0, 0.1) * r
+			ci.draw_arc(mc, r * 0.45, 0, PI, 20, col, w * 2.2)
+			for sx: float in [-1.0, 1.0]:
+				var top := mc + Vector2(sx * 0.45, 0) * r
+				ci.draw_line(top, top + Vector2(0, -0.45) * r, col, w * 2.2)
+				ci.draw_line(top + Vector2(-0.12, -0.45) * r, top + Vector2(0.12, -0.45) * r, Color(1, 1, 1, col.a), w * 1.6)
+				ci.draw_circle(c + Vector2(sx * 0.82, -0.62) * r, r * 0.14, Color(1.0, 0.45, 0.3, col.a))
+				ci.draw_line(c + Vector2(sx * 0.62, -0.62) * r, c + Vector2(sx * 0.3, -0.62) * r, Color(col, col.a * 0.7), w * 0.6)
 		"missiles":
 			var d := Vector2(0.7071, -0.7071)
 			var n := Vector2(0.7071, 0.7071)
@@ -57,6 +67,13 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 			ci.draw_colored_polygon(pts, col)
 			pts.append(pts[0])
 			ci.draw_polyline(pts, Color(1, 1, 1, col.a), w * 0.5)
+		"overload":
+			# Grote ster met bliksemstralen naar buiten
+			for k in 8:
+				var d := Vector2.from_angle(k * PI / 4.0)
+				ci.draw_line(c + d * r * 0.35, c + d * r * 0.95, col, w * (1.4 if k % 2 == 0 else 0.8))
+			ci.draw_arc(c, r * 0.95, 0, TAU, 32, Color(col, col.a * 0.6), w * 0.7)
+			_star(ci, c, r * 0.42, 6, Color(1, 1, 1, col.a))
 		"nova":
 			for k in 3:
 				ci.draw_arc(c, r * (0.35 + k * 0.3), 0, TAU, 32, Color(col.r, col.g, col.b, col.a * (1.0 - k * 0.28)), w * (1.2 - k * 0.25))

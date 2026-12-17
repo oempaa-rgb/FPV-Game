@@ -24,6 +24,9 @@ var game: SwarmGame
 var s := 1.0
 var rng := RandomNumberGenerator.new()
 var chests: Array = []
+## Aanvliegen van een kist: zoveel seconden, van zoveel meter hoog
+const DROP_T := 1.4
+const DROP_H := 32.0
 var coins: Array = []
 var cats: Array = []
 var collected := 0
@@ -86,7 +89,8 @@ func _beam_mat(c: Color) -> ShaderMaterial:
 # ------------------------------------------------------------------ kisten
 
 func spawn_chest(p: Vector3, gold: bool) -> void:
-	var d := SwarmMeshes.chest(gold)
+	var space := game is SpaceGame
+	var d := SwarmMeshes.supply_pod(gold) if space else SwarmMeshes.chest(gold)
 	var root := Node3D.new()
 	var gp := game.ground_point(p)
 	var u := game.up_at(gp)
@@ -114,7 +118,13 @@ func spawn_chest(p: Vector3, gold: bool) -> void:
 	light.position = Vector3(0, 0.8, 0)
 	root.add_child(light)
 	add_child(root)
-	chests.append({node = root, lid = lid, beam = beam, light = light, gold = gold, open = -1.0, hp = 3.0, t = 0.0})
+	# Komt aanvliegen: uit de lucht (of in de ruimte: vanaf het moederschip) met een vuurstaart
+	var land := gp
+	root.position = gp + u * DROP_H * s
+	beam.visible = false
+	chests.append({node = root, lid = lid, beam = beam, light = light, gold = gold, open = -1.0, hp = 3.0, t = 0.0,
+		drop = DROP_T, land = land, up = u})
+	game.play_at("launch", gp, 0.6, -2.0)
 	if gold:
 		game.hud.add_feed("The boss dropped a GOLDEN CHEST!")
 	else:
@@ -148,7 +158,7 @@ func _chest_spawner(dt: float) -> void:
 ## Projectiel-veegtest tegen dichte kisten.
 func hit_segment(a: Vector3, b: Vector3, r: float) -> bool:
 	for c: Dictionary in chests:
-		if float(c.open) >= 0.0:
+		if float(c.open) >= 0.0 or float(c.drop) > 0.0:
 			continue
 		var cp: Vector3 = (c.node as Node3D).position + game.up_at((c.node as Node3D).position) * 0.5 * s
 		var q := Geometry3D.get_closest_point_to_segment(cp, a, b)
@@ -163,7 +173,7 @@ func hit_segment(a: Vector3, b: Vector3, r: float) -> bool:
 
 func blast(p: Vector3, r: float) -> void:
 	for c: Dictionary in chests:
-		if float(c.open) < 0.0 and (c.node as Node3D).position.distance_to(p) < r + 0.5 * s:
+		if float(c.open) < 0.0 and float(c.drop) <= 0.0 and (c.node as Node3D).position.distance_to(p) < r + 0.5 * s:
 			_open(c)
 
 
@@ -207,6 +217,10 @@ func _update_chests(dt: float) -> void:
 	for c: Dictionary in chests:
 		var node := c.node as Node3D
 		c.t = float(c.t) + dt
+		if float(c.drop) > 0.0:
+			_drop_step(c, dt)
+			keep.append(c)
+			continue
 		if float(c.open) < 0.0:
 			# Deksel wiebelt af en toe: er zit iets in!
 			var wig := maxf(0.0, sin(float(c.t) * 2.2) - 0.8) * 2.0
@@ -231,6 +245,37 @@ func _update_chests(dt: float) -> void:
 					continue
 		keep.append(c)
 	chests = keep
+
+
+## Kist valt naar beneden (versnellend), met vlammen en rook erachter; bij de landing een klap.
+func _drop_step(c: Dictionary, dt: float) -> void:
+	var node := c.node as Node3D
+	var u: Vector3 = c.up
+	c.drop = float(c.drop) - dt
+	var k := 1.0 - clampf(float(c.drop) / DROP_T, 0.0, 1.0)
+	node.position = (c.land as Vector3) + u * DROP_H * s * (1.0 - k) * (1.0 - k)
+	(c.light as OmniLight3D).light_energy = 3.0
+	(c.light as OmniLight3D).omni_range = 6.0
+	var gold: bool = c.gold
+	for i in 2:
+		var hot := rng.randf() < 0.6
+		game.debris.append({p = node.position + u * rng.randf_range(0.0, 0.6) * s,
+			v = (u * rng.randf_range(2.0, 5.0) + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))) * s,
+			t = 0.5, life = 0.5, col = (Color(1.0, 0.6, 0.2) if not gold else Color(1.0, 0.4, 1.0)) if hot else Color(0.35, 0.35, 0.4),
+			sz = 0.2 * s, g = 0.0})
+	if float(c.drop) <= 0.0:
+		node.position = c.land
+		(c.beam as Node3D).visible = true
+		(c.light as OmniLight3D).omni_range = 2.5
+		var p: Vector3 = c.land
+		game.add_fx(p + u * 0.3 * s, 0.2 * s, 4.0 * s, 0.45, Color(1.0, 0.75, 0.35, 0.8) if not gold else Color(1.0, 0.45, 1.0, 0.8))
+		game.add_fx(p + u * 0.2 * s, 0.1 * s, 2.2 * s, 0.25, Color(1.0, 1.0, 0.85, 1.0))
+		for i in 14:
+			var a := rng.randf() * TAU
+			var side := u.cross(Vector3.RIGHT if absf(u.x) < 0.9 else Vector3.FORWARD).normalized().rotated(u, a)
+			game.debris.append({p = p + u * 0.2 * s, v = (side * rng.randf_range(3.0, 7.0) + u * rng.randf_range(0.5, 2.5)) * s,
+				t = 0.7, life = 0.7, col = Color(0.5, 0.48, 0.45), sz = 0.18 * s, g = 6.0})
+		game.play_at("boom", p, 1.4, -4.0)
 
 
 # ------------------------------------------------------------------ munten

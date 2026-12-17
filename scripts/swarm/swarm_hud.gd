@@ -16,6 +16,7 @@ var cards: Array[PanelContainer] = []
 var _choices: Array = []
 var _sel := 0
 var _hold := 0.0
+var _thr_armed := false
 var _roll_latch := false
 var _pitch_latch := false
 var _boost := 0.0
@@ -409,7 +410,7 @@ func _build_choices() -> void:
 		pc.add_child(cvb)
 		row.add_child(pc)
 		cards.append(pc)
-	var hint := UI.label("Pick with 1 / 2 / 3, click, or roll stick ← → and hold the pitch stick forward", 16, UI.DIM)
+	var hint := UI.label("Roll ← → to select, then hold the throttle (or pitch) stick forward to choose  ·  or 1 / 2 / 3 / click", 16, UI.DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(hint)
 
@@ -418,6 +419,9 @@ func show_choices(ch: Array) -> void:
 	_choices = ch
 	_sel = 0
 	_hold = 0.0
+	# Eerst de sticks loslaten: zo kies je niet per ongeluk terwijl je nog aan het vliegen was
+	_pitch_latch = true
+	_thr_armed = false
 	_roll_latch = true
 	_pitch_latch = true
 	for i in 3:
@@ -478,6 +482,10 @@ func _choice_input(delta: float) -> void:
 	var st := Calibration.get_sticks(delta)
 	var roll: float = st.get("roll", 0.0)
 	var pitch: float = st.get("pitch", 0.0)
+	var thr: float = st.get("throttle", 0.0)
+	# Gas naar voren kiest ook, maar pas nadat hij eerst onder de helft was (een zender veert niet terug)
+	if thr < 0.55:
+		_thr_armed = true
 	if absf(roll) > 0.6:
 		if not _roll_latch:
 			_sel = (_sel + (1 if roll > 0.0 else -1) + 3) % 3
@@ -488,7 +496,7 @@ func _choice_input(delta: float) -> void:
 		_roll_latch = false
 	if absf(pitch) < 0.3:
 		_pitch_latch = false
-	if (pitch < -0.7 or pitch > 0.7) and not _pitch_latch:
+	if ((pitch < -0.7 or pitch > 0.7) and not _pitch_latch) or (_thr_armed and thr > 0.85):
 		_hold += delta
 		if _hold > 0.6:
 			_pick(_sel)

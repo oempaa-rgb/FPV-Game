@@ -185,7 +185,7 @@ func _space_point(k: String) -> Vector3:
 
 func spawn_space(k: String, p: Vector3) -> SwarmEnemy:
 	var e := SpaceEnemy.new()
-	var hpm := (1.0 + 0.3 * (wave - 1)) * float(DIFF[diff][3])
+	var hpm := (1.0 + hp_per_wave * (wave - 1)) * float(DIFF[diff][3])
 	e.setup_space(k, s, hpm, float(DIFF[diff][1]), float(DIFF[diff][2]))
 	e.position = p if k != "turret" else ground_point(p)
 	e._fwd = (dpos - p).normalized()
@@ -221,3 +221,8 @@ func _spawn_boss() -> void:
 	boss.max_hp = boss.hp
 	hud.show_message("⚠  %s APPROACHING  ⚠" % boss.display_name(), Color(1.0, 0.3, 0.2), 3.0)
 	Sound.play("boss")
+
+
+## In de ruimte vallen bommen nergens heen: hier krijg je de magneetklem.
+func excluded_weapons() -> Array:
+	return ["bombs"]

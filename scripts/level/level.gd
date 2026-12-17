@@ -140,6 +140,7 @@ func build(d: Dictionary) -> void:
 	# Startgebied + achterwand
 	_room(3.0 * s, -start_len, base_width, base_height)
 	_box(Vector3(0, base_height * 0.5, 3.1 * s), Vector3(base_width, base_height, 0.2 * s), theme.wall)
+	_seal_end(3.1 * s, base_width, base_height)
 	_box(Vector3(0, 0.02 * s, -1.0 * s), Vector3(1.2 * s, 0.04 * s, 1.2 * s), theme.obstacle)
 	_neon_frame_flat(Vector3(0, 0.045 * s, -1.0 * s), 1.2 * s, ORANGE)
 	spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.15 * s, -1.0 * s))
@@ -152,7 +153,14 @@ func build(d: Dictionary) -> void:
 	_path_add(pose.origin)
 	_seg_map.append([3.0 * s, -start_len, Transform3D.IDENTITY])
 
-	sick = SickObstacles.new(self)
+	sick = ThemeObstacles.new(self)
+	var all_sick0: bool = d.get("all_sick", false)
+	# Races met een thema: obstakels die bij de baan passen (en thema-uiterlijk), behalve Fever Dream
+	var theme_pool: Array[String] = []
+	if dress != null and not all_sick0:
+		sick.skin = dress.style
+		theme_pool = ThemeObstacles.pool(dress.style)
+	var theme_queue: Array[String] = []
 	if is_jungle:
 		jungle = JungleObstacles.new(self)
 	var sick_queue: Array[String] = SickObstacles.KINDS.duplicate()
@@ -160,7 +168,7 @@ func build(d: Dictionary) -> void:
 	var focus: Array = d.get("focus", [])
 	_shuffle(sick_queue)
 	var all_sick: bool = d.get("all_sick", false)
-	var sick_chance: float = d.get("sick_chance", 0.6)
+	var sick_chance: float = d.get("sick_chance", 0.72 if not theme_pool.is_empty() else 0.6)
 	var main_kinds := ["window", "window", "bar", "pillars", "table", "tunnel", "spinner",
 		"race_gate", "slalom", "slalom", "split_s", "ladder", "pole", "glass"]
 	var size_steps := [0.8, 1.0, 1.0, 1.25, 1.5]
@@ -174,7 +182,7 @@ func build(d: Dictionary) -> void:
 		var w: float = base_width * (1.0 if i == 0 else size_steps[rng.randi_range(0, size_steps.size() - 1)])
 		var h: float = base_height * (1.0 if i == 0 else height_steps[rng.randi_range(0, height_steps.size() - 1)])
 		# Soms een hoge schacht met een raam-ladder (Split-S naar beneden, raam voor raam).
-		var ladder_seg := not is_jungle and not all_sick and i > 1 and i < segments - 1 and rng.randf() < 0.13
+		var ladder_seg: bool = not is_jungle and not all_sick and d.get("ladders", true) and i > 1 and i < segments - 1 and rng.randf() < 0.13
 		if ladder_seg:
 			h = base_height * rng.randf_range(2.2, 3.0)
 			w = maxf(w, base_width)
@@ -190,6 +198,10 @@ func build(d: Dictionary) -> void:
 			yaw_total += turn
 		var piece := _piece_begin()
 		_room(z, z - seg_len, w, h)
+		# Naad met het vorige segment dichtmaken als het formaat verandert (anders kan je
+		# naast de smallere gang naar buiten vliegen).
+		if not is_equal_approx(w, prev_w) or not is_equal_approx(h, prev_h):
+			_transition(z, prev_w, prev_h, w, h)
 		width = w
 		height = h
 		_add_checkpoint(z, i + 1)
@@ -220,6 +232,13 @@ func build(d: Dictionary) -> void:
 				sick_queue = SickObstacles.KINDS.duplicate()
 				_shuffle(sick_queue)
 			var sk: String = sick_queue.pop_back()
+			if not theme_pool.is_empty():
+				if theme_queue.is_empty():
+					theme_queue = theme_pool.duplicate()
+					_shuffle(theme_queue)
+				sk = theme_queue.pop_back()
+				if sk == last_kind and not theme_queue.is_empty():
+					sk = theme_queue.pop_back()
 			if all_sick and d.has("sick_order"):
 				sk = SickObstacles.KINDS[(i - 1) % SickObstacles.KINDS.size()]
 			sick.build(sk, z - seg_len * 0.55)
@@ -588,7 +607,11 @@ func _room(z0: float, z1: float, w: float, h: float) -> void:
 			_box(Vector3(side * (w * 0.5 - 0.25 * s), 0.003 * s, mid), Vector3(0.05 * s, 0.006 * s, length),
 				Color(0.55, 0.55, 0.6), false)
 	# Muren
+	var open := dress != null and dress.open_walls()
 	for side in [-1.0, 1.0]:
+		if open:
+			_invisible_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 0.5, mid), Vector3(0.2 * s, h, length))
+			continue
 		_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 0.5, mid), Vector3(0.2 * s, h, length), theme.wall)
 		# Neonstrip onderlangs de muur: links blauw, rechts oranje.
 		_neon_box(Vector3(side * (w * 0.5 - 0.01 * s), 0.12 * s, mid), Vector3(0.03 * s, 0.03 * s, length),
@@ -601,7 +624,7 @@ func _room(z0: float, z1: float, w: float, h: float) -> void:
 		for side in [-1.0, 1.0]:
 			_invisible_box(Vector3(side * (w * 0.5 + 0.1 * s), h * 2.0, mid), Vector3(0.2 * s, h * 2.0, length))
 		_invisible_box(Vector3(0, h * 3.0, mid), Vector3(w, 0.2 * s, length))
-	if dress != null and not _plain:
+	if dress != null and (not _plain or open):
 		dress.dress(z0, z1, w, h)
 	if not nd:
 		return
@@ -635,6 +658,20 @@ func _transition(z: float, w1: float, h1: float, w2: float, h2: float) -> void:
 		for side in [-1.0, 1.0]:
 			_box(Vector3(side * (wmin + wmax) * 0.25, hmax * 0.5, z), Vector3((wmax - wmin) * 0.5 + 0.2 * s, hmax, t), theme.wall)
 			_neon_box(Vector3(side * wmin * 0.5, hmax * 0.5, z), Vector3(0.04 * s, hmax, t * 1.2), accent, 1.2, false)
+	if not indoor:
+		# Buiten: de naad tussen twee segmenten ook boven de muren dichtmaken (tot het dak op 3x de
+		# hoogte), anders kan je via de bredere/hogere kant om de muur heen naar buiten.
+		var hm := maxf(h1, h2)
+		var wmin2 := minf(w1, w2)
+		var wmax2 := maxf(w1, w2)
+		for side in [-1.0, 1.0]:
+			var x0 := wmin2 * 0.5
+			var x1 := wmax2 * 0.5 + 0.6 * s
+			_invisible_box(Vector3(side * (x0 + x1) * 0.5, hm * 1.6, z), Vector3(x1 - x0 + 0.2 * s, hm * 3.4, 0.4 * s))
+		if not is_equal_approx(h1, h2):
+			var y0 := minf(h1, h2) * 3.0 - 0.2 * s
+			var y1 := hm * 3.0 + 0.2 * s
+			_invisible_box(Vector3(0, (y0 + y1) * 0.5, z), Vector3(wmax2 + 0.6 * s, y1 - y0, 0.4 * s))
 	if indoor and not is_equal_approx(h1, h2):
 		var hmin := minf(h1, h2)
 		var hmax2 := maxf(h1, h2)
@@ -1109,7 +1146,7 @@ func _outdoor_scenery() -> void:
 		dist += deco.randf_range(0.5, 1.0) * base_width * 1.6
 	var mid := (lo + hi) * 0.5
 	_box(Vector3(mid.x, -0.3 * s, mid.z), Vector3(hi.x - lo.x + base_width * 40.0, 0.2 * s, hi.z - lo.z + base_width * 40.0),
-		theme.floor_b.darkened(0.3), false)
+		Color("3a5a2a") if dress != null and dress.style == "skatepark" else theme.floor_b.darkened(0.3), false)
 
 
 func _add_checkpoint(z: float, index: int) -> void:
@@ -1152,6 +1189,15 @@ func _add_finish(z: float) -> void:
 		if body is Drone:
 			finished.emit())
 	_box(Vector3(0, height * 0.5, z - 5.5 * s), Vector3(width, height, 0.2 * s), theme.wall)
+	_seal_end(z - 5.5 * s, width, height)
+
+
+## Buiten (geen plafond): een onzichtbare wand boven een eindmuur tot aan het onzichtbare dak,
+## anders vlieg je er zo overheen en uit de baan.
+func _seal_end(z: float, w: float, h: float) -> void:
+	if indoor:
+		return
+	_invisible_box(Vector3(0, h * 2.0 + 0.2 * s, z), Vector3(w + 0.6 * s, h * 2.4, 0.4 * s))
 
 
 # ------------------------------------------------------------------ obstakels

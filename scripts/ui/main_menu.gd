@@ -136,17 +136,93 @@ func _ready() -> void:
 	sv.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	sv.offset_left = -170
 	sv.offset_right = 170
-	sv.offset_top = -196
-	sv.offset_bottom = -62
+	sv.offset_top = -330
+	sv.offset_bottom = -196
 	add_child(sv)
 
+	# ---------- Midden onder: rates per as (zoals de rates-tabel in Betaflight) ----------
+	add_child(_rates_panel())
+
 	# ---------- Onder: besturing ----------
-	var hint := UI.label("Keyboard: W/S throttle · A/D yaw · arrows pitch/roll · R reset · Backspace restart · F2 pixels · [ ] camera angle · Esc menu", 14, UI.DIM, 4)
+	var hint := UI.label("Keyboard: W/S throttle · A/D yaw · arrows pitch/roll · R flip upright · R R restart · F2 pixels · [ ] camera · Esc pause", 14, UI.DIM, 4)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hint.offset_top = -30
 	hint.offset_bottom = -8
 	add_child(hint)
+
+
+## Kleine rates-tabel: per as center, max rate en expo, met een resetknop.
+func _rates_panel() -> Control:
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.035, 0.05, 0.82)
+	sb.border_color = Color(UI.BLUE, 0.5)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(8)
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	pc.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pc.offset_left = -158
+	pc.offset_right = 158
+	pc.offset_bottom = -36
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	pc.add_child(vb)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 3)
+	vb.add_child(grid)
+	for t: String in ["RATES", "Center", "Max °/s", "Expo"]:
+		var l := UI.label(t, 12, UI.DIM)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		grid.add_child(l)
+	var spins: Array = []
+	var cols := {"roll": Color("e8475a"), "pitch": Color("5bd17a"), "yaw": Color("4a7fe0")}
+	for axis: String in GameState.AXES:
+		var tag := Label.new()
+		tag.text = axis.capitalize()
+		tag.add_theme_font_size_override("font_size", 13)
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tag.custom_minimum_size = Vector2(58, 0)
+		var tsb := StyleBoxFlat.new()
+		tsb.bg_color = cols[axis]
+		tsb.set_corner_radius_all(4)
+		tag.add_theme_stylebox_override("normal", tsb)
+		grid.add_child(tag)
+		for key: String in ["center", "max", "expo"]:
+			var sp := SpinBox.new()
+			sp.custom_minimum_size = Vector2(74, 0)
+			sp.add_theme_font_size_override("font_size", 13)
+			sp.get_line_edit().add_theme_font_size_override("font_size", 13)
+			if key == "expo":
+				sp.min_value = 0.0
+				sp.max_value = 1.0
+				sp.step = 0.01
+			else:
+				sp.min_value = 50.0
+				sp.max_value = 1800.0
+				sp.step = 10.0
+			sp.value = float(GameState.rate_for(axis)[key])
+			sp.value_changed.connect(func(v: float) -> void:
+				GameState.set_rate(axis, key, v)
+				GameState.save_game())
+			grid.add_child(sp)
+			spins.append([sp, axis, key])
+	var reset := UI.button("↺  RESET RATES", func() -> void:
+		GameState.reset_rates()
+		GameState.save_game()
+		for e: Array in spins:
+			(e[0] as SpinBox).set_value_no_signal(float(GameState.rate_for(e[1])[e[2]]))
+		Sound.play("click"), 13)
+	reset.tooltip_text = "Back to the default rates (center %d, max %d, expo %.2f)" % [
+		int(GameState.DEFAULT_RATES.center), int(GameState.DEFAULT_RATES.max), GameState.DEFAULT_RATES.expo]
+	vb.add_child(reset)
+	return pc
 
 
 ## Eerste open level waarvan het doel nog niet gehaald is (anders het eerste level).

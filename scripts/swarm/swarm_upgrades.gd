@@ -16,6 +16,9 @@ const WEAPONS := {
 	"bombs": {name = "Bombs", color = Color(1.0, 0.45, 0.15), cap = 5,
 		info = "Drops a bomb every few seconds. Great against anything on the ground.",
 		lv = ["", "more frequent bombs", "bigger explosion", "+60% damage", "2 bombs at once"]},
+	"tractor": {name = "Magnet Clamp", color = Color(0.35, 0.75, 1.0), cap = 5,
+		info = "Grabs the 2 enemies closest to your crosshair and smashes them together. Boom!",
+		lv = ["", "more often", "bigger explosion", "+60% damage", "2 pairs at once"]},
 	"missiles": {name = "Missiles", color = Color(1.0, 0.3, 0.3), cap = 5,
 		info = "Homing missiles that pick their own target, even behind you.",
 		lv = ["", "+1 missile", "+50% damage", "more often", "+2 missiles"]},
@@ -25,6 +28,9 @@ const WEAPONS := {
 	"tesla": {name = "Tesla Coil", color = Color(0.65, 0.55, 1.0), cap = 5,
 		info = "Lightning jumps to the nearest enemy and from there to the next.",
 		lv = ["", "+2 jumps", "+50% damage", "more often", "+3 jumps, longer reach"]},
+	"overload": {name = "Overload", color = Color(1.0, 0.8, 0.25), cap = 5,
+		info = "Every 10 seconds a HUGE discharge around your drone. Clears the swarm when it gets too much.",
+		lv = ["", "every 8 seconds", "much bigger", "+60% damage", "every 6 s, gigantic and stronger"]},
 	"nova": {name = "Shockwave", color = Color(1.0, 0.5, 0.9), cap = 5,
 		info = "A shockwave around your drone that pushes everything away.",
 		lv = ["", "bigger", "+50% damage", "more often", "much bigger and stronger"]},
@@ -55,6 +61,9 @@ static func stats(id: String, lv: int) -> Dictionary:
 		"bombs":
 			return {interval = 2.6 * (0.7 if lv >= 2 else 1.0), radius = 3.5 * (1.45 if lv >= 3 else 1.0),
 				dmg = 10.0 * (1.6 if lv >= 4 else 1.0), count = 2 if lv >= 5 else 1}
+		"tractor":
+			return {interval = 3.4 * (0.7 if lv >= 2 else 1.0), radius = 3.0 * (1.4 if lv >= 3 else 1.0),
+				dmg = 16.0 * (1.6 if lv >= 4 else 1.0), pairs = 2 if lv >= 5 else 1, cone = 22.0, reach = 60.0, pull = 18.0}
 		"missiles":
 			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 7.0 * (1.5 if lv >= 3 else 1.0),
 				interval = 3.2 * (0.7 if lv >= 4 else 1.0), radius = 1.8, speed = 22.0}
@@ -62,18 +71,25 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), radius = 1.5 * (1.4 if lv >= 3 else 1.0),
 				dmg = 3.0 * (1.6 if lv >= 4 else 1.0), spin = 4.5 * (1.4 if lv >= 5 else 1.0)}
 		"tesla":
-			return {jumps = 2 + (2 if lv >= 2 else 0) + (3 if lv >= 5 else 0), dmg = 6.0 * (1.5 if lv >= 3 else 1.0),
-				interval = 1.9 * (0.7 if lv >= 4 else 1.0), reach = 15.0 * (1.3 if lv >= 5 else 1.0), hop = 7.0}
+			return {jumps = 2 + (2 if lv >= 2 else 0) + (3 if lv >= 5 else 0), dmg = 9.0 * (1.5 if lv >= 3 else 1.0),
+				interval = 1.7 * (0.7 if lv >= 4 else 1.0), reach = 15.0 * (1.3 if lv >= 5 else 1.0), hop = 7.0}
+		"overload":
+			return {interval = 10.0 * (0.8 if lv >= 2 else 1.0) * (0.75 if lv >= 5 else 1.0),
+				radius = 13.0 * (1.35 if lv >= 3 else 1.0) * (1.3 if lv >= 5 else 1.0),
+				dmg = 28.0 * (1.6 if lv >= 4 else 1.0) * (1.4 if lv >= 5 else 1.0)}
 		"nova":
-			return {radius = 5.5 * (1.3 if lv >= 2 else 1.0) * (1.4 if lv >= 5 else 1.0),
-				dmg = 6.0 * (1.5 if lv >= 3 else 1.0) * (1.5 if lv >= 5 else 1.0), interval = 4.5 * (0.7 if lv >= 4 else 1.0)}
+			return {radius = 7.0 * (1.3 if lv >= 2 else 1.0) * (1.4 if lv >= 5 else 1.0),
+				dmg = 10.0 * (1.5 if lv >= 3 else 1.0) * (1.5 if lv >= 5 else 1.0), interval = 4.5 * (0.7 if lv >= 4 else 1.0)}
 	return {}
 
 
 ## Drie keuzes voor een level-up.
-static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator) -> Array:
+## exclude: wapens die in deze spelvorm niet passen (bommen in de ruimte, de magneet op de grond).
+static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator, exclude: Array = []) -> Array:
 	var pool: Array = []
 	for id: String in WEAPONS:
+		if id in exclude:
+			continue
 		var lv: int = weapons.get(id, 0)
 		if lv == 0 and weapons.size() >= MAX_WEAPONS:
 			continue

@@ -221,7 +221,7 @@ func _rate(grid: GridContainer, title: String, key: String, mn: float, mx: float
 	l.custom_minimum_size.x = 220
 	var s := _slider(mn, mx, st, v)
 	s.value_changed.connect(func(nv: float) -> void:
-		GameState.rates[key] = nv
+		GameState.set_all_rates(key, nv)
 		l.text = fmt % [title, nv if st < 1.0 else int(nv)]
 		GameState.save_game())
 	grid.add_child(l)

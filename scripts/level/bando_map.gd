@@ -429,8 +429,14 @@ func _chimneys() -> void:
 		var skip: Array = []
 		if k == 0:
 			skip = [3, 4, 5, 6]  # opening richting +Z (hoek 90°)
+		elif k == 4:
+			skip = [12, 13, 14]  # uitgebroken gat aan de achterkant (-Z)
+		elif k == 7:
+			skip = [0, 1]  # gat aan de zijkant (+X)
 		tube(L, v(cx, h / rings * (k + 0.5), cz), Vector3.ZERO, 3.2 - k * 0.08, h / rings, 18, 0.5, col, skip)
 	gapr("Chimney Entry", 250, v(cx, 2.4, cz + 3.0), v(3.5, 4.0, 1.5), Vector3.ZERO)
+	gapr("Chimney Window", 600, v(cx, h / rings * 4.5, cz - 3.0), v(3.0, 4.0, 1.5), Vector3.ZERO, true)
+	gapr("Chimney Escape", 600, v(cx + 3.0, h / rings * 7.5, cz), v(3.0, 4.0, 1.5), v(0, 90, 0), true)
 	gapr("Chimney Sweep", 1500, v(cx, h + 0.5, cz), v(4.0, 4.0, 1.0), v(90, 0, 0), false, true)
 	letters(L, v(cx, h - 6.0, cz + 2.9), "SMOKE", 0.45, ORANGE, Vector3.ZERO, [3])
 	_chimney_top(v(cx, h, cz), 2.6)
@@ -440,9 +446,20 @@ func _chimneys() -> void:
 		var z: float = data[1]
 		var hh: float = data[2]
 		var r: float = data[3]
-		part(L, "cyl", v(x, hh * 0.5, z), v(r * 2, hh, 0), white)
-		for k in 3:
-			part(L, "cyl", v(x, hh - 2 - k * 4, z), v(r * 2 + 0.1, 1.6, 0), mat(Color(0.65, 0.1, 0.08)), Vector3.ZERO, false)
+		# Hol, met uitgebroken gaten: onderin naar binnen, halverwege eruit, en bovenin weer een gat
+		var nr := 8
+		for k in nr:
+			var skip: Array = []
+			if k == 0:
+				skip = [4, 5, 6]
+			elif k == 3:
+				skip = [11, 12, 13]
+			elif k == 6:
+				skip = [0, 1, 15]
+			var cm: Material = white if k < nr - 3 or k % 2 == 0 else mat(Color(0.65, 0.1, 0.08))
+			tube(L, v(x, hh / nr * (k + 0.5), z), Vector3.ZERO, r, hh / nr, 16, 0.4, cm, skip)
+		gapr("Chimney Hole", 450, v(x, hh / nr * 3.5, z - r), v(2.4, 3.0, 1.2), Vector3.ZERO, true)
+		gapr("Chimney Sweep", 900, v(x, hh + 0.5, z), v(r * 1.6, r * 1.6, 1.0), v(90, 0, 0), true, true)
 		# Ladder
 		for k in int(hh / 1.2):
 			bx(L, v(x, 1 + k * 1.2, z + r + 0.15), v(0.6, 0.06, 0.06), mat(STEEL), Vector3.ZERO, false)
@@ -477,7 +494,9 @@ func _cooling_tower() -> void:
 		var y := 4.0 + (h - 4.0) / bands * (k + 0.5)
 		var t := (y - h * 0.7) / (h * 0.55)
 		var r := 9.0 * sqrt(1.0 + t * t)
-		tube(L, v(cx, y, cz), Vector3.ZERO, r, (h - 4.0) / bands + 0.1, 26, 0.6, m if k % 3 else m2)
+		# Kapotte stukken: gaten in de wand waar je door naar binnen en naar buiten kan
+		var skip: Array = {1: [5, 6, 7], 3: [18, 19, 20, 21], 5: [10, 11], 6: [0, 1, 2, 25], 8: [14, 15, 16], 9: [6, 7, 8, 9, 22, 23]}.get(k, [])
+		tube(L, v(cx, y, cz), Vector3.ZERO, r, (h - 4.0) / bands + 0.1, 26, 0.6, m if k % 3 else m2, skip)
 	# Poten onderin (open: je kunt eronder in)
 	for k in 12:
 		var a := TAU * k / 12.0
@@ -485,6 +504,13 @@ func _cooling_tower() -> void:
 		var rb := 9.0 * sqrt(1.0 + tb * tb)
 		bx(L, v(cx + cos(a) * rb, 2.0, cz + sin(a) * rb), v(0.6, 4.0, 0.6), mat(CONCRETE_D), v(0, 0, 0))
 	gapr("Cooling Tower", 1200, v(cx, h + 0.5, cz), v(13.0, 13.0, 1.0), v(90, 0, 0), true, true)
+	gapr("Tower Breach", 500, v(cx, 4.0 + (h - 4.0) / bands * 3.5, cz), v(5.0, 3.5, 5.0), Vector3.ZERO, true)
+	# Brokstukken van de gaten op de grond
+	for k in 14:
+		var a := rng.randf() * TAU
+		var rr := rng.randf_range(10.0, 16.0)
+		bx(L, v(cx + cos(a) * rr, 0.5, cz + sin(a) * rr), v(rng.randf_range(1.0, 2.6), rng.randf_range(0.4, 1.0), rng.randf_range(0.8, 2.0)),
+			m2, v(rng.randf_range(0, 30), rng.randf_range(0, 360), rng.randf_range(0, 30)))
 	particles(v(cx, h + 3, cz), v(7, 1, 7), 120, 7.0, v(0.3, 0.8, 0), Vector2(0.5, 1.5),
 		[Color(0.2, 0.2, 0.25), Color(0.16, 0.16, 0.2)], 1.4, 20.0)
 	letters(L, v(cx, 20, cz + 9.9), "NO ENTRY", 0.5, RED, Vector3.ZERO, [1, 5])
@@ -622,22 +648,30 @@ func _plane() -> void:
 		bx(L, v(6 + 2.58, 3.8, -61.5 - k * 1.4), v(0.05, 0.5, 0.6), neon(YELLOW, 1.5), Vector3.ZERO, false)  # raampjes
 	bx(L, v(6 + 2.6, 2.9, -68), v(0.05, 0.25, 16), stripe, Vector3.ZERO, false)
 	gapr("Fuselage Run", 900, v(6, 3.0, -68), v(3.4, 3.4, 15.0), Vector3.ZERO, true)
-	# Losse cockpit-neus
-	part(L, "sphere", v(-2, 2.4, -58), v(5.0, 5.0, 0), white, v(0, 0, 70))
-	bx(L, v(-2.0, 3.6, -56.6), v(1.8, 0.6, 0.1), glass(Color(0.3, 0.5, 0.7), 0.6), v(-20, 30, 0), false)
+	# Losse cockpit-neus: hol, open aan de breuk, met een kapot cockpitraam om uit te vliegen
+	var nose := sub(L, v(-2, 2.4, -58), v(0, 40, 0))
+	tube(nose, Vector3.ZERO, v(90, 0, 0), 2.3, 3.0, 14, 0.3, white)
+	tube(nose, v(0, -0.2, -2.6), v(90, 0, 0), 1.7, 2.2, 12, 0.3, white, [3, 4])
+	bx(nose, v(0, 1.4, -2.4), v(1.8, 0.5, 0.1), glass(Color(0.3, 0.5, 0.7), 0.6), v(-30, 0, 0), false)
+	gapr("Cockpit", 500, v(-2, 2.4, -58), v(3.0, 3.0, 3.0), v(0, 40, 0), true)
 	# Achterste romp, schuin gedraaid, met staart
 	var rear := sub(L, v(9, 3.4, -91), v(0, 14, 4))
 	tube(rear, Vector3.ZERO, v(90, 0, 0), 2.6, 14.0, 16, 0.3, white)
-	part(rear, "cone", v(0, 0, -9.5), v(5.0, 5.0, 0), white, v(-90, 0, 0))
+	# Staartkegel: smaller, maar open, zodat je er achterin ook weer uit kan
+	tube(rear, v(0, 0.2, -8.5), v(90, 0, 0), 1.9, 3.0, 14, 0.3, white)
+	tube(rear, v(0, 0.5, -11.0), v(90, 0, 0), 1.4, 2.2, 12, 0.3, white)
 	part(rear, "box", v(0, 5.0, -9.0), v(0.4, 6.0, 4.0), white, v(-15, 0, 0))
 	part(rear, "box", v(0, 6.2, -9.5), v(0.45, 2.0, 2.4), neon(RED, 1.5), v(-15, 0, 0), false)
 	gapr("Tail Section", 600, v(9, 3.4, -91), v(3.4, 3.4, 12.0), v(0, 14, 0), true)
+	gapr("Tail Cone", 700, rear.position / s + rear.basis * v(0, 0.5, -11.5), v(2.0, 2.0, 1.5), v(0, 14, 0), true)
 	# Vleugels: één in de grond geboord, één afgebroken
 	bx(L, v(14, 1.6, -70), v(16, 0.5, 4.5), white, v(0, 8, -12))
 	bx(L, v(-6, 0.4, -78), v(13, 0.5, 4.0), white, v(4, -25, 6))
 	# Motoren, één brandt
-	part(L, "cyl", v(16, 1.2, -66), v(2.2, 3.5, 0), mat(Color(0.4, 0.4, 0.44)), v(90, 0, 0))
-	part(L, "cyl", v(-9, 1.1, -82), v(2.2, 3.5, 0), mat(Color(0.25, 0.25, 0.28)), v(80, 30, 0))
+	# Motoren: holle mantels (de schoepen zijn eruit), dus je kan erdoor
+	tube(L, v(16, 1.3, -66), v(90, 0, 0), 1.1, 3.5, 12, 0.2, mat(Color(0.4, 0.4, 0.44)))
+	tube(L, v(-9, 1.2, -82), v(80, 30, 0), 1.1, 3.5, 12, 0.2, mat(Color(0.25, 0.25, 0.28)))
+	gapr("Engine Thread", 800, v(16, 1.3, -66), v(1.4, 1.4, 3.0), Vector3.ZERO, true)
 	fire(v(-9, 1.5, -82), 1.6)
 	# Brokstukken en koffers
 	for k in 20:

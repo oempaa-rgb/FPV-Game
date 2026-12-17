@@ -214,7 +214,7 @@ func _rates_row() -> Control:
 			sb.step = 10.0
 		sb.value = GameState.rates[key]
 		sb.value_changed.connect(func(v: float) -> void:
-			GameState.rates[key] = v
+			GameState.set_all_rates(key, v)
 			GameState.save_game())
 		row.add_child(sb)
 	box.add_child(row)

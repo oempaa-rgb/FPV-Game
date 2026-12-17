@@ -82,6 +82,14 @@ func speed() -> float:
 
 
 ## Zet de drone terug (bijv. naar een checkpoint). Moet opnieuw armen.
+## R (1x): rechtzetten waar je bent, zoals turtle mode, met een klein sprongetje omhoog.
+func flip_upright() -> void:
+	input_enabled = true
+	recovering = RECOVERY_TIME * 1.6
+	linear_velocity += ref_up * 1.8 * sqrt(build.size_m() / 0.085)
+	recovered.emit("turtle")
+
+
 func reset_to(t: Transform3D) -> void:
 	_pending_reset = t
 	motor_output = 0.0
@@ -172,13 +180,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		state.angular_velocity = state.angular_velocity.lerp(level_w, 1.0 - exp(-dt * 25.0))
 	# --- Rate mode: sticks -> gewenste draaisnelheid ---
 	elif armed:
-		var r: Dictionary = GameState.rates
-		var c: float = r["center"]
-		var m: float = r["max"]
-		var e: float = r["expo"]
-		var pitch_rate := deg_to_rad(DroneBuild.actual_rate(sticks["pitch"], c, m, e))
-		var yaw_rate := deg_to_rad(DroneBuild.actual_rate(sticks["yaw"], c, m, e))
-		var roll_rate := deg_to_rad(DroneBuild.actual_rate(sticks["roll"], c, m, e))
+		var rp: Dictionary = GameState.rate_for("pitch")
+		var ry: Dictionary = GameState.rate_for("yaw")
+		var rr: Dictionary = GameState.rate_for("roll")
+		var pitch_rate := deg_to_rad(DroneBuild.actual_rate(sticks["pitch"], rp["center"], rp["max"], rp["expo"]))
+		var yaw_rate := deg_to_rad(DroneBuild.actual_rate(sticks["yaw"], ry["center"], ry["max"], ry["expo"]))
+		var roll_rate := deg_to_rad(DroneBuild.actual_rate(sticks["roll"], rr["center"], rr["max"], rr["expo"]))
 		# Godot: X = rechts, Y = omhoog, -Z = vooruit.
 		# pitch + = neus omlaag, yaw + = neus naar rechts, roll + = rechts omlaag.
 		var local_w := Vector3(-pitch_rate, -yaw_rate, -roll_rate)
@@ -242,7 +249,7 @@ func _assist(state: PhysicsDirectBodyState3D, dt: float) -> void:
 	# Roll werkt als acro: de stick geeft een draaisnelheid (je rates), de drone blijft gekanteld
 	# staan tot je hem zelf terugdraait. Schuin hangen = zijwaarts glijden.
 	if assist == "yaw":
-		var r: Dictionary = GameState.rates
+		var r: Dictionary = GameState.rate_for("roll")
 		assist_bank = clampf(assist_bank + DroneBuild.actual_rate(roll_in, r["center"], r["max"], r["expo"]) * dt, -assist_bank_max, assist_bank_max)
 	elif assist == "angle":
 		assist_bank = roll_in * assist_max_tilt

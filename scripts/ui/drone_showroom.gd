@@ -98,11 +98,13 @@ func _stick_control(delta: float) -> void:
 	var moving: bool = absf(sticks.roll) + absf(sticks.pitch) + absf(sticks.yaw) > 0.06
 	active = moving or float(sticks.throttle) > 0.08
 	_idle = 0.0 if active else _idle + delta
-	var r: Dictionary = GameState.rates
 	if moving:
-		var pr := deg_to_rad(DroneBuild.actual_rate(sticks.pitch, r.center, r.max, r.expo)) * demo_speed
-		var yr := deg_to_rad(DroneBuild.actual_rate(sticks.yaw, r.center, r.max, r.expo)) * demo_speed
-		var rr := deg_to_rad(DroneBuild.actual_rate(sticks.roll, r.center, r.max, r.expo)) * demo_speed
+		var a := GameState.rate_for("pitch")
+		var b := GameState.rate_for("yaw")
+		var c := GameState.rate_for("roll")
+		var pr := deg_to_rad(DroneBuild.actual_rate(sticks.pitch, a.center, a.max, a.expo)) * demo_speed
+		var yr := deg_to_rad(DroneBuild.actual_rate(sticks.yaw, b.center, b.max, b.expo)) * demo_speed
+		var rr := deg_to_rad(DroneBuild.actual_rate(sticks.roll, c.center, c.max, c.expo)) * demo_speed
 		# Zelfde assen als in de echte drone: pitch + = neus omlaag, roll + = rechts omlaag.
 		holder.rotate_object_local(Vector3.RIGHT, -pr * delta)
 		holder.rotate_object_local(Vector3.UP, -yr * delta)

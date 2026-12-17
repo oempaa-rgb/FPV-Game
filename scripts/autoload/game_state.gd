@@ -13,6 +13,35 @@ var goals_reached: Dictionary = {}  # level id -> true
 const DEFAULT_RATES := {"center": 240.0, "max": 950.0, "expo": 0.4}
 const OLD_DEFAULT_RATES := {"center": 180.0, "max": 670.0, "expo": 0.5}
 var rates: Dictionary = DEFAULT_RATES.duplicate()
+## Per as eigen rates (zoals de rates-tabel in Betaflight). Begint gelijk aan `rates`.
+const AXES := ["roll", "pitch", "yaw"]
+var axis_rates: Dictionary = {}
+
+
+## Rates van één as: {center, max, expo}.
+func rate_for(axis: String) -> Dictionary:
+	if not axis_rates.has(axis):
+		axis_rates[axis] = rates.duplicate()
+	return axis_rates[axis]
+
+
+## Eén waarde van één as aanpassen.
+func set_rate(axis: String, key: String, v: float) -> void:
+	rate_for(axis)[key] = v
+
+
+## Een waarde voor alle assen tegelijk (de oude, gedeelde instelling).
+func set_all_rates(key: String, v: float) -> void:
+	rates[key] = v
+	for a: String in AXES:
+		rate_for(a)[key] = v
+
+
+func reset_rates() -> void:
+	rates = DEFAULT_RATES.duplicate()
+	axis_rates.clear()
+	for a: String in AXES:
+		axis_rates[a] = DEFAULT_RATES.duplicate()
 ## Grootte van de beeldpixels (1 = scherp, 3-4 = retro pixel-look).
 var pixel_size: int = 3
 ## Camerahoek (uptilt) in graden. CAMERA_ANGLE_AUTO = volgens het camera-onderdeel.
@@ -269,6 +298,7 @@ func save_game() -> void:
 	cfg.set_value("player", "best_scores", best_scores)
 	cfg.set_value("player", "goals_reached", goals_reached)
 	cfg.set_value("settings", "rates", rates)
+	cfg.set_value("settings", "axis_rates", axis_rates)
 	cfg.set_value("settings", "pixel_size", pixel_size)
 	cfg.set_value("settings", "camera_angle", camera_angle)
 	cfg.set_value("settings", "vol_master", vol_master)
@@ -305,6 +335,7 @@ func load_game() -> bool:
 	rates = cfg.get_value("settings", "rates", rates)
 	if rates == OLD_DEFAULT_RATES:
 		rates = DEFAULT_RATES.duplicate()  # oude, tragere standaard-rates bijwerken
+	axis_rates = cfg.get_value("settings", "axis_rates", {})
 	pixel_size = cfg.get_value("settings", "pixel_size", pixel_size)
 	camera_angle = cfg.get_value("settings", "camera_angle", camera_angle)
 	vol_master = cfg.get_value("settings", "vol_master", vol_master)

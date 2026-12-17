@@ -12,6 +12,7 @@ extends RefCounted
 const PSY_SHADER := preload("res://shaders/psychedelic.gdshader")
 const DOT_SHADER := preload("res://shaders/firefly.gdshader")
 const MOVER := preload("res://scripts/level/mover.gd")
+const SKIN_SHADER := preload("res://shaders/theme_skin.gdshader")
 
 const KINDS: Array[String] = [
 	"car_wreck", "car_pileup", "burning_car", "traffic_jam", "bus_lane", "giant_legs", "frog_mouth",
@@ -44,6 +45,9 @@ var W: float = 5.0
 var H: float = 3.2
 var rng: RandomNumberGenerator
 var _mats: Dictionary = {}
+## Thema van de race (stijl van ThemeDress, bv. "warehouse"). Leeg = psychedelisch zoals altijd.
+## Met een thema krijgen psychedelische oppervlakken en ballen een passend uiterlijk.
+var skin := ""
 
 
 func _init(level: Level) -> void:
@@ -108,12 +112,48 @@ func chrome() -> StandardMaterial3D:
 
 
 func psy(scale: float = 1.0, speed: float = 1.0) -> ShaderMaterial:
+	if skin != "":
+		return skin_mat()
 	var key := "p%.2f%.2f" % [scale, speed]
 	if not _mats.has(key):
 		var m := ShaderMaterial.new()
 		m.shader = PSY_SHADER
 		m.set_shader_parameter("swirl_scale", scale / s)
 		m.set_shader_parameter("speed", speed)
+		_mats[key] = m
+	return _mats[key]
+
+
+## Thema-materiaal (zie shaders/theme_skin.gdshader). `which` kiest een variant; leeg = het
+## standaard oppervlak van dit thema. Elk materiaal krijgt meta "ball" met wat een bal wordt.
+func skin_mat(which: String = "") -> ShaderMaterial:
+	var w := which
+	if w == "":
+		w = {"home": "toy", "garage": "hazard", "gym": "mat", "warehouse": "cardboard", "parking": "hazard",
+			"skatepark": "graffiti", "bando": "rust", "quarry": "rock"}.get(skin, "toy")
+	var key := ("skin_" if which != "" else "skindef_") + w + ("%d" % rng.randi_range(0, 3) if w == "toy" else "")
+	if not _mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = SKIN_SHADER
+		var spec: Array = {
+			"football": [0, Color(0.95, 0.95, 0.93), BLACK],
+			"basketball": [1, Color(0.95, 0.45, 0.12), Color(0.08, 0.05, 0.04)],
+			"hazard": [2, Color(1.0, 0.78, 0.1), Color(0.06, 0.06, 0.07)],
+			"rust": [3, Color(0.5, 0.24, 0.1), Color(0.3, 0.28, 0.27)],
+			"rock": [4, Color(0.45, 0.4, 0.36), Color(0.62, 0.56, 0.48)],
+			"cardboard": [5, Color(0.66, 0.5, 0.32), Color(0.5, 0.36, 0.2)],
+			"mat": [6, Color(0.15, 0.35, 0.75), BLACK],
+			"graffiti": [7, Color.WHITE, Color(0.45, 0.45, 0.47)],
+			"toy": [6, [Color(0.9, 0.15, 0.15), Color(0.15, 0.4, 0.95), Color(1.0, 0.8, 0.1), Color(0.2, 0.75, 0.3)][int(key.right(1)) if w == "toy" else 0], BLACK],
+		}.get(w, [6, WHITE, BLACK])
+		m.set_shader_parameter("mode", int(spec[0]))
+		m.set_shader_parameter("col_a", spec[1])
+		m.set_shader_parameter("col_b", spec[2])
+		m.set_shader_parameter("scale", s)
+		var ball: String = {"home": "football", "gym": pick(["basketball", "football"]), "garage": "tire",
+			"warehouse": "crate", "parking": "tire", "skatepark": "wheel", "bando": "barrel", "quarry": "boulder"}.get(skin, "")
+		# Alleen het standaard-oppervlak maakt van bollen thema-ballen (anders eindeloze lus)
+		m.set_meta("ball", ball if which == "" else "")
 		_mats[key] = m
 	return _mats[key]
 
@@ -149,6 +189,9 @@ func grp(pos: Vector3, rot_deg: Vector3 = Vector3.ZERO, anim: Dictionary = {}, p
 ## torus: x = buitendiameter, z = dikte van de ring (ring ligt plat, as = Y).
 func part(parent: Node3D, kind: String, pos: Vector3, size: Vector3, m: Material,
 		rot_deg: Vector3 = Vector3.ZERO, collide: bool = true, phys: PhysicsMaterial = null) -> MeshInstance3D:
+	# Thema: een psychedelische bol wordt een voetbal, krat, ton, band, steen ...
+	if kind == "sphere" and m.has_meta("ball") and String(m.get_meta("ball")) != "":
+		return _skin_ball(parent, String(m.get_meta("ball")), pos, size, rot_deg, collide, phys)
 	var mesh: Mesh
 	var sz := size * s
 	match kind:
@@ -224,6 +267,66 @@ func part(parent: Node3D, kind: String, pos: Vector3, size: Vector3, m: Material
 		body.add_child(mi)
 		parent.add_child(body)
 	return mi
+
+
+## Een "bal" in de stijl van het thema, ongeveer even groot als de bol die hij vervangt.
+func _skin_ball(parent: Node3D, ball: String, pos: Vector3, size: Vector3, rot_deg: Vector3, collide: bool, phys: PhysicsMaterial) -> MeshInstance3D:
+	var d := size.x
+	match ball:
+		"football", "basketball":
+			var mi := part(parent, "sphere", pos, v(d, d, 0), skin_mat(ball), rot_deg, collide, phys)
+			return mi
+		"crate":
+			var c := d * 0.85
+			var mi := part(parent, "box", pos, v(c, c, c), skin_mat("cardboard"), rot_deg + v(0, rng.randf_range(-15, 15), 0), collide, phys)
+			return mi
+		"barrel":
+			var mi := part(parent, "cyl", pos, v(d * 0.75, d, 0), skin_mat("rust"), rot_deg, collide, phys)
+			for k in 2:
+				part(parent, "torus", pos + v(0, (k - 0.5) * d * 0.5, 0), v(d * 0.78, 0, d * 0.05), mat(Color(0.2, 0.12, 0.08), 0.6), rot_deg, false)
+			return mi
+		"tire":
+			var mi := part(parent, "torus", pos, v(d, 0, d * 0.32), mat(Color(0.07, 0.07, 0.07), 0.9), rot_deg + v(90, 0, 0), collide, phys)
+			part(parent, "cyl", pos, v(d * 0.42, d * 0.25, 0), chrome(), rot_deg + v(90, 0, 0), false)
+			return mi
+		"wheel":
+			# Gigantisch skateboardwieltje: urethaan met een kogellager in het midden
+			var mi := part(parent, "cyl", pos, v(d, d * 0.6, 0), mat(pick([Color(0.95, 0.9, 0.7), Color(1.0, 0.4, 0.5), Color(0.4, 0.85, 1.0)]), 0.4), rot_deg + v(0, 0, 90), collide, phys)
+			part(parent, "cyl", pos, v(d * 0.35, d * 0.62, 0), chrome(), rot_deg + v(0, 0, 90), false)
+			return mi
+		"boulder":
+			var sm := SphereMesh.new()
+			sm.radius = d * 0.5 * s
+			sm.height = d * 0.85 * s
+			sm.radial_segments = 7
+			sm.rings = 4
+			sm.material = skin_mat("rock")
+			var mi := MeshInstance3D.new()
+			mi.mesh = sm
+			var xf := Transform3D(Basis.from_euler(rot_deg * (PI / 180.0) + Vector3(rng.randf(), rng.randf(), rng.randf())), pos * s)
+			mi.transform = xf
+			if not collide:
+				parent.add_child(mi)
+				return mi
+			var cs := CollisionShape3D.new()
+			var sp := SphereShape3D.new()
+			sp.radius = d * 0.45 * s
+			cs.shape = sp
+			cs.transform = xf
+			if parent is CollisionObject3D:
+				parent.add_child(cs)
+				parent.add_child(mi)
+			else:
+				var body := StaticBody3D.new()
+				body.add_child(cs)
+				body.add_child(mi)
+				parent.add_child(body)
+			return mi
+	var sk := skin
+	skin = ""
+	var r := part(parent, "sphere", pos, size, psy(), rot_deg, collide, phys)
+	skin = sk
+	return r
 
 
 func gap(gap_name: String, pts: int, pos: Vector3, size: Vector3, trip: bool = false) -> void:

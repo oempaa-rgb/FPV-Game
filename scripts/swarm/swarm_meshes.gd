@@ -526,6 +526,45 @@ static func chest(gold: bool) -> Dictionary:
 	return d
 
 
+## Bevoorradingscapsule (ruimte-versie van de kist): een gepantserde capsule met
+## landingspoten, waarschuwingsstrepen en lichtstrips. Het luik bovenop klapt open.
+static func supply_pod(gold: bool) -> Dictionary:
+	var key := "pod_gold" if gold else "pod"
+	if _cache.has(key):
+		return _cache[key]
+	var hull := Color(0.55, 0.58, 0.64) if not gold else Color(0.35, 0.22, 0.4)
+	var dark := Color(0.12, 0.13, 0.16)
+	var hazard := Color(1.0, 0.72, 0.1)
+	var glow := Color(0.3, 0.9, 1.0) if not gold else Color(1.0, 0.35, 1.0)
+	var b := Builder.new()
+	b.add("cyl", T(Vector3(0, 0.34, 0), Vector3(0.72, 0.56, 0.72)), hull)
+	b.add("cyl", T(Vector3(0, 0.08, 0), Vector3(0.6, 0.12, 0.6)), dark)
+	# Waarschuwingsband: gele en zwarte vakjes
+	for k in 8:
+		var a := TAU * k / 8.0
+		b.add("box", T(Vector3(cos(a) * 0.37, 0.2, sin(a) * 0.37), Vector3(0.16, 0.1, 0.03), Vector3(0, -rad_to_deg(a) + 90.0, 0)),
+			hazard if k % 2 == 0 else dark)
+	# Lichtstrips en vier landingspoten
+	for k in 4:
+		var a := TAU * k / 4.0 + PI * 0.25
+		var dir := Vector3(cos(a), 0, sin(a))
+		b.add("box", T(dir * 0.365 + Vector3(0, 0.42, 0), Vector3(0.05, 0.22, 0.03), Vector3(0, -rad_to_deg(a) + 90.0, 0)), glow, true, 4.0)
+		b.add("box", T(dir * 0.42 + Vector3(0, 0.12, 0), Vector3(0.06, 0.3, 0.06), Vector3(0, 0, 0) + Vector3(rad_to_deg(dir.z) * 0.35, 0, -rad_to_deg(dir.x) * 0.35)), dark)
+		b.add("box", T(dir * 0.5 + Vector3(0, 0.01, 0), Vector3(0.14, 0.03, 0.14)), dark)
+		b.add("box", T(dir * 0.3 + Vector3(0, 0.66, 0), Vector3(0.1, 0.08, 0.1)), dark)
+	# Gloed binnenin (zie je als het luik opengaat)
+	b.add("cyl", T(Vector3(0, 0.62, 0), Vector3(0.58, 0.02, 0.58)), glow.lightened(0.4), true, 6.0)
+	var l := Builder.new()
+	l.off = Vector3(0, 0.62, 0.36)
+	l.add("sphere", T(Vector3(0, 0.63, 0), Vector3(0.7, 0.34, 0.7)), hull)
+	l.add("cyl", T(Vector3(0, 0.66, 0), Vector3(0.74, 0.05, 0.74)), dark)
+	l.add("cyl", T(Vector3(0, 0.8, 0), Vector3(0.22, 0.05, 0.22)), glow, true, 5.0)
+	l.add("box", T(Vector3(0, 0.72, -0.25), Vector3(0.3, 0.06, 0.1)), hazard)
+	var d := {base = b.mesh(), lid = l.mesh(), hinge = Vector3(0, 0.62, 0.36)}
+	_cache[key] = d
+	return d
+
+
 ## Rups: één segment (hergebruikt) en een kop.
 static func caterpillar() -> Dictionary:
 	if _cache.has("cat"):
