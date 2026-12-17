@@ -41,6 +41,10 @@ func build_map() -> void:
 	_towers_and_greebles()
 	_crater()
 	_pad()
+	var decor := SpaceDecor.new()
+	decor.name = "Decor"
+	decor.setup(self)
+	L.add_child(decor)
 	L.spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.3 * s, 0))
 
 

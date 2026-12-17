@@ -27,6 +27,8 @@ func _ready() -> void:
 			GameState.day_mode = true
 		if a.begins_with("--shotosd="):
 			_osd_shots.call_deferred(a.trim_prefix("--shotosd="))
+		if a.begins_with("--spacetour="):
+			_space_tour.call_deferred(a.trim_prefix("--spacetour="))
 		if a.begins_with("--spacezoo="):
 			_space_zoo.call_deferred(a.trim_prefix("--spacezoo="))
 		if a.begins_with("--swarmzoo="):
@@ -624,6 +626,45 @@ func _jungle_test(dir: String) -> void:
 
 
 ## Zwerm-dierentuin: close-ups van de beestjes (looppas), webben, kisten en rupsen.
+## Rondleiding langs de details van het Sterrenfort (test): één screenshot per soort + overzichten.
+func _space_tour(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	start_level("station")
+	var session := _current as FlightSession
+	var g := session.swarm
+	var s := session.level.s
+	var sm := session.level.bando as SpaceMap
+	var dr := session.drone
+	dr.freeze = true
+	dr.armed = true
+	g.over = true
+	var decor := sm.L.find_child("Decor", false, false) as SpaceDecor
+	await tree.create_timer(1.0).timeout
+	var tilt := deg_to_rad(float(dr.camera.rotation_degrees.x))
+	var views: Array = []
+	for pp: Array in decor.poi:
+		views.append(pp)
+	# Overzichten vanaf de start
+	views.append(["start_noord", Vector3(0, 0, -30) * s, Vector3.UP])
+	views.append(["start_west", Vector3(-30, 0, 0) * s, Vector3.UP])
+	for v: Array in views:
+		var name: String = v[0]
+		var at: Vector3 = v[1]
+		var u: Vector3 = v[2]
+		var side := u.cross(Vector3.RIGHT if absf(u.x) < 0.9 else Vector3.FORWARD).normalized()
+		var cam := at + u * 9.0 * s + side * 22.0 * s
+		if name.begins_with("start"):
+			cam = Vector3(0, 4.0, 0) * s
+		var xf := Transform3D(Basis.IDENTITY, cam).looking_at(at + u * 5.0 * s, sm.up_at(cam))
+		dr.global_transform = Transform3D(xf.basis * Basis(Vector3.RIGHT, -tilt), cam)
+		for i in 8:
+			await tree.process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, name])
+	tree.quit()
+
+
 ## Close-ups van de ruimteschepen en de koepel (test): elk model voor de camera, stilstaand.
 func _space_zoo(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)

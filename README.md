@@ -97,9 +97,10 @@ Dezelfde survival als de Zwerm (wapens, upgrades, energie, kisten, munten), maar
 - **De map is een bol.** De zwaartekracht trekt naar het midden, dus "omlaag" is overal de romp: je kan er helemaal omheen vliegen. Op de romp: panelen, groeven met lichtjes, torens met knipperlichten, een **geul** (trench) die helemaal rond loopt en een grote **lenskrater** met een rood gloeiende kern. Boven je: sterren, een nevel en een planeet.
 - **Geschutskoepels** duiken op uit de romp in de buurt en vuren dubbele groene lasers zodra je boven hun horizon komt. **Jagers** (met vleermuisvleugels) vliegen aanvalsrondes en komen ook in **eskaders** in formatie. **Bommenwerpers** cirkelen om je heen en schieten langzame plasmabollen.
 - **Bazen** (om en om, steeds sterker): de **Schaduw-ace** in een zwarte jager met rode lasers (ontwijkt als je hem raakt en roept escortes op) en de **Kruiser**, een groot schip met geschutstorens dat zelf jagers lanceert.
+- **Veel details op en rond het station** (28 soorten): satellieten in een baan, **liften** met glazen schachten en cabines die op en neer gaan, honderden lampjes die branden en knipperen, draaiende schotelantennes en radars, looplichten over de romp, brandende stuwmotoren, fakkels met flikkerend licht, zwaaiende zoeklichten, **hangars met een krachtveld waar je in kan vliegen**, tractorstralen met opstijgende ringen, energiepulsen in de krater, zonnepanelen, stoomventielen, pijpleidingen, vrachtshuttles die rondvliegen, hijskranen, **bruggen over de geul** (vlieg eronderdoor!), hologram-globes, een asteroïdengordel, reparatiedroids, lichtsnoeren, een landingsbaan met lichtpijlen bij de start, flitsende energiespoelen, glazen observatiekoepels, een half gebouwde ring in de verte, geschutbatterijen die salvo's de ruimte in schieten, navigatieboeien die een vliegroute markeren en schildgenerators met een glinsterend hex-schild (je kan erdoorheen).
 - **Doelcomputer-OSD:** amber hoekframes, een horizon ten opzichte van de romp onder je, snelheid- en hoogteladders, je schild en energie. Het richtvierkant van de Pulslaser werkt hier net zo (rode hoeken bij een slot).
 - Vlieg je te ver weg of onder de romp, dan word je teruggezet. Let op: tricks worden herkend t.o.v. de wereld-as, dus aan de zijkant van de bol kunnen ze anders tellen.
-- **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map> --swarmmap=station` (zelfde opties als de Zwerm; `--gravtest` controleert de zwaartekracht). Close-ups van de schepen: `godot --path . -- --spacezoo=<map>`.
+- **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map> --swarmmap=station` (zelfde opties als de Zwerm; `--gravtest` controleert de zwaartekracht). Close-ups van de schepen: `godot --path . -- --spacezoo=<map>`; langs alle details: `--spacetour=<map>`.
 
 ## BANDO: Verlaten Fabriek
 Open map, onderdeel van **VRIJ VLIEGEN** (zie hieronder). Geen timer, de accu raakt niet leeg. De map schaalt mee met je drone.
@@ -221,7 +222,8 @@ scripts/
                             SwarmWebs (spinnenwebben), SwarmLoot (kisten, munten, rupsen),
                             SwarmMap (eindeloze micro-wereld)
   space/                    Sterrenfort: SpaceGame (bol-survival, bouwt op SwarmGame), SpaceEnemy
-                            (koepels, jagers, bommenwerpers, bazen), SpaceMeshes, SpaceMap (de bol)
+                            (koepels, jagers, bommenwerpers, bazen), SpaceMeshes, SpaceMap (de bol),
+                            SpaceDecor (satellieten, liften, lichtjes en andere details)
   gameplay/object_tricks.gd trick-borden, ladders, paal-tricks
   gameplay/trick_zone.gd    zones bij borden/palen/ramen
   gameplay/race_gate.gd     genummerde race-gates
