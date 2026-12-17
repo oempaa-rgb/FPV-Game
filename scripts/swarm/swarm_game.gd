@@ -159,6 +159,19 @@ func _intro() -> void:
 	hud.add_feed("Weapons fire on their own. Vacuum up the energy.")
 
 
+## De drone is gearmd: het spel begint.
+func _on_start() -> void:
+	hud.show_message("WAVE 1", Color(1.0, 0.85, 0.3), 2.0)
+	Sound.play("boss", 1.6, -6.0)
+
+
+## Botst een schot tussen a en b ergens tegenaan (muren, schepen, missiedoelen)?
+## Geeft de raycast-uitkomst terug, of {} als er niets in de weg zit. Op de vlakke zwermkaart
+## doen we dit niet (daar zijn de grond, webben en kisten genoeg).
+func world_block(_a: Vector3, _b: Vector3) -> Dictionary:
+	return {}
+
+
 ## Naam van het record in GameState (zwerm en ruimtestation hebben elk hun eigen record).
 func best_key() -> String:
 	return "swarm_best"
@@ -182,8 +195,7 @@ func _process(delta: float) -> void:
 	if not started:
 		if drone.armed:
 			started = true
-			hud.show_message("WAVE 1", Color(1.0, 0.85, 0.3), 2.0)
-			Sound.play("boss", 1.6, -6.0)
+			_on_start()
 		_render()
 		return
 	var dt := delta
@@ -712,6 +724,25 @@ func _update_proj(dt: float) -> void:
 						alive = false
 						break
 					p.pierce = int(p.pierce) - 1
+		# Muren, schepen en missiedoelen houden schoten tegen
+		if alive:
+			var wh := world_block(old, p.p)
+			if not wh.is_empty():
+				alive = false
+				var hp_at: Vector3 = wh.position
+				var col: Object = wh.collider
+				if col != null and col.has_meta("sb_target"):
+					var tg: Variant = col.get_meta("sb_target")
+					if is_instance_valid(tg) and not (tg in p.hit):
+						if kind == "bomb" or kind == "missile":
+							explode(hp_at, float(p.blast), float(p.dmg))
+						else:
+							damage(tg as SwarmEnemy, float(p.dmg) * _mult_dmg(), hp_at)
+							_spark(hp_at, p.col, 4)
+				elif kind == "bomb" or kind == "missile":
+					explode(hp_at, float(p.blast), float(p.dmg))
+				else:
+					_spark(hp_at, p.col, 3)
 		if alive:
 			keep.append(p)
 	proj = keep
@@ -760,6 +791,11 @@ func _update_eproj(dt: float) -> void:
 				alive = false
 				hurt(float(p.dmg), "acid" if float(p.g) > 0.0 else ("laser" if String(p.get("kind", "")) == "bolt" else "stinger"), p.v)
 				_spark(p.p, p.col, 6)
+		if alive:
+			var wh := world_block(old, p.p)
+			if not wh.is_empty():
+				alive = false
+				_spark(wh.position, p.col, 3)
 		if alive:
 			keep.append(p)
 	eproj = keep
@@ -858,7 +894,7 @@ func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void
 func _contacts() -> void:
 	var dr := 0.2 * s
 	for e: SwarmEnemy in query(dpos, 3.5 * s):
-		if e.hp <= 0.0:
+		if e.hp <= 0.0 or e.objective:
 			continue
 		var c := e.position + Vector3(0, e.radius * 0.6, 0)
 		var d := c.distance_to(dpos)

@@ -59,6 +59,8 @@ const TRIP_DURATION := 6.0
 var _reset_held: bool = false
 ## Zwerm-survival (alleen op de zwerm-map) en extra velden voor de uitslag.
 var swarm: SwarmGame
+## Starbreaker-simulator (oefenparcoursen).
+var sb_training: SBTraining
 var extra_result: Dictionary = {}
 
 
@@ -134,7 +136,15 @@ func _ready() -> void:
 			_update_race_gates()
 			hud.add_feed("RACE: %d gates in order" % level.race_gates.size())
 		else:
-			if level_def.get("survival", false):
+			if level_def.get("sb", "") == "training":
+				sb_training = SBTraining.new()
+				sb_training.setup(self)
+				add_child(sb_training)
+			elif level_def.get("sb", "") == "mission":
+				swarm = SBMission.new()
+				swarm.setup(self)
+				add_child(swarm)
+			elif level_def.get("survival", false):
 				swarm = SpaceGame.new() if level_def.get("space", false) else SwarmGame.new()
 				swarm.setup(self)
 				add_child(swarm)
@@ -144,7 +154,7 @@ func _ready() -> void:
 				var lore := IslandLore.new()
 				lore.setup(level.bando as IslandMap, drone, hud, combo, level.s)
 				add_child(lore)
-			var spots := SpotChallenges.for_map(level_def.id)
+			var spots := SpotChallenges.for_map(level_def.id) if not level_def.has("sb") else []
 			var open_spots := spots.filter(func(sp: Dictionary) -> bool: return not GameState.spots_done.has(sp.id))
 			if not open_spots.is_empty():
 				hud.add_feed("Spots: %d/%d left to find (see README)" % [open_spots.size(), spots.size()])
@@ -215,14 +225,17 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if free_mode and not race_mode and combo.score + combo.combo_value() > 0 and not done:
+		if level_def.has("sb"):
+			quit_requested.emit()  # Starbreaker regelt zelf de uitslag
+		elif free_mode and not race_mode and combo.score + combo.combo_value() > 0 and not done:
 			_on_finished()  # sessie afsluiten: score bewaren
 		else:
 			quit_requested.emit()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).physical_keycode:
 			KEY_BACKSPACE:
-				_restart()
+				if not level_def.has("sb"):
+					_restart()
 			KEY_F2:
 				GameState.pixel_size = GameState.pixel_size % 5 + 1
 				GameState.save_game()

@@ -1,0 +1,667 @@
+class_name SBMission
+extends SpaceGame
+## Starbreaker-missie rond het Sterrenfort (zie SBStory.MISSIONS).
+##
+## Alles van de ruimte-survival blijft: koepels, jagers, bommenwerpers, energie, level-ups en
+## upgrades. Daarbovenop heeft elke missie fasen met een doel:
+## - targets: vaste doelen op de romp kapotschieten (relais, schildgeneratoren, pilaren, kern…)
+## - boss:    een baas (de Schaduw-ace)
+## - convoy:  vrachtschepen in een baan rond het station; schiet hun motoren kapot
+## - capital: het vlaggenschip; eerst de batterijen en motoren, dan de brug
+## - escape:  na de reactor: klim zo snel mogelijk naar veilige hoogte
+## Sommige fasen hebben een tijdslimiet (vrachtschepen docken, het kanon vuurt).
+## Tussendoor praten Reyes, KIT, Thomas en admiraal Vorn met je via de radio.
+
+var mission: Dictionary
+var phase_i := -1
+var phase: Dictionary = {}
+var objectives: Array = []
+var obj_total := 0
+var ships: Array = []
+var fail_t := -1.0
+var fail_total := 0.0
+var fail_label := ""
+var escape_t := -1.0
+var ending := false
+var failed := false
+var success := false
+var voice: SBVoice
+var mui: MissionHUD
+var _low_said := false
+var _last_alive := 0
+var _warn_said := {}
+var _shake := 0.0
+var _boom_t := 0.0
+var _flash := 0.0
+var _blast: MeshInstance3D
+var _blast_t := -1.0
+
+
+func setup(sess: FlightSession) -> void:
+	super.setup(sess)
+	mission = SBStory.mission(String(sess.level_def.get("sb_id", "m1")))
+	diff = 1
+	wave = int(mission.level)
+	# Geen automatische baas aan het einde van een "golf": de missie bepaalt wanneer.
+	boss_spawned = true
+
+
+func _ready() -> void:
+	super._ready()
+	voice = SBVoice.new()
+	add_child(voice)
+	mui = MissionHUD.new()
+	mui.g = self
+	add_child(mui)
+
+
+func _intro() -> void:
+	hud.add_feed("MISSION %s: %s" % [String(mission.id).substr(1), mission.title])
+	hud.add_feed(String(mission.goal))
+
+
+func _on_start() -> void:
+	hud.show_message(String(mission.title), mission.col, 2.5)
+	Sound.play("boss", 1.3, -6.0)
+	voice.say(mission.start)
+	_next_phase()
+
+
+func hud_head() -> String:
+	return "MISSION %s" % String(mission.id).substr(1)
+
+
+func best_key() -> String:
+	return "space_best"
+
+
+func make_result() -> Dictionary:
+	var r := super.make_result()
+	r.sb = "mission"
+	r.mission = mission.id
+	r.success = success
+	r.sb_time = time
+	return r
+
+
+func _wave_kinds() -> Dictionary:
+	match int(mission.level):
+		1:
+			return {"fighter": 5.0, "turret": 3.0}
+		2:
+			return {"fighter": 5.0, "turret": 3.0, "bomber": 0.8}
+	return {"fighter": 5.0, "turret": 3.0, "bomber": 1.6}
+
+
+func _spawn(dt: float) -> void:
+	if ending:
+		return
+	# Missies draaien om de doelen: niet te veel vijanden tegelijk.
+	if enemies.size() >= 12 + 3 * int(mission.level) + obj_total:
+		return
+	super._spawn(dt)
+
+
+## Missiedoelen en scheepsonderdelen blijven waar ze zijn.
+func _relocate(e: SwarmEnemy) -> void:
+	if e.objective:
+		return
+	super._relocate(e)
+
+
+func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
+	var t := e as SBTarget
+	if t != null and t.shielded:
+		t.shield_hit()
+		if rng.randf() < 0.15:
+			play_at("hit", t.position, 2.2, -10.0)
+		return
+	super.damage(e, amount, from)
+
+
+func _kill(e: SwarmEnemy) -> void:
+	var obj := e.objective
+	var pos := e.position
+	var r := e.radius
+	super._kill(e)
+	if not obj:
+		return
+	# Grote explosie voor missiedoelen
+	add_fx(pos, 0.5 * s, r * 4.0, 0.7, Color(1.0, 0.65, 0.25, 0.9))
+	add_fx(pos, 0.3 * s, r * 2.5, 0.4, Color(1.0, 0.95, 0.7, 1.0))
+	for k in 30:
+		debris.append({p = pos, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 12.0 * s,
+			t = 1.4, life = 1.4, col = Color(1.0, 0.6, 0.25) if k % 2 == 0 else Color(0.2, 0.2, 0.22), sz = 0.25 * s, g = 0.0})
+	Sound.play("boom_big", rng.randf_range(0.9, 1.1))
+	_shake = maxf(_shake, 0.5)
+	heal(10.0, "Objective destroyed")
+
+
+func _boss_dead(e: SwarmEnemy) -> void:
+	boss = null
+	add_fx(e.position, 1.0 * s, 14.0 * s, 0.8, Color(1.0, 0.8, 0.3, 0.8))
+	Sound.play("boom_big")
+	combo.add_bonus(5000)
+	hp = minf(max_hp, hp + 35.0)
+	hud.show_message("%s DESTROYED!" % e.display_name(), Color(0.5, 1.0, 0.5), 3.0)
+
+
+func _game_over() -> void:
+	if ending:
+		return
+	over = true
+	failed = true
+	if choosing:
+		get_tree().paused = false
+		choosing = false
+	hud.show_message("DRONE DESTROYED", Color(1.0, 0.25, 0.2), 0.0)
+	Sound.play("boom_big")
+	explode(dpos, 2.0 * s, 0.0)
+	drone.input_enabled = false
+	ui.game_over()
+	voice.say_now(mission.get("fail", SBStory.FAIL_DEFAULT) if escape_t < 0.0 else mission.fail)
+	_finish_later(4.5)
+
+
+# ================================================================== fasen
+
+func _next_phase() -> void:
+	phase_i += 1
+	objectives.clear()
+	var phases: Array = mission.phases
+	if phase_i >= phases.size():
+		_complete()
+		return
+	phase = phases[phase_i]
+	if phase.has("lines"):
+		voice.say(phase.lines)
+	if phase.has("fail_timer"):
+		fail_t = float(phase.fail_timer)
+		fail_total = fail_t
+		fail_label = String(phase.fail_label)
+	match String(phase.type):
+		"targets":
+			_spawn_targets(String(phase.kind), int(phase.count))
+		"boss":
+			var k := String(phase.kind)
+			var p := spawn_rel(0.0, 50.0 * s, alt(dpos) + 10.0 * s)
+			boss = spawn_space(k, p)
+			boss.hp *= 1.3
+			boss.max_hp = boss.hp
+			objectives = [boss]
+			hud.show_message("⚠  %s APPROACHING  ⚠" % boss.display_name(), Color(1.0, 0.3, 0.2), 3.0)
+			Sound.play("boss")
+		"convoy":
+			for k in int(phase.count):
+				var ax := Vector3(cos(k * 2.1 + 0.4), 0, sin(k * 2.1 + 0.4)).normalized()
+				var a0 := deg_to_rad(-38.0 - 16.0 * k)
+				_add_ship("freighter", ax, a0, 20.0 + 6.0 * k, 5.5)
+			hud.show_message("FREIGHTERS INBOUND", Color(1.0, 0.85, 0.3), 2.5)
+		"capital":
+			var sh := _add_ship("dreadnought", Vector3(1, 0, 0.35).normalized(), deg_to_rad(-45.0), 34.0, 3.2)
+			for p: Array in sh.parts:
+				if (p[0] as SBTarget).kind != "bridge":
+					objectives.append(p[0])
+			hud.show_message("⚠  IRON VERDICT  ⚠", Color(1.0, 0.3, 0.2), 3.0)
+			Sound.play("boss", 0.7)
+		"escape":
+			escape_t = float(phase.time)
+			ending = true
+			for e in enemies.duplicate():
+				if not e.objective:
+					_kill(e)
+			hud.show_message("CLIMB TO %d m!" % int(phase.alt), Color(1.0, 0.3, 0.25), 3.0)
+			Sound.play("boss", 0.6)
+	obj_total = objectives.size()
+	_last_alive = obj_total
+
+
+func _add_ship(k: String, ax: Vector3, a0: float, altitude: float, sp: float) -> SBShip:
+	var sh := SBShip.new()
+	sh.setup(k, self, smap, ax, a0, altitude, sp)
+	level.get_parent().add_child(sh)
+	ships.append(sh)
+	for p: Array in sh.parts:
+		var t := p[0] as SBTarget
+		level.get_parent().add_child(t)
+		enemies.append(t)
+		if k == "freighter":
+			objectives.append(t)
+	sh.step(0.0)
+	return sh
+
+
+## Plekken op de romp voor de doelen van deze fase.
+func _spawn_targets(k: String, n: int) -> void:
+	var dirs: Array = []
+	var C := smap.C
+	var R := smap.R
+	match k:
+		"pylon":
+			var b := smap.surface_basis(smap.crater_dir)
+			for i in n:
+				var a := TAU * i / n + 0.4
+				var off := (b.x * cos(a) + b.z * sin(a))
+				dirs.append((smap.crater_dir * cos(smap.crater_ang * 1.18) + off * sin(smap.crater_ang * 1.18)).normalized())
+		"core", "reactor":
+			dirs.append(smap.crater_dir)
+		"vent":
+			var tn := smap.trench_n
+			var d0 := (Vector3.UP - tn * Vector3.UP.dot(tn)).normalized()
+			for a: float in [22.0, -38.0, 62.0]:
+				dirs.append(d0.rotated(tn, deg_to_rad(a)))
+		_:
+			dirs = _hull_sites(n)
+	for i in dirs.size():
+		var d: Vector3 = dirs[i]
+		var t := SBTarget.new()
+		t.setup_target(k, s, 1.0 + 0.2 * (wave - 1))
+		var b := smap.surface_basis(d, rng.randf() * TAU)
+		var base := C + d * R
+		if k == "core" or k == "reactor":
+			base = C + d * (R + 0.5 * s)
+		level.get_parent().add_child(t)
+		t.place(base, b)
+		if k == "reactor":
+			t.rise = 0.0
+		enemies.append(t)
+		objectives.append(t)
+	hud.show_message("TARGETS: %d × %s" % [dirs.size(), SBTarget.TNAMES.get(k, k)], Color(1.0, 0.85, 0.3), 2.5)
+
+
+## Vrije plekken op de romp, verspreid rond de drone, 30 tot 85 meter verderop.
+func _hull_sites(n: int) -> Array:
+	var out: Array = []
+	var u0 := up_at(dpos)
+	var t1 := u0.cross(Vector3.FORWARD if absf(u0.z) < 0.9 else Vector3.RIGHT).normalized()
+	var start := rng.randf() * TAU
+	for i in n:
+		var best := Vector3.ZERO
+		for tries in 60:
+			var a := start + TAU * i / n + rng.randf_range(-0.35, 0.35)
+			var arc := rng.randf_range(30.0, 85.0) * s / smap.R
+			var axis := t1.rotated(u0, a)
+			var d := u0.rotated(axis, arc).normalized()
+			if absf(d.dot(smap.trench_n)) * SpaceMap.RADIUS < SpaceMap.TRENCH_HALF + 9.0:
+				continue
+			if d.angle_to(smap.crater_dir) < smap.crater_ang * 1.4:
+				continue
+			var ok := true
+			for o: Vector3 in out:
+				if o.angle_to(d) * smap.R < 30.0 * s:
+					ok = false
+			var base := smap.C + d * smap.R
+			if ok and not clear_spot(base + d * 3.5 * s, 3.0 * s):
+				ok = false
+			if ok:
+				best = d
+				break
+		if best == Vector3.ZERO:
+			best = u0.rotated(t1.rotated(u0, start + TAU * i / n), 50.0 * s / smap.R)
+		out.append(best)
+	return out
+
+
+func _phase_done() -> bool:
+	match String(phase.get("type", "")):
+		"targets", "convoy":
+			return _alive_objectives() == 0
+		"boss":
+			return boss == null or not is_instance_valid(boss) or boss.hp <= 0.0
+		"capital":
+			var sh: SBShip = ships[0] if not ships.is_empty() else null
+			if sh == null:
+				return true
+			# Eerst batterijen en motoren, dan valt het schild van de brug weg
+			if _alive_objectives() == 0 and objectives.size() > 0:
+				for p: Array in sh.parts:
+					if not is_instance_valid(p[0]):
+						continue
+					var t := p[0] as SBTarget
+					if t.kind == "bridge" and t.shielded:
+						t.shielded = false
+						objectives = [t]
+						obj_total = 1
+						voice.say([["kit", "Bridge shields failing. Target the bridge!"]])
+						hud.show_message("BRIDGE EXPOSED!", Color(1.0, 0.85, 0.3), 2.5)
+						return false
+				return objectives.size() == 1 and _alive_objectives() == 0
+			return false
+	return false
+
+
+func _alive_objectives() -> int:
+	var n := 0
+	for o in objectives:
+		if is_instance_valid(o) and (o as SwarmEnemy).hp > 0.0:
+			n += 1
+	return n
+
+
+func _process(delta: float) -> void:
+	var before := _last_alive
+	super._process(delta)
+	if not started or failed:
+		_update_ships(delta)
+		_fx_extra(delta)
+		return
+	_update_ships(delta)
+	_fx_extra(delta)
+	if success:
+		return
+	var after := _alive_objectives()
+	_last_alive = after
+	if after < before and String(phase.get("type", "")) in ["targets", "convoy"] and after > 0:
+		var k := "freighter" if String(phase.type) == "convoy" else String(phase.get("kind", ""))
+		if SBStory.TARGET_LINES.has(k):
+			voice.say([["kit", String(SBStory.TARGET_LINES[k]) % after]])
+		# Pilaren vertragen het kanon
+		if k == "pylon" and fail_t > 0.0:
+			fail_t += 20.0
+	if not _low_said and hp < max_hp * 0.3:
+		_low_said = true
+		voice.say([SBStory.LOW_HP[rng.randi() % SBStory.LOW_HP.size()]])
+	if fail_t > 0.0:
+		fail_t -= delta
+		for w: int in [60, 30, 10]:
+			if fail_t < w and not _warn_said.has(w) and fail_total > w + 5:
+				_warn_said[w] = true
+				voice.say([["kit", "%s: %d seconds!" % [fail_label.capitalize(), w]]])
+				Sound.play("ding", 0.7)
+		if fail_t <= 0.0:
+			_fail_timer()
+			return
+	if escape_t > 0.0:
+		_escape(delta)
+		return
+	if _phase_done():
+		_next_phase()
+
+
+func _update_ships(dt: float) -> void:
+	for sh: SBShip in ships.duplicate():
+		if not is_instance_valid(sh):
+			ships.erase(sh)
+			continue
+		sh.step(dt)
+		if not sh.dead and sh.kind == "freighter" and sh.alive_parts().is_empty():
+			_ship_down(sh)
+		elif not sh.dead and sh.kind == "dreadnought" and sh.alive_parts().is_empty():
+			_ship_down(sh)
+
+
+func _ship_down(sh: SBShip) -> void:
+	sh.dead = true
+	var p := sh.global_position
+	var big := sh.kind == "dreadnought"
+	for k in (14 if big else 6):
+		var off := sh.global_basis * Vector3(rng.randf_range(-1, 1) * 4.0, rng.randf_range(-1, 1) * 2.0, rng.randf_range(-1, 1) * sh.length * 0.5) * s
+		add_fx(p + off, 1.0 * s, (10.0 if big else 6.0) * s, rng.randf_range(0.5, 1.1), Color(1.0, 0.6, 0.2, 0.85))
+	add_fx(p, 2.0 * s, (sh.length * 0.9) * s, 1.2, Color(1.0, 0.95, 0.7, 0.9))
+	for k in 60:
+		debris.append({p = p, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 16.0 * s,
+			t = 2.0, life = 2.0, col = Color(0.3, 0.3, 0.32) if k % 3 else Color(1.0, 0.6, 0.2), sz = 0.5 * s, g = 0.0})
+	Sound.play("boom_big", 0.6)
+	_shake = 1.0
+	combo.add_bonus(4000 if not big else 15000)
+	hud.show_message(("FREIGHTER DESTROYED" if not big else "IRON VERDICT DESTROYED!"), Color(0.5, 1.0, 0.5), 2.5)
+	ships.erase(sh)
+	sh.queue_free()
+
+
+func _fail_timer() -> void:
+	failed = true
+	ending = true
+	over = true
+	drone.input_enabled = false
+	_flash = 1.0
+	hud.show_message("MISSION FAILED", Color(1.0, 0.25, 0.2), 0.0)
+	Sound.play("boom_big", 0.5)
+	if String(mission.id) == "m4":
+		_beam()
+	voice.say_now(mission.get("fail", SBStory.FAIL_DEFAULT))
+	_finish_later(5.0)
+
+
+## Het superlaserkanon vuurt (missie mislukt).
+func _beam() -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 3.0 * s
+	cm.bottom_radius = 3.0 * s
+	cm.height = 600.0 * s
+	mi.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.4, 0.2) * 4.0
+	mi.material_override = m
+	var d := smap.crater_dir
+	mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, d)), smap.C + d * (smap.R + 300.0 * s))
+	level.get_parent().add_child(mi)
+
+
+## Laatste fase van missie 6: de reactor ontploft, klim naar veilige hoogte.
+func _escape(dt: float) -> void:
+	escape_t -= dt
+	_shake = maxf(_shake, 0.35)
+	_boom_t -= dt
+	if _boom_t <= 0.0:
+		_boom_t = rng.randf_range(0.25, 0.6)
+		var p := ground_point(dpos + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 40.0 * s)
+		add_fx(p, 1.0 * s, rng.randf_range(5.0, 12.0) * s, 0.9, Color(1.0, 0.5, 0.2, 0.9))
+		play_at("boom", p, rng.randf_range(0.5, 0.8), 6.0)
+	if alt(dpos) >= float(phase.alt) * s:
+		escape_t = -1.0
+		_station_blows()
+		_complete()
+	elif escape_t <= 0.0:
+		escape_t = -1.0
+		failed = true
+		over = true
+		drone.input_enabled = false
+		_station_blows()
+		hud.show_message("TOO LOW... DRONE LOST", Color(1.0, 0.25, 0.2), 0.0)
+		voice.say_now(mission.fail)
+		_finish_later(6.0)
+
+
+## Het Sterrenfort ontploft: witte flits, een uitdijende vuurbal en het station verdwijnt.
+func _station_blows() -> void:
+	_flash = 1.0
+	Sound.play("boom_big", 0.4)
+	Sound.play("boom_big", 0.7)
+	_blast = MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	_blast.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(1.0, 0.7, 0.35, 0.9)
+	_blast.material_override = m
+	_blast.position = smap.C
+	_blast.scale = Vector3.ONE * smap.R
+	level.get_parent().add_child(_blast)
+	_blast_t = 0.0
+	level.visible = false
+	for e in enemies.duplicate():
+		_kill(e)
+	for sh: SBShip in ships.duplicate():
+		sh.queue_free()
+	ships.clear()
+
+
+func _fx_extra(dt: float) -> void:
+	_flash = maxf(0.0, _flash - dt * 0.6)
+	_shake = maxf(0.0, _shake - dt * 0.8)
+	var cam := drone.camera
+	if _shake > 0.0:
+		cam.h_offset = rng.randf_range(-1, 1) * 0.03 * s * _shake
+		cam.v_offset = rng.randf_range(-1, 1) * 0.03 * s * _shake
+	else:
+		cam.h_offset = 0.0
+		cam.v_offset = 0.0
+	if _blast_t >= 0.0 and _blast != null:
+		_blast_t += dt
+		var k := _blast_t / 4.0
+		_blast.scale = Vector3.ONE * smap.R * (1.0 + 2.5 * ease(minf(k, 1.0), 0.4))
+		(_blast.material_override as StandardMaterial3D).albedo_color.a = clampf(0.9 - k * 0.8, 0.0, 1.0)
+		if k > 1.3:
+			_blast.queue_free()
+			_blast = null
+			_blast_t = -1.0
+
+
+func _complete() -> void:
+	if success:
+		return
+	success = true
+	ending = true
+	inv = 9999.0
+	fail_t = -1.0
+	hud.show_message("MISSION COMPLETE", Color(0.5, 1.0, 0.5), 0.0)
+	Sound.play("fanfare")
+	combo.add_bonus(10000 * int(mission.level))
+	for e in enemies.duplicate():
+		if not e.objective:
+			_kill(e)
+	voice.say(mission.done)
+	SBSave.record_mission(String(mission.id), time, kills)
+	_finish_later(7.0)
+
+
+func _finish_later(t: float) -> void:
+	session.extra_result = make_result()
+	await get_tree().create_timer(t).timeout
+	# Wacht tot de radio klaar is (maar niet eindeloos)
+	var w := 0.0
+	while voice.busy() and w < 8.0:
+		await get_tree().create_timer(0.25).timeout
+		w += 0.25
+	if is_inside_tree():
+		session.extra_result = make_result()
+		session.finish_now()
+
+
+# ================================================================== HUD
+
+## Missiepaneel (rechtsboven) en markeringen op de doelen, met pijlen aan de rand als ze
+## buiten beeld zijn. Ook de tijdsdruk (kanon, vrachtschepen) en de ontsnappingshoogte.
+class MissionHUD:
+	extends CanvasLayer
+	var g: SBMission
+	var _c: Control
+	var _t := 0.0
+
+	func _ready() -> void:
+		layer = 4
+		_c = Control.new()
+		_c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_c.draw.connect(_draw_it)
+		add_child(_c)
+
+	func _process(d: float) -> void:
+		_t += d
+		_c.queue_redraw()
+
+	func _txt(p: Vector2, t: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
+		var f := ThemeDB.fallback_font
+		_c.draw_string_outline(f, p, t, align, w, size, 5, Color(0, 0, 0, 0.8 * col.a))
+		_c.draw_string(f, p, t, align, w, size, col)
+
+	func _to_screen(cam: Camera3D, p: Vector3) -> Vector2:
+		var vp := cam.get_viewport().get_visible_rect().size
+		var sc := _c.size / vp
+		return GameState.fisheye_point(cam.unproject_position(p) * sc, _c.size)
+
+	func _draw_it() -> void:
+		var sz := _c.size
+		var m: Dictionary = g.mission
+		var col: Color = m.col
+		# Paneel rechtsboven
+		var pr := Rect2(sz.x - 380, 120, 360, 112)
+		_c.draw_rect(pr, Color(0.0, 0.02, 0.05, 0.62))
+		_c.draw_rect(pr, Color(col, 0.75), false, 2.0)
+		_txt(pr.position + Vector2(14, 26), "MISSION %s  ·  %s" % [String(m.id).substr(1), m.title], 17, col)
+		var ph: Dictionary = g.phase
+		var line := ""
+		if g.success:
+			line = "MISSION COMPLETE"
+		elif g.failed:
+			line = "MISSION FAILED"
+		elif ph.is_empty():
+			line = "THROTTLE DOWN TO ARM"
+		elif String(ph.type) == "escape":
+			line = "%s  %d / %d m" % [ph.label, int(g.alt(g.dpos) / g.s), int(ph.alt)]
+		elif String(ph.type) == "boss":
+			line = "DESTROY: %s" % ph.label
+		else:
+			var done := g.obj_total - g._alive_objectives()
+			line = "%s  %d / %d" % [ph.get("label", "TARGETS"), done, g.obj_total]
+		_txt(pr.position + Vector2(14, 56), line, 19, Color.WHITE)
+		_txt(pr.position + Vector2(14, 80), "Phase %d / %d" % [clampi(g.phase_i + 1, 1, (m.phases as Array).size()), (m.phases as Array).size()], 14, UI.DIM)
+		# Tijdsdruk
+		if g.fail_t > 0.0 and not g.success:
+			var f := clampf(g.fail_t / maxf(g.fail_total, 1.0), 0.0, 1.0)
+			var br := Rect2(pr.position + Vector2(14, 90), Vector2(332, 10))
+			_c.draw_rect(br, Color(0, 0, 0, 0.6))
+			var bc := Color(1.0, 0.75, 0.2).lerp(Color(1.0, 0.15, 0.1), 1.0 - f)
+			if g.fail_t < 15.0 and fmod(_t, 0.5) < 0.25:
+				bc = Color.WHITE
+			_c.draw_rect(Rect2(br.position, Vector2(br.size.x * f, br.size.y)), bc)
+			_txt(Vector2(sz.x * 0.5, 150), "%s  %d:%02d" % [g.fail_label, int(g.fail_t) / 60, int(g.fail_t) % 60], 22, bc, HORIZONTAL_ALIGNMENT_CENTER, -1)
+		if g.escape_t > 0.0:
+			var ec := Color(1.0, 0.3, 0.2) if fmod(_t, 0.4) < 0.2 else Color.WHITE
+			_txt(Vector2(sz.x * 0.5 - 220, sz.y * 0.3), "CLIMB!  %.1f s" % g.escape_t, 44, ec, HORIZONTAL_ALIGNMENT_CENTER, 440)
+			var a := g.alt(g.dpos) / g.s
+			_txt(Vector2(sz.x * 0.5 - 220, sz.y * 0.3 + 40), "ALTITUDE %d / %d m" % [int(a), int(g.phase.alt)], 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 440)
+		# Markeringen
+		if not g.success and not g.failed:
+			var cam := g.drone.camera
+			var shown_ship := {}
+			for o in g.objectives:
+				if not is_instance_valid(o) or (o as SwarmEnemy).hp <= 0.0:
+					continue
+				var t := o as SwarmEnemy
+				var host: Variant = (t as SBTarget).host if t is SBTarget else null
+				_mark(cam, t.position, t.display_name(), t.hp / maxf(t.max_hp, 1.0), t is SBTarget and (t as SBTarget).shielded, sz)
+				if host != null and is_instance_valid(host):
+					shown_ship[host] = true
+		# Flits (station ontploft / kanon vuurt)
+		if g._flash > 0.0:
+			_c.draw_rect(Rect2(Vector2.ZERO, sz), Color(1.0, 0.95, 0.85, g._flash))
+
+	func _mark(cam: Camera3D, p: Vector3, nm: String, hpk: float, shielded: bool, sz: Vector2) -> void:
+		var mid := sz * 0.5
+		var dist := p.distance_to(g.dpos) / g.s
+		var col := Color(1.0, 0.85, 0.25) if not shielded else Color(0.4, 0.8, 1.0)
+		var behind := cam.is_position_behind(p)
+		var sp := _to_screen(cam, p)
+		var on := not behind and sp.x > 30 and sp.y > 30 and sp.x < sz.x - 30 and sp.y < sz.y - 30
+		if on:
+			var r := clampf(900.0 / maxf(dist, 1.0), 14.0, 46.0)
+			var pulse := 1.0 + 0.08 * sin(_t * 6.0)
+			var pts := PackedVector2Array([sp + Vector2(0, -r) * pulse, sp + Vector2(r, 0) * pulse, sp + Vector2(0, r) * pulse, sp + Vector2(-r, 0) * pulse, sp + Vector2(0, -r) * pulse])
+			_c.draw_polyline(pts, col, 2.0)
+			var hb := Rect2(sp + Vector2(-r, r + 8), Vector2(r * 2.0, 5))
+			_c.draw_rect(hb, Color(0, 0, 0, 0.6))
+			_c.draw_rect(Rect2(hb.position, Vector2(hb.size.x * clampf(hpk, 0.0, 1.0), hb.size.y)), col)
+			_txt(sp + Vector2(r + 8, -4), nm, 13, col)
+			_txt(sp + Vector2(r + 8, 14), ("SHIELDED · get close  " if shielded and nm == "SHIELD GENERATOR" else ("SHIELDED  " if shielded else "")) + "%d m" % int(dist), 13, Color(1, 1, 1, 0.8))
+			return
+		var local := cam.global_transform.affine_inverse() * p
+		var d2 := Vector2(local.x, -local.y)
+		if d2.length() < 0.001:
+			d2 = Vector2(0, 1)
+		d2 = d2.normalized()
+		var kx := (mid.x - 60.0) / maxf(absf(d2.x), 0.0001)
+		var ky := (mid.y - 60.0) / maxf(absf(d2.y), 0.0001)
+		var e := mid + d2 * minf(kx, ky)
+		var ang := d2.angle()
+		var tri := PackedVector2Array([e + Vector2(20, 0).rotated(ang), e + Vector2(-10, 13).rotated(ang), e + Vector2(-10, -13).rotated(ang)])
+		_c.draw_colored_polygon(tri, col)
+		_txt(e + Vector2(-30, 32), "%d m" % int(dist), 13, col)

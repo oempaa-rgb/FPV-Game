@@ -47,6 +47,42 @@ func _process(delta: float) -> void:
 	super._process(delta)
 
 
+# ------------------------------------------------------------------ botsingen
+
+var _ray := PhysicsRayQueryParameters3D.new()
+var _sphere_q := PhysicsShapeQueryParameters3D.new()
+
+
+func _space_state() -> PhysicsDirectSpaceState3D:
+	return drone.get_world_3d().direct_space_state
+
+
+## Raycast door de wereld (zonder de drone). Voor schoten en voor vijanden die vooruitkijken.
+func probe(a: Vector3, b: Vector3) -> Dictionary:
+	if a.distance_squared_to(b) < 0.000001:
+		return {}
+	_ray.from = a
+	_ray.to = b
+	_ray.exclude = [drone.get_rid()]
+	_ray.collide_with_areas = false
+	return _space_state().intersect_ray(_ray)
+
+
+func world_block(a: Vector3, b: Vector3) -> Dictionary:
+	return probe(a, b)
+
+
+## Is er op deze plek (een bol met straal r) ruimte, zonder muren, torens of schepen?
+func clear_spot(p: Vector3, r: float) -> bool:
+	var sh := SphereShape3D.new()
+	sh.radius = r
+	_sphere_q.shape = sh
+	_sphere_q.transform = Transform3D(Basis.IDENTITY, p)
+	_sphere_q.exclude = [drone.get_rid()]
+	_sphere_q.collide_with_areas = false
+	return _space_state().intersect_shape(_sphere_q, 1).is_empty()
+
+
 # ------------------------------------------------------------------ bol
 
 func alt(p: Vector3) -> float:
@@ -131,9 +167,20 @@ func _count(k: String) -> int:
 func _space_point(k: String) -> Vector3:
 	var ang := rng.randf_range(-1.1, 1.1) if rng.randf() < 0.6 else rng.randf() * TAU
 	if k == "turret":
-		return spawn_rel(ang, rng.randf_range(12.0, 30.0) * s, 0.0)
+		# Niet in een toren, muur of missiedoel laten opduiken
+		var tp := spawn_rel(ang, rng.randf_range(12.0, 30.0) * s, 0.0)
+		for i in 6:
+			if clear_spot(ground_point(tp) + up_at(tp) * 2.2 * s, 1.5 * s):
+				break
+			tp = spawn_rel(rng.randf() * TAU, rng.randf_range(12.0, 30.0) * s, 0.0)
+		return tp
 	var h := clampf(alt(dpos) + rng.randf_range(-3.0, 12.0) * s, 4.0 * s, alt(dpos) + 18.0 * s)
-	return spawn_rel(ang, rng.randf_range(38.0, 55.0) * s, h)
+	var p := spawn_rel(ang, rng.randf_range(38.0, 55.0) * s, h)
+	for i in 4:
+		if clear_spot(p, 2.0 * s):
+			break
+		p += up_at(p) * 6.0 * s
+	return p
 
 
 func spawn_space(k: String, p: Vector3) -> SwarmEnemy:

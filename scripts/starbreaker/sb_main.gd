@@ -1,0 +1,680 @@
+class_name SBMain
+extends Node
+## STARBREAKER: een losse game in hetzelfde project (eigen scène: scenes/starbreaker.tscn).
+##
+## Schermen: titel → simulator (4 oefenparcoursen) of missies → briefing → vliegen → uitslag.
+## Thomas wordt eerst opgeleid in de simulator (Sgt. Brannock); als de eerste drie parcoursen
+## gehaald zijn (250 m elk) gaan de missies rond het Sterrenfort open (Cmdr. Reyes).
+## Voortgang staat apart in user://starbreaker.cfg (zie SBSave).
+
+const MAIN_SCENE := "res://scenes/main.tscn"
+
+var _current: Node
+var _ui: Control
+var _voice: SBVoice
+var _last_kind := ""
+var _last_id := ""
+## In de test: niets opslaan en geen stem.
+var test_mode := false
+
+
+func _ready() -> void:
+	SBSave.ensure()
+	if get_parent() == get_tree().root:
+		show_title()
+
+
+func _swap(node: Node) -> void:
+	if _voice != null:
+		_voice.clear()
+		_voice.queue_free()
+		_voice = null
+	if _current != null:
+		_current.queue_free()
+	_current = node
+	add_child(node)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## Nieuw menuscherm: sterrenhemel met het Sterrenfort, plus een grote radio voor dialogen.
+func _screen(accent: Color, fort := true, voice_x := 0.5) -> Control:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.theme = UI.theme()
+	var bg := Backdrop.new()
+	bg.accent = accent
+	bg.show_fort = fort
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bg)
+	_swap(root)
+	_voice = SBVoice.new()
+	_voice.big = true
+	_voice.anchor_x = voice_x
+	_voice.muted = test_mode
+	add_child(_voice)
+	_ui = root
+	return root
+
+
+func _panel(parent: Control, left: float, top: float, right: float, bottom: float, col: Color) -> VBoxContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.03, 0.06, 0.78)
+	sb.border_color = Color(col, 0.7)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(20)
+	sb.shadow_color = Color(col, 0.18)
+	sb.shadow_size = 16
+	p.add_theme_stylebox_override("panel", sb)
+	p.anchor_left = left
+	p.anchor_top = top
+	p.anchor_right = right
+	p.anchor_bottom = bottom
+	parent.add_child(p)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	p.add_child(vb)
+	return vb
+
+
+func _btn(text: String, col: Color, cb: Callable, size := 22, strong := false) -> Button:
+	var b := UI.button(text, cb, size)
+	MainMenu._accent_button(b, col, strong)
+	return b
+
+
+func _fill() -> Control:
+	var c := Control.new()
+	c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return c
+
+
+func _wrap(text: String, size: int, col: Color) -> Label:
+	var l := UI.label(text, size, col)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+# ================================================================== titel
+
+func show_title(play_intro := true) -> void:
+	var root := _screen(Color("ff4a3d"), true, 0.68)
+	var left := _panel(root, 0.04, 0.08, 0.36, 0.92, Color("5ad1ff"))
+	var t := VBoxContainer.new()
+	t.add_theme_constant_override("separation", -14)
+	t.add_child(UI.neon_label("STAR", 64, Color("5ad1ff")))
+	t.add_child(UI.neon_label("BREAKER", 64, Color("ff4a3d")))
+	left.add_child(t)
+	left.add_child(UI.label("The Thomas Files · a drone against a fortress", 16, UI.DIM))
+	left.add_child(UI.label(_progress_text(), 15, Color("ffd23f")))
+	left.add_child(_wrap("Calder's World. The Dominion's Star Fortress hangs above twelve colonies, and no warship can get close. " +
+		"But a drone the size of your hand can. Its pilot: Thomas. First the simulator, then the fortress.", 15, UI.TEXT))
+	left.add_child(_fill())
+	left.add_child(_btn("▶  SIMULATOR TRAINING", Color("3fd7ff"), show_training, 24, true))
+	var unlocked := SBSave.missions_unlocked()
+	var mb := _btn("🚀  MISSIONS" if unlocked else "🔒  MISSIONS", Color("ff4a3d"), show_missions, 24, unlocked)
+	mb.disabled = not unlocked
+	left.add_child(mb)
+	if not unlocked:
+		left.add_child(_wrap("Pass the first three simulator courses (%d m each) to unlock the missions." % int(SBSave.PASS_DIST), 14, UI.DIM))
+	left.add_child(_btn("📻  REPLAY INTRO", Color("b48cff"), func() -> void: _voice.say(SBStory.INTRO), 18))
+	var row := UI.hbox(8)
+	var back := _btn("◀ FPV TRICK RUN", UI.ACCENT, back_to_fpv, 16)
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back.tooltip_text = "Back to the drone trick game (garage, radio calibration, maps)"
+	row.add_child(back)
+	var q := _btn("QUIT", UI.DIM, func() -> void: get_tree().quit(), 16)
+	q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(q)
+	left.add_child(row)
+	left.add_child(UI.label("🎮 " + Calibration.source_label(), 13, UI.DIM))
+	# Personages rechtsonder
+	var cast := CastStrip.new()
+	cast.anchor_left = 0.42
+	cast.anchor_right = 0.96
+	cast.anchor_top = 0.04
+	cast.anchor_bottom = 0.2
+	root.add_child(cast)
+	if play_intro and not SBSave.seen_intro:
+		_voice.say(SBStory.INTRO)
+		if not test_mode:
+			SBSave.seen_intro = true
+			SBSave.save()
+
+
+func _progress_text() -> String:
+	var c := 0
+	for i in SBStory.COURSES.size():
+		if SBSave.best_dist(SBStory.COURSES[i].id) >= SBSave.PASS_DIST:
+			c += 1
+	var m := 0
+	for ms: Dictionary in SBStory.MISSIONS:
+		if SBSave.mission_done(ms.id):
+			m += 1
+	return "Simulator %d/%d   ·   Missions %d/%d" % [c, SBStory.COURSES.size(), m, SBStory.MISSIONS.size()]
+
+
+func back_to_fpv() -> void:
+	if test_mode:
+		return
+	get_tree().change_scene_to_file(MAIN_SCENE)
+
+
+# ================================================================== simulator
+
+func show_training() -> void:
+	var root := _screen(Color("3fd7ff"), false)
+	var top := _panel(root, 0.04, 0.05, 0.96, 0.2, Color("3fd7ff"))
+	var h := UI.hbox(18)
+	h.add_child(UI.neon_label("SIMULATOR", 44, Color("3fd7ff")))
+	h.add_child(_wrap("Sgt. Brannock's throttle training. Each course is endless: fly as far as you can until you crash. Reach %d m to unlock the next one." % int(SBSave.PASS_DIST), 16, UI.TEXT))
+	h.get_child(1).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(h)
+	var grid := HBoxContainer.new()
+	grid.add_theme_constant_override("separation", 16)
+	grid.anchor_left = 0.04
+	grid.anchor_right = 0.96
+	grid.anchor_top = 0.24
+	grid.anchor_bottom = 0.86
+	root.add_child(grid)
+	for i in SBStory.COURSES.size():
+		grid.add_child(_course_card(i))
+	var back := _btn("◀  BACK", UI.DIM, func() -> void: show_title(false), 20)
+	back.anchor_left = 0.04
+	back.anchor_top = 0.89
+	back.anchor_right = 0.2
+	back.anchor_bottom = 0.96
+	root.add_child(back)
+
+
+func _course_card(i: int) -> Control:
+	var c: Dictionary = SBStory.COURSES[i]
+	var col: Color = c.col
+	var open := SBSave.course_unlocked(i)
+	var p := PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.03, 0.06, 0.82)
+	sb.border_color = Color(col, 0.8 if open else 0.25)
+	sb.set_border_width_all(2)
+	sb.border_width_top = 6
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(16)
+	p.add_theme_stylebox_override("panel", sb)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	p.add_child(vb)
+	vb.add_child(UI.label("MODULE %d" % (i + 1), 14, Color(col, 0.8)))
+	vb.add_child(UI.neon_label(String(c.name), 24, col if open else UI.DIM))
+	var sticks := StickIcon.new()
+	sticks.active = c.sticks
+	sticks.col = col if open else UI.DIM
+	sticks.custom_minimum_size = Vector2(0, 70)
+	vb.add_child(sticks)
+	vb.add_child(_wrap(String(c.desc), 14, UI.TEXT if open else UI.DIM))
+	vb.add_child(_fill())
+	var best := SBSave.best_dist(c.id)
+	if best > 0.0:
+		vb.add_child(UI.label("BEST  %d m" % int(best), 20, Color("ffd23f")))
+		vb.add_child(UI.label("score %d" % SBSave.best_score(c.id), 14, UI.DIM))
+		var bar := ProgressBar.new()
+		bar.max_value = SBSave.PASS_DIST
+		bar.value = minf(best, SBSave.PASS_DIST)
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 8
+		vb.add_child(bar)
+		if best >= SBSave.PASS_DIST:
+			vb.add_child(UI.label("✔ PASSED", 15, UI.GOOD))
+	else:
+		vb.add_child(UI.label("no runs yet", 15, UI.DIM))
+	if open:
+		vb.add_child(_btn("▶  FLY", col, func() -> void: start_training(String(c.id)), 22, true))
+	else:
+		vb.add_child(_wrap("🔒 Reach %d m in %s" % [int(SBSave.PASS_DIST), String(SBStory.COURSES[i - 1].name)], 14, UI.DIM))
+	return p
+
+
+func start_training(id: String) -> void:
+	_last_kind = "training"
+	_last_id = id
+	_fly(SBStory.level_def("training", id))
+
+
+# ================================================================== missies
+
+func show_missions() -> void:
+	var root := _screen(Color("ff4a3d"))
+	var left := _panel(root, 0.04, 0.05, 0.52, 0.95, Color("ff4a3d"))
+	left.add_child(UI.neon_label("MISSIONS", 44, Color("ff4a3d")))
+	left.add_child(UI.label("Operation Starbreaker · Ember Six (Thomas)", 15, UI.DIM))
+	for i in SBStory.MISSIONS.size():
+		left.add_child(_mission_row(i))
+	left.add_child(_fill())
+	left.add_child(_btn("◀  BACK", UI.DIM, func() -> void: show_title(false), 20))
+
+
+func _mission_row(i: int) -> Control:
+	var m: Dictionary = SBStory.MISSIONS[i]
+	var col: Color = m.col
+	var open := SBSave.mission_unlocked(i)
+	var done := SBSave.mission_done(m.id)
+	var b := Button.new()
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(0, 64)
+	b.add_theme_font_size_override("font_size", 20)
+	var tick := "✔ " if done else ("" if open else "🔒 ")
+	b.text = "  %d   %s%s   ·   %s" % [i + 1, tick, m.title, m.sub]
+	b.disabled = not open
+	if done:
+		var r: Dictionary = SBSave.missions[m.id]
+		b.tooltip_text = "Best time %s · %d kills" % [UI.format_time(float(r.get("time", 0.0))), int(r.get("kills", 0))]
+	MainMenu._accent_button(b, col, false)
+	b.pressed.connect(func() -> void:
+		Sound.play("click")
+		show_briefing(String(m.id)))
+	return b
+
+
+func show_briefing(id: String) -> void:
+	var m := SBStory.mission(id)
+	var col: Color = m.col
+	var root := _screen(col, false)
+	var p := _panel(root, 0.04, 0.05, 0.5, 0.7, col)
+	p.add_child(UI.label("MISSION %d  ·  BRIEFING" % (SBStory.mission_index(id) + 1), 16, Color(col, 0.85)))
+	p.add_child(UI.neon_label(String(m.title), 46, col))
+	p.add_child(UI.label(String(m.sub), 20, UI.TEXT))
+	p.add_child(_wrap("OBJECTIVE\n" + String(m.goal), 18, Color("ffd23f")))
+	var phases := ""
+	for ph: Dictionary in m.phases:
+		phases += "▸ %s\n" % String(ph.get("label", ph.type))
+	p.add_child(_wrap(phases.strip_edges(), 15, UI.DIM))
+	p.add_child(_wrap("Weapons fire on their own: keep targets inside the aiming square. Turrets and fighters drop energy. Level-ups give upgrades.", 14, UI.DIM))
+	p.add_child(_fill())
+	var row := UI.hbox(10)
+	var go := _btn("🚀  LAUNCH", col, func() -> void: start_mission(id), 26, true)
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(go)
+	var sk := _btn("SKIP TALK", UI.DIM, func() -> void: _voice.skip(), 16)
+	row.add_child(sk)
+	p.add_child(row)
+	p.add_child(_btn("◀  MISSIONS", UI.DIM, show_missions, 18))
+	var holo := TargetHolo.new()
+	holo.mission = m
+	holo.anchor_left = 0.55
+	holo.anchor_right = 0.96
+	holo.anchor_top = 0.06
+	holo.anchor_bottom = 0.66
+	root.add_child(holo)
+	_voice.say(m.briefing)
+
+
+func start_mission(id: String) -> void:
+	_last_kind = "mission"
+	_last_id = id
+	_fly(SBStory.level_def("mission", id))
+
+
+# ================================================================== vliegen en uitslag
+
+func _fly(def: Dictionary) -> void:
+	var session := FlightSession.new()
+	session.setup(def, SBStory.interceptor())
+	session.run_finished.connect(_on_result)
+	session.quit_requested.connect(_on_quit.bind(session))
+	_swap(session)
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+func _on_quit(session: FlightSession) -> void:
+	# Esc tijdens de training: de afgelegde afstand telt nog wel.
+	if session.sb_training != null and session.sb_training.dist > 1.0:
+		var r := session.sb_training.make_result()
+		r.aborted = true
+		_on_result(r)
+		return
+	if _last_kind == "mission":
+		show_briefing(_last_id)
+	else:
+		show_training()
+
+
+func _on_result(r: Dictionary) -> void:
+	if String(r.get("sb", "")) == "training":
+		var was_open := SBSave.missions_unlocked()
+		var i := SBStory.course_index(String(r.course))
+		var next_was := SBSave.course_unlocked(i + 1)
+		r.record = SBSave.record_training(String(r.course), float(r.dist), int(r.sb_score)) if not test_mode else bool(r.get("record", false))
+		r.unlocked_next = i + 1 < SBStory.COURSES.size() and not next_was and SBSave.course_unlocked(i + 1)
+		r.unlocked_missions = not was_open and SBSave.missions_unlocked()
+		show_training_result(r)
+	elif String(r.get("sb", "")) == "mission":
+		show_mission_result(r)
+	else:
+		show_title(false)
+
+
+func show_training_result(r: Dictionary) -> void:
+	var c := SBStory.course(String(r.course))
+	var col: Color = c.col
+	var root := _screen(col, false)
+	var p := _panel(root, 0.3, 0.1, 0.7, 0.68, col)
+	p.add_child(UI.label("SIMULATOR · " + String(c.name), 16, Color(col, 0.85)))
+	var crashed := bool(r.get("crashed", false))
+	p.add_child(UI.neon_label("NEW RECORD!" if r.get("record", false) else ("SIM OVER" if crashed else "RUN ENDED"), 44, Color("ffd23f") if r.get("record", false) else col))
+	if crashed and String(r.get("reason", "")) != "":
+		p.add_child(UI.label(String(r.reason), 18, UI.BAD))
+	var h := UI.hbox(30)
+	h.add_child(_stat("DISTANCE", "%d m" % int(r.dist), Color.WHITE))
+	h.add_child(_stat("SCORE", str(int(r.sb_score)), Color("ffd23f")))
+	h.add_child(_stat("ROWS", str(int(r.get("rows", 0))), UI.TEXT))
+	h.add_child(_stat("CLOSE CALLS", str(int(r.get("close_calls", 0))), Color("ff5a8a")))
+	p.add_child(h)
+	p.add_child(UI.label("Best: %d m  ·  %d" % [int(SBSave.best_dist(String(r.course))), SBSave.best_score(String(r.course))], 16, UI.DIM))
+	var i := SBStory.course_index(String(r.course))
+	if r.get("unlocked_missions", false):
+		p.add_child(UI.neon_label("🚀 MISSIONS UNLOCKED!", 26, Color("ff4a3d")))
+		_voice.say([["brannock", "That's it, Thomas. You're ready. Commander Reyes is waiting for you."],
+			["reyes", "Welcome to Operation Starbreaker, pilot."]])
+	elif r.get("unlocked_next", false):
+		p.add_child(UI.neon_label("🔓 %s UNLOCKED" % String(SBStory.COURSES[i + 1].name), 24, Color(SBStory.COURSES[i + 1].col)))
+		_voice.say([["brannock", "Good flying. Next module is open."]])
+	elif float(r.dist) < SBSave.PASS_DIST:
+		p.add_child(UI.label("%d m more to pass this module." % int(SBSave.PASS_DIST - maxf(float(r.dist), SBSave.best_dist(String(r.course)))), 16, UI.DIM))
+	p.add_child(_fill())
+	var row := UI.hbox(10)
+	var again := _btn("↻  AGAIN", col, func() -> void: start_training(String(r.course)), 22, true)
+	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(again)
+	if i + 1 < SBStory.COURSES.size() and SBSave.course_unlocked(i + 1):
+		var nx := _btn("NEXT ▶", Color(SBStory.COURSES[i + 1].col), func() -> void: start_training(String(SBStory.COURSES[i + 1].id)), 22)
+		nx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(nx)
+	p.add_child(row)
+	var row2 := UI.hbox(10)
+	var cs := _btn("COURSES", UI.DIM, show_training, 18)
+	cs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row2.add_child(cs)
+	if SBSave.missions_unlocked():
+		var ms := _btn("MISSIONS", Color("ff4a3d"), show_missions, 18)
+		ms.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row2.add_child(ms)
+	p.add_child(row2)
+
+
+func show_mission_result(r: Dictionary) -> void:
+	var m := SBStory.mission(String(r.mission))
+	var col: Color = m.col
+	var ok := bool(r.get("success", false))
+	var root := _screen(col if ok else Color("ff4a3d"), not ok)
+	var p := _panel(root, 0.04, 0.08, 0.5, 0.7, col)
+	p.add_child(UI.label("MISSION %d  ·  %s" % [SBStory.mission_index(String(m.id)) + 1, m.title], 16, Color(col, 0.85)))
+	p.add_child(UI.neon_label("MISSION COMPLETE" if ok else "MISSION FAILED", 44, UI.GOOD if ok else UI.BAD))
+	var h := UI.hbox(30)
+	h.add_child(_stat("TIME", UI.format_time(float(r.get("sb_time", r.get("time", 0.0)))), Color.WHITE))
+	h.add_child(_stat("KILLS", str(int(r.get("kills", 0))), Color("ffd23f")))
+	h.add_child(_stat("SCORE", str(int(r.get("score", 0))), UI.TEXT))
+	p.add_child(h)
+	var i := SBStory.mission_index(String(m.id))
+	var last := i + 1 >= SBStory.MISSIONS.size()
+	if ok:
+		if last:
+			p.add_child(UI.neon_label("★ THE STAR FORTRESS IS GONE ★", 24, Color("ff5aff")))
+			p.add_child(_wrap("You finished Operation Starbreaker. Replay any mission to beat your time.", 15, UI.DIM))
+		else:
+			p.add_child(UI.neon_label("🔓 NEXT: %s" % String(SBStory.MISSIONS[i + 1].title), 22, Color(SBStory.MISSIONS[i + 1].col)))
+		_voice.say(m.debrief)
+	else:
+		p.add_child(_wrap("Upgrades and level-ups reset each sortie. Stay close to the hull, keep moving, and collect energy.", 15, UI.DIM))
+		_voice.say([["reyes", "Shake it off, Thomas. We go again."]])
+	p.add_child(_fill())
+	var row := UI.hbox(10)
+	if ok and not last:
+		var nx := _btn("NEXT BRIEFING ▶", Color(SBStory.MISSIONS[i + 1].col), func() -> void: show_briefing(String(SBStory.MISSIONS[i + 1].id)), 22, true)
+		nx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(nx)
+	var again := _btn("↻  RETRY" if not ok else "↻  REPLAY", col, func() -> void: start_mission(String(m.id)), 22, not ok)
+	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(again)
+	p.add_child(row)
+	p.add_child(_btn("MISSIONS", UI.DIM, show_missions, 18))
+
+
+func _stat(title: String, value: String, col: Color) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.add_child(UI.label(title, 13, UI.DIM))
+	v.add_child(UI.label(value, 30, col))
+	return v
+
+
+# ================================================================== tekenwerk
+
+## Sterrenhemel met het Sterrenfort als draadmodel dat langzaam draait.
+class Backdrop:
+	extends Control
+	var accent := Color("ff4a3d")
+	var show_fort := true
+	var _t := 0.0
+	var _stars: Array = []
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		for i in 260:
+			_stars.append(Vector3(rng.randf(), rng.randf(), rng.randf_range(0.2, 1.0)))
+
+	func _process(d: float) -> void:
+		_t += d
+		queue_redraw()
+
+	func _draw() -> void:
+		var sz := size
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.01, 0.012, 0.03))
+		# Nevel
+		for k in 3:
+			var c := Vector2(sz.x * (0.3 + 0.25 * k), sz.y * (0.35 + 0.2 * sin(k * 2.0)))
+			for r in 8:
+				draw_circle(c, sz.y * (0.5 - r * 0.05), Color(Color("3a1d6e") if k != 1 else Color("12305a"), 0.035))
+		for s: Vector3 in _stars:
+			var x := fposmod(s.x * sz.x - _t * 6.0 * s.z, sz.x)
+			var tw := 0.6 + 0.4 * sin(_t * 2.0 + s.x * 40.0)
+			draw_circle(Vector2(x, s.y * sz.y), 0.6 + s.z * 1.3, Color(1, 1, 1, s.z * tw))
+		if not show_fort:
+			_draw_grid(sz)
+			return
+		# Planeet
+		var pc := Vector2(sz.x * 0.86, sz.y * 1.1)
+		draw_circle(pc, sz.y * 0.45, Color("0d1a2e"))
+		draw_arc(pc, sz.y * 0.45, PI, TAU, 96, Color(0.35, 0.6, 1.0, 0.5), 3.0, true)
+		# Fort
+		var c := Vector2(sz.x * 0.7, sz.y * 0.5)
+		var R := sz.y * 0.3
+		draw_circle(c, R, Color(0.05, 0.055, 0.07))
+		var rot := _t * 0.12
+		var tilt := 0.35
+		var line := Color(0.55, 0.6, 0.7, 0.35)
+		for i in range(1, 12):
+			# breedtecirkels
+			var lat := -PI / 2 + PI * i / 12.0
+			var pts := PackedVector2Array()
+			for j in 49:
+				var lon := TAU * j / 48.0
+				pts.append(_proj(c, R, lat, lon, rot, tilt))
+			_draw_front(pts, c, R, lat, rot, tilt, line, i == 6)
+		for j in 16:
+			var lon := TAU * j / 16.0 + rot
+			var pts2 := PackedVector2Array()
+			for i in 33:
+				var lat := -PI / 2 + PI * i / 32.0
+				pts2.append(_proj(c, R, lat, lon - rot, rot, tilt))
+			draw_polyline(pts2, Color(line, 0.18), 1.0, true)
+		# Krater (superlaser)
+		var cp := c + Vector2(-0.38, -0.32) * R
+		draw_circle(cp, R * 0.2, Color(0.03, 0.035, 0.05))
+		draw_arc(cp, R * 0.2, 0, TAU, 48, Color(accent, 0.8), 2.0, true)
+		draw_circle(cp, R * (0.04 + 0.015 * sin(_t * 3.0)), Color(accent, 0.9))
+		draw_arc(c, R, 0, TAU, 128, Color(accent, 0.35), 2.0, true)
+		# Knipperlichtjes
+		for k in 14:
+			var a := k * 1.7 + rot
+			var p := _proj(c, R, sin(k * 3.1) * 1.2, a * 1.3, rot, tilt)
+			if fmod(_t * 1.5 + k * 0.37, 1.0) < 0.5:
+				draw_circle(p, 2.0, Color(1.0, 0.3, 0.2) if k % 3 else Color(0.4, 0.9, 1.0))
+		_draw_grid(sz)
+
+	func _proj(c: Vector2, R: float, lat: float, lon: float, rot: float, tilt: float) -> Vector2:
+		var x := cos(lat) * sin(lon + rot)
+		var y := sin(lat)
+		var z := cos(lat) * cos(lon + rot)
+		var y2 := y * cos(tilt) - z * sin(tilt)
+		return c + Vector2(x, -y2) * R
+
+	func _draw_front(pts: PackedVector2Array, _c: Vector2, _R: float, lat: float, _rot: float, _tilt: float, col: Color, trench: bool) -> void:
+		if trench:
+			draw_polyline(pts, Color(accent, 0.55), 3.0, true)
+		else:
+			draw_polyline(pts, Color(col, 0.25 + 0.1 * cos(lat)), 1.0, true)
+
+	func _draw_grid(sz: Vector2) -> void:
+		# Scanlijnen over het hele scherm
+		var y := fmod(_t * 40.0, 6.0)
+		while y < sz.y:
+			draw_line(Vector2(0, y), Vector2(sz.x, y), Color(0, 0, 0, 0.12))
+			y += 6.0
+
+
+## De vijf personages met hun kleur en initiaal.
+class CastStrip:
+	extends Control
+	var _t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(d: float) -> void:
+		_t += d
+		queue_redraw()
+
+	func _draw() -> void:
+		var f := ThemeDB.fallback_font
+		var keys := ["thomas", "reyes", "brannock", "kit", "vorn"]
+		var w := size.x / keys.size()
+		for i in keys.size():
+			var c: Dictionary = SBStory.CAST[keys[i]]
+			var col: Color = c.col
+			var p := Vector2(w * (i + 0.5), size.y * 0.38)
+			var r := minf(size.y * 0.3, w * 0.3)
+			draw_circle(p, r, Color(col, 0.12))
+			draw_arc(p, r, 0, TAU, 40, Color(col, 0.8), 2.0, true)
+			draw_arc(p, r + 4.0 + 2.0 * sin(_t * 2.0 + i), 0, TAU * 0.3, 20, Color(col, 0.5), 2.0, true)
+			draw_string(f, p + Vector2(-r, r * 0.35), String(c.initials), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 1.0), col)
+			draw_string(f, Vector2(w * i, size.y * 0.95), String(c.name), HORIZONTAL_ALIGNMENT_CENTER, w, 13, Color(col, 0.9))
+
+
+## Kleine stickjes: welke assen je in dit parcours gebruikt.
+class StickIcon:
+	extends Control
+	var active: Dictionary = {}
+	var col := Color.WHITE
+
+	func _draw() -> void:
+		var h := size.y
+		var r := h * 0.42
+		var f := ThemeDB.fallback_font
+		for k in 2:
+			var c := Vector2(r + 6.0 + k * (r * 2.0 + 18.0), h * 0.5)
+			draw_rect(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), Color(1, 1, 1, 0.05))
+			draw_rect(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), Color(col, 0.3), false, 1.0)
+			var vert := "throttle" if k == 0 else "pitch"
+			var hor := "yaw" if k == 0 else "roll"
+			var vc := col if active.get(vert, false) else Color(1, 1, 1, 0.12)
+			var hc := col if active.get(hor, false) else Color(1, 1, 1, 0.12)
+			draw_line(c + Vector2(0, -r * 0.85), c + Vector2(0, r * 0.85), vc, 3.0)
+			draw_line(c + Vector2(-r * 0.85, 0), c + Vector2(r * 0.85, 0), hc, 3.0)
+			draw_circle(c, 4.0, col)
+		var names: Array = []
+		for a in ["throttle", "yaw", "pitch", "roll"]:
+			if active.get(a, false):
+				names.append(String(a).to_upper())
+		draw_string(f, Vector2(r * 4.0 + 34.0, h * 0.55), " + ".join(names), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+
+
+## Hologram van het missiedoel op het briefingscherm.
+class TargetHolo:
+	extends Control
+	var mission: Dictionary
+	var _t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(d: float) -> void:
+		_t += d
+		queue_redraw()
+
+	func _draw() -> void:
+		var col: Color = mission.col
+		var sz := size
+		var f := ThemeDB.fallback_font
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(col, 0.05))
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(col, 0.5), false, 2.0)
+		# Hoekjes
+		for cx in [0.0, sz.x]:
+			for cy in [0.0, sz.y]:
+				var dx := 24.0 if cx == 0.0 else -24.0
+				var dy := 24.0 if cy == 0.0 else -24.0
+				draw_line(Vector2(cx, cy), Vector2(cx + dx, cy), col, 4.0)
+				draw_line(Vector2(cx, cy), Vector2(cx, cy + dy), col, 4.0)
+		var c := sz * 0.5 + Vector2(0, 10)
+		var R := minf(sz.x, sz.y) * 0.32
+		# Bol van het fort, met de doelen als knipperende punten
+		draw_arc(c, R, 0, TAU, 96, Color(col, 0.6), 2.0, true)
+		for i in range(1, 8):
+			var y := -R + 2.0 * R * i / 8.0
+			var w := sqrt(maxf(R * R - y * y, 0.0))
+			draw_line(c + Vector2(-w, y), c + Vector2(w, y), Color(col, 0.18), 1.0)
+		for j in 8:
+			var a := TAU * j / 8.0 + _t * 0.4
+			var pts := PackedVector2Array()
+			for i in 33:
+				var lat := -PI / 2 + PI * i / 32.0
+				pts.append(c + Vector2(cos(lat) * sin(a) * R, sin(lat) * R))
+			if cos(a) > 0.0:
+				draw_polyline(pts, Color(col, 0.22), 1.0, true)
+		# Loopgraaf en krater
+		draw_line(c + Vector2(-R, 0), c + Vector2(R, 0), Color(col, 0.9), 3.0)
+		var cp := c + Vector2(-0.4, -0.38) * R
+		draw_arc(cp, R * 0.2, 0, TAU, 40, Color(col, 0.9), 2.0, true)
+		var ph: Dictionary = (mission.phases as Array)[0]
+		var spots: Array = []
+		match String(ph.type):
+			"targets":
+				var n := int(ph.count)
+				for k in n:
+					match String(ph.kind):
+						"pylon":
+							spots.append(cp + Vector2(cos(TAU * k / n), sin(TAU * k / n)) * R * 0.24)
+						"vent":
+							spots.append(c + Vector2((k - 1) * R * 0.45, 0))
+						_:
+							spots.append(c + Vector2(cos(k * 2.3 + 0.6), sin(k * 2.3 + 0.6) * 0.8) * R * 0.6)
+			"convoy", "capital":
+				var n2 := 3 if String(ph.type) == "convoy" else 1
+				for k in n2:
+					var a := _t * 0.3 + k * 0.5
+					var p := c + Vector2(cos(a), sin(a) * 0.35) * R * 1.3
+					spots.append(p)
+					draw_rect(Rect2(p - Vector2(14, 5) * (1.0 + float(n2 == 1)), Vector2(28, 10) * (1.0 + float(n2 == 1))), Color(col, 0.8), false, 2.0)
+				draw_arc(c, R * 1.3, 0, TAU, 96, Color(col, 0.25), 1.0, true)
+			"boss":
+				spots.append(c)
+		for p: Vector2 in spots:
+			var k := 0.5 + 0.5 * sin(_t * 5.0)
+			draw_circle(p, 5.0, Color(1.0, 0.85, 0.3))
+			draw_arc(p, 9.0 + 5.0 * k, 0, TAU, 24, Color(1.0, 0.85, 0.3, 1.0 - k), 2.0, true)
+		draw_string(f, Vector2(16, 30), "TACTICAL · STAR FORTRESS", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
+		draw_string(f, Vector2(16, sz.y - 16), "TARGET: %s" % String(ph.get("label", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.85, 0.3))
+		var scan := fmod(_t * 0.4, 1.0) * sz.y
+		draw_line(Vector2(0, scan), Vector2(sz.x, scan), Color(col, 0.25), 2.0)

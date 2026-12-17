@@ -56,6 +56,8 @@ var flash := 0.0
 var blade_cd := 0.0
 ## Staat vast (geschutskoepel): wordt niet weggeduwd door andere vijanden
 var anchored := false
+## Missiedoel (Starbreaker): eigen markering in de HUD, geen "BOSS"-pijltje.
+var objective := false
 var _yaw := 0.0
 var _pitch := 0.0
 

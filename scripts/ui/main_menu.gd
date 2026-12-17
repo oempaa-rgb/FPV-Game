@@ -11,6 +11,7 @@ signal open_settings
 signal open_bando
 signal open_free
 signal open_scores
+signal open_starbreaker
 
 var showroom: DroneShowroom
 
@@ -67,6 +68,10 @@ func _ready() -> void:
 	free.disabled = err != ""
 	free.tooltip_text = "Open maps with no timer and no empty battery. Each map has a race option."
 	left.add_child(free)
+	var sbk := UI.button("🚀  STARBREAKER  ·  Thomas' missions", func() -> void: open_starbreaker.emit(), 19)
+	_accent_button(sbk, Color("ff4a3d"), false)
+	sbk.tooltip_text = "A separate space game: simulator training, then missions against the Star Fortress."
+	left.add_child(sbk)
 	left.add_child(UI.button("GARAGE  ·  build your drone", func() -> void: open_garage.emit(), 22))
 	var row := UI.hbox(8)
 	var cal := UI.button("RADIO", func() -> void: open_calibration.emit(), 18)

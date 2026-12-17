@@ -74,7 +74,7 @@ func _process(delta: float) -> void:
 	_boost = maxf(0.0, _boost - delta)
 	var g := game
 	var t := int(g.time)
-	info.text = "WAVE %d     %d:%02d     %d kills" % [g.wave, t / 60, t % 60, g.kills]
+	info.text = "%s     %d:%02d     %d kills" % [g.hud_head() if g.has_method("hud_head") else "WAVE %d" % g.wave, t / 60, t % 60, g.kills]
 	lvl_label.text = "LV %d" % g.lvl
 	hp_label.text = "ARMOR  %d / %d" % [int(ceil(g.hp)), int(g.max_hp)]
 	weap_label.text = "TRICK BOOST!" if g.trick_boost > 0.0 else ""
@@ -195,6 +195,8 @@ func draw_overlay(c: Control) -> void:
 	var near: Array = []
 	for e in g.enemies:
 		var d := e.position.distance_to(g.dpos)
+		if e.objective:
+			continue
 		if d < 11.0 * g.s or e.boss:
 			near.append([d, e])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))

@@ -31,6 +31,9 @@ var _rise := 0.0
 var _fwd := Vector3.FORWARD
 var _jink := Vector3.ZERO
 var _hard := 0  # volgende geschutspositie van de kruiser
+var _probe_t := 0.0
+var _avoid := Vector3.ZERO
+var _avoid_t := 0.0
 
 
 func setup_space(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mult: float) -> void:
@@ -131,6 +134,8 @@ func _turret(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> 
 # ------------------------------------------------------------------ jagers
 
 ## Stuur de vliegrichting naar want, met een maximale draaisnelheid (zoals een echt vliegtuig).
+## Vijanden kijken vooruit (raycast): zit er een toren, muur, schip of missiedoel in de weg,
+## dan sturen ze eromheen. En ze vliegen nooit dwars door iets heen.
 func _steer(dt: float, want: Vector3, sp: float, g: SwarmGame) -> void:
 	if want.length() < 0.001:
 		want = _fwd
@@ -140,16 +145,45 @@ func _steer(dt: float, want: Vector3, sp: float, g: SwarmGame) -> void:
 	var a := g.alt(position)
 	if a < 4.0 * s:
 		want = (want + u * (4.0 * s - a) / (2.0 * s)).normalized()
+	var sg := g as SpaceGame
+	if sg != null:
+		_probe_t -= dt
+		if _probe_t <= 0.0:
+			_probe_t = randf_range(0.1, 0.16)
+			var look := maxf(sp * 1.5, radius * 3.0 + 4.0 * s)
+			var hit := sg.probe(position, position + _fwd * look)
+			if not hit.is_empty():
+				var n: Vector3 = hit.normal
+				var urg := 1.0 - clampf((hit.position as Vector3).distance_to(position) / look, 0.0, 1.0)
+				# Langs het obstakel: de normaal plus een stukje omhoog en opzij
+				var side := n.cross(u)
+				if side.dot(want) < 0.0:
+					side = -side
+				_avoid = (n * (1.0 + 2.0 * urg) + u * 0.6 + side.normalized() * 0.5).normalized()
+				_avoid_t = 0.6
+		if _avoid_t > 0.0:
+			_avoid_t -= dt
+			want = (want * 0.3 + _avoid).normalized()
 	var ang := _fwd.angle_to(want)
 	var old := _fwd
 	if ang > 0.0001:
-		var k := minf(1.0, turn * dt / ang)
+		var k := minf(1.0, turn * (2.2 if _avoid_t > 0.0 else 1.0) * dt / ang)
 		_fwd = _fwd.slerp(want, k).normalized()
 	# Hellen in de bocht
 	var turn_side := old.cross(_fwd).dot(u)
 	_bank = lerpf(_bank, clampf(-turn_side / maxf(dt, 0.001) * 0.6, -1.2, 1.2), 1.0 - exp(-dt * 5.0))
 	vel = _fwd * sp
+	var from := position
 	position += vel * dt
+	if sg != null:
+		# Nooit door iets heen: stop vóór het oppervlak en ketsen
+		var hit := sg.probe(from, position + _fwd * radius * 0.5)
+		if not hit.is_empty():
+			var n: Vector3 = hit.normal
+			position = (hit.position as Vector3) + n * radius * 1.05
+			_fwd = (_fwd.bounce(n) * 0.5 + n * 0.5 + u * 0.3).normalized()
+			_avoid = _fwd
+			_avoid_t = 0.5
 	position = g.keep_above(position, 2.0 * s)
 	_face(u)
 

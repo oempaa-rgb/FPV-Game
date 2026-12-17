@@ -35,6 +35,15 @@ func _ready() -> void:
 			_space_zoo.call_deferred(a.trim_prefix("--spacezoo="))
 		if a.begins_with("--swarmzoo="):
 			_swarm_zoo.call_deferred(a.trim_prefix("--swarmzoo="))
+		if a.begins_with("--sbtrain="):
+			_sb_train_test.call_deferred(a.trim_prefix("--sbtrain="))
+			return
+		if a.begins_with("--sbmission="):
+			_sb_mission_test.call_deferred(a.trim_prefix("--sbmission="))
+			return
+		if a.begins_with("--sbmenu="):
+			_sb_menu_test.call_deferred(a.trim_prefix("--sbmenu="))
+			return
 		if a.begins_with("--swarmtest="):
 			_swarm_test.call_deferred(a.trim_prefix("--swarmtest="))
 		if a.begins_with("--shotmap="):
@@ -70,6 +79,7 @@ func show_menu() -> void:
 	m.open_bando.connect(func() -> void: start_level("bando"))
 	m.open_free.connect(show_free)
 	m.open_scores.connect(show_scores)
+	m.open_starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
 	_swap(m)
 
 
@@ -991,3 +1001,210 @@ func _swarm_test(dir: String) -> void:
 			get_viewport().get_texture().get_image().save_png("%s/swarm_%03d.png" % [dir, int(t)])
 	print("KLAAR: t=%.0f golf %d kills %d lv %d hp %.0f (min %.0f) over=%s, gem. fps %.0f" % [t, g.wave, g.kills, g.lvl, g.hp, hp_min, g.over, frames / maxf(t, 0.01)])
 	tree.quit()
+
+
+# ================================================================== Starbreaker-tests
+
+func _sb_arg(name: String, def: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--%s=" % name):
+			return a.trim_prefix("--%s=" % name)
+	return def
+
+
+## --sbtrain=<dir> [--sbcourse=throttle] [--sbtime=40]: testpiloot vliegt een oefenparcours.
+func _sb_train_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var cid := _sb_arg("sbcourse", "throttle")
+	var dur := float(_sb_arg("sbtime", "40"))
+	var session := FlightSession.new()
+	session.setup(SBStory.level_def("training", cid), SBStory.interceptor())
+	_swap(session)
+	var tr := session.sb_training
+	tr.voice.muted = true
+	var drone := session.drone
+	drone.stick_override = {throttle = 0.0, yaw = 0.0, pitch = 0.0, roll = 0.0}
+	var t := 0.0
+	var shot := 0.0
+	while t < dur and not tr.over:
+		await get_tree().physics_frame
+		var dt := get_physics_process_delta_time()
+		t += dt
+		if t < 0.3:
+			continue
+		drone.stick_override = _sb_bot(tr, drone)
+		if OS.get_cmdline_user_args().has("--sbdebug") and Engine.get_physics_frames() % 15 == 0:
+			print("t %.2f p %s v %s thr %.2f tgt %s" % [t, drone.global_position, drone.linear_velocity, drone.stick_override.throttle, _sb_last_target])
+		if t >= shot:
+			shot += 2.5
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/train_%s_%03d.png" % [dir, cid, int(t * 10)])
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/train_%s_end.png" % [dir, cid])
+	print("SB training %s: dist %.0f m, score %d, rows %d, close %d, crashed %s (%s)" % [cid, tr.dist, tr.score, tr.rows_passed, tr.close_calls, tr.over, tr.crash_reason])
+	get_tree().quit()
+
+
+var _sb_last_target := Vector3.ZERO
+
+
+## Testpiloot: zoekt in de eerstvolgende rij het vrijste punt en stuurt daarheen.
+func _sb_bot(tr: SBTraining, drone: Drone) -> Dictionary:
+	var s := tr.s
+	var p := drone.global_position
+	var v := drone.linear_velocity
+	var target := Vector3(0, 3.0 * s, p.z - 10.0 * s)
+	# Dichtstbijzijnde obstakelvlak vóór de drone
+	var z0 := -INF
+	var all: Array = []
+	for row: Dictionary in tr.rows:
+		for pc: Dictionary in row.pieces:
+			var back := (pc.c as Vector3).z - (pc.h as Vector3).z
+			if back < p.z + 0.2 * s:
+				all.append(pc)
+				z0 = maxf(z0, (pc.c as Vector3).z)
+	if z0 > -INF:
+		var plane: Array = all.filter(func(pc: Dictionary) -> bool: return absf((pc.c as Vector3).z - z0) < 1.0 * s or ((pc.c as Vector3).z + (pc.h as Vector3).z > z0 - 0.5 * s and (pc.c as Vector3).z - (pc.h as Vector3).z < z0 + 0.5 * s))
+		var best := -INF
+		for ix in 21:
+			for iy in 17:
+				var q := Vector3((ix / 20.0 - 0.5) * (tr.W - 2.6) * s, (0.8 + iy / 16.0 * (tr.H - 1.6)) * s, z0)
+				var c := INF
+				for pc: Dictionary in plane:
+					c = minf(c, tr._sdf_box(Vector3(q.x, q.y, (pc.c as Vector3).z), pc.c, pc.h))
+				var sc := c - 0.05 * Vector2(q.x - p.x, q.y - p.y).length()
+				if sc > best:
+					best = sc
+					target = q
+	_sb_last_target = target
+	var st := {throttle = 0.0, yaw = 0.0, pitch = 0.0, roll = 0.0}
+	if not drone.armed:
+		return st
+	var ey := target.y - p.y
+	var thr := 0.42 + clampf(ey * 0.35 - v.y * 0.18, -0.4, 0.55)
+	if tr.course.assist == "angle":
+		thr = 0.5 + clampf(ey * 0.35 - v.y * 0.18, -0.45, 0.5)
+		st.pitch = 0.55
+	st.throttle = clampf(thr, 0.0, 1.0) if tr.started or tr.course.assist == "" else 0.0
+	if tr.course.assist == "yaw" or tr.course.assist == "angle":
+		var sp := maxf(absf(v.z), 1.0 * s)
+		var ex := target.x - p.x
+		var vx_des := clampf(ex * 1.6, -sp * 0.9, sp * 0.9)
+		var h_des := -asin(clampf(vx_des / sp, -0.95, 0.95))
+		st.yaw = clampf((drone.assist_heading - h_des) * 2.5, -1.0, 1.0)
+	return st
+
+
+## --sbmission=<dir> [--sbid=m1] [--sbtime=120] [--sbkill]: testpiloot zweeft bij het
+## eerstvolgende missiedoel (onkwetsbaar) en maakt screenshots. Met --sbkill worden de doelen
+## om de paar seconden vernietigd zodat alle fasen doorlopen worden.
+func _sb_mission_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var mid := _sb_arg("sbid", "m1")
+	var dur := float(_sb_arg("sbtime", "120"))
+	var kill := OS.get_cmdline_user_args().has("--sbkill")
+	var session := FlightSession.new()
+	session.setup(SBStory.level_def("mission", mid), SBStory.interceptor())
+	_swap(session)
+	var g := session.swarm as SBMission
+	g.voice.muted = true
+	g.auto_pick = true
+	var drone := session.drone
+	drone.freeze = true
+	drone.armed = true
+	var s := g.s
+	var t := 0.0
+	var shot := 3.0
+	var next_kill := 6.0
+	var next_print := 0.0
+	var last_phase := -2
+	var hold := drone.global_transform
+	var climb := 0.0
+	var in_wall := 0
+	var checks := 0
+	while t < dur and not session.is_queued_for_deletion() and is_instance_valid(g):
+		await get_tree().process_frame
+		if not is_instance_valid(g):
+			break
+		var dt := get_process_delta_time()
+		t += dt
+		if not g.success and not g.failed:
+			g.inv = 1.0
+		if g.phase_i != last_phase:
+			last_phase = g.phase_i
+			print("t=%5.1f fase %d %s  doelen %d" % [t, g.phase_i, g.phase.get("type", "-"), g.obj_total])
+			next_kill = t + 6.0
+		# Zweef bij het eerste levende doel
+		var target: SwarmEnemy = null
+		for o in g.objectives:
+			if is_instance_valid(o) and (o as SwarmEnemy).hp > 0.0:
+				target = o
+				break
+		if String(g.phase.get("type", "")) == "escape" and g.escape_t > 0.0:
+			climb += dt * 4.0 * s
+			var up := g.up_at(hold.origin)
+			hold.origin += up * dt * 4.0 * s
+		elif target != null:
+			var tp := target.global_position
+			var up := g.up_at(tp)
+			var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
+			var d := target.radius * 1.6 + 5.0 * s
+			var want := tp + up * d * 0.55 + side * d
+			hold.origin = hold.origin.lerp(want, minf(1.0, dt * 2.0))
+			hold.basis = Basis.looking_at(tp - hold.origin, up)
+			if kill and t >= next_kill and g.started:
+				next_kill = t + 3.0
+				var st := target as SBTarget
+				if st != null:
+					st.shielded = false
+				g.damage(target, target.hp + 1.0, hold.origin)
+		drone.global_transform = hold
+		# Vliegende vijanden die in een muur/object zitten (moet 0 blijven)
+		if Engine.get_process_frames() % 10 == 0:
+			for e: SwarmEnemy in g.enemies:
+				if not e.anchored and not e.objective and e.kind != "turret" and not g.clear_spot(e.position, e.radius * 0.35):
+					in_wall += 1
+			checks += 1
+		if t >= next_print:
+			next_print += 5.0
+			print("t=%5.0f fase %d  hp %3.0f  doelen %d/%d  vijanden %d  schepen %d  fail_t %.0f  in-muur %d/%d  fps %d" % [t, g.phase_i, g.hp, g._alive_objectives(), g.obj_total, g.enemies.size(), g.ships.size(), g.fail_t, in_wall, checks, Engine.get_frames_per_second()])
+		if t >= shot:
+			shot += 4.0
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/mission_%s_%03d.png" % [dir, mid, int(t)])
+	print("SB missie %s: succes %s, mislukt %s, fase %d, tijd %.0f, kills %d" % [mid, g.success if is_instance_valid(g) else "?", g.failed if is_instance_valid(g) else "?", g.phase_i if is_instance_valid(g) else -1, t, g.kills if is_instance_valid(g) else 0])
+	get_tree().quit()
+
+
+## --sbmenu=<dir>: screenshots van alle Starbreaker-schermen (zonder op te slaan).
+func _sb_menu_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	SBSave._loaded = true
+	SBSave.training = {throttle = {dist = 412.0, score = 9120}, yaw = {dist = 268.0, score = 5400}, combined = {dist = 131.0, score = 2210}}
+	SBSave.missions = {}
+	SBSave.seen_intro = false
+	var m := SBMain.new()
+	m.test_mode = true
+	add_child(m)
+	var shots := [
+		["title", func() -> void: m.show_title()],
+		["training", func() -> void: m.show_training()],
+		["missions_locked", func() -> void: m.show_title(false)],
+		["missions", func() -> void:
+			SBSave.training.combined = {dist = 300.0, score = 6100}
+			SBSave.missions = {m1 = {time = 140.0, kills = 31}, m2 = {time = 260.0, kills = 55}}
+			m.show_missions()],
+		["briefing_m3", func() -> void: m.show_briefing("m3")],
+		["briefing_m5", func() -> void: m.show_briefing("m5")],
+		["result_train", func() -> void: m.show_training_result({sb = "training", course = "combined", dist = 300.0, sb_score = 6100, crashed = true, reason = "HIT A WALL", rows = 31, close_calls = 7, record = true, unlocked_missions = true})],
+		["result_win", func() -> void: m.show_mission_result({sb = "mission", mission = "m2", success = true, sb_time = 260.0, kills = 55, score = 48200})],
+		["result_fail", func() -> void: m.show_mission_result({sb = "mission", mission = "m4", success = false, sb_time = 211.0, kills = 40, score = 30100})],
+	]
+	for sh: Array in shots:
+		(sh[1] as Callable).call()
+		for i in 40:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/sb_%s.png" % [dir, sh[0]])
+	print("SB menu: %d screenshots" % shots.size())
+	get_tree().quit()

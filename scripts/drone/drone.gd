@@ -116,7 +116,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			crashed.emit.call_deferred(impact)
 
 	# --- Input ---
-	if input_enabled:
+	if not stick_override.is_empty():
+		sticks = stick_override.duplicate()
+	elif input_enabled:
 		sticks = Calibration.get_sticks(dt)
 	else:
 		sticks = {"throttle": 0.0, "yaw": 0.0, "pitch": 0.0, "roll": 0.0}
@@ -127,6 +129,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	# --- Motoren & thrust ---
 	var target := throttle if armed else 0.0
 	motor_output += (target - motor_output) * (1.0 - exp(-dt * _motor_resp))
+	if assist != "":
+		_assist(state, dt)
+		_prev_velocity = state.linear_velocity
+		return
 	var charge := battery_charge()
 	# Spanning zakt in naarmate de lipo leeg raakt; helemaal leeg = nog maar 45%.
 	var sag := 0.45 + 0.55 * sqrt(charge) if charge > 0.0 else 0.3
@@ -191,6 +197,77 @@ var last_hit: String = ""
 var ref_up: Vector3 = Vector3.UP
 ## Vrij vliegen: de accu raakt niet leeg.
 var infinite_battery: bool = false
+
+
+## Starbreaker-simulator: hulpstand waarin maar een paar sticks iets doen.
+## ""         = gewoon acro (rate mode).
+## "throttle" = alleen gas: omhoog/omlaag. Koers en snelheid liggen vast (assist_speed).
+## "yaw"      = alleen yaw: draaien naar links/rechts. Hoogte (assist_alt) en snelheid liggen vast.
+## "angle"    = gas + yaw + pitch, zelfnivellerend: kantel naar voren om zelf vooruit te vliegen.
+var assist: String = ""
+## Alleen voor automatische tests: vaste stickwaarden in plaats van de zender.
+var stick_override: Dictionary = {}
+var assist_speed: float = 0.0
+## Vastgezet op het startplatform (aftellen).
+var assist_hold: bool = false
+var assist_alt: float = 2.5
+## Koers in radialen (0 = recht vooruit, -Z). Wordt begrensd tot ±assist_heading_max.
+var assist_heading: float = 0.0
+var assist_heading_max: float = 1.25
+var assist_max_tilt: float = 38.0
+var assist_yaw_rate: float = 160.0
+## Kantelhoek (graden) waarmee de drone "vooruit vliegt" in de vaste-snelheid-standen,
+## zodat de camera (met uptilt) ongeveer recht vooruit kijkt.
+var assist_tilt_vis: float = 0.0
+
+
+func _assist(state: PhysicsDirectBodyState3D, dt: float) -> void:
+	var g := state.total_gravity
+	var gl := maxf(g.length(), 0.001)
+	var pos := state.transform.origin
+	# Zwaartekracht van de engine opheffen: we rekenen de beweging hier zelf uit.
+	state.apply_central_force(-g * mass)
+	state.angular_velocity = Vector3.ZERO
+	if assist_hold or not armed:
+		state.linear_velocity = Vector3.ZERO
+		state.transform = Transform3D(_assist_basis(assist_tilt_vis if assist != "angle" else 0.0, 0.0), pos)
+		return
+	var yaw_in: float = sticks["yaw"]
+	var pitch_in: float = sticks["pitch"]
+	if assist == "yaw" or assist == "angle":
+		var r := deg_to_rad(DroneBuild.actual_rate(yaw_in, 70.0, assist_yaw_rate, 0.35))
+		assist_heading = clampf(assist_heading - r * dt, -assist_heading_max, assist_heading_max)
+	var h := assist_heading
+	var fwd := Vector3(-sin(h), 0.0, -cos(h))
+	var right := Vector3(cos(h), 0.0, -sin(h))
+	# Gas -> stuwkracht: zweven bij ~40% gas, maximaal ruim 3g.
+	var f := clampf(pow(motor_output / 0.4, 1.3), 0.0, 3.2) * gl
+	var v := state.linear_velocity
+	var tilt := assist_tilt_vis
+	match assist:
+		"throttle":
+			var vy := v.y + (f - gl) * dt
+			vy -= vy * absf(vy) * 0.22 * dt
+			v = fwd * assist_speed + Vector3.UP * vy
+		"yaw":
+			var vy := clampf((assist_alt - pos.y) * 3.0, -4.0, 4.0)
+			v = fwd * assist_speed + Vector3.UP * vy
+		"angle":
+			tilt = pitch_in * assist_max_tilt
+			var b := _assist_basis(tilt, 0.0)
+			var acc := b.y * f - Vector3.UP * gl
+			acc -= v * v.length() * _drag / mass
+			v += acc * dt
+			# Zijwaarts glijden wordt snel gedempt: je vliegt waar de neus heen wijst.
+			var side := v.dot(right)
+			v -= right * side * (1.0 - exp(-dt * 5.0))
+	state.linear_velocity = v
+	var bank := -yaw_in * 0.35 if assist != "throttle" else 0.0
+	state.transform = Transform3D(_assist_basis(tilt, bank), pos)
+
+
+func _assist_basis(tilt_deg: float, bank: float) -> Basis:
+	return Basis(Vector3.UP, assist_heading) * Basis(Vector3.RIGHT, -deg_to_rad(tilt_deg)) * Basis(Vector3.BACK, bank)
 
 
 func hit(dir: Vector3, strength: float, what: String = "") -> void:

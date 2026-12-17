@@ -106,6 +106,31 @@ Dezelfde survival als de Zwerm (wapens, upgrades, energie, kisten, munten), maar
 - Vlieg je te ver weg of onder de romp, dan word je teruggezet. Let op: tricks worden herkend t.o.v. de wereld-as, dus aan de zijkant van de bol kunnen ze anders tellen.
 - **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map> --swarmmap=station` (zelfde opties als de Zwerm; `--gravtest` controleert de zwaartekracht). Close-ups van de schepen: `godot --path . -- --spacezoo=<map>`; langs alle details: `--spacetour=<map>`.
 
+## STARBREAKER: Thomas' missies 🚀
+Een **losse game** in hetzelfde project, met een eigen titelscherm en eigen scène (`scenes/starbreaker.tscn`). Start hem via de knop **STARBREAKER** in het hoofdmenu; met **◀ FPV TRICK RUN** ga je terug. Je kalibratie (zender/gamepad) wordt gedeeld, de voortgang staat apart (`user://starbreaker.cfg`).
+
+**Het verhaal.** Het Dominion heeft het Sterrenfort boven Calder's World geparkeerd. Geen oorlogsschip komt dichtbij, maar een drone zo groot als je hand wel. Piloot: **Thomas** (roepnaam Ember Six). Met hem praten **Cmdr. Reyes**, **Sgt. Brannock** (de instructeur), **KIT** (de boordcomputer) en de vijand, **Admiraal Vorn**. Alle dialogen worden uitgesproken (tekst-naar-spraak van je computer, elk personage een eigen stemhoogte) met ondertitels en een hologram-portret.
+
+**Simulator-training (throttle training).** Vier eindeloze parcoursen in een neon-simulator: obstakels komen op je af, je vliegt tot je crasht en krijgt een **topscore** (afstand + bonus voor gepasseerde rijen en *close calls*, met een multiplier voor reeksen). Haal **250 m** om het volgende parcours te openen:
+1. **Throttle control:** de simulator vliegt je vooruit; je kan alleen stijgen en dalen met de throttle (zweven ≈ 40%). Gaten in muren, trappen, lage en hoge balken.
+2. **Yaw control:** hoogte staat vast; alleen yaw (draaien) om langs pilaren en door verticale gaten te slalommen.
+3. **Full control:** throttle + yaw + pitch. Kantel naar voren om zelf te vliegen (de drone zet zichzelf recht). Een **purge wall** jaagt je op.
+4. **Ace exam:** volledige acro, alle vier de assen, zoals de echte interceptor. De muur is sneller.
+
+**Missies.** Na de eerste drie parcoursen gaan de missies open. Elke missie begint met een **briefing** (gesproken, met een tactisch hologram) en speelt op het Sterrenfort, met alles uit de ruimte-survival (geschutskoepels, jagers, bommenwerpers, upgrades). De bazen zijn **stilstaande doelen op de romp** en **grote schepen in een baan rond het station**:
+1. **First Strike:** 3 sensorrelais (grote schotels) vernietigen.
+2. **Shield Breakers:** 4 schildgeneratoren; hun schild valt pas weg als je er heel dichtbij vliegt. Daarna komt de Schaduw-ace.
+3. **Supply Line:** 3 vrachtschepen in een baan; schiet hun motoren kapot voordat ze aanmeren (tijdslimiet).
+4. **The Big Gun:** de krater is een superlaser. Eerst 4 condensatorpilaren op de rand (elke pilaar geeft je 20 s extra), dan de kern. Te laat? Dan vuurt het kanon.
+5. **Iron Admiral:** het vlaggenschip *Iron Verdict*: eerst de 4 geschutsbatterijen en 2 motoren, dan ligt de brug open. Het schip lanceert zelf jagers.
+6. **Starbreaker:** 3 koelventielen in de geul, dan de reactor in de krater, en dan **klimmen naar 70 m** voordat het station ontploft.
+
+Doelen hebben markeringen met hun afstand en levensbalk, en pijlen aan de rand als ze buiten beeld zijn.
+
+**Vijanden vliegen niet door objecten.** Jagers en bommenwerpers kijken met een straal vooruit en buigen om torens, bruggen en schepen heen; als ze toch iets raken, worden ze teruggezet en kaatsen ze af. Hun lasers (en die van jou) stoppen ook bij muren. Koepels verschijnen alleen op een vrije plek.
+
+**Testen zonder te vliegen:** `godot --path . -- --sbtrain=<map> --sbcourse=throttle|yaw|combined|ace` (een testpiloot vliegt het parcours), `--sbmission=<map> --sbid=m1..m6 --sbkill` (loopt alle fasen van een missie door en telt of vijanden in muren komen) en `--sbmenu=<map>` (screenshots van alle schermen).
+
 ## BANDO: Verlaten Fabriek
 Open map, onderdeel van **VRIJ VLIEGEN** (zie hieronder). Geen timer, de accu raakt niet leeg. De map schaalt mee met je drone.
 - **Fabriekshal** met kapotte ramen, gaten in het dak, een slingerende kraanhaak, loopbrug, oven, lasvonken en een half dichte roldeur.
@@ -213,6 +238,8 @@ scripts/
   audio/motor_sound.gd      live motorgeluid
   gameplay/trick_lessons.gd lessen van de Trick School
   level/bando_map.gd        de open bando-map (basis voor alle vrije maps)
+  starbreaker/              STARBREAKER: menu (sb_main), verhaal en dialogen (sb_story), stemmen (sb_voice),
+                            simulator (sb_sim_map, sb_training), missies (sb_mission, sb_target, sb_ship), opslag (sb_save)
   level/school_map.gd       vrije map School
   level/living_map.gd       vrije map Huiskamer
   level/utopia_map.gd       vrije map Utopia
