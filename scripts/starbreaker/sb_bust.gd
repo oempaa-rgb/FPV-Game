@@ -520,6 +520,12 @@ func _thomas() -> void:
 		_brow(u, Vector3(s * 0.17, 0.28, fz.call(0.28) + 0.03), 0.22, s * 16)
 	_nose(u, 0.26, -0.1, fz.call(0.05) - 0.02, 0.09, skin, 0.065)
 	_dots(u, [Vector2(-0.3, -0.1), Vector2(-0.24, -0.15), Vector2(-0.34, -0.16), Vector2(0.3, -0.1), Vector2(0.24, -0.15), Vector2(0.34, -0.16)], fz.call(-0.13) + 0.01)
+	# blonde snor net boven de snijlijn: daar klapt het hoofd open
+	var zs: float = fz.call(-0.22) + 0.04
+	for s in [-1.0, 1.0]:
+		_ball(u, Vector3(s * 0.1, -0.2, zs), 0.09, blond[0], Vector3(1.4, 0.55, 0.6), 8, 4).rotation_degrees.z = s * -14
+		_ball(u, Vector3(s * 0.22, -0.24, zs - 0.02), 0.05, blond[1], Vector3(1.2, 0.7, 0.7), 6, 4).rotation_degrees.z = s * 30
+		_ball(u, Vector3(s * 0.27, -0.2, zs - 0.03), 0.035, blond[2], Vector3.ONE, 6, 3)
 
 
 # Commandant Reyes (schets 6): smal blokgezicht met rode huid in een gordijn van lang steil groen
@@ -557,7 +563,10 @@ func _reyes() -> void:
 		_eye(u, Vector3(s * 0.31, 0.06, fz + 0.05), 0.075, Vector2(s * 0.3, 0.2))
 		_brow(u, Vector3(s * 0.15, 0.36, fz + 0.03), 0.12, s * 8, 0.3)
 	_nose(u, 0.38, -0.14, fz - 0.02, 0.1, skin, 0.0, true)
-	_tube(_head, Vector3(0.0, -0.6, fz * 0.9), 0.03, 0.02, strand, Vector3(90, 0, 0))
+	var lip := _m(Color(0.05, 0.62, 0.3), 0.2, 0.2)
+	for s in [-1.0, 1.0]:
+		_ball(u, Vector3(s * 0.06, -0.21, fz + 0.02), 0.07, lip, Vector3(1.5, 0.6, 0.6), 8, 4).rotation_degrees.z = s * -10
+	_ball(_head, Vector3(0, -0.31, fz + 0.02), 0.1, lip, Vector3(1.55, 0.5, 0.55), 8, 4)
 
 
 # Sergeant Brannock (schets 11): klokvormig hoofd met een plukje, één heel boze wenkbrauw,
@@ -677,3 +686,14 @@ func _vorn() -> void:
 	_tube(u, Vector3(0.0, 0.74, 0.05), 0.02, 0.08, horn)
 	_nose(u, 0.3, -0.06, fz - 0.03, 0.12, skin, 0.1)
 	_wedge(_head, Vector3(0, -0.5, fz + 0.02), Vector3(0.08, 0.06, 0.03), ink, Vector3(0, 0, 180))
+	# scherpe tanden: een rij aan de bovenkant (met twee lange hoektanden) en twee die van onderen
+	# omhoog steken; zo zie je waar het hoofd openklapt
+	var tooth := _m(Color(0.96, 0.93, 0.82), 0.3)
+	var zt := fz - 0.01
+	for i in 7:
+		var x := -0.21 + i * 0.07
+		var long := i == 1 or i == 5
+		var ln := 0.16 if long else 0.08
+		_wedge(u, Vector3(x, -0.24 - ln * 0.5, zt - absf(x) * 0.12), Vector3(0.06, ln, 0.04), tooth, Vector3(0, 0, 180))
+	for s in [-1.0, 1.0]:
+		_wedge(_head, Vector3(s * 0.27, -0.3, zt - 0.03), Vector3(0.07, 0.13, 0.04), tooth)

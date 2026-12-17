@@ -120,7 +120,7 @@ func _intro() -> void:
 
 
 func _on_start() -> void:
-	for t: SBTarget in sats:
+	for t in sats:
 		if is_instance_valid(t) and not enemies.has(t):
 			enemies.append(t)
 	hud.show_message(String(mission.title), mission.col, 2.5)

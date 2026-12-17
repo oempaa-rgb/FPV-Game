@@ -1169,8 +1169,14 @@ func _sb_mission_test(dir: String) -> void:
 	_swap(session)
 	var g := session.swarm as SBMission
 	g.voice.muted = true
-	g.auto_pick = true
+	# --sbuipick: upgrades kiezen via het echte keuzemenu (spel gepauzeerd), zoals een speler
+	var ui_pick := OS.get_cmdline_user_args().has("--sbuipick")
+	g.auto_pick = not ui_pick
 	var drone := session.drone
+	# --sbweapons: alle wapens meteen op het hoogste niveau
+	if OS.get_cmdline_user_args().has("--sbweapons"):
+		for w in SwarmUpgrades.WEAPONS:
+			g.weapons[w] = 5
 	drone.freeze = true
 	drone.armed = true
 	var s := g.s
@@ -1187,6 +1193,12 @@ func _sb_mission_test(dir: String) -> void:
 		await get_tree().process_frame
 		if not is_instance_valid(g):
 			break
+		if ui_pick and get_tree().paused and g.choosing:
+			for i in 10:
+				await get_tree().process_frame
+			print("t=%5.1f upgrade gekozen via menu (lv %d)" % [t, g.lvl])
+			g.ui._pick(0)
+			continue
 		var dt := get_process_delta_time()
 		t += dt
 		if not g.success and not g.failed:

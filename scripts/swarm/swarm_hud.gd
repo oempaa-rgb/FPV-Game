@@ -186,8 +186,12 @@ func draw_overlay(c: Control) -> void:
 		for k in 4:
 			var a := k * PI * 0.5 + PI * 0.25
 			c.draw_line(mid + Vector2(cos(a), sin(a)) * (r - 8), mid + Vector2(cos(a), sin(a)) * (r + 8), Color(1.0, 0.85, 0.2, 0.8), 2.0)
-		for e: SwarmEnemy in g.smart_targets:
-			if is_instance_valid(e) and not cam.is_position_behind(e.position):
+		# Lijst kan net vernietigde vijanden bevatten: eerst controleren, dan pas typen
+		for o in g.smart_targets:
+			if not is_instance_valid(o):
+				continue
+			var e := o as SwarmEnemy
+			if e != null and not cam.is_position_behind(e.position):
 				var sp := _to_screen(cam, e.position + g.up_at(e.position) * e.radius * 0.4)
 				var h := 14.0
 				c.draw_rect(Rect2(sp - Vector2(h, h), Vector2(h, h) * 2.0), Color(1.0, 0.85, 0.2), false, 2.0)

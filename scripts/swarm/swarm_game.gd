@@ -970,6 +970,8 @@ func gain_xp(n: int) -> void:
 func _open_choice() -> void:
 	pending -= 1
 	choosing = true
+	# Tijdens de pauze lopen de wapens niet: geen oude (misschien al vernietigde) doelen bewaren
+	smart_targets.clear()
 	Sound.play("levelup")
 	var ch := SwarmUpgrades.choices(weapons, passives, rng)
 	if auto_pick:
