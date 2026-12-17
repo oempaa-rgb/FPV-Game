@@ -182,7 +182,7 @@ func _physics_process(dt: float) -> void:
 			var sp := lerpf(5.5, 10.5, d) * s * clampf(run_t / 1.2, 0.0, 1.0)
 			drone.assist_speed = sp
 		if course.chase:
-			var ws := (lerpf(2.6, 7.5, d) if course.assist != "" else lerpf(3.0, 8.5, d)) * s
+			var ws := (lerpf(3.0, 8.5, d) if course.id == "ace" else lerpf(2.2, 6.5, d)) * s
 			wall_z -= ws * minf(run_t / 2.0, 1.0) * dt
 			# De muur blijft nooit al te ver achter (anders kun je eindeloos treuzelen)
 			wall_z = minf(wall_z, p.z + 16.0 * s)

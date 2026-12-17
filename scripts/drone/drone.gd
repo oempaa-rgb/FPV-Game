@@ -202,7 +202,7 @@ var infinite_battery: bool = false
 ## Starbreaker-simulator: hulpstand waarin maar een paar sticks iets doen.
 ## ""         = gewoon acro (rate mode).
 ## "throttle" = alleen gas: omhoog/omlaag. Koers en snelheid liggen vast (assist_speed).
-## "yaw"      = alleen yaw: draaien naar links/rechts. Hoogte (assist_alt) en snelheid liggen vast.
+## "yaw"      = yaw + roll (acro): draaien en opzij kantelen/schuiven. Hoogte (assist_alt) en snelheid liggen vast.
 ## "angle"    = gas + yaw + pitch, zelfnivellerend: kantel naar voren om zelf vooruit te vliegen.
 var assist: String = ""
 ## Alleen voor automatische tests: vaste stickwaarden in plaats van de zender.
@@ -219,6 +219,9 @@ var assist_yaw_rate: float = 160.0
 ## Kantelhoek (graden) waarmee de drone "vooruit vliegt" in de vaste-snelheid-standen,
 ## zodat de camera (met uptilt) ongeveer recht vooruit kijkt.
 var assist_tilt_vis: float = 0.0
+## Kanteling opzij (graden) in de "yaw"-stand: acro, blijft staan tot je terugrolt.
+var assist_bank: float = 0.0
+var assist_bank_max: float = 60.0
 
 
 func _assist(state: PhysicsDirectBodyState3D, dt: float) -> void:
@@ -229,11 +232,24 @@ func _assist(state: PhysicsDirectBodyState3D, dt: float) -> void:
 	state.apply_central_force(-g * mass)
 	state.angular_velocity = Vector3.ZERO
 	if assist_hold or not armed:
+		assist_bank = 0.0
 		state.linear_velocity = Vector3.ZERO
 		state.transform = Transform3D(_assist_basis(assist_tilt_vis if assist != "angle" else 0.0, 0.0), pos)
 		return
 	var yaw_in: float = sticks["yaw"]
 	var pitch_in: float = sticks["pitch"]
+	var roll_in: float = sticks["roll"]
+	# Roll werkt als acro: de stick geeft een draaisnelheid (je rates), de drone blijft gekanteld
+	# staan tot je hem zelf terugdraait. Schuin hangen = zijwaarts glijden.
+	if assist == "yaw":
+		var r: Dictionary = GameState.rates
+		assist_bank = clampf(assist_bank + DroneBuild.actual_rate(roll_in, r["center"], r["max"], r["expo"]) * dt, -assist_bank_max, assist_bank_max)
+	elif assist == "angle":
+		assist_bank = roll_in * assist_max_tilt
+	else:
+		assist_bank = 0.0
+	var bank_deg := assist_bank
+	var bank := -deg_to_rad(bank_deg)
 	if assist == "yaw" or assist == "angle":
 		var r := deg_to_rad(DroneBuild.actual_rate(yaw_in, 70.0, assist_yaw_rate, 0.35))
 		assist_heading = clampf(assist_heading - r * dt, -assist_heading_max, assist_heading_max)
@@ -251,18 +267,21 @@ func _assist(state: PhysicsDirectBodyState3D, dt: float) -> void:
 			v = fwd * assist_speed + Vector3.UP * vy
 		"yaw":
 			var vy := clampf((assist_alt - pos.y) * 3.0, -4.0, 4.0)
-			v = fwd * assist_speed + Vector3.UP * vy
+			# Zijwaartse snelheid uit de kanteling (roll), met luchtweerstand
+			var side := v.dot(right)
+			side += tan(deg_to_rad(bank_deg)) * gl * dt
+			side -= (side * 1.2 + side * absf(side) * 0.2) * dt
+			v = fwd * assist_speed + right * side + Vector3.UP * vy
 		"angle":
 			tilt = pitch_in * assist_max_tilt
-			var b := _assist_basis(tilt, 0.0)
+			var b := _assist_basis(tilt, bank)
 			var acc := b.y * f - Vector3.UP * gl
 			acc -= v * v.length() * _drag / mass
 			v += acc * dt
-			# Zijwaarts glijden wordt snel gedempt: je vliegt waar de neus heen wijst.
+			# Zijwaarts glijden wordt wat gedempt, maar met roll kan je opzij schuiven.
 			var side := v.dot(right)
-			v -= right * side * (1.0 - exp(-dt * 5.0))
+			v -= right * side * (1.0 - exp(-dt * (1.5 if absf(roll_in) > 0.05 else 3.5)))
 	state.linear_velocity = v
-	var bank := -yaw_in * 0.35 if assist != "throttle" else 0.0
 	state.transform = Transform3D(_assist_basis(tilt, bank), pos)
 
 

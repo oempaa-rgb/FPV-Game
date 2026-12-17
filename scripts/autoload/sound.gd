@@ -122,6 +122,9 @@ func _make_sfx() -> void:
 	_sfx["levelup"] = _wav(_tone([[523.3, 0.0, 0.12], [659.3, 0.08, 0.12], [784.0, 0.16, 0.12], [1046.5, 0.24, 0.5], [1318.5, 0.24, 0.5]], "pulse", 0.3, 0.003, 4.0))
 	_sfx["boss"] = _wav(_tone([[110.0, 0.0, 0.9], [116.5, 0.0, 0.9], [82.4, 0.5, 1.2]], "pulse", 0.35, 0.05, 1.2))
 	_sfx["launch"] = _wav(_whoosh(0.3))
+	# Einde van een sessie: zachte synthwave-afsluiter (gehaald) of een rustige uitloop (game over/crash)
+	_sfx["done"] = _wav(_done(true))
+	_sfx["done_soft"] = _wav(_done(false))
 
 
 ## notes: [[freq, start_s, dur_s], ...]
@@ -142,6 +145,42 @@ func _tone(notes: Array, wave: String, amp: float, attack: float, decay: float) 
 			ph = fmod(ph + f / RATE, 1.0)
 			buf[i0 + i] += _osc(wave, ph) * env * amp
 	return buf
+
+
+## Sessie-einde: snel opklimmend arpeggio met echo, daarna een warm akkoord dat uitklinkt.
+## Gehaald: Fmaj7 -> Cadd9 (open, vrolijk). Game over/crash: Am7 dat rustig wegzakt.
+func _done(win: bool) -> PackedFloat32Array:
+	var total := 2.6
+	var buf := PackedFloat32Array()
+	buf.resize(int(total * RATE))
+	var arp: Array = [65, 69, 72, 76, 79, 84] if win else [76, 72, 69, 64]
+	var chord: Array = [48, 55, 62, 64, 67] if win else [45, 52, 55, 60, 64]
+	var step := 0.07 if win else 0.11
+	for i in arp.size():
+		_add_note(buf, i * step, 0.5, _midi(arp[i]), "tri", 0.16, 0.004, 7.0)
+	var t0 := arp.size() * step + 0.02
+	for m: int in chord:
+		_add_note(buf, t0, total - t0 - 0.05, _midi(m), "sine", 0.11, 0.03, 1.4 if win else 2.0)
+		# Licht ontstemde tweede stem: breed, zacht "pad"-geluid
+		_add_note(buf, t0, total - t0 - 0.05, _midi(m) * 1.004, "tri", 0.05, 0.08, 1.6 if win else 2.2)
+	if win:
+		_add_note(buf, t0, 1.2, _midi(91), "sine", 0.06, 0.01, 3.0)
+	# Echo
+	var d := int(0.19 * RATE)
+	for i in range(d, buf.size()):
+		buf[i] += buf[i - d] * 0.32
+	return buf
+
+
+func _add_note(buf: PackedFloat32Array, at: float, dur: float, f: float, wave: String, amp: float, attack: float, decay: float) -> void:
+	var i0 := int(at * RATE)
+	var ln := mini(int(dur * RATE), buf.size() - i0)
+	var ph := 0.0
+	for i in ln:
+		var t := float(i) / RATE
+		var env := minf(1.0, t / attack) * exp(-t * decay) * minf(1.0, float(ln - i) / 600.0)
+		ph = fmod(ph + f / RATE, 1.0)
+		buf[i0 + i] += _osc(wave, ph) * env * amp
 
 
 func _osc(wave: String, ph: float) -> float:

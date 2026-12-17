@@ -1080,6 +1080,8 @@ func _sb_bot(tr: SBTraining, drone: Drone) -> Dictionary:
 	var st := {throttle = 0.0, yaw = 0.0, pitch = 0.0, roll = 0.0}
 	if not drone.armed:
 		return st
+	if tr.course.assist == "":
+		return _sb_acro_bot(tr, drone, target)
 	var ey := target.y - p.y
 	var thr := 0.42 + clampf(ey * 0.35 - v.y * 0.18, -0.4, 0.55)
 	if tr.course.assist == "angle":
@@ -1092,6 +1094,64 @@ func _sb_bot(tr: SBTraining, drone: Drone) -> Dictionary:
 		var vx_des := clampf(ex * 1.6, -sp * 0.9, sp * 0.9)
 		var h_des := -asin(clampf(vx_des / sp, -0.95, 0.95))
 		st.yaw = clampf((drone.assist_heading - h_des) * 2.5, -1.0, 1.0)
+		if tr.course.assist == "yaw":
+			# Acro-roll: gewenste kanteling uit de zijwaartse fout, dan terugsturen op de kanteling
+			var bank_des := clampf((vx_des - v.x) * 9.0, -35.0, 35.0)
+			st.roll = _sb_rate_stick(clampf((bank_des - drone.assist_bank) * 5.0, -500.0, 500.0))
+		else:
+			st.roll = clampf((vx_des - v.x) * 0.35, -1.0, 1.0)
+	return st
+
+
+var _sb_thr_i := 0.0
+
+
+## Stickwaarde die (met jouw rates) ongeveer deze draaisnelheid in graden/s geeft.
+func _sb_rate_stick(rate_deg: float) -> float:
+	var r: Dictionary = GameState.rates
+	var lo := 0.0
+	var hi := 1.0
+	var want := absf(rate_deg)
+	for i in 14:
+		var mid := (lo + hi) * 0.5
+		if DroneBuild.actual_rate(mid, r["center"], r["max"], r["expo"]) < want:
+			lo = mid
+		else:
+			hi = mid
+	return signf(rate_deg) * (lo + hi) * 0.5
+
+
+## Testpiloot in volledige acro: gewenste versnelling -> gewenste stuwrichting -> draaisnelheden.
+func _sb_acro_bot(tr: SBTraining, drone: Drone, target: Vector3) -> Dictionary:
+	var s := tr.s
+	var p := drone.global_position
+	var v := drone.linear_velocity
+	var b := drone.global_basis
+	var gl := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+	var st := {throttle = 0.0, yaw = 0.0, pitch = 0.0, roll = 0.0}
+	if not tr.started:
+		st.throttle = 0.5
+		return st
+	var ax := clampf((target.x - p.x) * 2.0 - v.x * 1.6, -6.0, 6.0)
+	var vz_des := -5.0 * s
+	var az := clampf((vz_des - v.z) * 1.2, -5.0, 5.0)
+	var des_up := Vector3(ax, gl, az).normalized()
+	var up := b.y
+	# Draaien om de stuwrichting goed te zetten + neus vooruit houden
+	var w := up.cross(des_up) * 7.0
+	var fwd := -b.z
+	fwd.y = 0.0
+	if fwd.length() > 0.1:
+		w += Vector3.UP * fwd.normalized().cross(Vector3.FORWARD).y * 3.0
+	var lw := b.inverse() * w
+	# Drone: local_w = (-pitch, -yaw, -roll) in rad/s
+	st.pitch = _sb_rate_stick(rad_to_deg(-lw.x))
+	st.yaw = _sb_rate_stick(rad_to_deg(-lw.y))
+	st.roll = _sb_rate_stick(rad_to_deg(-lw.z))
+	var ey := target.y - p.y
+	_sb_thr_i = clampf(_sb_thr_i + ey * 0.03 * get_physics_process_delta_time(), -0.2, 0.3)
+	var tilt_k := 1.0 / maxf(up.dot(Vector3.UP), 0.5)
+	st.throttle = clampf((0.3 + _sb_thr_i + ey * 0.12 - v.y * 0.1) * tilt_k, 0.05, 1.0)
 	return st
 
 

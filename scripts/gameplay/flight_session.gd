@@ -364,7 +364,8 @@ func _on_finished() -> void:
 		return
 	done = true
 	combo.land()
-	Sound.play("fanfare")
+	var lost := (swarm != null and swarm.over) or (sb_training != null and sb_training.over)
+	Sound.play("done_soft" if lost else "done")
 	var par: float = level_def.get("par", 60.0)
 	var time_bonus := int(maxf(0.0, par - run_time) * 100.0)
 	var clean_bonus := 1500 if crashes == 0 and not free_mode else 0

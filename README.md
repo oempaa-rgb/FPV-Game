@@ -113,9 +113,9 @@ Een **losse game** in hetzelfde project, met een eigen titelscherm en eigen scè
 
 **Simulator-training (throttle training).** Vier eindeloze parcoursen in een neon-simulator: obstakels komen op je af, je vliegt tot je crasht en krijgt een **topscore** (afstand + bonus voor gepasseerde rijen en *close calls*, met een multiplier voor reeksen). Haal **250 m** om het volgende parcours te openen:
 1. **Throttle control:** de simulator vliegt je vooruit; je kan alleen stijgen en dalen met de throttle (zweven ≈ 40%). Gaten in muren, trappen, lage en hoge balken.
-2. **Yaw control:** hoogte staat vast; alleen yaw (draaien) om langs pilaren en door verticale gaten te slalommen.
-3. **Full control:** throttle + yaw + pitch. Kantel naar voren om zelf te vliegen (de drone zet zichzelf recht). Een **purge wall** jaagt je op.
-4. **Ace exam:** volledige acro, alle vier de assen, zoals de echte interceptor. De muur is sneller.
+2. **Yaw & roll:** hoogte staat vast. Yaw draait je neus; roll is **acro**: de drone blijft gekanteld staan (en schuift opzij) tot je hem zelf terugrolt. Zo slalom je langs pilaren en door verticale gaten.
+3. **Full acro:** alles samen, echte acro zonder zelfnivellering: pitch naar voren om te vliegen, gas om je hoogte te houden, roll en yaw om te ontwijken. Een langzame **purge wall** jaagt je op.
+4. **Ace exam:** hetzelfde in acro, maar met bewegende obstakels en een snellere muur.
 
 **Missies.** Na de eerste drie parcoursen gaan de missies open. Elke missie begint met een **briefing** (gesproken, met een tactisch hologram) en speelt op het Sterrenfort, met alles uit de ruimte-survival (geschutskoepels, jagers, bommenwerpers, upgrades). De bazen zijn **stilstaande doelen op de romp** en **grote schepen in een baan rond het station**:
 1. **First Strike:** 3 sensorrelais (grote schotels) vernietigen.
