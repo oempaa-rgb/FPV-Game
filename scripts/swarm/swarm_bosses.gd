@@ -121,7 +121,7 @@ static func get_variant(i: int) -> Dictionary:
 static func describe(traits: Array) -> String:
 	var words := {"pulse": "explodes", "acid": "acid", "dash": "dashes", "brood": "spawns young", "nova": "bullet ring",
 		"mines": "mines", "teleport": "teleports", "shield": "shields", "regen": "regenerates", "frenzy": "enrages",
-		"split": "splits", "meteor": "meteors", "acorns": "throws acorns", "orbit": "orbs", "web": "webs", "lightning": "lightning", "stink": "stink aura"}
+		"split": "splits", "meteor": "meteors", "acorns": "throws acorns", "orbit": "orbs", "web": "webs", "lightning": "lightning", "stink": "stink aura", "stingers": "stinger missiles"}
 	var out: Array = []
 	for t: String in traits:
 		out.append(words.get(t, t))

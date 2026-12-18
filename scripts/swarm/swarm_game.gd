@@ -84,6 +84,9 @@ var abilities := {}
 var ab_cd := {}           # id -> resterende cooldown
 var _ab_pending := {}     # {id, t, calm}: trick gedaan, wacht tot je strak doorvliegt
 var shield_t := 0.0
+## Flip Shield vangt maximaal zoveel schade op (geen volledig pantser meer).
+const SHIELD_CAP := 25.0
+var shield_pool := 0.0
 var shield_max := 1.0
 var blast_flash := 0.0   # oranje flits over het beeld bij een Flip Blast
 var shake := 0.0
@@ -468,6 +471,7 @@ func _spawn(dt: float) -> void:
 			spawn_enemy(_pick_kind(), _spawn_point(false))
 	_spawn_crickets(dt)
 	_fly_nest(dt, cap)
+	_hives(dt)
 	_stink(dt)
 	# Af en toe een hele zwerm vliegen tegelijk
 	_burst_t -= dt
@@ -479,6 +483,77 @@ func _spawn(dt: float) -> void:
 			if enemies.size() < cap + 20:
 				spawn_enemy(k, c + Vector3(rng.randf_range(-2, 2), rng.randf_range(-1, 2), rng.randf_range(-2, 2)) * s)
 		hud.add_feed("A swarm is coming!")
+
+
+## Alien-korven: komen als doelwit tot leven als je in de buurt bent (raakbaar met alle wapens).
+var _hive_e := {}  # id -> SwarmHive
+var _hive_scan := 0.0
+
+
+func _hives(dt: float) -> void:
+	if map == null or not force_kinds.is_empty():
+		return
+	_hive_scan -= dt
+	if _hive_scan > 0.0:
+		return
+	_hive_scan = 0.4
+	for id: String in _hive_e.keys():
+		var e: SwarmHive = _hive_e[id]
+		if not is_instance_valid(e):
+			_hive_e.erase(id)
+		elif not map.hives.has(id) or e.position.distance_to(dpos) > 150.0 * s:
+			enemies.erase(e)
+			e.queue_free()
+			_hive_e.erase(id)
+	for id: String in map.hives:
+		if _hive_e.has(id):
+			continue
+		var h: Dictionary = map.hives[id]
+		var hp_v: Vector3 = h.p
+		if hp_v.distance_to(dpos) < 90.0 * s:
+			var e := SwarmHive.new()
+			e.init_hive(id, hp_v, s, (1.0 + 0.42 * (wave - 1)) * float(DIFF[diff][3]), h.light)
+			level.get_parent().add_child(e)
+			enemies.append(e)
+			_hive_e[id] = e
+
+
+func hive_woke(e: SwarmHive) -> void:
+	hud.add_feed("A hive woke up! Destroy it!")
+	add_fx(e.position, 1.0 * s, 9.0 * s, 0.6, Color(1.0, 0.3, 0.7, 0.6))
+	play_at("boss", e.position, 1.6, -6.0)
+
+
+func hive_spawn(e: SwarmHive) -> void:
+	var cap := int(minf(48.0 + wave * 26.0, 190.0) * [0.75, 1.0, 1.15, 1.35][diff])
+	if enemies.size() >= cap + 30:
+		return
+	var a := rng.randf() * TAU
+	var p := e.position + Vector3(cos(a) * 4.0, 2.0, sin(a) * 4.0) * s
+	spawn_enemy(_pick_kind(), p)
+	add_fx(p, 0.3 * s, 2.5 * s, 0.4, Color(1.0, 0.35, 0.75, 0.6))
+
+
+func _hive_dead(e: SwarmHive) -> void:
+	map.kill_hive(e.hive_id)
+	_hive_e.erase(e.hive_id)
+	add_fx(e.position, 1.0 * s, 16.0 * s, 0.8, Color(1.0, 0.4, 0.8, 0.8))
+	Sound.play("boom_big", 0.9)
+	shake = maxf(shake, 0.4)
+	hud.add_feed("Hive destroyed!")
+
+
+## Wesp-baas: de stekels op zijn rug zijn raketten. Ze schieten omhoog en zoeken je dan op.
+func boss_stingers(e: SwarmEnemy) -> void:
+	var up := Vector3.UP
+	var to := (dpos - e.position).normalized()
+	var side := to.cross(up).normalized()
+	for i in 6:
+		var sx := -1.0 if i % 2 == 0 else 1.0
+		var from := e.position + up * e.radius * 0.9 + side * sx * e.radius * 0.25
+		var v := (up * 1.0 + side * sx * rng.randf_range(0.3, 0.8) + to * 0.3).normalized() * 11.0 * s
+		eproj.append({p = from, v = v, dmg = e.dmg * 0.45, life = 3.4 + i * 0.12, r = 0.2 * s, col = Color(1.0, 0.95, 0.6), g = 0.0, kind = "rocket"})
+	play_at("launch", e.position, 1.2, 0.0)
 
 
 ## Vliegennest (vanaf golf 3): een plek op de grond waar 5-10 seconden lang vliegen uit blijven komen.
@@ -647,12 +722,22 @@ func _spawn_boss() -> void:
 		for t: String in ["dash", "pulse", "meteor"]:
 			if not t in tr:
 				tr.append(t)
+	# Wespen schieten de stekels op hun rug af als raketten en chargen met hun angel
+	if String(v.base) == "wasp":
+		for t: String in ["stingers", "dash"]:
+			if not t in tr:
+				tr.append(t)
+	# Elke baas heeft een schild óf regenereert
+	if not "shield" in tr and not "regen" in tr:
+		tr.append("shield" if wave % 2 == 0 else "regen")
 	v.traits = tr
 	boss = spawn_enemy(String(v.base), p)
 	boss.make_boss(v)
-	# Bazen gingen te snel dood: flink meer leven
-	boss.hp *= (1.0 + 0.6 * cycle) * [1.3, 1.8, 2.0, 2.0][diff]
+	# Bazen gingen te snel dood: flink meer leven (×3 ten opzichte van eerst)
+	boss.hp *= (1.0 + 0.6 * cycle) * [1.3, 1.8, 2.0, 2.0][diff] * 3.0
 	boss.max_hp = boss.hp
+	if wave >= 4 and not bool(v.rodent):
+		_boss_guards(boss, v)
 	var info := SwarmBosses.describe(v.traits)
 	if bool(v.rodent):
 		boss.timer2 = 6.0
@@ -662,6 +747,30 @@ func _spawn_boss() -> void:
 	else:
 		hud.show_message("⚠  BOSS %d: %s  ⚠%s" % [int(v.num), boss.display_name(), ("\n" + info) if info != "" else ""], Color(1.0, 0.3, 0.3), 3.5)
 	Sound.play("boss")
+
+
+## Twee mini-bazen die met de baas meekomen: kleiner, eigen naam, één truc van de baas.
+func _boss_guards(b: SwarmEnemy, v: Dictionary) -> void:
+	var t := "dash"
+	for x: String in b.traits:
+		if x in ["pulse", "acid", "nova", "lightning", "acorns", "stingers"]:
+			t = x
+			break
+	var to := (dpos - b.position).normalized()
+	var side := to.cross(Vector3.UP).normalized()
+	for sx: float in [-1.0, 1.0]:
+		var m := spawn_enemy(String(v.base), b.position + side * sx * 7.0 * s)
+		var mv := v.duplicate()
+		mv.name = "%s GUARD" % String(v.name)
+		mv.size = float(v.size) * 0.5
+		mv.traits = [t]
+		mv.minion = ""
+		m.make_boss(mv)
+		m.hp = b.max_hp * 0.15
+		m.max_hp = m.hp
+		m.xp = 25
+		m.points = 1500
+	hud.add_feed("The boss brought two guards!")
 
 
 ## Zwakke plek op de neus van een knaagdier: een eigen (onzichtbaar-groot) doelwit dat de neus
@@ -1746,6 +1855,8 @@ func _kill(e: SwarmEnemy) -> void:
 			t = 1.0, life = 1.0, col = col if k % 2 == 0 else Color(0.25, 0.12, 0.1), sz = (0.08 if not e.boss else 0.12) * e.size * s, g = 9.0})
 	add_fx(e.position + Vector3(0, e.radius * 0.5, 0), 0.1 * s, e.radius * 1.8, 0.3, Color(0.5, 1.0, 0.4, 0.7))
 	play_at("boom", e.position, rng.randf_range(1.6, 2.2) if not e.boss else 0.6, -8.0 if not e.boss else 4.0)
+	if e is SwarmHive:
+		_hive_dead(e as SwarmHive)
 	if e == boss:
 		if "split" in e.traits:
 			_boss_split(e)
@@ -2024,19 +2135,20 @@ func freeze(t: float, from: Vector3) -> void:
 func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void:
 	if inv > 0.0 or over:
 		return
-	if shield_t > 0.0:
-		# Het schild vangt alles op
-		inv = 0.3
+	if shield_t > 0.0 and shield_pool > 0.0:
+		# Het schild vangt schade op tot zijn 25 punten op zijn
+		var took := minf(shield_pool, amount)
+		shield_pool -= took
+		amount -= took
 		add_fx(dpos, 0.3 * s, 1.2 * s, 0.2, Color(0.4, 0.85, 1.0, 0.9))
 		Sound.play("hit", 1.8, -6.0)
-		if _shield_hits > 0:
-			_shield_hits -= 1
-			if _shield_hits == 0:
-				shield_t = 0.0
-				hud.add_feed("Iron Bubble broken")
-			else:
-				hud.add_feed("Iron Bubble: %d hit%s left" % [_shield_hits, "" if _shield_hits == 1 else "s"])
-		return
+		if shield_pool <= 0.0:
+			shield_t = 0.0
+			_shield_hits = 0
+			hud.add_feed("Shield broken")
+		if amount <= 0.0:
+			inv = 0.15
+			return
 	if oshield > 0.0:
 		# Overcharge-schild vangt eerst op
 		var took := minf(oshield, amount)
@@ -2161,13 +2273,9 @@ func _update_abilities(dt: float) -> void:
 	if shield_t > 0.0:
 		if _shield_hits == 0:
 			shield_t -= dt
-		_ensure_shield_mesh()
-		_shield_mesh.visible = true
-		var blink := 1.0 if shield_t > 1.2 else (0.5 + 0.5 * sin(time * 30.0))
-		(_shield_mesh.material_override as StandardMaterial3D).albedo_color = Color(0.25, 0.65, 1.0, 0.35)
-		_shield_mesh.global_position = dpos
-		_shield_mesh.scale = Vector3.ONE * 0.75 * s * (1.0 + 0.04 * sin(time * 9.0))
-		(_shield_mesh.material_override as StandardMaterial3D).albedo_color.a = 0.32 * blink
+		# Geen bol meer om de camera (die kleurde het hele beeld): de HUD tekent blauwe hoeken
+		if _shield_mesh != null:
+			_shield_mesh.visible = false
 		if shield_t <= 0.0:
 			hud.add_feed("Shield down")
 	elif _shield_mesh != null:
@@ -2308,6 +2416,7 @@ func _fire_ability(id: String) -> void:
 				if _shield_hits == 0 and shield_t < 3.0:
 					shield_t = 3.0
 					shield_max = 3.0
+					shield_pool = SHIELD_CAP
 				add_fx(dpos, 0.2 * s, 1.6 * s, 0.3, Color(0.4, 0.8, 1.0, 0.9))
 		"spin_storm":
 			storm_t = float(st.time)
@@ -2316,11 +2425,12 @@ func _fire_ability(id: String) -> void:
 		"flip_shield":
 			shield_t = float(st.time)
 			shield_max = shield_t
+			shield_pool = SHIELD_CAP
 			if perks.has("lasting_shield"):
-				# Iron Bubble: blijft staan tot hij 3 klappen heeft opgevangen
+				# Iron Bubble: blijft staan tot de 25 punten op zijn
 				shield_t = 9999.0
 				shield_max = 9999.0
-				_shield_hits = 3
+				_shield_hits = 1
 			add_fx(dpos, 0.2 * s, 1.6 * s, 0.3, Color(0.4, 0.8, 1.0, 0.9))
 			Sound.play("levelup", 1.5, -4.0)
 

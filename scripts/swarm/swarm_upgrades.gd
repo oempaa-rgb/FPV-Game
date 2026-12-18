@@ -59,7 +59,7 @@ const ABILITIES := {
 		info = "Trippy Spin: chain lightning shoots in all directions for a few seconds.",
 		lv = ["", "longer, more bolts, shorter cooldown", "5 seconds, lightning everywhere, shortest cooldown"]},
 	"flip_shield": {name = "Flip Shield", trick = "Back Flip", clean = true, color = Color(0.35, 0.8, 1.0), cap = 3,
-		info = "Do ONE clean back flip and fly on straight: a shield that blocks all damage.",
+		info = "Do ONE clean back flip and fly on straight: a shield that absorbs up to 25 damage.",
 		lv = ["", "lasts longer, shorter cooldown", "lasts much longer, shortest cooldown"]},
 }
 

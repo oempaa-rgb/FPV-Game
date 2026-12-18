@@ -58,7 +58,7 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 | Cluster Mines | Een ontploffende Lure Mine gooit 3 kleine mijnen uit die de zwerm opnieuw lokken (kettingreactie) | 300 kills met mijnen |
 | Overcharge | Bij vol pantser bouwen nanobots een extra schild op | 20 minuten survival spelen |
 | Blast Shield | Front flip geeft ontploffing én 3 s schild | 100 kills met de Flip Blast |
-| Iron Bubble | Flip-schild blijft staan tot het 3 klappen heeft gevangen | golf 10 halen |
+| Iron Bubble | Flip-schild blijft staan tot zijn 25 punten op zijn | golf 10 halen |
 | Scorched Earth | De laserstraal zet de grond in brand | 300 kills met de laser |
 | Monster Hunter | Wingman-drone jaagt op spinnen, enge vijanden en bazen, verder weg | 300 kills met de wingman |
 | Hurricane | Elke 3e windstoot is een enorme schokgolf (10× bereik) | 300 kills met de windstoot |
@@ -157,7 +157,9 @@ Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-
   - **Spin Storm** (trippy spin): 3 tot 5 seconden kettingbliksem alle kanten op.
   - **Throttle punch** (geen upgrade, altijd beschikbaar): hard gas (>80%), gas los (<25%) en meteen weer hard gas, elke stap binnen 0,6 s, geeft een korte speed boost waarmee je door vijanden ramt (cooldown 2,5 s).
   - **Vacuum** (geen upgrade, altijd beschikbaar): een **Barrel Roll** (of gewone Roll) zuigt 2 seconden lang álle energie op de map naar je toe.
-  - **Flip Shield** (backflip): een schild dat 4 tot 8 seconden alle schade tegenhoudt.
+  - **Flip Shield** (backflip): een schild dat 4 tot 8 seconden maximaal **25 schade** opvangt. Je ziet het aan blauwe haken in de hoeken van het beeld en een balk boven je HP (het beeld kleurt niet meer blauw).
+  - **Alien-korven** (gloeiende kristalheuvels) zijn spawners: kom je binnen 45 m, dan worden ze wakker en spugen ze steeds nieuwe vijanden uit tot je ze kapotschiet. Kapotte korven blijven kapot.
+  - **Bazen** hebben 3× zoveel HP als eerst, en elke baas heeft een schild of regenereert. Vanaf golf 4 komen er **2 mini-bazen** (GUARD) mee met één truc van de baas. Wespbazen schieten de stekels op hun rug af als **zoekende raketten** en chargen met hun angel.
 - **Uitrusting-vakjes:** bij een level-up zie je bovenaan je vakjes: 5 voor wapens, 4 voor onderdelen en 2 voor tricks. Onder elk vakje hangen flapjes, één per level. De kaart die je kiest laat knipperend zien in welk vakje hij komt en welk flapje erbij komt.
 - **Raketkrekels** (vanaf golf 2) hangen verticaal tegen een grasspriet en vuren raketten af. Die ontploffen in de lucht als ze dichtbij komen: de klap duwt je weg en doet schade. Ontwijk ze of schiet de krekel van zijn spriet.
 - **Elke 10e baas is een reuzenknaagdier** (rat, muis, eekhoorn, pestrat, eekhoornkoning). Zijn neus gloeit roze: dat is de **zwakke plek** (*WEAK SPOT ×2*), daar doe je dubbele schade. Af en toe gaat hij op zijn achterpoten staan om te snuffelen (neus hoog, goed te raken) en stampt dan neer met een schokgolf. Er wordt geen insect-baas overgeslagen: die schuiven gewoon een golf op.

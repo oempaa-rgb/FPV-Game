@@ -30,7 +30,7 @@ const PERKS := {
 		info = "Your Flip Blast also gives you a shield for 3 seconds.",
 		unlock = {src = ["flip_blast"], kills = 100}},
 	"lasting_shield": {name = "Iron Bubble", weapon = "Flip Shield", color = Color(0.35, 0.8, 1.0),
-		info = "Flip Shield does not fade with time: it stays until it has blocked 3 hits.",
+		info = "Flip Shield does not fade with time: it stays until its 25 points are used up.",
 		unlock = {wave = 10}},
 	"burning_beam": {name = "Scorched Earth", weapon = "Sweep Laser", color = Color(1.0, 0.25, 0.35),
 		info = "Where the Sweep Laser touches the ground it sets it on fire. Bugs in the fire burn.",

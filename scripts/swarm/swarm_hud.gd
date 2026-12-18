@@ -158,7 +158,8 @@ func draw_overlay(c: Control) -> void:
 	# Schildbalk (Flip Shield) net boven de HP-balk
 	if g.shield_t > 0.0:
 		var sr := Rect2(hr.position + Vector2(0, -16), Vector2(hr.size.x, 9))
-		var sk := clampf(g.shield_t / maxf(g.shield_max, 0.1), 0.0, 1.0)
+		var sk := clampf(g.shield_pool / g.SHIELD_CAP, 0.0, 1.0)
+		_shield_corners(c, sz, g)
 		var scol := Color(0.4, 0.85, 1.0)
 		if g.shield_t < 1.5 and fmod(g.time, 0.3) < 0.15:
 			scol = Color.WHITE
@@ -298,6 +299,25 @@ var _frost_sz := Vector2.ZERO
 
 
 ## Zachte gloed aan de schermranden (kleur loopt naar binnen weg).
+## Flip Shield: blauwe haken in de hoeken van het beeld (dikker naarmate het schild voller is).
+func _shield_corners(c: CanvasItem, sz: Vector2, g: SwarmGame) -> void:
+	var k := clampf(g.shield_pool / g.SHIELD_CAP, 0.0, 1.0)
+	var a := 0.55 + 0.25 * sin(g.time * 5.0)
+	if g.shield_t < 1.5 and fmod(g.time, 0.3) < 0.15:
+		a = 0.2
+	var col := Color(0.4, 0.85, 1.0, a)
+	var L := 70.0 + 50.0 * k
+	var w := 3.0 + 4.0 * k
+	var m := 18.0
+	for cx: float in [0.0, 1.0]:
+		for cy: float in [0.0, 1.0]:
+			var p := Vector2(m if cx == 0.0 else sz.x - m, m if cy == 0.0 else sz.y - m)
+			var dx := 1.0 if cx == 0.0 else -1.0
+			var dy := 1.0 if cy == 0.0 else -1.0
+			c.draw_polyline(PackedVector2Array([p + Vector2(0, dy * L), p, p + Vector2(dx * L, 0)]), col, w)
+	_edge_glow(c, sz, Color(0.4, 0.8, 1.0, 0.08 + 0.1 * k), 40.0)
+
+
 func _edge_glow(c: Control, sz: Vector2, col: Color, w: float) -> void:
 	var clr := Color(col, 0.0)
 	c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(sz.x, 0), Vector2(sz.x - w, w), Vector2(w, w)]), PackedColorArray([col, col, clr, clr]))

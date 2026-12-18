@@ -15,6 +15,9 @@ var _center := Vector2i(999999, 999999)
 var _smats := {}
 var _meshes := {}
 ## Zitplekken voor krekels: halverwege een grasspriet (wereldpositie), per blok.
+## Alien-korven (spawners): id -> {p (wereld), nodes, chunk}. Kapotte korven blijven kapot.
+var hives := {}
+var dead_hives := {}
 var perches := {}  # Vector2i -> Array[Vector3]
 
 
@@ -72,6 +75,9 @@ func update(p: Vector3) -> void:
 				(chunks[k] as Node3D).queue_free()
 				chunks.erase(k)
 				perches.erase(k)
+				for id: String in hives.keys():
+					if hives[id].chunk == k:
+						hives.erase(id)
 		_queue.clear()
 		var want: Array[Vector2i] = []
 		for dx in range(-R, R + 1):
@@ -154,7 +160,7 @@ func _build_chunk(k: Vector2i) -> void:
 	if r.randf() < 0.14 and not start:
 		var p: Vector3 = free_spot.call(6.0)
 		if p != Vector3.INF:
-			_hive(root, body, p, r)
+			_hive(root, body, p, r, k)
 	# Dood blad op de grond
 	if r.randf() < 0.35:
 		var p: Vector3 = free_spot.call(5.0)
@@ -342,7 +348,11 @@ func _dandelion(root: Node3D, body: StaticBody3D, p: Vector3, r: RandomNumberGen
 	body.add_child(bcs)
 
 
-func _hive(root: Node3D, body: StaticBody3D, p: Vector3, r: RandomNumberGenerator) -> void:
+func _hive(root: Node3D, body: StaticBody3D, p: Vector3, r: RandomNumberGenerator, ck: Vector2i) -> void:
+	var world := root.position + p * s
+	var id := "%d_%d" % [roundi(world.x / s), roundi(world.z / s)]
+	var dead := dead_hives.has(id)
+	var nodes: Array = []
 	# Korfheuvel van donkere was met gaten en gloeiende kristallen eromheen
 	var mound := MeshInstance3D.new()
 	mound.mesh = _pebble(4)
@@ -355,6 +365,10 @@ func _hive(root: Node3D, body: StaticBody3D, p: Vector3, r: RandomNumberGenerato
 	mcs.transform = mound.transform
 	body.add_child(mcs)
 	var col: Color = [Color(0.7, 0.3, 1.0), Color(0.2, 1.0, 0.8), Color(1.0, 0.3, 0.6)][r.randi_range(0, 2)]
+	if dead:
+		# Kapotgeschoten: alleen de lege heuvel blijft
+		mound.material_override = _mat("hive_dead", Color(0.08, 0.06, 0.06))
+		return
 	for k in r.randi_range(5, 9):
 		var a := r.randf() * TAU
 		var d := r.randf_range(2.0, 6.0)
@@ -380,6 +394,8 @@ func _hive(root: Node3D, body: StaticBody3D, p: Vector3, r: RandomNumberGenerato
 		ccs.shape = cc
 		ccs.transform = Transform3D(cr.basis.orthonormalized(), cr.position)
 		body.add_child(ccs)
+		nodes.append(cr)
+		nodes.append(ccs)
 	var l := OmniLight3D.new()
 	l.light_color = col
 	l.light_energy = 2.5
@@ -389,6 +405,22 @@ func _hive(root: Node3D, body: StaticBody3D, p: Vector3, r: RandomNumberGenerato
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 120.0 * s
 	root.add_child(l)
+	nodes.append(l)
+	hives[id] = {p = world, nodes = nodes, chunk = ck, mound = mound, light = l}
+
+
+## Korf kapot: kristallen en licht weg, heuvel zwart. Blijft zo als het blok opnieuw gebouwd wordt.
+func kill_hive(id: String) -> void:
+	dead_hives[id] = true
+	if not hives.has(id):
+		return
+	var h: Dictionary = hives[id]
+	for n in h.nodes:
+		if is_instance_valid(n):
+			(n as Node).queue_free()
+	if is_instance_valid(h.mound):
+		(h.mound as MeshInstance3D).material_override = _mat("hive_dead", Color(0.08, 0.06, 0.06))
+	hives.erase(id)
 
 
 # ------------------------------------------------------------------ meshes / materialen

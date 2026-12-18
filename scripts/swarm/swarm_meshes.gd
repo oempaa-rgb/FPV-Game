@@ -412,8 +412,10 @@ static func _wasp(p: Dictionary, boss: bool) -> Dictionary:
 			b.seg(Vector3(sx * 0.1, -0.1, z), Vector3(sx * 0.2, -0.3, z + 0.08), 0.022, yc)
 			b.seg(Vector3(sx * 0.2, -0.3, z + 0.08), Vector3(sx * 0.18, -0.46, z + 0.2), 0.018, kc)
 	if boss:
-		for k in 6:
-			b.add("cone", T(Vector3(0, 0.2, -0.3 + k * 0.17), Vector3(0.06, 0.22, 0.06), Vector3(-25, 0, 0)), kc)
+		# Raketstekels: twee nette rijen op de rug (de baas schiet ze af)
+		for k in 3:
+			for sx: float in [-1.0, 1.0]:
+				b.add("cone", T(Vector3(sx * 0.08, 0.17, -0.3 + k * 0.1), Vector3(0.03, 0.12, 0.03), Vector3(-40, 0, sx * -12)), g, true, 3.0)
 		for sx: float in [-1.0, 1.0]:
 			b.add("sphere", T(Vector3(sx * 0.22, 0.0, 0.3), Vector3(0.12, 0.12, 0.18)), g, true, 3.0)
 	var wc := Color(0.7, 0.75, 0.85, 0.32)

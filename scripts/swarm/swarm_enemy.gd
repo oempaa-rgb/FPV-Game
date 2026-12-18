@@ -774,7 +774,7 @@ func _tick_traits(dt: float, g: SwarmGame) -> void:
 			continue
 		_fire_trait(t, g)
 		_tt[t] = float({"pulse": 7.0, "acid": 4.5, "dash": 6.0, "brood": 9.0, "nova": 5.5, "mines": 7.0, "teleport": 9.0,
-			"shield": 12.0, "meteor": 8.0, "acorns": 6.0, "web": 6.0, "lightning": 6.5}.get(t, 999.0)) * mult
+			"shield": 12.0, "meteor": 8.0, "acorns": 6.0, "web": 6.0, "lightning": 6.5, "stingers": 6.0}.get(t, 999.0)) * mult
 
 
 func _fire_trait(t: String, g: SwarmGame) -> void:
@@ -792,6 +792,10 @@ func _fire_trait(t: String, g: SwarmGame) -> void:
 			g.enemy_lob(from, target, 1.0, dmg * 0.4, 0.35 * s)
 			g.warn_circle(target, 2.8 * s, 1.0, col, g.add_pool.bind(target, 2.8 * s, 7.0))
 			g.play_at("launch", position, 0.8)
+		"stingers":
+			_hold = 0.5
+			flash = 0.1
+			g.boss_stingers(self)
 		"dash":
 			var d := dp - position
 			if not air:
