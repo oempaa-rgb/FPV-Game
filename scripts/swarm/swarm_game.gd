@@ -162,6 +162,8 @@ var beam_t := 0.0
 var beam_lock_t := 0.0
 var beam_target: SwarmEnemy = null
 const BEAM_LOCK_TIME := 0.75
+var beam_aim_deg := 12.0   # auto-aim-kegel van de Sweep Laser (groeit met upgrades)
+var beam_seek := false     # laser is klaar maar zoekt nog een doelwit
 var _beam_tick := 0.0
 # Wingman Drones: kleine hulpdrones die met je meevliegen
 var wingmen: Array[Node3D] = []
@@ -858,6 +860,8 @@ func _spawn_boss() -> void:
 		boss.hp /= 3.0
 	elif bosses_spawned == 2:
 		boss.hp /= 2.0
+	# Alle bazen 20% minder leven
+	boss.hp *= 0.8
 	boss.max_hp = boss.hp
 	if wave >= 4 and not bool(v.rodent):
 		_boss_guards(boss, v)
@@ -1016,32 +1020,38 @@ func _weapons(dt: float) -> void:
 				if _cd(id, dt, float(st.interval)):
 					_gust(st)
 			"beam":
-				if beam_t <= 0.0 and beam_lock_t <= 0.0 and _cd(id, dt, float(st.interval)):
-					beam_lock_t = BEAM_LOCK_TIME
+				beam_aim_deg = float(st.aim)
+				var breach := float(st.reach) * s
+				if beam_t <= 0.0 and beam_lock_t <= 0.0 and not beam_seek and _cd(id, dt, float(st.interval)):
+					beam_seek = true
 					beam_target = null
-				if beam_lock_t > 0.0:
-					# Locken: het doelwit knippert 3× snel; houd het in je vizier. Glipt het weg,
-					# dan begint de lock opnieuw op wat er nu in het vizier zit.
+				if beam_seek:
+					# Klaar om te vuren: wacht tot er een doelwit in de auto-aim-kegel komt
+					beam_target = _beam_pick(breach, beam_aim_deg)
+					if beam_target != null:
+						beam_seek = false
+						beam_lock_t = BEAM_LOCK_TIME
+						_play2d("click", 1.2, -8.0)
+				elif beam_lock_t > 0.0:
+					# Locken: het doelwit knippert 3× snel; houd het in je auto-aim-kegel. Glipt het weg,
+					# dan zoekt de laser opnieuw.
 					var prev := beam_lock_t
 					beam_lock_t -= dt
-					if beam_target == null or not is_instance_valid(beam_target) or beam_target.hp <= 0.0 or not _beam_holds(beam_target, float(st.reach) * s, 12.0):
-						var nt := _beam_pick(float(st.reach) * s, 10.0)
-						if nt != beam_target and beam_target != null:
-							beam_lock_t = BEAM_LOCK_TIME
-							prev = beam_lock_t + dt
-						beam_target = nt
-					if beam_target != null:
+					if beam_target == null or not is_instance_valid(beam_target) or beam_target.hp <= 0.0 or not _beam_holds(beam_target, breach * 1.15, beam_aim_deg + 5.0):
+						beam_target = null
+						beam_lock_t = 0.0
+						beam_seek = true
+					else:
 						for b in 3:
 							var at := BEAM_LOCK_TIME * (1.0 - (b + 0.5) / 3.5)
 							if prev > at and beam_lock_t <= at:
-								beam_target.flash = 0.07
-								_play2d("click", 2.2, -10.0)
-					if beam_lock_t <= 0.0:
-						beam_lock_t = 0.0
-						beam_t = float(st.time)
-						_play2d("zap", 0.45, -4.0)
-						if beam_target != null:
-							_play2d("click", 1.6, -2.0)
+								beam_target.flash = 0.09
+								_play2d("click", 1.8 + b * 0.5, -6.0)
+						if beam_lock_t <= 0.0:
+							beam_lock_t = 0.0
+							beam_t = float(st.time)
+							_play2d("zap", 0.45, -4.0)
+							_play2d("click", 3.0, -2.0)
 				if beam_t > 0.0:
 					_sweep_beam(dt, st, cam_up)
 			"cryo":

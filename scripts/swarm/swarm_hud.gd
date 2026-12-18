@@ -106,29 +106,64 @@ func game_over() -> void:
 
 # ------------------------------------------------------------------ tekenen
 
-## Sweep Laser: rode lock-haken die dichtklappen op het doelwit; "LOCK" als hij vastzit.
+## Sweep Laser: zoekcirkel (auto-aim-gebied), daarna een lock-animatie die van de cirkel
+## naar het doelwit draait en dichtklapt, met 3 witte knippers; "LOCKED" als hij vuurt.
 func _draw_beam_lock(c: Control, cam: Camera3D, font: Font) -> void:
 	var g := game
-	if not g.weapons.has("beam") or (g.beam_lock_t <= 0.0 and g.beam_t <= 0.0):
+	if not g.weapons.has("beam"):
+		return
+	var mid := c.size * 0.5
+	var t := Time.get_ticks_msec() * 0.001
+	# Straal van de auto-aim-kegel op het scherm
+	var ar := tan(deg_to_rad(g.beam_aim_deg)) / tan(deg_to_rad(cam.fov * 0.5)) * c.size.y * 0.5
+	if g.beam_seek:
+		var pulse := 0.35 + 0.2 * sin(t * 6.0)
+		var segs := 24
+		for i in segs:
+			if i % 2 == 0:
+				var a0 := TAU * i / segs + t * 0.8
+				c.draw_arc(mid, ar, a0, a0 + TAU / segs, 4, Color(1.0, 0.3, 0.25, pulse), 1.5)
+		_txt(c, font, mid + Vector2(-26, ar + 14), "LASER READY", Color(1.0, 0.4, 0.3, pulse + 0.3))
+		return
+	if g.beam_lock_t <= 0.0 and g.beam_t <= 0.0:
 		return
 	var tp: Variant = g.beam_aim_point()
 	if tp == null or cam.is_position_behind(tp):
 		return
 	var sp := _to_screen(cam, tp)
 	var k := 1.0 - g.beam_lock_t / g.BEAM_LOCK_TIME if g.beam_lock_t > 0.0 else 1.0
-	var h := lerpf(42.0, 15.0, k)
-	var col := Color(1.0, 0.25, 0.2, 0.5 + 0.5 * k)
-	# Drie snelle knippers tijdens het locken
-	if g.beam_lock_t > 0.0 and int(k * 7.0) % 2 == 1:
+	var e := 1.0 - pow(1.0 - k, 3.0)
+	var locking := g.beam_lock_t > 0.0
+	# Centrum schuift van het vizier naar het doelwit, haken draaien en klappen dicht
+	var cp := mid.lerp(sp, e) if locking else sp
+	var h := lerpf(maxf(ar, 40.0), 15.0, e) if locking else 15.0 + 2.0 * sin(t * 30.0)
+	var rot := (1.0 - e) * PI * 1.5
+	var col := Color(1.0, 0.25, 0.2, 0.55 + 0.45 * k)
+	if locking and int(k * 7.0) % 2 == 1:
 		col = Color(1.0, 0.95, 0.9, 1.0)
-	var L := 8.0
-	for dx: float in [-1.0, 1.0]:
-		for dy: float in [-1.0, 1.0]:
-			var p := sp + Vector2(dx, dy) * h
-			c.draw_polyline(PackedVector2Array([p - Vector2(0, dy * L), p, p - Vector2(dx * L, 0)]), col, 2.5)
-	if k >= 1.0:
-		c.draw_string_outline(font, sp + Vector2(-20, h + 16), "LOCK", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
-		c.draw_string(font, sp + Vector2(-20, h + 16), "LOCK", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+	var L := 9.0
+	for q in 4:
+		var ang := rot + q * PI * 0.5 + PI * 0.25
+		var dir := Vector2(cos(ang), sin(ang))
+		var tan_v := Vector2(-dir.y, dir.x)
+		var p := cp + dir * h
+		c.draw_polyline(PackedVector2Array([p - (dir + tan_v).normalized() * L, p, p - (dir - tan_v).normalized() * L]), col, 2.5)
+	# Krimpende ring om het doelwit + lijn vanaf het vizier
+	if locking:
+		c.draw_arc(sp, lerpf(h * 1.8, 18.0, e), 0, TAU, 28, Color(col, 0.5 * (1.0 - k) + 0.25), 1.5)
+		c.draw_line(mid, sp, Color(1.0, 0.3, 0.25, 0.25 + 0.3 * k), 1.0)
+		# Voortgangsbalkje
+		var bw := 40.0
+		c.draw_rect(Rect2(sp + Vector2(-bw * 0.5, h + 8), Vector2(bw, 4)), Color(0, 0, 0, 0.6))
+		c.draw_rect(Rect2(sp + Vector2(-bw * 0.5, h + 8), Vector2(bw * k, 4)), col)
+		_txt(c, font, sp + Vector2(-24, h + 26), "LOCKING", col)
+	else:
+		_txt(c, font, sp + Vector2(-22, h + 16), "LOCKED", Color(1.0, 0.3, 0.2))
+
+
+func _txt(c: Control, font: Font, p: Vector2, s: String, col: Color) -> void:
+	c.draw_string_outline(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+	c.draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
 
 
 func _to_screen(cam: Camera3D, p: Vector3) -> Vector2:
