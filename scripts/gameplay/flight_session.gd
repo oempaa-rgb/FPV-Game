@@ -90,6 +90,8 @@ func setup(def: Dictionary, b: DroneBuild, the_lesson: Dictionary = {}) -> void:
 
 
 func _ready() -> void:
+	# MenuNav: tijdens het vliegen sturen de sticks de drone, niet de menu's
+	add_to_group("flight")
 	_build_viewport()
 	_build_environment()
 

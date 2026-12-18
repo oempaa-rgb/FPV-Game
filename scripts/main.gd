@@ -50,6 +50,8 @@ func _ready() -> void:
 		if a == "--drifttest":
 			_drift_test.call_deferred()
 			return
+		if a == "--navtest":
+			_nav_test.call_deferred()
 		if a == "--modeswitch":
 			_mode_switch_test.call_deferred()
 			return
@@ -116,6 +118,7 @@ func show_menu() -> void:
 	m.open_settings.connect(show_settings)
 	m.open_bando.connect(func() -> void: start_level("bando"))
 	m.open_free.connect(show_free)
+	m.open_survival.connect(show_survival)
 	m.open_scores.connect(show_scores)
 	m.open_starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
 	_swap(m)
@@ -123,6 +126,16 @@ func show_menu() -> void:
 
 func show_free() -> void:
 	var f := FreeFlyScreen.new()
+	f.start_map.connect(func(id: String, race: bool) -> void: start_level(id, race))
+	f.back.connect(show_menu)
+	_swap(f)
+
+
+## Survival als eigen spelmodus (Swarm en Star Fortress), los van vrij vliegen.
+func show_survival() -> void:
+	GameState.crumb("survival-menu")
+	var f := FreeFlyScreen.new()
+	f.survival_only = true
 	f.start_map.connect(func(id: String, race: bool) -> void: start_level(id, race))
 	f.back.connect(show_menu)
 	_swap(f)
@@ -194,7 +207,7 @@ func start_level(level_id: String, race: bool = false, force: bool = false) -> v
 	var session := FlightSession.new()
 	session.setup(def, build)
 	session.run_finished.connect(show_results)
-	session.quit_requested.connect(show_free if def.get("free", false) else show_menu)
+	session.quit_requested.connect(show_survival if def.get("survival", false) else show_free if def.get("free", false) else show_menu)
 	# Garage vanuit het pauzemenu: na het kiezen meteen verder vliegen op dezelfde map
 	session.garage_requested.connect(func() -> void:
 		show_garage(func() -> void: start_level(level_id, race, true)))
@@ -253,7 +266,7 @@ func show_results(result: Dictionary) -> void:
 	var r := ResultsScreen.new()
 	r.setup(result, reward)
 	r.retry.connect(func() -> void: start_level(_last_level, _last_race, true))
-	r.back_to_menu.connect(show_menu)
+	r.back_to_menu.connect(show_survival if LevelDefs.get_level(_last_level).get("survival", false) else show_menu)
 	r.open_garage.connect(show_garage)
 	# Volgende level: met de gewone drone-check (past je drone niet bij de nieuwe tier, dan zie je de waarschuwing)
 	r.play_next.connect(func(id: String) -> void: start_level(id, _last_race))
@@ -824,6 +837,9 @@ func _ui_screenshot_test(dir: String) -> void:
 	show_free()
 	await tree.create_timer(0.8).timeout
 	await save.call("free")
+	show_survival()
+	await tree.create_timer(0.8).timeout
+	await save.call("survival")
 	show_scores()
 	await tree.create_timer(0.5).timeout
 	await save.call("scores")
@@ -1723,4 +1739,48 @@ func _sb_menu_test(dir: String) -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/sb_%s.png" % [dir, sh[0]])
 	print("SB menu: %d screenshots" % shots.size())
+	get_tree().quit()
+
+
+## --navtest: menu's besturen met een nep-zender (MenuNav). Linker stick kiest, rechter stick opent.
+func _nav_test() -> void:
+	var tree := get_tree()
+	MenuNav.force_source = Calibration.Source.TRANSMITTER
+	var sticks := {throttle = 0.5, yaw = 0.0, pitch = 0.0, roll = 0.0}
+	Calibration.override_sticks = sticks
+	show_menu()
+	var step := func(k: String, v: float) -> void:
+		sticks[k] = v
+		Calibration.override_sticks = sticks
+		await tree.create_timer(0.15).timeout
+		sticks[k] = 0.5 if k == "throttle" else 0.0
+		Calibration.override_sticks = sticks
+		await tree.create_timer(0.15).timeout
+	var where := func() -> String:
+		var f := get_viewport().gui_get_focus_owner()
+		return "%s | focus: %s" % [_current.get_class() if _current.get_script() == null else String(_current.get_script().get_global_name()),
+			(f as Button).text if f is Button else str(f)]
+	await tree.create_timer(1.0).timeout
+	await step.call("throttle", 0.0)  # eerste tik: focus pakken
+	print("nav start: ", where.call())
+	for i in 3:
+		await step.call("throttle", 0.0)
+		print("nav omlaag: ", where.call())
+	await step.call("throttle", 1.0)
+	print("nav omhoog: ", where.call())
+	await step.call("pitch", 1.0)
+	await tree.create_timer(0.5).timeout
+	print("nav open: ", where.call())
+	await step.call("pitch", -1.0)
+	await tree.create_timer(0.5).timeout
+	print("nav terug: ", where.call())
+	await step.call("yaw", 1.0)
+	print("nav rechts: ", where.call())
+	await step.call("yaw", -1.0)
+	print("nav links: ", where.call())
+	await step.call("yaw", -1.0)
+	print("nav links: ", where.call())
+	await step.call("throttle", 0.0)
+	await tree.create_timer(0.3).timeout
+	get_viewport().get_texture().get_image().save_png("user://nav_menu.png")
 	get_tree().quit()

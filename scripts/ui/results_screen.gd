@@ -139,6 +139,7 @@ func _ready() -> void:
 	gar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(gar)
 	var men := UI.button("MENU", func() -> void: back_to_menu.emit(), 18)
+	men.set_meta("nav_back", true)  # rechter stick naar achteren = deze knop
 	men.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(men)
 	left.add_child(row)
@@ -179,7 +180,7 @@ func _ready() -> void:
 
 
 ## Badges na een survival-run: brons, zilver of goud per prestatie (zelfde medailles als bij
-## Starbreaker). Muis erover of roll/pitch met de sticks: onderaan staat wat hij betekent en
+## Starbreaker). Muis erover of roll (rechter stick opzij) met de sticks: onderaan staat wat hij betekent en
 ## hoeveel je nog nodig hebt voor de volgende rang.
 func _survival_badges(right: Control) -> void:
 	var r := result

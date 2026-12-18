@@ -10,10 +10,13 @@ signal open_school
 signal open_settings
 signal open_bando
 signal open_free
+signal open_survival
 signal open_scores
 signal open_starbreaker
 
 var showroom: DroneShowroom
+var _level_btns: Array[Button] = []
+var _next_btn: Button
 
 
 func _ready() -> void:
@@ -63,7 +66,12 @@ func _ready() -> void:
 	_accent_button(school, UI.BLUE, false)
 	school.disabled = err != ""
 	left.add_child(school)
-	var free := UI.button("🌍  FREE FLIGHT  ·  bando, school, utopia…", func() -> void: open_free.emit(), 19)
+	var surv := UI.button("🪲  SURVIVAL  ·  swarm, star fortress", func() -> void: open_survival.emit(), 19)
+	_accent_button(surv, Color("ff5a3d"), false)
+	surv.disabled = err != ""
+	surv.tooltip_text = "Survive waves of enemies. Your weapons fire on their own; level up and pick upgrades."
+	left.add_child(surv)
+	var free := UI.button("🌍  FREE FLIGHT  ·  bando, island, school…", func() -> void: open_free.emit(), 19)
 	_accent_button(free, Color("c25bff"), false)
 	free.disabled = err != ""
 	free.tooltip_text = "Open maps with no timer and no empty battery. Each map has a race option."
@@ -140,6 +148,7 @@ func _ready() -> void:
 
 	# ---------- Midden onder: rates per as (zoals de rates-tabel in Betaflight) ----------
 	add_child(_rates_panel())
+	_link_columns.call_deferred(left, fly)
 
 	# ---------- Onder: besturing ----------
 	var hint := UI.label("Keyboard: W/S throttle · A/D yaw · arrows pitch/roll · R flip upright · R R restart · F2 pixels · [ ] camera · Esc pause", 14, UI.DIM, 4)
@@ -148,6 +157,24 @@ func _ready() -> void:
 	hint.offset_top = -30
 	hint.offset_bottom = -8
 	add_child(hint)
+
+
+## Sticks (MenuNav): vanuit de knoppen links ga je naar rechts naar het volgende level, en vanuit
+## de levels naar links terug naar FLY (anders springt Godot naar de rates in het midden).
+func _link_columns(left: Control, fly: Button) -> void:
+	var target: Button = _next_btn
+	if target == null or target.disabled:
+		for b in _level_btns:
+			if not b.disabled:
+				target = b
+				break
+	if target == null:
+		return
+	for c in left.find_children("*", "Button", true, false):
+		var lb := c as Button
+		lb.focus_neighbor_right = lb.get_path_to(target)
+	for b in _level_btns:
+		b.focus_neighbor_left = b.get_path_to(fly)
 
 
 ## Kleine rates-tabel: per as center, max rate en expo, met een resetknop.
@@ -194,6 +221,8 @@ func _rates_panel() -> Control:
 		grid.add_child(tag)
 		for key: String in ["center", "max", "expo"]:
 			var sp := SpinBox.new()
+			# Alleen met de muis: de sticks (MenuNav) springen eroverheen
+			sp.get_line_edit().focus_mode = Control.FOCUS_CLICK
 			sp.custom_minimum_size = Vector2(74, 0)
 			sp.add_theme_font_size_override("font_size", 13)
 			sp.get_line_edit().add_theme_font_size_override("font_size", 13)
@@ -269,6 +298,9 @@ func _level_card(l: Dictionary, unlocked: bool) -> Control:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(0, 62)
 	b.disabled = not unlocked
+	_level_btns.append(b)
+	if l.id == _next_level():
+		_next_btn = b
 	b.pressed.connect(func() -> void: level_selected.emit(l.id))
 	b.clip_text = true
 	if l.get("bonus", false):

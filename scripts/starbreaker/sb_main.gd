@@ -12,6 +12,7 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 var _current: Node
 var _ui: Control
 var _voice: SBVoice
+var _bg: Backdrop
 var _last_kind := ""
 var _last_id := ""
 ## In de test: niets opslaan en geen stem.
@@ -46,6 +47,7 @@ func _screen(accent: Color, fort := true, voice_x := 0.5) -> Control:
 	var bg := Backdrop.new()
 	bg.accent = accent
 	bg.show_fort = fort
+	_bg = bg
 	root.add_child(UI.pixelate(bg))
 	_swap(root)
 	_voice = SBVoice.new()
@@ -103,6 +105,9 @@ func show_title(play_intro := true) -> void:
 	GameState.crumb("Starbreaker: titelscherm")
 	Sound.play_music_for("starbreaker")
 	var root := _screen(Color("ff4a3d"), true, 0.68)
+	# Fort kleiner en tussen de personages (boven) en de radio (onder), niet erachter
+	_bg.fort_pos = Vector2(0.69, 0.51)
+	_bg.fort_r = 0.165
 	root.add_child(ModeSelect.tabs(1, back_to_fpv))
 	var left := _panel(root, 0.04, 0.08, 0.36, 0.92, Color("5ad1ff"))
 	var t := VBoxContainer.new()
@@ -453,7 +458,7 @@ func show_mission_result(r: Dictionary) -> void:
 
 
 ## Badges rechts naast de uitslag: brons, zilver of goud per prestatie, met een tekeningetje.
-## Met de muis of de sticks (roll links/rechts, pitch omhoog/omlaag) kies je een badge; onderaan
+## Met de muis of de sticks (roll links/rechts) kies je een badge; onderaan
 ## staat dan wat hij betekent en hoeveel je nog nodig hebt voor de volgende rang.
 func _badges(root: Control, r: Dictionary, col: Color) -> void:
 	var ok := bool(r.get("success", false))
@@ -543,7 +548,7 @@ func _badges(root: Control, r: Dictionary, col: Color) -> void:
 		vb.mouse_entered.connect(func() -> void: _badge_pick(idx, medals, texts, info))
 	got_l.text = "%d / %d earned  ·  hover or roll to inspect" % [got, defs.size()]
 	_badge_pick(0, medals, texts, info)
-	# Sticks: roll = links/rechts, pitch = rij omhoog/omlaag
+	# Sticks: roll (rechter stick opzij) = vorige/volgende badge
 	var nav := BadgeNav.new()
 	nav.count = medals.size()
 	nav.on_move = func(i: int) -> void: _badge_pick(i, medals, texts, info)
@@ -581,6 +586,9 @@ class Backdrop:
 	extends Control
 	var accent := Color("ff4a3d")
 	var show_fort := true
+	## Plek van het fort (fractie van het scherm) en straal (fractie van de hoogte)
+	var fort_pos := Vector2(0.7, 0.5)
+	var fort_r := 0.3
 	var _t := 0.0
 	var _stars: Array = []
 
@@ -615,8 +623,8 @@ class Backdrop:
 		draw_circle(pc, sz.y * 0.45, Color("0d1a2e"))
 		draw_arc(pc, sz.y * 0.45, PI, TAU, 96, Color(0.35, 0.6, 1.0, 0.5), 3.0, true)
 		# Fort
-		var c := Vector2(sz.x * 0.7, sz.y * 0.5)
-		var R := sz.y * 0.3
+		var c := Vector2(sz.x * fort_pos.x, sz.y * fort_pos.y)
+		var R := sz.y * fort_r
 		draw_circle(c, R, Color(0.05, 0.055, 0.07))
 		var rot := _t * 0.12
 		var tilt := 0.35
@@ -939,7 +947,6 @@ class BadgeNav:
 	func _process(d: float) -> void:
 		var st := Calibration.get_sticks(d)
 		var roll: float = st.get("roll", 0.0)
-		var pitch: float = st.get("pitch", 0.0)
 		var n := _i
 		if absf(roll) > 0.6:
 			if not _roll_latch:
@@ -947,12 +954,7 @@ class BadgeNav:
 				n = (_i + (1 if roll > 0.0 else -1) + count) % count
 		elif absf(roll) < 0.3:
 			_roll_latch = false
-		if absf(pitch) > 0.6:
-			if not _pitch_latch:
-				_pitch_latch = true
-				n = (_i + 4) % count
-		elif absf(pitch) < 0.3:
-			_pitch_latch = false
+		# (pitch is voor MenuNav: naar voren = kiezen, naar achteren = terug)
 		if n != _i:
 			_i = n
 			Sound.play("click", 1.2, -6.0)

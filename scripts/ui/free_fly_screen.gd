@@ -6,6 +6,9 @@ extends Control
 signal start_map(map_id: String, race: bool)
 signal back
 
+## true = het Survival-scherm (alleen de survival-maps), false = vrij vliegen (de rest)
+var survival_only := false
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -27,10 +30,15 @@ func _ready() -> void:
 	var head := UI.hbox(20)
 	var t := VBoxContainer.new()
 	t.add_theme_constant_override("separation", -10)
-	t.add_child(UI.neon_label("FREE", 50, Color("c25bff")))
-	t.add_child(UI.neon_label("FLIGHT", 36, UI.BLUE))
+	if survival_only:
+		t.add_child(UI.neon_label("SURVIVAL", 50, Color("ff5a3d")))
+		t.add_child(UI.neon_label("MODE", 36, UI.YELLOW))
+	else:
+		t.add_child(UI.neon_label("FREE", 50, Color("c25bff")))
+		t.add_child(UI.neon_label("FLIGHT", 36, UI.BLUE))
 	head.add_child(t)
-	var sub := UI.label("No timer, no empty battery: just fly, find tricks and lines.\nOr press RACE: fly the gates in order as fast as you can.", 16, UI.DIM)
+	var sub := UI.label("Your weapons fire on their own. Fly, dodge, collect energy and pick upgrades.\nHow many waves do you survive?" if survival_only else
+		"No timer, no empty battery: just fly, find tricks and lines.\nOr press RACE: fly the gates in order as fast as you can.", 16, UI.DIM)
 	head.add_child(sub)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -49,7 +57,8 @@ func _ready() -> void:
 	grid.add_theme_constant_override("v_separation", 18)
 	scroll.add_child(grid)
 	for m in LevelDefs.FREE_MAPS:
-		grid.add_child(_card(m))
+		if bool(m.get("survival", false)) == survival_only:
+			grid.add_child(_card(m))
 
 
 func _card(m: Dictionary) -> Control:
@@ -69,7 +78,7 @@ func _card(m: Dictionary) -> Control:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	pc.add_child(vb)
-	vb.add_child(UI.neon_label(m.get("icon", "") + "  " + m.name, 26, col))
+	vb.add_child(UI.neon_label(m.get("icon", "") + "  " + String(m.name).replace(" (survival)", ""), 26, col))
 	var d := UI.label(m.get("blurb", ""), 15, UI.TEXT)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(380, 0)

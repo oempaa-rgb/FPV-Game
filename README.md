@@ -46,6 +46,10 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 
 **Pixel-OSD.** Ook de tekst in de lucht (OSD, meldingen) gebruikt het pixel-lettertype.
 
+**Menu's met de zender besturen.** Elk menu werkt ook met de sticks (zender of gamepad): **linker stick** kiest (yaw links/rechts, gas omhoog/omlaag: zet het gas eerst in het midden, dan is elke tik één stap), **rechter stick naar voren** opent de gekozen knop en **naar achteren** gaat terug (in het pauzemenu: verder vliegen). De gekozen knop krijgt een knipperende gele rand; rechtsonder staat een geheugensteuntje. Op het startscherm kies je met de linker stick tussen Trick Run en Starbreaker en start je met de rechter stick naar voren. Tijdens het vliegen doen de sticks gewoon de drone.
+
+**Survival** is een eigen spelmodus in het hoofdmenu (*SURVIVAL · swarm, star fortress*), los van vrij vliegen: kies de map en de moeilijkheid. Na een run of als je stopt kom je terug in het Survival-scherm.
+
 **Instellingen** (knop in het hoofdmenu): camerahoek (uptilt, -10° t/m 60°, of automatisch volgens het camera-onderdeel) met een tekening van wat de hoek doet, volumes (totaal, muziek, effecten, motoren), rates (Betaflight "Actual": center, max, expo) en pixelgrootte.
 
 ## Fisheye-lens
@@ -72,7 +76,7 @@ Echte FPV-camera's hebben een fisheye-lens. In **Instellingen → Fisheye-lens**
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
 - **Eindscherm:** in dezelfde stijl als het hoofdmenu: je drone draait op de achtergrond, links je score die optelt, sterren (doel / onder par / zonder crash), credits en RETRY / GARAGE / MENU, en bij races een knop **NEXT ▶** naar het volgende level (of **NEXT TIER ▶** naar de eerste race van de volgende tier, als die open is; past je drone daar niet bij, dan krijg je eerst de drone-waarschuwing); rechts een BREAKDOWN met balken.
 
-## VRIJ VLIEGEN (bando, school, huiskamer, utopia, eiland, zwerm, sterrenfort)
+## VRIJ VLIEGEN (bando, school, huiskamer, utopia, eiland)
 Knop **🌍 VRIJ VLIEGEN** in het hoofdmenu. Geen timer, de accu raakt niet leeg, en niets telt mee voor het ontgrendelen. Per map kies je:
 - **▶ VRIJ VLIEGEN**: rondvliegen, tricks en gaps scoren, *spots* halen. **Esc** sluit de sessie af en bewaart je score op het scorebord.
 - **🏁 START RACE**: genummerde race-gates in volgorde (de volgende gate licht op, de daarna knippert zachtjes). De klok start bij gate 1. Je beste tijd wordt bewaard en je beste race vliegt de volgende keer als **ghost** mee.
@@ -139,7 +143,7 @@ Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-
   - **Throttle punch** (geen upgrade, altijd beschikbaar): hard gas (>80%), gas los (<25%) en meteen weer hard gas, elke stap binnen 0,6 s, geeft een korte speed boost waarmee je door vijanden ramt (cooldown 2,5 s).
   - **Vacuum** (geen upgrade, altijd beschikbaar): een **Barrel Roll** (of gewone Roll) zuigt 2 seconden lang álle energie op de map naar je toe.
   - **Flip Shield** (backflip): een schild dat 4 tot 8 seconden alle schade tegenhoudt.
-- Je **pantser** staat onderaan; botsen kost ook pantser. Rode pijltjes aan de rand laten zien waar insecten vlakbij zijn. Kies de moeilijkheid (Makkelijk / Normaal / Zwaar) op de kaart bij Vrij vliegen. Je record wordt bewaard.
+- Je **pantser** staat onderaan; botsen kost ook pantser. Rode pijltjes aan de rand laten zien waar insecten vlakbij zijn. Kies de moeilijkheid (Makkelijk / Normaal / Zwaar) op de kaart in het Survival-scherm. Je record wordt bewaard.
 - **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map>` (opties `--swarmtime=60`, `--swarmdiff=0..2`, `--swarmboss`, `--swarmweap=smart,bombs`, `--swarmpick` voor screenshots van het upgrade-scherm, `--swarmkinds=jumper,weaver` voor alleen die beestjes, `--swarmchest` voor meteen een kist, `--swarmabil` om alle trick-abilities te testen, `--swarmbossid=1..50` voor meteen die eindbaas, `--swarmweb` voor het pixel-web). Close-ups van de beestjes, webben, kisten en larven: `godot --path . -- --swarmzoo=<map>`.
 
 ## STERRENFORT: survival in de ruimte 🛰
@@ -298,6 +302,7 @@ scripts/
   parts/                    DronePart, PartsCatalog (alle onderdelen), DroneBuild (stats)
   drone/drone.gd            acro flight model, motoren, batterij, crashdetectie
   drone/drone_model.gd      3D-model van de drone, opgebouwd uit de onderdelen
+  autoload/menu_nav.gd      menu's besturen met de sticks (linker stick kiest, rechter stick opent/terug)
   autoload/sound.gd         alle geluidseffecten (procedureel) + muziekkeuze per plek
   assets/music/             de 8-bit muzieknummers (ogg)
   audio/motor_sound.gd      live motorgeluid
