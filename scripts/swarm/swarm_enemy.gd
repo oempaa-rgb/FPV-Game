@@ -283,7 +283,7 @@ func _spitter(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float,
 			timer = randf_range(4.0, 5.5)
 			var land := g.ground_point(dp + g.dvel * 1.1)
 			g.enemy_lob(mouth, land, 1.1, dmg, 0.22 * s)
-			g.warn_circle(land, 2.4 * s, 1.1, SwarmBosses.TELL_COL.acid, func() -> void: g.add_pool(land, 2.4 * s, 6.0))
+			g.warn_circle(land, 2.4 * s, 1.1, SwarmBosses.TELL_COL.acid, g.add_pool.bind(land, 2.4 * s, 6.0))
 		else:
 			timer = 3.0
 			flash = 0.12
@@ -659,7 +659,7 @@ func _fire_trait(t: String, g: SwarmGame) -> void:
 			var target := g.ground_point(dp + g.dvel * 0.6)
 			var from := position + Vector3(0, radius, 0)
 			g.enemy_lob(from, target, 1.0, dmg * 0.4, 0.35 * s)
-			g.warn_circle(target, 2.8 * s, 1.0, col, func() -> void: g.add_pool(target, 2.8 * s, 7.0))
+			g.warn_circle(target, 2.8 * s, 1.0, col, g.add_pool.bind(target, 2.8 * s, 7.0))
 			g.play_at("launch", position, 0.8)
 		"dash":
 			var d := dp - position
@@ -687,7 +687,7 @@ func _fire_trait(t: String, g: SwarmGame) -> void:
 			for i in 3:
 				var a := randf() * TAU
 				var p := g.ground_point(dp) + Vector3(cos(a), 0, sin(a)) * randf_range(1.5, 6.0) * s
-				g.warn_circle(p, 3.2 * s, 1.6 + i * 0.25, col, func() -> void: g.boss_blast(p, 3.2 * s, dmg * 0.8))
+				g.warn_circle(p, 3.2 * s, 1.6 + i * 0.25, col, g.boss_blast.bind(p, 3.2 * s, dmg * 0.8))
 		"teleport":
 			var a := randf() * TAU
 			var target := g.ground_point(dp) + Vector3(cos(a), 0, sin(a)) * 8.0 * s
@@ -720,7 +720,7 @@ func _fire_trait(t: String, g: SwarmGame) -> void:
 		"meteor":
 			for i in 4:
 				var p := g.ground_point(dp + g.dvel * 0.8) if i == 0 else g.ground_point(dp) + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * randf_range(3.0, 8.0) * s
-				g.warn_circle(p, 2.6 * s, 1.4 + i * 0.2, col, func() -> void: g.boss_meteor(p, 2.6 * s, dmg * 0.8))
+				g.warn_circle(p, 2.6 * s, 1.4 + i * 0.2, col, g.boss_meteor.bind(p, 2.6 * s, dmg * 0.8))
 		"web":
 			g.shoot_web(position + Vector3(0, radius * 1.2, 0))
 		"lightning":
@@ -728,4 +728,4 @@ func _fire_trait(t: String, g: SwarmGame) -> void:
 			var to := dp + g.dvel * 0.3
 			var end := to + (to - from).normalized() * 6.0 * s
 			_hold = 0.8
-			g.warn_line(from, end, 1.2 * s, 0.8, col, func() -> void: g.boss_zap(from, end, dmg * 0.8))
+			g.warn_line(from, end, 1.2 * s, 0.8, col, g.boss_zap.bind(from, end, dmg * 0.8))

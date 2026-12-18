@@ -1132,7 +1132,17 @@ func warn_circle(p: Vector3, r: float, life: float, col: Color, cb: Callable = C
 	root.scale = Vector3(r, r, r)
 	var gp := ground_point(p) if follow == null or not (follow is SwarmEnemy and (follow as SwarmEnemy).air) else p
 	root.global_position = gp + up_at(gp) * 0.06 * s
-	tells.append({node = root, fill = fill, ring = ring, t = 0.0, life = life, cb = cb, follow = follow, line = false})
+	tells.append({node = root, fill = fill, ring = ring, t = 0.0, life = life, cb = cb, src = _cb_owner(cb), follow = follow, line = false})
+
+
+## Van wie is deze aanval? Een zwakke verwijzing, zodat we later kunnen zien of dat beest nog bestaat.
+func _cb_owner(cb: Callable) -> Variant:
+	if cb.is_null():
+		return null
+	var o := cb.get_object()
+	if o == null or o == self:
+		return null
+	return weakref(o)
 
 
 ## Streep (baan van een dash of bliksem) die volloopt van a naar b; dan gaat cb af.
@@ -1164,7 +1174,7 @@ func warn_line(a: Vector3, b: Vector3, w: float, life: float, col: Color, cb: Ca
 	if absf(fwd.dot(upv)) > 0.95:
 		upv = Vector3.FORWARD
 	root.global_transform = Transform3D(Basis.looking_at(fwd, upv), a)
-	tells.append({node = root, fill = fill, t = 0.0, life = life, cb = cb, follow = null, line = true, L = L, w = w})
+	tells.append({node = root, fill = fill, t = 0.0, life = life, cb = cb, src = _cb_owner(cb), follow = null, line = true, L = L, w = w})
 
 
 func _update_tells(dt: float) -> void:
@@ -1189,7 +1199,11 @@ func _update_tells(dt: float) -> void:
 		if k >= 1.0:
 			node.queue_free()
 			var cb: Callable = w.cb
-			if cb.is_valid():
+			# Is het beest dat deze aanval deed intussen dood en opgeruimd? Dan niet meer afvuren
+			# (anders gebruikt de aanval een monster dat niet meer bestaat en crasht het spel).
+			var src: Variant = w.src
+			var alive := src == null or (src as WeakRef).get_ref() != null
+			if alive and cb.is_valid():
 				cb.call()
 			continue
 		keep.append(w)

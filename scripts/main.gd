@@ -1154,6 +1154,10 @@ func _swarm_test(dir: String) -> void:
 		var ht := 2.5 if map_id == "swarm" else 7.0
 		session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-8.0), yaw, 0)), Vector3(sin(t * 0.2) * 6.0, ht + sin(t * 0.5), cos(t * 0.2) * 6.0) * s)
 		hp_min = minf(hp_min, g.hp)
+		# --swarmbosskill: de eindbaas na 6 s meteen verslaan (test wat er daarna gebeurt)
+		if OS.get_cmdline_user_args().has("--swarmbosskill") and t > 6.0 and not g.tells.is_empty() and g.boss != null and is_instance_valid(g.boss) and g.boss.hp > 0.0:
+			print("baas verslaan: %s (aanvallen onderweg: %d)" % [g.boss.display_name(), g.tells.size()])
+			g.damage(g.boss, g.boss.hp + 10.0, g.boss.position)
 		if t >= next_print:
 			next_print += 5.0
 			if g.boss != null:
