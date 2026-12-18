@@ -19,9 +19,10 @@ const PERKS := {
 	"heat_seekers": {name = "Heat Seekers", weapon = "Missiles", color = Color(1.0, 0.3, 0.3),
 		info = "Missiles turn much harder, are faster, go for the biggest enemy and explode when they get close.",
 		unlock = {src = ["missiles"], kills = 300}},
-	"bomb_lure": {name = "Bait Bombs", weapon = "Bombs", color = Color(1.0, 0.45, 0.15),
-		info = "Bombs stay on the ground for a moment and pull ground bugs toward them before they blow up (bigger blast).",
-		unlock = {src = ["bombs"], kills = 300}},
+	# (id blijft "bomb_lure" zodat opgeslagen perks blijven werken)
+	"bomb_lure": {name = "Cluster Mines", weapon = "Lure Mines", color = Color(0.45, 0.9, 1.0),
+		info = "When a Lure Mine blows, it throws out 3 small mines that land around it and lure the swarm in again. Chain reaction!",
+		unlock = {src = ["cryo", "bombs"], kills = 300}},
 	"regen_shield": {name = "Overcharge", weapon = "Nanobots", color = Color(0.4, 1.0, 0.7),
 		info = "With Nanobots: when your HP is full, the repair goes into a blue overshield that takes hits first.",
 		unlock = {time = 1200.0}},

@@ -691,12 +691,6 @@ func _weapons(dt: float) -> void:
 						var d := (_lead(tg, origin, sp) - origin).normalized()
 						_fire(origin, d * sp, float(st.dmg), float(st.reach) * s * 1.3, Color(1.0, 0.85, 0.2), 0, "bolt")
 					_play2d("shoot", 0.7, -11.0)
-			"bombs":
-				if _cd(id, dt, float(st.interval)):
-					for k in int(st.count):
-						var p := dpos + grav_dir(dpos) * 0.1 * s + drone.global_basis.x * (k * 0.3 * s)
-						proj.append({p = p, v = dvel * 0.7 + grav_dir(dpos) * 1.0 * s, dmg = float(st.dmg), life = 6.0,
-							r = 0.25 * s, col = Color(1.0, 0.4, 0.1), pierce = 0, kind = "bomb", blast = float(st.radius) * s, hit = []})
 			"tractor":
 				if _cd(id, dt, float(st.interval)):
 					_magnet_grab(origin, st)
@@ -742,7 +736,8 @@ func _weapons(dt: float) -> void:
 						var side := drone.global_basis.x * (k - (int(st.count) - 1) * 0.5) * 0.6 * s
 						proj.append({p = dpos + side, v = dvel * 0.3 + grav_dir(dpos) * 2.0 * s, dmg = float(st.dmg), life = float(st.life),
 							r = 0.22 * s, col = Color(0.45, 0.9, 1.0), pierce = 0, kind = "mine", blast = float(st.radius) * s,
-							slow = float(st.slow), trigger = float(st.trigger) * s, landed = false, hit = []})
+							slow = float(st.slow), trigger = float(st.trigger) * s, landed = false, hit = [],
+							lure = float(st.lure) * s, pull = float(st.pull) * s, pulse = 0.0})
 			"disc":
 				if _cd(id, dt, float(st.interval)):
 					var n := int(st.count)
@@ -751,7 +746,8 @@ func _weapons(dt: float) -> void:
 						var d := cam_fwd.rotated(cam_up, off)
 						proj.append({p = origin, v = d * float(st.speed) * s * _mult_speed(), dmg = float(st.dmg), life = 6.0,
 							r = 0.13 * s, hr = float(st.r) * s, col = Color(1.0, 0.65, 0.2), pierce = 999, kind = "disc", age = 0.0,
-							out = float(st.out), sp = float(st.speed) * s * _mult_speed(), back = false, hit = []})
+							out = float(st.out), sp = float(st.speed) * s * _mult_speed(), back = false, hit = [],
+							suck = float(st.suck) * s})
 					_play2d("launch", 1.8, -10.0)
 			"wingman":
 				_wingmen(dt, st)
@@ -1436,6 +1432,12 @@ func _update_mine(p: Dictionary, dt: float) -> bool:
 		# Knipperen: sneller als hij bijna verloopt
 		var blink := 0.5 + 0.5 * sin(float(p.life) * (6.0 if float(p.life) > 3.0 else 16.0))
 		p.col = Color(0.45, 0.9, 1.0).lerp(Color(1, 1, 1), blink * 0.6)
+		# Lokaas: beestjes in de buurt kunnen er niet afblijven en kruipen er actief naartoe
+		_lure(p.p, float(p.get("lure", 0.0)), dt, float(p.get("pull", 5.0 * s)))
+		p.pulse = float(p.get("pulse", 0.0)) - dt
+		if float(p.pulse) <= 0.0 and float(p.get("lure", 0.0)) > 0.0:
+			p.pulse = 1.1
+			add_fx(p.p, float(p.lure) * 0.9, 0.3 * s, 0.9, Color(0.45, 0.9, 1.0, 0.35))
 	var trig := false
 	for e: SwarmEnemy in query(p.p, float(p.trigger) + 1.0 * s):
 		if e.hp > 0.0 and e.position.distance_to(p.p) < float(p.trigger) + e.radius:
@@ -1443,6 +1445,17 @@ func _update_mine(p: Dictionary, dt: float) -> bool:
 			break
 	if trig or float(p.life) <= 0.0:
 		cryo_blast(p.p, float(p.blast) * (1.0 if trig else 0.6), float(p.dmg), float(p.slow))
+		add_fx(p.p, 0.3 * s, float(p.blast) * 1.1, 0.35, Color(1.0, 0.6, 0.25, 0.6))
+		play_at("boom", p.p, 1.2, -6.0)
+		# Cluster Mines: drie kleine mijnen vliegen eruit en lokken de zwerm opnieuw
+		if perks.has("bomb_lure") and not bool(p.get("mini", false)):
+			for k in 3:
+				var a := TAU * k / 3.0 + rng.randf() * 0.6
+				var side := Vector3(cos(a), 0, sin(a)) * 3.5 * s
+				proj.append({p = (p.p as Vector3) + up_at(p.p) * 0.3 * s, v = side + up_at(p.p) * 4.0 * s, dmg = float(p.dmg) * 0.6,
+					life = 7.0, r = 0.16 * s, col = Color(0.45, 0.9, 1.0), pierce = 0, kind = "mine", blast = float(p.blast) * 0.7,
+					slow = float(p.slow), trigger = float(p.trigger), landed = false, hit = [], mini = true,
+					lure = float(p.get("lure", 0.0)) * 0.7, pull = float(p.get("pull", 4.5 * s)), pulse = 0.0, src = p.get("src", "cryo")})
 		return false
 	return true
 
@@ -1463,6 +1476,16 @@ func _update_disc(p: Dictionary, dt: float) -> bool:
 	p.p = old + (p.v as Vector3) * dt
 	if alt(p.p) < 0.15 * s:
 		p.p = keep_above(p.p, 0.15 * s)
+	# Zuigkracht: kleine beestjes in de buurt worden meegezogen, zo je richtcirkel in
+	var suck := float(p.get("suck", 0.0))
+	if suck > 0.0:
+		for e: SwarmEnemy in query(p.p, suck):
+			if e.hp <= 0.0 or e.boss or (e in p.hit and not bool(p.back)):
+				continue
+			var to: Vector3 = (p.p as Vector3) - e.position
+			var d := to.length()
+			if d > 0.4 * s and d < suck:
+				e.position += to / d * minf(d - 0.4 * s, 7.0 * s * dt)
 	# Harvester: energiebolletjes die de schijf raakt, gaan mee terug naar jou
 	if perks.has("disc_harvest"):
 		var grab := float(p.hr) + 0.9 * s
@@ -2630,14 +2653,17 @@ func _biggest_target(from: Vector3, reach: float) -> SwarmEnemy:
 
 
 ## Bait Bombs: grondbeestjes in de buurt naar de bom toe trekken.
-func _lure(p: Vector3, r: float, dt: float) -> void:
+func _lure(p: Vector3, r: float, dt: float, speed: float = -1.0) -> void:
+	if r <= 0.0:
+		return
+	var sp := 5.0 * s if speed < 0.0 else speed
 	for e: SwarmEnemy in query(p, r):
 		if e.hp <= 0.0 or e.air or e.boss:
 			continue
 		var to := p - e.position
 		var d := to.length()
 		if d < r and d > 0.3 * s:
-			e.position += to / d * minf(d - 0.3 * s, 5.0 * s * dt)
+			e.position += to / d * minf(d - 0.3 * s, sp * dt)
 
 
 # ================================================================== grid + scheiden

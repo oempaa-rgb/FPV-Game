@@ -583,12 +583,13 @@ func _map_shots(id: String, dir: String, race: bool) -> void:
 			["snowman", Vector3(-22, 4, 0), 53.0, 0.0],
 		],
 		"living": [
-			["start", Vector3(0, 0.6, 9.5), 0.0, -5.0], ["couch", Vector3(0.5, 0.25, 4.5), 180.0, 0.0],
-			["shelf", Vector3(1.2, 1.3, 6.0), -90.0, 0.0], ["fan", Vector3(-2, 1.4, 7), -20.0, 10.0],
-			["kitchen", Vector3(-3.2, 1.2, -1.0), -10.0, -10.0], ["catflap", Vector3(3.15, 0.3, -0.8), 0.0, 0.0],
-			["tree", Vector3(1.5, 1.3, 7.5), -112.0, 0.0], ["fireplace", Vector3(-1.0, 0.9, 6.5), 155.0, 0.0],
-			["train", Vector3(0.5, 1.4, 6.1), 0.0, -40.0], ["aquarium", Vector3(-2.5, 1.2, -4.0), 53.0, 0.0],
-			["lego", Vector3(3.4, 0.6, 3.4), 0.0, -5.0],
+			["start", Vector3(0.00, 0.84, 12.32), 0.0, -5.0], ["couch", Vector3(0.84, 0.70, 5.88), 150.0, 0.0],
+			["lamp", Vector3(2.10, 1.96, 6.72), 155.0, 10.0], ["hoops", Vector3(0.84, 2.66, 7.28), 165.0, 15.0],
+			["window", Vector3(1.68, 1.96, 9.10), 10.0, -5.0], ["bluehoop", Vector3(-1.33, 2.24, 5.60), 0.0, 10.0],
+			["desk", Vector3(0.42, 1.68, 5.04), 30.0, -10.0], ["bar", Vector3(0.98, 2.10, 2.80), 0.0, -5.0],
+			["kitchen", Vector3(2.38, 1.96, -0.70), 0.0, -10.0], ["unit", Vector3(-1.12, 1.82, 7.00), -120.0, -5.0],
+			["hallway", Vector3(4.06, 1.82, 4.06), 180.0, -5.0], ["bedroom", Vector3(1.96, 2.10, 13.72), 135.0, -5.0],
+			["plants", Vector3(0.42, 1.82, 7.00), 53.0, -15.0], ["cat", Vector3(1.47, 0.42, 5.53), 0.0, -18.0],
 		],
 		"utopia": [
 			["start", Vector3(0, 3, 10), 0.0, 0.0], ["arch", Vector3(-14, 5, -45), 0.0, 0.0],
@@ -1302,7 +1303,7 @@ func _swarm_zoo(dir: String) -> void:
 	g.started = true
 	g.over = false
 	g.stuck = 1.0
-	g.weapons = {"blaster": 3, "smart": 2, "bombs": 1, "missiles": 4, "tesla": 2}
+	g.weapons = {"blaster": 3, "smart": 2, "cryo": 1, "missiles": 4, "tesla": 2}
 	g.passives = {"magnet": 2, "armor": 1, "nano": 1, "optics": 3}
 	g.loot.collected = 37
 	cam_at.call((O + Vector3(0.5, 1.4, 4) * s), (O + Vector3(0, 1.0, -6) * s))

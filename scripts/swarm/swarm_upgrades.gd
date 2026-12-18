@@ -13,9 +13,6 @@ const WEAPONS := {
 	"smart": {name = "Seeker (auto-aim)", color = Color(1.0, 0.85, 0.2), cap = 5,
 		info = "Aims by itself at enemies inside the yellow circle and shoots them.",
 		lv = ["", "+30% fire rate", "bigger aim circle", "+2 damage", "2 targets at once, even bigger circle"]},
-	"bombs": {name = "Bombs", color = Color(1.0, 0.45, 0.15), cap = 5,
-		info = "Drops a bomb every few seconds. Great against anything on the ground.",
-		lv = ["", "more frequent bombs", "bigger explosion", "+60% damage", "2 bombs at once"]},
 	"tractor": {name = "Magnet Clamp", color = Color(0.35, 0.75, 1.0), cap = 5,
 		info = "Every few seconds it grabs 2 enemies (preferably ones you can see) and smashes them together. Boom!",
 		lv = ["", "more often", "bigger explosion", "+60% damage", "2 pairs at once"]},
@@ -40,12 +37,12 @@ const WEAPONS := {
 	"beam": {name = "Sweep Laser", color = Color(1.0, 0.25, 0.35), cap = 5,
 		info = "Every few seconds a thick laser beam burns for a moment, straight through everything you look at.",
 		lv = ["", "burns longer", "+50% damage", "more often", "2 beams in a V"]},
-	"cryo": {name = "Cryo Mines", color = Color(0.45, 0.9, 1.0), cap = 5,
-		info = "Drops ice mines on the ground. Whatever steps near gets blasted and frozen (slowed down).",
-		lv = ["", "+1 mine per drop", "bigger blast, longer freeze", "+60% damage", "+2 mines, more often"]},
+	"cryo": {name = "Lure Mines", color = Color(0.45, 0.9, 1.0), cap = 5,
+		info = "Drops bait mines on the ground. Bugs can't resist them: they crawl straight to the mine and get blasted and frozen.",
+		lv = ["", "+1 mine per drop", "bigger blast, stronger lure", "+60% damage", "+2 mines, more often"]},
 	"disc": {name = "Boomerang Disc", color = Color(1.0, 0.65, 0.2), cap = 5,
-		info = "Throws a spinning disc forward that cuts through everything and comes back to you.",
-		lv = ["", "+1 disc", "+50% damage", "flies further and faster", "+2 discs"]},
+		info = "Throws a spinning disc forward that cuts through everything and comes back to you. Its spin sucks nearby bugs along, right into your aim.",
+		lv = ["", "+1 disc", "+50% damage", "flies further and faster, sucks harder", "+2 discs"]},
 	"wingman": {name = "Wingman Drone", color = Color(0.55, 1.0, 0.6), cap = 5,
 		info = "A tiny helper drone flies with you and shoots the nearest enemy by itself.",
 		lv = ["", "shoots faster", "a second wingman", "+60% damage", "3 wingmen, shots pierce"]},
@@ -126,9 +123,6 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {dmg = 3.0 + (2.0 if lv >= 4 else 0.0), rate = 2.2 * (1.3 if lv >= 2 else 1.0),
 				cone = 24.0 + (10.0 if lv >= 3 else 0.0) + (12.0 if lv >= 5 else 0.0),
 				targets = 2 if lv >= 5 else 1, speed = 60.0, reach = 50.0}
-		"bombs":
-			return {interval = 2.6 * (0.7 if lv >= 2 else 1.0), radius = 3.5 * (1.45 if lv >= 3 else 1.0),
-				dmg = 10.0 * (1.6 if lv >= 4 else 1.0), count = 2 if lv >= 5 else 1}
 		"tractor":
 			return {interval = 3.4 * (0.7 if lv >= 2 else 1.0), radius = 3.0 * (1.4 if lv >= 3 else 1.0),
 				dmg = 16.0 * (1.6 if lv >= 4 else 1.0), pairs = 2 if lv >= 5 else 1, cone = 22.0, reach = 70.0, pull = 18.0}
@@ -155,12 +149,14 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {time = 1.2 * (1.6 if lv >= 2 else 1.0), dps = 16.0 * (1.5 if lv >= 3 else 1.0),
 				interval = 5.5 * (0.7 if lv >= 4 else 1.0), beams = 2 if lv >= 5 else 1, reach = 32.0, width = 0.35}
 		"cryo":
-			return {count = 1 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), radius = 3.0 * (1.35 if lv >= 3 else 1.0),
-				slow = 2.5 * (1.5 if lv >= 3 else 1.0), dmg = 9.0 * (1.6 if lv >= 4 else 1.0),
-				interval = 3.0 * (0.75 if lv >= 5 else 1.0), life = 14.0, trigger = 1.3}
+			return {count = 1 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), radius = 3.8 * (1.35 if lv >= 3 else 1.0),
+				slow = 2.5 * (1.5 if lv >= 3 else 1.0), dmg = 16.0 * (1.6 if lv >= 4 else 1.0),
+				interval = 2.6 * (0.75 if lv >= 5 else 1.0), life = 14.0, trigger = 1.3,
+				lure = 10.0 * (1.35 if lv >= 3 else 1.0), pull = 4.5}
 		"disc":
 			return {count = 1 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 5.0 * (1.5 if lv >= 3 else 1.0),
-				out = 0.8 * (1.3 if lv >= 4 else 1.0), speed = 20.0 * (1.25 if lv >= 4 else 1.0), interval = 2.6, r = 0.35}
+				out = 0.8 * (1.3 if lv >= 4 else 1.0), speed = 20.0 * (1.25 if lv >= 4 else 1.0), interval = 2.6, r = 0.35,
+				suck = 3.2 * (1.3 if lv >= 4 else 1.0)}
 		"wingman":
 			return {count = 1 + (1 if lv >= 3 else 0) + (1 if lv >= 5 else 0), rate = 2.0 * (1.5 if lv >= 2 else 1.0),
 				dmg = 3.0 * (1.6 if lv >= 4 else 1.0), reach = 26.0, speed = 45.0, pierce = 1 if lv >= 5 else 0}
