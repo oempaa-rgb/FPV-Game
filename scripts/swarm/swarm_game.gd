@@ -122,6 +122,8 @@ var orbs: Array = []
 var debris: Array = []
 var fx: Array = []
 var bolts: Array = []
+var _day_t := 0.0
+var day_force := -1.0   # test: dagdeel vastzetten (0..1)
 var mine_zones: Array = []   # [{c, ring, rx, rz}] doelovalen van de Lure Mines
 var mine_aim_t := 0.0
 var mine_fade := 0.0
@@ -307,6 +309,7 @@ func _process(delta: float) -> void:
 	if map != null:
 		map.update(dpos)
 	_update_fx(delta)
+	_update_daycycle(delta)
 	_update_wings(delta)
 	_update_debris(delta)
 	_update_shake(delta)
@@ -2102,6 +2105,76 @@ func _update_mine(p: Dictionary, dt: float) -> bool:
 					lure = float(p.get("lure", 0.0)) * 0.7, pull = float(p.get("pull", 4.5 * s)), pulse = 0.0, src = p.get("src", "cryo")})
 		return false
 	return true
+
+
+# ================================================================== dag/nacht (survival)
+
+## Sleutelmomenten van de dag. p = 0 bij de start (zonsopgang), p = 1 bij baas 10 (nacht).
+## [p, lucht boven, horizon, grond, zon-hoogte, zon-richting, zonkleur, zonsterkte,
+##  omgevingskleur, omgevingssterkte, belichting, nacht]
+const DAY_KEYS := [
+	[0.0, Color(0.25, 0.3, 0.62), Color(1.0, 0.62, 0.42), Color(0.2, 0.22, 0.2), 8.0, 160.0, Color(1.0, 0.7, 0.45), 1.5, Color(0.85, 0.75, 0.65), 0.9, 1.0, 0.0],
+	[0.3, Color(0.3, 0.42, 0.74), Color(1.0, 0.7, 0.46), Color(0.24, 0.2, 0.15), 42.0, 190.0, Color(1.0, 0.82, 0.58), 1.7, Color(0.9, 0.72, 0.55), 0.8, 0.95, 0.0],
+	[0.55, Color(0.26, 0.3, 0.58), Color(1.0, 0.55, 0.28), Color(0.24, 0.16, 0.12), 20.0, 220.0, Color(1.0, 0.64, 0.34), 1.65, Color(0.92, 0.6, 0.42), 0.8, 0.98, 0.0],
+	[0.75, Color(0.18, 0.15, 0.4), Color(1.0, 0.36, 0.2), Color(0.16, 0.1, 0.1), 3.0, 245.0, Color(1.0, 0.45, 0.25), 1.1, Color(0.72, 0.42, 0.38), 0.8, 1.05, 0.1],
+	[0.87, Color(0.05, 0.06, 0.2), Color(0.3, 0.16, 0.26), Color(0.05, 0.04, 0.07), -3.0, 255.0, Color(0.8, 0.4, 0.3), 0.04, Color(0.34, 0.32, 0.5), 0.8, 1.15, 0.6],
+	[1.0, Color(0.01, 0.02, 0.08), Color(0.08, 0.11, 0.25), Color(0.02, 0.03, 0.05), 40.0, 60.0, Color(0.62, 0.72, 1.0), 0.7, Color(0.34, 0.4, 0.66), 1.0, 1.2, 1.0],
+]
+const MOON_ROT := Vector3(-40.0, 60.0, 0.0)
+
+
+func day_phase() -> float:
+	if day_force >= 0.0:
+		return day_force
+	return clampf((float(wave - 1) + clampf(wave_time / WAVE_LEN, 0.0, 1.0)) / 10.0, 0.0, 1.0)
+
+
+func _update_daycycle(dt: float) -> void:
+	if session == null or session.day_sky == null:
+		return
+	_day_t -= dt
+	session.day_sky.set_shader_parameter("time_s", time)
+	if _day_t > 0.0:
+		return
+	_day_t = 0.25
+	var p := day_phase()
+	var i := 0
+	while i < DAY_KEYS.size() - 2 and p > float(DAY_KEYS[i + 1][0]):
+		i += 1
+	var a: Array = DAY_KEYS[i]
+	var b: Array = DAY_KEYS[i + 1]
+	var k := clampf((p - float(a[0])) / maxf(float(b[0]) - float(a[0]), 0.001), 0.0, 1.0)
+	k = k * k * (3.0 - 2.0 * k)
+	var top := (a[1] as Color).lerp(b[1], k)
+	var hor := (a[2] as Color).lerp(b[2], k)
+	var gnd := (a[3] as Color).lerp(b[3], k)
+	var scol := (a[6] as Color).lerp(b[6], k)
+	var nightv := lerpf(float(a[11]), float(b[11]), k)
+	var sun := session.sun_light
+	# Na de schemering wordt de zon de maan (op dat moment is het licht bijna uit: geen sprong)
+	if p > 0.87:
+		sun.rotation_degrees = MOON_ROT
+		sun.light_energy = lerpf(0.04, 0.7, k)
+	else:
+		sun.rotation_degrees = Vector3(-lerpf(float(a[4]), float(b[4]), k), lerpf(float(a[5]), float(b[5]), k), 0.0)
+		sun.light_energy = lerpf(float(a[7]), float(b[7]), k)
+	sun.light_color = scol
+	var env := session.environment
+	env.ambient_light_color = (a[8] as Color).lerp(b[8], k)
+	env.ambient_light_energy = lerpf(float(a[9]), float(b[9]), k)
+	env.tonemap_exposure = lerpf(float(a[10]), float(b[10]), k)
+	env.fog_light_color = hor.lerp(top, 0.3) * 0.85
+	var sm := session.day_sky
+	sm.set_shader_parameter("top_color", Vector3(top.r, top.g, top.b))
+	sm.set_shader_parameter("horizon_color", Vector3(hor.r, hor.g, hor.b))
+	sm.set_shader_parameter("ground_color", Vector3(gnd.r, gnd.g, gnd.b))
+	sm.set_shader_parameter("sun_color", Vector3(scol.r, scol.g, scol.b))
+	sm.set_shader_parameter("sun_vis", 0.0 if p > 0.87 else clampf(1.0 - nightv * 1.5, 0.0, 1.0))
+	if p <= 0.87:
+		sm.set_shader_parameter("sun_dir", sun.global_basis.z)
+	var mb := Basis.from_euler(MOON_ROT * (PI / 180.0))
+	sm.set_shader_parameter("moon_dir", mb.z)
+	sm.set_shader_parameter("night", nightv)
 
 
 ## Lure Mines: is de cooldown klaar, dan liggen er links en rechts van je vizier twee ovale

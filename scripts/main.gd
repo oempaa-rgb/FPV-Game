@@ -1415,6 +1415,9 @@ func _swarm_test(dir: String) -> void:
 		# --swarmacid: een zuurplas vlak voor de drone (bellen die opstijgen en ploffen)
 		if a == "--swarmacid":
 			g.add_pool(g.dpos + Vector3(0, 0, -5) * g.s, 2.5 * g.s, 30.0)
+		# --swarmday=0.9: dagdeel vastzetten (0 = ochtend, 1 = nacht)
+		if a.begins_with("--swarmday="):
+			g.day_force = float(a.trim_prefix("--swarmday="))
 		# --swarmshield: Flip Shield meteen aan (om de schild-HUD te bekijken)
 		if a == "--swarmshield":
 			g.shield_t = 9999.0

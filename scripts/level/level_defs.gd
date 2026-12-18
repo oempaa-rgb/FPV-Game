@@ -59,7 +59,7 @@ const FREE_MAPS: Array[Dictionary] = [
 	{id = "swarm", name = "Swarm (survival)", icon = "🪲", color = Color("ff5a3d"), tier = 1, seed = 31, segments = 0,
 		scale = 1.0, scale_by_build = true, indoor = false, theme = "park", goal = 999999, par = 0.0,
 		map = "swarm", open = true, fog_density = 0.03, moon = 0.6, bonus = true, free = true, survival = true,
-		time_of_day = "sunrise", link_range = 100000.0,
+		time_of_day = "sunrise", link_range = 100000.0, daycycle = true,
 		blurb = "Survive the swarm! You're tiny in an endless micro world full of insect aliens coming at you, on the ground and in the air. Your weapons fire on their own: you fly and aim. Vacuum up energy, pick upgrades and beat the boss at the end of every wave."},
 	{id = "station", name = "Star Fortress (survival)", icon = "🛰", color = Color("ff7a2a"), tier = 1, seed = 37, segments = 0,
 		scale = 1.0, scale_by_build = true, indoor = false, theme = "park", goal = 999999, par = 0.0,

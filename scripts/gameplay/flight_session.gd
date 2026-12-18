@@ -51,6 +51,8 @@ var viewport: SubViewport
 var dust: GPUParticles3D
 var environment: Environment
 var is_day: bool = false
+var sun_light: DirectionalLight3D
+var day_sky: ShaderMaterial
 
 var run_time: float = 0.0
 var timer_running: bool = false
@@ -884,10 +886,17 @@ func _build_environment() -> void:
 		env.ssao_enabled = true
 		env.ssao_radius = 0.6 * s
 		env.ssao_intensity = 1.2
+	# Survival: lucht met dagverloop (de SwarmGame zet de kleuren elke paar tellen bij)
+	if level_def.get("daycycle", false):
+		day_sky = ShaderMaterial.new()
+		day_sky.shader = load("res://shaders/survival_sky.gdshader")
+		sky.sky_material = day_sky
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
 	world.add_child(sun)
+	sun_light = sun
 	environment = env
 
 
