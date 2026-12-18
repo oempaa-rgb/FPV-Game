@@ -177,6 +177,73 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 				var p := c + Vector2(-0.7 + k * 0.35, sin(k * 1.3) * 0.15) * r
 				ci.draw_circle(p, r * (0.26 if k < 4 else 0.3), Color(0.4, 0.85, 0.2, col.a))
 			ci.draw_circle(c + Vector2(0.75, -0.1) * r, r * 0.08, Color(0, 0, 0, col.a))
+		"gust":
+			# Drie golvende windstrepen met een propje links
+			for k in 3:
+				var y := (-0.45 + k * 0.45) * r
+				var pts := PackedVector2Array()
+				for j in 9:
+					var x := (-0.35 + j * 0.15) * r
+					pts.append(c + Vector2(x, y + sin(j * 0.9 + k) * 0.12 * r))
+				ci.draw_polyline(pts, col, w)
+			ci.draw_line(c + Vector2(-0.85, -0.45) * r, c + Vector2(-0.55, 0.45) * r, col.lightened(0.3), w * 1.4)
+			ci.draw_line(c + Vector2(-0.55, -0.45) * r, c + Vector2(-0.85, 0.45) * r, col.lightened(0.3), w * 1.4)
+		"beam":
+			# Dikke rode straal met een witte kern en een flits aan het eind
+			var a := c + Vector2(-0.85, 0.55) * r
+			var b := c + Vector2(0.8, -0.5) * r
+			ci.draw_line(a, b, Color(col, col.a * 0.45), w * 3.4)
+			ci.draw_line(a, b, col, w * 1.8)
+			ci.draw_line(a, b, Color(1, 0.95, 0.95, col.a), w * 0.6)
+			_star(ci, b, r * 0.34, 6, Color(1.0, 0.85, 0.8, col.a))
+		"cryo":
+			# Mijn met een sneeuwvlok erop
+			ci.draw_circle(c + Vector2(0, 0.35) * r, r * 0.55, Color(0.1, 0.16, 0.22, col.a))
+			ci.draw_arc(c + Vector2(0, 0.35) * r, r * 0.55, PI, TAU, 16, col, w * 0.8)
+			ci.draw_line(c + Vector2(-0.8, 0.35) * r, c + Vector2(0.8, 0.35) * r, col, w)
+			for k in 3:
+				var d := Vector2.from_angle(k * PI / 3.0) * r * 0.45
+				var fc := c + Vector2(0, -0.35) * r
+				ci.draw_line(fc - d, fc + d, Color(1, 1, 1, col.a), w * 0.8)
+		"disc":
+			# Schijf met tanden en een pijl die terugkomt
+			var dc := c + Vector2(-0.15, 0.1) * r
+			for k in 8:
+				var d := Vector2.from_angle(k * TAU / 8.0)
+				ci.draw_line(dc + d * r * 0.45, dc + d * r * 0.68, col, w * 1.3)
+			ci.draw_circle(dc, r * 0.48, col)
+			ci.draw_circle(dc, r * 0.16, Color(0.1, 0.08, 0.05, col.a))
+			ci.draw_arc(c, r * 0.95, -PI * 0.9, -PI * 0.1, 16, Color(col, col.a * 0.8), w * 0.8)
+			var tip := c + Vector2.from_angle(-PI * 0.9) * r * 0.95
+			ci.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(0.3, 0.05) * r, tip + Vector2(0.1, -0.3) * r]), col)
+		"wingman":
+			# Klein droneje van boven met vier propjes en een oog
+			ci.draw_line(c + Vector2(-0.55, -0.55) * r, c + Vector2(0.55, 0.55) * r, col, w * 1.2)
+			ci.draw_line(c + Vector2(0.55, -0.55) * r, c + Vector2(-0.55, 0.55) * r, col, w * 1.2)
+			for d: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				ci.draw_arc(c + d * 0.55 * r, r * 0.3, 0, TAU, 14, col, w * 0.8)
+			ci.draw_rect(Rect2(c - Vector2(0.25, 0.25) * r, Vector2(0.5, 0.5) * r), Color(0.12, 0.16, 0.13, col.a))
+			ci.draw_circle(c, r * 0.13, col.lightened(0.4))
+		"clock":
+			ci.draw_arc(c, r * 0.85, 0, TAU, 28, col, w * 1.2)
+			ci.draw_line(c, c + Vector2(0, -0.6) * r, col, w * 1.1)
+			ci.draw_line(c, c + Vector2(0.42, 0.1) * r, col, w * 1.1)
+			for k in 4:
+				var d := Vector2.from_angle(k * PI * 0.5)
+				ci.draw_line(c + d * r * 0.65, c + d * r * 0.8, col, w)
+		"wave":
+			for k in 3:
+				var pts := PackedVector2Array()
+				for j in 11:
+					var x := (-0.9 + j * 0.18) * r
+					pts.append(c + Vector2(x, (-0.4 + k * 0.4) * r + sin(j * 0.8 + k * 0.7) * 0.18 * r))
+				ci.draw_polyline(pts, col, w * 1.1)
+		"combo":
+			# x-teken met twee kleine flitsen
+			ci.draw_line(c + Vector2(-0.5, -0.5) * r, c + Vector2(0.5, 0.5) * r, col, w * 1.6)
+			ci.draw_line(c + Vector2(0.5, -0.5) * r, c + Vector2(-0.5, 0.5) * r, col, w * 1.6)
+			_star(ci, c + Vector2(0.75, -0.7) * r, r * 0.28, 4, col.lightened(0.3))
+			_star(ci, c + Vector2(-0.75, 0.7) * r, r * 0.22, 4, col.lightened(0.3))
 		_:
 			ci.draw_circle(c, r * 0.5, col)
 

@@ -51,6 +51,7 @@ var _turret_up := 0.0
 
 func setup(sess: FlightSession) -> void:
 	super.setup(sess)
+	orbs_fall = false
 	mission = SBStory.mission(String(sess.level_def.get("sb_id", "m1")))
 	diff = 1
 	wave = int(mission.level)

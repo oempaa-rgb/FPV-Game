@@ -17,6 +17,7 @@ static func get_parts(kind: String) -> Dictionary:
 	if _cache.has(kind):
 		return _cache[kind]
 	var d: Dictionary
+	SwarmMeshes.Builder.glow_override = SwarmMeshes.ENEMY_GLOW
 	match kind:
 		"fighter":
 			d = {body = _fighter(Color(0.42, 0.44, 0.48), Color(0.16, 0.17, 0.2), Color(1.0, 0.25, 0.15), false)}
@@ -28,6 +29,7 @@ static func get_parts(kind: String) -> Dictionary:
 			d = {body = _cruiser()}
 		"turret":
 			d = _turret()
+	SwarmMeshes.Builder.glow_override = Color(0, 0, 0, 0)
 	_cache[kind] = d
 	return d
 

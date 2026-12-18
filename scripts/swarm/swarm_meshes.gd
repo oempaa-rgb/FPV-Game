@@ -115,6 +115,9 @@ class Builder:
 	var gidx := PackedInt32Array()
 	## Alles wordt t.o.v. dit punt gebouwd (handig voor losse lichaamsdelen met een eigen draaipunt).
 	var off := Vector3.ZERO
+	## Zolang dit een kleur heeft (alpha > 0) krijgt elk lichtgevend deel deze kleur: vijanden
+	## hebben zo allemaal rode lichtjes (ogen, strepen, gloeiende achterlijven).
+	static var glow_override := Color(0, 0, 0, 0)
 
 	func add(kind: String, xf: Transform3D, col: Color, glow: bool = false, energy: float = 2.0) -> void:
 		xf = Transform3D(xf.basis, xf.origin - off)
@@ -129,6 +132,10 @@ class Builder:
 		nv.resize(pv.size())
 		nn.resize(pv.size())
 		nc.resize(pv.size())
+		if glow and glow_override.a > 0.0:
+			# Rood, maar de helderheid van het origineel blijft (felle delen blijven fel)
+			col = glow_override
+			energy = minf(energy, 1.6)
 		var cc := Color(col.r, col.g, col.b, clampf(energy / 8.0, 0.0, 1.0)) if glow else col
 		for i in pv.size():
 			nv[i] = xf * pv[i]
@@ -182,6 +189,10 @@ class Builder:
 		return m
 
 
+## Kleur van alle lichtjes op vijanden.
+const ENEMY_GLOW := Color(1.0, 0.02, 0.02)
+
+
 static func T(pos: Vector3, scl: Vector3, rot_deg: Vector3 = Vector3.ZERO) -> Transform3D:
 	return Transform3D(Basis.from_euler(rot_deg * (PI / 180.0)) * Basis.from_scale(scl), pos)
 
@@ -193,6 +204,7 @@ static func parts(kind: String) -> Dictionary:
 	if _cache.has(kind):
 		return _cache[kind]
 	var d: Dictionary
+	Builder.glow_override = ENEMY_GLOW
 	match kind:
 		"ant":
 			d = _ant({c1 = Color(0.36, 0.1, 0.07), c2 = Color(0.13, 0.04, 0.04), g = Color(0.2, 1.0, 0.75)}, false)
@@ -214,6 +226,7 @@ static func parts(kind: String) -> Dictionary:
 			d = _jumper()
 		"weaver":
 			d = _weaver()
+	Builder.glow_override = Color(0, 0, 0, 0)
 	_cache[kind] = d
 	return d
 

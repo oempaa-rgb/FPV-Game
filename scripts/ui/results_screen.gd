@@ -150,6 +150,8 @@ func _ready() -> void:
 			right.add_child(_line("No-crash bonus", "+%d" % int(result.get("clean_bonus", 0)), UI.GOOD))
 	right.add_child(_line("Best combo", str(result.best_combo), UI.ACCENT))
 	right.add_child(_line("Crashes", str(result.crashes), UI.BAD if int(result.crashes) > 0 else UI.GOOD))
+	if survival:
+		_survival_badges(right)
 	if not survival and not free and not race:
 		right.add_child(_spacer(6))
 		right.add_child(UI.label("goal %d: %s" % [int(level.goal), "reached ★" if reached else "not reached"], 17, UI.GOOD if reached else UI.BAD))
@@ -160,6 +162,121 @@ func _ready() -> void:
 	tw.tween_method(func(v: float) -> void: _score_label.text = _fmt(int(v)), 0.0, float(target), 1.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_callback(func() -> void: Sound.play("fanfare" if reward.get("new_best", false) else "ding", 1.0, -4.0))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## Badges na een survival-run: brons, zilver of goud per prestatie (zelfde medailles als bij
+## Starbreaker). Muis erover of roll/pitch met de sticks: onderaan staat wat hij betekent en
+## hoeveel je nog nodig hebt voor de volgende rang.
+func _survival_badges(right: Control) -> void:
+	var r := result
+	var secs := float(r.get("survived", 0.0))
+	var mins := maxf(secs / 60.0, 0.01)
+	var dpm := float(r.get("dmg_taken", 0.0)) / mins
+	# icoon, naam, waarde, eenheid, [brons, zilver, goud], uitleg, minder = beter
+	var defs := [
+		["kills", "EXTERMINATOR", int(r.get("kills", 0)), "kills", [150, 600, 1500], "Squash bugs. Lots of bugs.", false],
+		["clock", "SURVIVOR", int(secs), "sec", [180, 480, 900], "Stay alive as long as you can (Bronze 3 min, Silver 8, Gold 15).", false],
+		["wave", "WAVE RIDER", int(r.get("wave", 1)), "wave", [3, 6, 10], "Reach later waves. Every wave ends with a boss.", false],
+		["boss", "GIANT SLAYER", int(r.get("bosses", 0)), "bosses", [1, 3, 7], "Defeat the end bosses.", false],
+		["crit", "SHARPSHOOTER", int(r.get("crits", 0)), "crits", [30, 150, 500], "Land critical hits (the big gold numbers).", false],
+		["chest", "TREASURE HUNTER", int(r.get("chests", 0)), "chests", [1, 4, 8], "Open the chests that crash down from the sky.", false],
+		["coin", "GOLD DIGGER", int(r.get("coins", 0)), "coins", [25, 120, 350], "Collect coins from chests. Each coin is garage credits.", false],
+		["trick", "SHOWBOAT", int(r.get("tricks", 0)), "tricks", [10, 40, 120], "Do tricks while you fight: flips, rolls, spins.", false],
+		["flip_blast", "TRICK MAGIC", int(r.get("abilities_fired", 0)), "abilities", [3, 15, 40], "Fire your trick abilities (Flip Blast, Spin Storm, Flip Shield).", false],
+		["power", "EVOLVED", int(r.get("lvl", 1)), "level", [6, 14, 24], "Level up your drone by sucking up energy.", false],
+		["combo", "COMBO KING", int(r.get("best_combo", 0)), "combo", [3000, 10000, 25000], "Chain kills and tricks into one big combo.", false],
+		["armor", "TANK", int(dpm), "dmg/min", [45, 25, 10], "Take as little damage per minute as possible (survive at least 2 minutes).", true],
+	]
+	right.add_child(_spacer(4))
+	var head := UI.hbox(10)
+	head.add_child(UI.neon_label("BADGES", 24, Color("ffd23f")))
+	var got_l := UI.label("", 13, UI.DIM)
+	got_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(got_l)
+	right.add_child(head)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 2)
+	right.add_child(grid)
+	var info := RichTextLabel.new()
+	info.bbcode_enabled = true
+	info.fit_content = true
+	info.scroll_active = false
+	info.custom_minimum_size = Vector2(0, 92)
+	info.add_theme_font_size_override("normal_font_size", 13)
+	info.add_theme_font_size_override("bold_font_size", 13)
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_child(info)
+	var medals: Array = []
+	var texts: Array[String] = []
+	var delay := 1.4
+	var got := 0
+	var names := ["BRONZE", "SILVER", "GOLD"]
+	var cols := ["d08a4a", "d9e4ee", "ffd23f"]
+	for b: Array in defs:
+		var v: int = b[2]
+		var steps: Array = b[4]
+		var lower: bool = b[6]
+		var tier := 0
+		for k in steps.size():
+			if (v <= int(steps[k]) if lower else v >= int(steps[k])):
+				tier = k + 1
+		if lower and secs < 120.0:
+			tier = 0
+		if tier > 0:
+			got += 1
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", -2)
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.mouse_filter = Control.MOUSE_FILTER_STOP
+		var m := SBMain.Badge.new()
+		m.icon = String(b[0])
+		m.tier = tier
+		m.custom_minimum_size = Vector2(0, 58)
+		m.delay = delay
+		if tier > 0:
+			delay += 0.15
+		vb.add_child(m)
+		var t := UI.label(String(b[1]), 10, SBMain.Badge.TIER_COL[tier] if tier > 0 else UI.DIM)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.clip_text = true
+		vb.add_child(t)
+		var shown := UI.format_time(secs).get_slice(".", 0) if b[0] == "clock" else "%d %s" % [v, b[3]]
+		var val := UI.label(shown, 10, UI.TEXT if tier > 0 else Color(UI.DIM, 0.7))
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		val.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(val)
+		grid.add_child(vb)
+		medals.append(m)
+		var rank := "[color=#%s]%s[/color]" % [cols[tier - 1], names[tier - 1]] if tier > 0 else "[color=#8890a0]not earned[/color]"
+		var nxt := ""
+		if tier >= 3:
+			nxt = "[color=#ffd23f]Maxed out. Gold![/color]"
+		elif lower:
+			nxt = "Next: [color=#%s]%s[/color] at %d %s or less." % [cols[tier], names[tier], int(steps[tier]), b[3]]
+		elif b[0] == "clock":
+			nxt = "Next: [color=#%s]%s[/color] at %s ([b]%s more[/b])." % [cols[tier], names[tier], UI.format_time(float(steps[tier])).get_slice(".", 0), UI.format_time(float(int(steps[tier]) - v)).get_slice(".", 0)]
+		else:
+			nxt = "Next: [color=#%s]%s[/color] at %d %s ([b]%d more[/b])." % [cols[tier], names[tier], int(steps[tier]), b[3], int(steps[tier]) - v]
+		texts.append("[b]%s[/b]  %s\n%s\n%s" % [b[1], rank, b[5], nxt])
+		var idx := texts.size() - 1
+		vb.mouse_entered.connect(func() -> void: _pick_badge(idx, medals, texts, info))
+	got_l.text = "%d / %d earned" % [got, defs.size()]
+	_pick_badge(0, medals, texts, info)
+	var nav := SBMain.BadgeNav.new()
+	nav.count = medals.size()
+	nav.on_move = func(i: int) -> void: _pick_badge(i, medals, texts, info)
+	add_child(nav)
+
+
+func _pick_badge(i: int, medals: Array, texts: Array[String], info: RichTextLabel) -> void:
+	if not is_instance_valid(info):
+		return
+	for k in medals.size():
+		medals[k].selected = k == i
+	info.text = texts[i]
 
 
 static func _fmt(n: int) -> String:

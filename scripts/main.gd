@@ -617,8 +617,8 @@ func _ui_screenshot_test(dir: String) -> void:
 	await save.call("results")
 	var rs2 := ResultsScreen.new()
 	rs2.setup({level_id = "swarm", score = 18400, finished = true, time = 300.0, crashes = 2, gaps = 0, best_combo = 900,
-		survival = true, wave = 6, kills = 210, crits = 33, survived = 300.0, lvl = 9, difficulty = "Normal",
-		swarm_record = true, coins = 44, coin_credits = 88, chests = 2, dmg_taken = 140.0, tricks = 12},
+		survival = true, wave = 9, kills = 2020, crits = 773, survived = 661.0, lvl = 22, difficulty = "Easy", abilities_fired = 12, bosses = 8,
+		swarm_record = true, coins = 407, coin_credits = 2038, chests = 5, dmg_taken = 260.0, tricks = 31},
 		{credits = 120, new_best = false, goal_reached = false, tier_unlocked = 0})
 	_swap(rs2)
 	await tree.create_timer(2.5).timeout
@@ -1166,7 +1166,7 @@ func _swarm_test(dir: String) -> void:
 				print("    baas %s hp %.0f/%.0f trucs %s tells %d plassen %d zuur %.1f" % [g.boss.display_name(), g.boss.hp, g.boss.max_hp, g.boss.traits, g.tells.size(), g.pools.size(), g.acid_t])
 			print("t=%4.0f golf %d  hp %3.0f  lv %d  kills %d  vijanden %d  proj %d  orbs %d  fps %d  wapens %s" % [t, g.wave, g.hp, g.lvl, g.kills, g.enemies.size(), g.proj.size(), g.orbs.size(), Engine.get_frames_per_second(), g.weapons])
 		if shots and t >= next_shot:
-			next_shot += 8.0
+			next_shot += float(_sb_arg("swarmshotevery", "8"))
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/swarm_%03d.png" % [dir, int(t)])
 	print("KLAAR: t=%.0f golf %d kills %d lv %d hp %.0f (min %.0f) over=%s, gem. fps %.0f" % [t, g.wave, g.kills, g.lvl, g.hp, hp_min, g.over, frames / maxf(t, 0.01)])

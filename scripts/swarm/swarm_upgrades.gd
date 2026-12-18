@@ -34,6 +34,21 @@ const WEAPONS := {
 	"nova": {name = "Shockwave", color = Color(1.0, 0.5, 0.9), cap = 5,
 		info = "A shockwave around your drone that pushes everything away.",
 		lv = ["", "bigger", "+50% damage", "more often", "much bigger and stronger"]},
+	"gust": {name = "Prop Wash", color = Color(0.75, 0.95, 1.0), cap = 5,
+		info = "Your props blast a gust of wind forward: hurts and blows away everything in front of you.",
+		lv = ["", "longer reach", "+60% damage", "more often", "wider cone, double push"]},
+	"beam": {name = "Sweep Laser", color = Color(1.0, 0.25, 0.35), cap = 5,
+		info = "Every few seconds a thick laser beam burns for a moment, straight through everything you look at.",
+		lv = ["", "burns longer", "+50% damage", "more often", "2 beams in a V"]},
+	"cryo": {name = "Cryo Mines", color = Color(0.45, 0.9, 1.0), cap = 5,
+		info = "Drops ice mines on the ground. Whatever steps near gets blasted and frozen (slowed down).",
+		lv = ["", "+1 mine per drop", "bigger blast, longer freeze", "+60% damage", "+2 mines, more often"]},
+	"disc": {name = "Boomerang Disc", color = Color(1.0, 0.65, 0.2), cap = 5,
+		info = "Throws a spinning disc forward that cuts through everything and comes back to you.",
+		lv = ["", "+1 disc", "+50% damage", "flies further and faster", "+2 discs"]},
+	"wingman": {name = "Wingman Drone", color = Color(0.55, 1.0, 0.6), cap = 5,
+		info = "A tiny helper drone flies with you and shoots the nearest enemy by itself.",
+		lv = ["", "shoots faster", "a second wingman", "+60% damage", "3 wingmen, shots pierce"]},
 }
 
 ## Trick-abilities: gaan af als je een bepaalde trick strak vliegt (één flip en dan recht door).
@@ -109,6 +124,22 @@ static func stats(id: String, lv: int) -> Dictionary:
 		"nova":
 			return {radius = 7.0 * (1.3 if lv >= 2 else 1.0) * (1.4 if lv >= 5 else 1.0),
 				dmg = 10.0 * (1.5 if lv >= 3 else 1.0) * (1.5 if lv >= 5 else 1.0), interval = 4.5 * (0.7 if lv >= 4 else 1.0)}
+		"gust":
+			return {reach = 8.0 * (1.35 if lv >= 2 else 1.0), dmg = 6.0 * (1.6 if lv >= 3 else 1.0),
+				interval = 3.2 * (0.7 if lv >= 4 else 1.0), cone = 32.0 if lv >= 5 else 24.0, push = 14.0 * (2.0 if lv >= 5 else 1.0)}
+		"beam":
+			return {time = 1.2 * (1.6 if lv >= 2 else 1.0), dps = 16.0 * (1.5 if lv >= 3 else 1.0),
+				interval = 5.5 * (0.7 if lv >= 4 else 1.0), beams = 2 if lv >= 5 else 1, reach = 32.0, width = 0.35}
+		"cryo":
+			return {count = 1 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), radius = 3.0 * (1.35 if lv >= 3 else 1.0),
+				slow = 2.5 * (1.5 if lv >= 3 else 1.0), dmg = 9.0 * (1.6 if lv >= 4 else 1.0),
+				interval = 3.0 * (0.75 if lv >= 5 else 1.0), life = 14.0, trigger = 1.3}
+		"disc":
+			return {count = 1 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 5.0 * (1.5 if lv >= 3 else 1.0),
+				out = 0.8 * (1.3 if lv >= 4 else 1.0), speed = 20.0 * (1.25 if lv >= 4 else 1.0), interval = 2.6, r = 0.35}
+		"wingman":
+			return {count = 1 + (1 if lv >= 3 else 0) + (1 if lv >= 5 else 0), rate = 2.0 * (1.5 if lv >= 2 else 1.0),
+				dmg = 3.0 * (1.6 if lv >= 4 else 1.0), reach = 26.0, speed = 45.0, pierce = 1 if lv >= 5 else 0}
 	return {}
 
 

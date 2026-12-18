@@ -61,6 +61,8 @@ var seed_f := 0.0
 var anim := 0.0
 var flash := 0.0
 var blade_cd := 0.0
+## Bevroren door een cryo-mijn: zolang dit loopt beweegt en valt hij veel trager aan.
+var slow_t := 0.0
 ## Staat vast (geschutskoepel): wordt niet weggeduwd door andere vijanden
 var anchored := false
 ## Missiedoel (Starbreaker): eigen markering in de HUD, geen "BOSS"-pijltje.
@@ -156,6 +158,11 @@ func display_name() -> String:
 
 ## AI + animatie. g = het spel (voor drone-positie, schieten, kinderen spawnen).
 func update(dt: float, g: SwarmGame) -> void:
+	if slow_t > 0.0:
+		slow_t -= dt
+		dt *= 0.35
+		if randf() < 0.08:
+			g.spark(position + Vector3(0, radius, 0), Color(0.7, 0.95, 1.0), 1)
 	var dp := g.dpos
 	var to := dp - position
 	var dist := to.length()
