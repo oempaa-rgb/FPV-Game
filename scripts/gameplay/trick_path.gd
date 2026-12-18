@@ -91,7 +91,8 @@ const PATHS := {
 }
 
 ## Waar het pad in de arena begint (x, z × s): links van de loop-poort, richting -Z, vrij van obstakels.
-const START_XZ := Vector2(-4.5, -6.0)
+## Ruim 8 m van het startplatform, zodat je eerst kunt opstijgen en aanloop nemen.
+const START_XZ := Vector2(-4.5, -9.0)
 const GATE := 2.3  # zijde van een gate (× s)
 const COL_NEXT := Color(1.0, 0.85, 0.2)
 const COL_AHEAD := Color(0.3, 0.75, 1.0)
@@ -135,7 +136,11 @@ func _generate(def: Dictionary) -> void:
 	var A := Basis.IDENTITY  # houding van de drone
 	var last_up := Vector3.UP
 	var raw: Array[Dictionary] = []
-	for c: Dictionary in def.cmds:
+	var cmds: Array = (def.cmds as Array).duplicate(true)
+	# Altijd een ruime aanloop: 3 rechte gates met wat meer afstand, zodat je op snelheid en hoogte komt
+	if not cmds.is_empty() and String((cmds[0] as Dictionary).get("axis", "")) == "":
+		cmds[0] = {n = 3, step = 2.6}
+	for c: Dictionary in cmds:
 		var n := int(c.n)
 		var step := float(c.get("step", 2.0)) * s
 		var deg := float(c.get("deg", 0.0))

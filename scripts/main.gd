@@ -47,6 +47,9 @@ func _ready() -> void:
 		if a.begins_with("--coachtest="):
 			_coach_test.call_deferred(a.trim_prefix("--coachtest="))
 			return
+		if a == "--drifttest":
+			_drift_test.call_deferred()
+			return
 		if a == "--modeswitch":
 			_mode_switch_test.call_deferred()
 			return
@@ -341,6 +344,32 @@ func _trick_test() -> void:
 					d.linear_velocity.snapped(Vector3.ONE * 0.01), (-d.global_basis.z).snapped(Vector3.ONE * 0.01)])
 		print("%-14s -> %s %s" % [trick, "OK " if trick in seen else "MIS", seen])
 	print("lessen: %d, arena-nodes: %d" % [session.lesson_reps, session.level.get_child_count()])
+	Calibration.override_sticks = {}
+	tree.quit()
+
+
+## Drift-test: dezelfde drone met de sticks in het midden (alleen gas) in de arena en in de zwerm.
+## Rolt hij vanzelf weg, dan zie je de rolhoek oplopen.
+func _drift_test() -> void:
+	var tree := get_tree()
+	for which in ["arena", "swarm"]:
+		if which == "arena":
+			start_lesson("")
+		else:
+			start_level("swarm")
+		var session := _current as FlightSession
+		var d := session.drone
+		Calibration.override_sticks = {"throttle": 0.0}
+		await tree.create_timer(1.0).timeout
+		Calibration.override_sticks = {"throttle": 0.75}
+		await tree.create_timer(0.6).timeout
+		Calibration.override_sticks = {"throttle": 0.5}
+		var line := ""
+		for k in 8:
+			await tree.create_timer(0.5).timeout
+			var e := d.global_basis.get_euler()
+			line += " r%+.0f/p%+.0f(w%.1f)" % [rad_to_deg(e.z), rad_to_deg(e.x), d.angular_velocity.length()]
+		print("drift %-6s armed=%s %s  sticks=%s" % [which, d.armed, line, d.sticks])
 	Calibration.override_sticks = {}
 	tree.quit()
 
