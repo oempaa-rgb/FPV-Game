@@ -40,6 +40,9 @@ func _ready() -> void:
 		if a.begins_with("--sbtrain="):
 			_sb_train_test.call_deferred(a.trim_prefix("--sbtrain="))
 			return
+		# --sbdiff=0..3: Starbreaker-moeilijkheid voor deze test (zet hem vóór --sbmission/--sbtrain)
+		if a.begins_with("--sbdiff="):
+			SBSave.difficulty = clampi(int(a.trim_prefix("--sbdiff=")), 0, 3)
 		if a.begins_with("--sbmission="):
 			_sb_mission_test.call_deferred(a.trim_prefix("--sbmission="))
 			return
@@ -1069,7 +1072,7 @@ func _space_zoo(dir: String) -> void:
 	g.over = true
 	await tree.create_timer(1.0).timeout
 	var u := Vector3.UP
-	var shots := [["fighter", 3.5, 1.4], ["bomber", 4.5, 1.6], ["ace", 5.0, 1.8], ["cruiser", 42.0, 12.0], ["turret", 8.0, 6.0]]
+	var shots := [["fighter", 3.5, 1.4], ["bomber", 4.5, 1.6], ["ace", 5.0, 1.8], ["cruiser", 42.0, 12.0], ["carrier", 46.0, 14.0], ["turret", 8.0, 6.0]]
 	for sh: Array in shots:
 		var k: String = sh[0]
 		var d: float = sh[1]
@@ -1653,6 +1656,11 @@ func _sb_mission_test(dir: String) -> void:
 		for w in SwarmUpgrades.WEAPONS:
 			if not w in g.excluded_weapons():
 				g.weapons[w] = 5
+	# Startbeeld vanaf het platform (vóór het opstijgen)
+	for i in 30:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/start_view.png" % dir)
 	drone.freeze = true
 	drone.armed = true
 	var s := g.s

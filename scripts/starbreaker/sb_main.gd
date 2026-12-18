@@ -40,7 +40,7 @@ func _swap(node: Node) -> void:
 
 
 ## Nieuw menuscherm: sterrenhemel met het Sterrenfort, plus een grote radio voor dialogen.
-func _screen(accent: Color, fort := true, voice_x := 0.5) -> Control:
+func _screen(accent: Color, fort := true, voice_x := 0.5, voice_lift := 0.0) -> Control:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.theme = UI.theme()
@@ -53,6 +53,7 @@ func _screen(accent: Color, fort := true, voice_x := 0.5) -> Control:
 	_voice = SBVoice.new()
 	_voice.big = true
 	_voice.anchor_x = voice_x
+	_voice.lift = voice_lift
 	_voice.muted = test_mode
 	add_child(_voice)
 	_ui = root
@@ -104,7 +105,8 @@ func _wrap(text: String, size: int, col: Color) -> Label:
 func show_title(play_intro := true) -> void:
 	GameState.crumb("Starbreaker: titelscherm")
 	Sound.play_music_for("starbreaker")
-	var root := _screen(Color("ff4a3d"), true, 0.68)
+	# De radio iets hoger, zodat hij niet over de moeilijkheidskeuze rechtsonder valt
+	var root := _screen(Color("ff4a3d"), true, 0.68, 34.0)
 	# Fort kleiner en tussen de personages (boven) en de radio (onder), niet erachter
 	_bg.fort_pos = Vector2(0.69, 0.51)
 	_bg.fort_r = 0.165
@@ -138,6 +140,7 @@ func show_title(play_intro := true) -> void:
 	row.add_child(q)
 	left.add_child(row)
 	left.add_child(UI.label("🎮 " + Calibration.source_label(), 13, UI.DIM))
+	_diff_picker(root)
 	# Personages rechtsonder
 	var cast := CastStrip.new()
 	cast.anchor_left = 0.42
@@ -152,6 +155,33 @@ func show_title(play_intro := true) -> void:
 		if not test_mode:
 			SBSave.seen_intro = true
 			SBSave.save()
+
+
+## Moeilijkheid kiezen, rechtsonder: geldt voor de simulator en de missies.
+const DIFF_COLS := [Color("5ce08a"), Color("3fd7ff"), Color("ffb03f"), Color("ff3d6e")]
+const DIFF_INFO := ["Slower simulator, gentle enemies.", "The way it's meant to be flown.",
+	"Faster courses, tougher enemies that shoot more.", "No mercy. Fast walls, brutal enemies."]
+
+
+func _diff_picker(root: Control) -> void:
+	var p := _panel(root, 0.56, 0.885, 0.96, 0.955, DIFF_COLS[SBSave.difficulty])
+	((p.get_parent() as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat).set_content_margin_all(8)
+	var cur := SBSave.difficulty
+	var row := UI.hbox(6)
+	var lab := UI.label("DIFFICULTY", 13, DIFF_COLS[cur])
+	lab.tooltip_text = DIFF_INFO[cur]
+	row.add_child(lab)
+	for i in 4:
+		var idx := i
+		var b := _btn(SBSave.DIFF_NAMES[i], DIFF_COLS[i], func() -> void:
+			SBSave.difficulty = idx
+			SBSave.save()
+			Sound.play("click")
+			show_title(false), 15, i == cur)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = DIFF_INFO[i]
+		row.add_child(b)
+	p.add_child(row)
 
 
 func _progress_text() -> String:

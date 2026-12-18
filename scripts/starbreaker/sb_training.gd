@@ -223,7 +223,16 @@ func _go() -> void:
 	ui.flash("GO!", course.col)
 
 
+## Hoe zwaar het parcours nu is (0..1, bij Insanity tot 1,2). Hangt af van hoe ver je bent en
+## van de moeilijkheid op het titelscherm: Easy loopt trager op, Hard en Insanity beginnen al hoger.
 func difficulty() -> float:
+	match SBSave.difficulty:
+		0:
+			return clampf(dist / 1100.0, 0.0, 0.85)
+		2:
+			return clampf(0.15 + dist / 650.0, 0.0, 1.0)
+		3:
+			return clampf(0.3 + dist / 500.0, 0.0, 1.2)
 	return clampf(dist / 800.0, 0.0, 1.0)
 
 

@@ -128,7 +128,7 @@ func _wave_kinds() -> Dictionary:
 
 
 func _spawn(dt: float) -> void:
-	var cap := int(minf(18.0 + wave * 10.0, 70.0) * [0.75, 1.0, 1.15][diff])
+	var cap := int(minf(18.0 + wave * 10.0, 70.0) * [0.75, 1.0, 1.15, 1.35][diff])
 	var rate := (0.55 + 0.3 * (wave - 1) + wave_time * 0.012) * float(DIFF[diff][4])
 	if boss != null:
 		rate *= 0.5

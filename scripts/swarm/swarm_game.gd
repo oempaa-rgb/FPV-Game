@@ -15,6 +15,8 @@ const DIFF := [
 	["Easy", 0.8, 0.45, 0.75, 0.65, 4.0],
 	["Normal", 0.95, 0.85, 0.95, 0.88, 1.0],
 	["Hard", 1.18, 1.45, 1.3, 1.35, -1.5],
+	# Alleen voor Starbreaker-missies (Insanity)
+	["Insanity", 1.4, 2.2, 1.75, 1.75, -3.0],
 ]
 
 var session: FlightSession
@@ -455,7 +457,7 @@ func _pick_kind() -> String:
 
 
 func _spawn(dt: float) -> void:
-	var cap := int(minf(40.0 + wave * 22.0, 170.0) * [0.75, 1.0, 1.15][diff])
+	var cap := int(minf(40.0 + wave * 22.0, 170.0) * [0.75, 1.0, 1.15, 1.35][diff])
 	var rate := (0.9 + 0.55 * (wave - 1) + wave_time * 0.025) * float(DIFF[diff][4])
 	if boss != null:
 		rate *= 0.5
@@ -485,7 +487,7 @@ func _spawn_crickets(dt: float) -> void:
 	if _cricket_t > 0.0:
 		return
 	_cricket_t = rng.randf_range(5.0, 8.0) / float(DIFF[diff][4])
-	var want := mini(1 + wave / 2, [3, 5, 7][diff])
+	var want := mini(1 + wave / 2, [3, 5, 7, 9][diff])
 	var taken: Array = []
 	for e in enemies:
 		if e.kind == "cricket":
@@ -1655,7 +1657,7 @@ func _kill(e: SwarmEnemy) -> void:
 		var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(0, 1), rng.randf_range(-1, 1)) * (0.3 if not e.boss else 2.0) * s
 		var op := e.position + Vector3(0, e.radius * 0.6, 0) + off
 		orbs.append({p = op, v = off * 2.0, val = per, t = rng.randf() * 6.0})
-	var col := Color(0.4, 1.0, 0.5) if not e.kind in ["fighter", "ace", "bomber", "cruiser", "turret"] else Color(1.0, 0.55, 0.2)
+	var col := Color(0.4, 1.0, 0.5) if not e.kind in ["fighter", "ace", "bomber", "cruiser", "carrier", "turret"] else Color(1.0, 0.55, 0.2)
 	for k in (8 if not e.boss else 40):
 		debris.append({p = e.position + Vector3(0, e.radius * 0.5, 0), v = Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.6), rng.randf_range(-1, 1)) * (3.0 if not e.boss else 9.0) * s,
 			t = 1.0, life = 1.0, col = col if k % 2 == 0 else Color(0.25, 0.12, 0.1), sz = (0.08 if not e.boss else 0.12) * e.size * s, g = 9.0})

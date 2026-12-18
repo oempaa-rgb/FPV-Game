@@ -27,6 +27,10 @@ static func get_parts(kind: String) -> Dictionary:
 			d = {body = _bomber()}
 		"cruiser":
 			d = {body = _cruiser()}
+		"carrier":
+			# Eigen kleuren: amber dekverlichting in plaats van het rode Dominion-licht
+			SwarmMeshes.Builder.glow_override = Color(0, 0, 0, 0)
+			d = {body = _carrier()}
 		"turret":
 			d = _turret()
 	SwarmMeshes.Builder.glow_override = Color(0, 0, 0, 0)
@@ -145,6 +149,59 @@ static func _cruiser() -> ArrayMesh:
 	# Ribben op de rug
 	for k in 10:
 		b.add("box", T(Vector3(0, 1.55, -9.5 + k * 2.0), Vector3(1.0, 0.2, 0.3)), c2)
+	return b.mesh()
+
+
+## Escort-carrier (missie 3): breed, plat vliegdekschip met twee drijvers (catamaran), een
+## schuin startdek met amber landingslichten, een open hangarmond voorop waar jagers uit komen,
+## een scheve commandotoren aan stuurboord en vier grote motoren achter.
+static func _carrier() -> ArrayMesh:
+	var b := B.new()
+	var c1 := Color(0.36, 0.34, 0.3)
+	var c2 := Color(0.17, 0.16, 0.15)
+	var c3 := Color(0.55, 0.42, 0.2)
+	var amber := Color(1.0, 0.7, 0.2)
+	var red := Color(1.0, 0.2, 0.12)
+	# Twee drijvers
+	for sx: float in [-1.0, 1.0]:
+		b.add("box", T(Vector3(sx * 6.0, -1.2, 1.0), Vector3(3.2, 3.2, 24.0)), c1)
+		b.add("box", T(Vector3(sx * 6.0, -1.2, -11.8), Vector3(2.4, 2.4, 1.8), Vector3(0, 0, 45)), c2)
+		b.add("box", T(Vector3(sx * 7.62, -1.0, 1.0), Vector3(0.05, 0.4, 18.0)), amber, true, 2.5)
+	# Breed plat dek dat de drijvers verbindt
+	b.add("box", T(Vector3(0, 0.9, 0.0), Vector3(15.0, 0.8, 26.0)), c1)
+	b.add("box", T(Vector3(0, 1.32, 0.0), Vector3(13.5, 0.05, 24.0)), c2)
+	# Schuine startbaan met lichtjes
+	for k in 12:
+		var z := -11.0 + k * 2.0
+		var x := -2.5 + k * 0.35
+		b.add("box", T(Vector3(x - 1.6, 1.38, z), Vector3(0.25, 0.05, 0.7)), amber, true, 3.0)
+		b.add("box", T(Vector3(x + 1.6, 1.38, z), Vector3(0.25, 0.05, 0.7)), amber, true, 3.0)
+	b.add("box", T(Vector3(0.0, 1.36, 0.0), Vector3(0.15, 0.04, 22.0), Vector3(0, -10, 0)), Color(0.9, 0.85, 0.7))
+	# Hangarmond voorop: gloeiend gat waar de jagers uit komen
+	b.add("box", T(Vector3(0, -0.4, -13.2), Vector3(8.0, 3.4, 0.6)), c2)
+	b.add("box", T(Vector3(0, -0.4, -13.5), Vector3(6.4, 2.2, 0.1)), amber, true, 5.0)
+	for sx: float in [-1.0, 1.0]:
+		b.add("box", T(Vector3(sx * 3.6, -0.4, -13.6), Vector3(0.4, 3.0, 0.3)), c3)
+	# Commandotoren aan stuurboord, schuin
+	b.add("box", T(Vector3(5.6, 3.6, 3.0), Vector3(2.4, 5.0, 5.0), Vector3(0, 0, -8)), c1)
+	b.add("box", T(Vector3(5.2, 6.4, 2.2), Vector3(3.6, 1.2, 3.2), Vector3(0, 0, -8)), c2)
+	b.add("box", T(Vector3(5.0, 6.45, 0.58), Vector3(3.2, 0.3, 0.05), Vector3(0, 0, -8)), Color(0.7, 0.95, 1.0), true, 3.0)
+	b.add("cyl", T(Vector3(5.0, 8.4, 2.6), Vector3(0.12, 3.0, 0.12)), c2)
+	b.add("lowsphere", T(Vector3(5.0, 9.9, 2.6), Vector3.ONE * 0.4), red, true, 5.0)
+	# Radarschotel
+	b.add("cyl", T(Vector3(6.2, 7.4, 4.4), Vector3(1.8, 0.15, 1.8), Vector3(30, 0, 0)), c3)
+	# Geschutskoepels aan de randen van het dek
+	for k in 4:
+		for sx: float in [-1.0, 1.0]:
+			var z := -8.0 + k * 5.0
+			b.add("lowsphere", T(Vector3(sx * 7.0, 1.6, z), Vector3(1.0, 0.7, 1.0)), c3)
+			b.add("cyl", T(Vector3(sx * 7.0, 1.8, z - 0.7), Vector3(0.14, 1.2, 0.14), Vector3(-90, 0, 0)), c2)
+	# Vier motoren achter
+	b.add("box", T(Vector3(0, -0.3, 13.6), Vector3(14.0, 3.4, 2.4)), c2)
+	for k in 4:
+		var x := -5.25 + k * 3.5
+		b.add("cyl", T(Vector3(x, -0.3, 15.0), Vector3(2.2, 0.8, 2.2), Vector3(90, 0, 0)), c1)
+		b.add("cyl", T(Vector3(x, -0.3, 15.45), Vector3(1.8, 0.1, 1.8), Vector3(90, 0, 0)), Color(1.0, 0.55, 0.2), true, 6.0)
 	return b.mesh()
 
 

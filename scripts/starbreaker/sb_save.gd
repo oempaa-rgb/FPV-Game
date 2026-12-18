@@ -12,6 +12,9 @@ static var _loaded := false
 static var training: Dictionary = {}  # course id -> {dist, score}
 static var missions: Dictionary = {}  # mission id -> {time, kills}
 static var seen_intro := false
+## Moeilijkheid van Starbreaker: 0 Easy, 1 Medium, 2 Hard, 3 Insanity.
+static var difficulty := 1
+const DIFF_NAMES := ["EASY", "MEDIUM", "HARD", "INSANITY"]
 
 
 static func ensure() -> void:
@@ -24,6 +27,7 @@ static func ensure() -> void:
 	training = cfg.get_value("sb", "training", {})
 	missions = cfg.get_value("sb", "missions", {})
 	seen_intro = cfg.get_value("sb", "seen_intro", false)
+	difficulty = clampi(int(cfg.get_value("sb", "difficulty", 1)), 0, 3)
 
 
 static func save() -> void:
@@ -31,6 +35,7 @@ static func save() -> void:
 	cfg.set_value("sb", "training", training)
 	cfg.set_value("sb", "missions", missions)
 	cfg.set_value("sb", "seen_intro", seen_intro)
+	cfg.set_value("sb", "difficulty", difficulty)
 	cfg.save(PATH)
 
 

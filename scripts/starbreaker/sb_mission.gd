@@ -37,6 +37,8 @@ var _blast: MeshInstance3D
 var _blast_t := -1.0
 ## Moederschip (startplek buiten het fort), satellieten (missie 1) en de stargate.
 var carrier: Node3D
+## Startbeeld: een camera op het platform die uitkijkt over het fort, tot je opstijgt.
+var launch_cam: Camera3D
 var sats: Array = []
 var gate: Node3D
 var gate_r := 7.0
@@ -52,11 +54,18 @@ var _turret_up := 0.0
 func setup(sess: FlightSession) -> void:
 	super.setup(sess)
 	orbs_fall = false
-	mission = SBStory.mission(String(sess.level_def.get("sb_id", "m1")))
-	diff = 1
+	mission = SBStory.mission(String(sess.level_def.get("sb_id", "m1"))).duplicate(true)
+	# Elke missie eindigt met de stargate: pas als je erdoor bent ben je weg
+	var ph: Array = mission.phases
+	if String((ph.back() as Dictionary).type) != "gate":
+		var after_escape := String((ph.back() as Dictionary).type) == "escape"
+		ph.append({type = "gate", chasers = 0 if after_escape else 2, label = "STARGATE",
+			lines = [["kit", "Objective complete. Stargate open: fly through the ring to jump home!"]]})
+	# Moeilijkheid uit het Starbreaker-titelscherm (Easy, Medium, Hard, Insanity)
+	diff = clampi(SBSave.difficulty, 0, 3)
 	wave = int(mission.level)
 	# Missies: vijanden in golven, schieten wat minder snel en worden minder snel taai
-	enemy_fire_mult = 0.6
+	enemy_fire_mult = [0.45, 0.6, 0.8, 1.05][diff]
 	hp_per_wave = 0.15
 	# Geen automatische baas aan het einde van een "golf": de missie bepaalt wanneer.
 	boss_spawned = true
@@ -78,12 +87,12 @@ func _build_start() -> void:
 	if not sat_dirs.is_empty():
 		var d0: Vector3 = sat_dirs[0]
 		toward = (d0 - up * d0.dot(up)).normalized()
-	# Moederschip: 40 m boven de romp, met de boeg naar het eerste doel
+	# Moederschip: 60 m boven de romp, met de boeg naar het eerste doel
 	var z := -toward
 	var x := up.cross(z).normalized()
 	var cb := Basis(x, up, z)
 	carrier = SBProps.carrier(s)
-	carrier.transform = Transform3D(cb, smap.C + up * (smap.R + 40.0 * s))
+	carrier.transform = Transform3D(cb, smap.C + up * (smap.R + 60.0 * s))
 	level.get_parent().add_child.call_deferred(carrier)
 	var deck: Vector3 = carrier.get_meta("deck")
 	var xf := Transform3D(cb, carrier.transform * deck)
@@ -95,6 +104,17 @@ func _build_start() -> void:
 	level.last_checkpoint = 0
 	drone.global_transform = xf
 	drone.linear_velocity = Vector3.ZERO
+	# Startcamera: iets achter en boven de drone op het dek, schuin omlaag over het fort heen
+	launch_cam = Camera3D.new()
+	launch_cam.fov = 70.0
+	launch_cam.far = 4000.0 * s
+	# Aan de rand van het platform, schuin naar buiten en 52° omlaag: het fort (de bol) vult de
+	# onderste helft, de ruimte erboven, een stukje dek op de voorgrond
+	var eye := xf.origin + up * 3.0 * s + x * 7.0 * s + z * 4.0 * s
+	var look_dir := (toward * cos(deg_to_rad(52.0)) - up * sin(deg_to_rad(52.0)) + x * 0.2).normalized()
+	launch_cam.transform = Transform3D(Basis.IDENTITY, eye).looking_at(eye + look_dir, up)
+	level.get_parent().add_child.call_deferred(launch_cam)
+	_use_launch_cam.call_deferred()
 	for i in sat_dirs.size():
 		var d: Vector3 = sat_dirs[i]
 		var t := SBTarget.new()
@@ -125,6 +145,22 @@ func _ready() -> void:
 func _intro() -> void:
 	hud.add_feed("MISSION %s: %s" % [String(mission.id).substr(1), mission.title])
 	hud.add_feed(String(mission.goal))
+
+
+func _use_launch_cam() -> void:
+	if launch_cam != null:
+		launch_cam.current = true
+
+
+## Bij het opstijgen (gas erop of van het dek af) naar de FPV-camera van de drone.
+func _check_launch() -> void:
+	if launch_cam == null:
+		return
+	var moved := drone.global_position.distance_to(level.spawn_transform.origin) > 0.8 * s
+	if drone.sticks.throttle > 0.15 or moved:
+		drone.camera.current = true
+		launch_cam.queue_free()
+		launch_cam = null
 
 
 func _on_start() -> void:
@@ -307,7 +343,9 @@ func _next_phase() -> void:
 			_spawn_targets(String(phase.kind), int(phase.count))
 		"boss":
 			var k := String(phase.kind)
-			var p := spawn_rel(0.0, 50.0 * s, alt(dpos) + 10.0 * s)
+			# Grote schepen komen van ver aanvliegen (niet pal op je neus)
+			var far := float(phase.get("dist", 50.0))
+			var p := spawn_rel(0.0, far * s, alt(dpos) + (10.0 if far < 80.0 else 30.0) * s)
 			boss = spawn_space(k, p)
 			if phase.has("name"):
 				(boss as SpaceEnemy).title = String(phase.name)
@@ -505,6 +543,7 @@ func _alive_objectives() -> int:
 
 func _process(delta: float) -> void:
 	var before := _last_alive
+	_check_launch()
 	super._process(delta)
 	if not started or failed:
 		_update_ships(delta)
@@ -633,7 +672,8 @@ func _escape(dt: float) -> void:
 	if alt(dpos) >= float(phase.alt) * s:
 		escape_t = -1.0
 		_station_blows()
-		_complete()
+		# Veilig: nu nog door de stargate
+		_next_phase()
 	elif escape_t <= 0.0:
 		escape_t = -1.0
 		failed = true
