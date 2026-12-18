@@ -75,6 +75,7 @@ var dmg_taken := 0.0
 var tricks_done := 0
 var abilities_fired := 0
 var bosses_killed := 0
+var bosses_spawned := 0
 var auto_pick := false
 
 var weapons := {"blaster": 1}
@@ -849,6 +850,12 @@ func _spawn_boss() -> void:
 	boss.make_boss(v)
 	# Bazen gingen te snel dood: flink meer leven (×3 ten opzichte van eerst)
 	boss.hp *= (1.0 + 0.6 * cycle) * [1.3, 1.8, 2.0, 2.0][diff] * 3.0
+	# De eerste bazen zijn milder: baas 1 heeft 3× minder leven, baas 2 2× minder
+	bosses_spawned += 1
+	if bosses_spawned == 1:
+		boss.hp /= 3.0
+	elif bosses_spawned == 2:
+		boss.hp /= 2.0
 	boss.max_hp = boss.hp
 	if wave >= 4 and not bool(v.rodent):
 		_boss_guards(boss, v)

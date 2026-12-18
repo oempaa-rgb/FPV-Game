@@ -590,6 +590,7 @@ func _map_shots(id: String, dir: String, race: bool) -> void:
 			["kitchen", Vector3(2.38, 1.96, -0.70), 0.0, -10.0], ["unit", Vector3(-1.12, 1.82, 7.00), -120.0, -5.0],
 			["hallway", Vector3(4.06, 1.82, 4.06), 180.0, -5.0], ["bedroom", Vector3(1.96, 2.10, 13.72), 135.0, -5.0],
 			["plants", Vector3(0.42, 1.82, 7.00), 53.0, -15.0], ["cat", Vector3(1.47, 0.42, 5.53), 0.0, -18.0],
+			["door", Vector3(0.6, 1.4, 5.35), -90.0, 0.0], ["kitchen2", Vector3(1.3, 1.9, 0.9), 0.0, -18.0],
 		],
 		"utopia": [
 			["start", Vector3(0, 3, 10), 0.0, 0.0], ["arch", Vector3(-14, 5, -45), 0.0, 0.0],

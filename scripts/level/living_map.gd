@@ -254,7 +254,7 @@ func _shell() -> void:
 	wall(ZS, ZB, XA - T * 0.5, false, navy)
 	wall(XA, XB, ZB + T * 0.5, true, white, [Rect2(-1.6, 0.95, 2.1, 1.25)])
 	# Keuken
-	wall(KZ, ZW, -T * 0.5, false, white)
+	wall(KZ, ZW, -T * 0.5, false, white, [Rect2(-1.75, 0.95, 1.4, 1.2)])
 	wall(0.0, XB, KZ - T * 0.5, true, white)
 	wall(KZ, ZW, XB + T * 0.5, false, white)
 	# Gang
@@ -327,7 +327,10 @@ func _living() -> void:
 		bx(L, v(x0 - 0.02, 0.62, 5.2 + k * 1.43), v(0.02, 0.1, 0.03), mat(Color(0.7, 0.6, 0.4), 0.3), Vector3.ZERO, false)
 	gapr("Cabinet Cubby", 450, v(xc - 0.04, 1.05, 6.43), v(1.3, 0.4, 0.38), v(0, 90, 0), false)
 	var panel := tmat("panel", _slats(Color(0.45, 0.24, 0.12), 4, true), Vector2(0.4, 0.4), 0.45)
-	bx(L, v(XB - 0.004, RH * 0.5, 6.15), v(0.008, RH, 6.5), panel, Vector3.ZERO, false)
+	# Latten-paneel in twee stukken, zodat het gat van de gangdeur vrij blijft
+	bx(L, v(XB - 0.004, RH * 0.5, 3.15), v(0.008, RH, 0.5), panel, Vector3.ZERO, false)
+	bx(L, v(XB - 0.004, RH * 0.5, 6.825), v(0.008, RH, 5.15), panel, Vector3.ZERO, false)
+	bx(L, v(XB - 0.004, 2.05 + (RH - 2.05) * 0.5, 3.825), v(0.008, RH - 2.05, 0.85), panel, Vector3.ZERO, false)
 	# Glazen gangdeur staat open de kamer in
 	var hinge := 4.25
 	bx(L, v(XB - 0.43, 1.02, hinge + 0.03), v(0.85, 2.04, 0.04), mat(Color(0.45, 0.24, 0.12), 0.4))
@@ -363,15 +366,15 @@ func _arc_lamp() -> void:
 	# Hoepel 1 hangt aan de top van de boog, hoepel 2 is aan de zijkant vastgeknoopt
 	var hoop := neon(HOOP_ORANGE, 0.9)
 	var top: Vector3 = pts[n / 2]
-	var c1 := top + v(0, -0.23, 0)
-	part(L, "torus", c1, v(0.4, 0, 0.022), hoop, v(90, 0, 0))
+	var c1 := top + v(0, -0.29, 0)
+	part(L, "torus", c1, v(0.52, 0, 0.024), hoop, v(90, 0, 0))
 	bx(L, top + v(0, -0.02, 0), v(0.01, 0.05, 0.01), mat(Color(0.6, 0.5, 0.35)), Vector3.ZERO, false)
-	gapr("Orange Hoop", 800, c1, v(0.3, 0.3, 0.12), Vector3.ZERO, true)
+	gapr("Orange Hoop", 800, c1, v(0.4, 0.4, 0.12), Vector3.ZERO, true)
 	var tie: Vector3 = pts[int(n * 0.82)]
-	var c2 := tie + v(0.0, -0.04, 0.21)
-	part(L, "torus", c2, v(0.42, 0, 0.022), hoop, v(0, 0, 90))
+	var c2 := tie + v(0.0, -0.29, 0.0)
+	part(L, "torus", c2, v(0.52, 0, 0.024), hoop, v(90, 0, 0))
 	bx(L, tie, v(0.07, 0.07, 0.07), mat(Color(0.6, 0.5, 0.35)), Vector3.ZERO, false)
-	gapr("Lamp Hoop", 800, c2, v(0.32, 0.32, 0.12), v(0, 90, 0), true)
+	gapr("Lamp Hoop", 800, c2, v(0.4, 0.4, 0.12), Vector3.ZERO, true)
 	L.add_pole(base * s, 1.3 * s, 0.04 * s)
 
 
@@ -501,33 +504,63 @@ func _bar_and_kitchen() -> void:
 			var a := k * TAU / 6.0
 			part(L, "sphere", hp + v(cos(a) * 0.1, 0, sin(a) * 0.1), v(0.03, 0.03, 0), neon(Color(1.0, 0.8, 0.45), 4.0), Vector3.ZERO, false)
 		light(hp + v(0, -0.12, 0), Color(1.0, 0.75, 0.45), 1.0, 2.5)
-	# Keuken: aanrecht tegen de achtermuur, tegeltjes, bovenkastjes, kookplaat en oven
-	var kb := KZ + 0.3
-	bx(L, v(1.5, 0.44, kb), v(1.6, 0.88, 0.6), white)
-	bx(L, v(1.5, 0.9, kb + 0.01), v(1.62, 0.04, 0.62), mat(Color(0.32, 0.3, 0.28), 0.4))
-	bx(L, v(1.15, RH * 0.5, KZ + 0.005), v(2.3, RH, 0.01), tmat("tiles", _tiles(), Vector2(0.15, 0.15), 0.25), Vector3.ZERO, false)
-	bx(L, v(1.0, 0.89, kb), v(0.5, 0.04, 0.38), chrome(), Vector3.ZERO, false)
-	part(L, "torus", v(1.0, 1.15, kb - 0.17), v(0.16, 0, 0.015), chrome(), v(90, 0, 0), false)
-	bx(L, v(1.0, 1.0, kb - 0.24), v(0.02, 0.22, 0.02), chrome(), Vector3.ZERO, false)
-	bx(L, v(1.85, 0.925, kb), v(0.58, 0.012, 0.5), mat(Color(0.08, 0.08, 0.08), 0.3), Vector3.ZERO, false)
-	for b: Vector2 in [Vector2(-0.14, -0.12), Vector2(0.14, -0.12), Vector2(-0.14, 0.12), Vector2(0.14, 0.12)]:
-		part(L, "torus", v(1.85 + b.x, 0.935, kb + b.y), v(0.1, 0, 0.012), mat(Color(0.25, 0.25, 0.27)), Vector3.ZERO, false)
-	bx(L, v(1.85, 0.45, kb + 0.301), v(0.58, 0.58, 0.01), chrome(), Vector3.ZERO, false)
-	bx(L, v(1.85, 0.42, kb + 0.307), v(0.48, 0.36, 0.01), mat(Color(0.05, 0.05, 0.05), 0.1), Vector3.ZERO, false)
-	bx(L, v(1.5, 1.95, KZ + 0.18), v(1.6, 0.6, 0.36), white)
-	bx(L, v(1.5, 1.64, KZ + 0.3), v(1.5, 0.015, 0.03), neon(Color(0.95, 0.97, 1.0), 4.0), Vector3.ZERO, false)
-	light(v(1.5, 1.5, KZ + 0.4), Color(0.9, 0.95, 1.0), 0.6, 2.0)
-	# Hoge kastenwand (koelkast) links
+	# Keuken: aanrecht langs de rechtermuur (gootsteen, kookplaat, oven, bovenkastjes, tegeltjes)
+	var kx := XB - 0.3
+	var kz0 := KZ
+	var kz1 := -0.75
+	var kzc := (kz0 + kz1) * 0.5
+	var kl := kz1 - kz0
+	bx(L, v(kx, 0.44, kzc), v(0.6, 0.88, kl), white)
+	bx(L, v(kx - 0.01, 0.9, kzc), v(0.62, 0.04, kl + 0.02), mat(Color(0.32, 0.3, 0.28), 0.4))
+	bx(L, v(XB - 0.005, RH * 0.5, (KZ + ZW) * 0.5), v(0.01, RH, -KZ), tmat("tiles", _tiles(), Vector2(0.15, 0.15), 0.25), Vector3.ZERO, false)
+	# Gootsteen met kraan
+	var sz := KZ + 0.5
+	bx(L, v(kx, 0.89, sz), v(0.38, 0.04, 0.5), chrome(), Vector3.ZERO, false)
+	part(L, "torus", v(kx + 0.17, 1.15, sz), v(0.16, 0, 0.015), chrome(), v(0, 0, 90), false)
+	bx(L, v(kx + 0.24, 1.0, sz), v(0.02, 0.22, 0.02), chrome(), Vector3.ZERO, false)
+	# Kookplaat en oven
+	var hz := KZ + 1.35
+	bx(L, v(kx, 0.925, hz), v(0.5, 0.012, 0.58), mat(Color(0.08, 0.08, 0.08), 0.3), Vector3.ZERO, false)
+	for b: Vector2 in [Vector2(-0.12, -0.14), Vector2(0.12, -0.14), Vector2(-0.12, 0.14), Vector2(0.12, 0.14)]:
+		part(L, "torus", v(kx + b.x, 0.935, hz + b.y), v(0.1, 0, 0.012), mat(Color(0.25, 0.25, 0.27)), Vector3.ZERO, false)
+	bx(L, v(kx - 0.301, 0.45, hz), v(0.01, 0.58, 0.58), chrome(), Vector3.ZERO, false)
+	bx(L, v(kx - 0.307, 0.42, hz), v(0.01, 0.36, 0.48), mat(Color(0.05, 0.05, 0.05), 0.1), Vector3.ZERO, false)
+	part(L, "sphere", v(kx - 0.3, 0.42, hz), v(0.05, 0.05, 0), neon(Color(1.0, 0.55, 0.2), 2.5), Vector3.ZERO, false)
+	# Bovenkastjes met warme ledstrip eronder
+	bx(L, v(XB - 0.18, 1.95, kzc), v(0.36, 0.6, kl), white)
+	bx(L, v(XB - 0.3, 1.64, kzc), v(0.03, 0.015, kl - 0.1), neon(Color(1.0, 0.8, 0.55), 3.0), Vector3.ZERO, false)
+	light(v(XB - 0.4, 1.5, kzc), Color(1.0, 0.78, 0.5), 0.7, 2.2)
+	# Achtermuur: koelkast in de hoek, buitendeur (dicht, met glas)
 	bx(L, v(0.33, 1.15, KZ + 0.35), v(0.64, 2.3, 0.7), white)
 	for y: float in [0.6, 1.5]:
 		bx(L, v(0.62, y, KZ + 0.71), v(0.02, 0.18, 0.02), mat(Color(0.45, 0.3, 0.2)), Vector3.ZERO, false)
-	# Buitendeur in de keuken (dicht, met glas)
-	var dx := XB - 0.005
-	bx(L, v(dx, 1.03, -1.3), v(0.02, 2.06, 0.85), mat(Color(0.88, 0.88, 0.86), 0.4), Vector3.ZERO, false)
-	bx(L, v(dx - 0.006, 1.5, -1.3), v(0.01, 0.8, 0.55), glass(Color(0.08, 0.1, 0.2), 0.8), Vector3.ZERO, false)
-	bx(L, v(dx - 0.03, 1.0, -0.98), v(0.04, 0.03, 0.12), chrome(), Vector3.ZERO, false)
-	part(L, "cyl", v(1.15, RH - 0.02, -1.3), v(0.3, 0.03, 0), neon(Color(1.0, 0.95, 0.85), 1.5), Vector3.ZERO, false)
-	light(v(1.15, RH - 0.3, -1.3), Color(1.0, 0.92, 0.8), 0.6, 2.6)
+	var dz := KZ + 0.005
+	bx(L, v(1.15, 1.03, dz), v(0.85, 2.06, 0.02), mat(Color(0.88, 0.88, 0.86), 0.4), Vector3.ZERO, false)
+	bx(L, v(1.15, 1.5, dz + 0.006), v(0.55, 0.8, 0.01), glass(Color(0.08, 0.1, 0.2), 0.8), Vector3.ZERO, false)
+	bx(L, v(1.47, 1.0, dz + 0.03), v(0.12, 0.03, 0.04), chrome(), Vector3.ZERO, false)
+	# Linkermuur: raam naar de tuin met een vensterbank-kastje en het koffiezetapparaat
+	var wx := -T * 0.5
+	bx(L, v(wx, 1.55, -1.05), v(0.02, 1.2, 1.4), glass(Color(0.05, 0.07, 0.15), 0.5))
+	var wf := mat(Color(0.92, 0.92, 0.9), 0.5)
+	for z: float in [-1.75, -1.05, -0.35]:
+		bx(L, v(wx + 0.04, 1.55, z), v(0.06, 1.2, 0.05), wf, Vector3.ZERO, false)
+	for y: float in [0.95, 2.15]:
+		bx(L, v(wx + 0.04, y, -1.05), v(0.06, 0.05, 1.45), wf, Vector3.ZERO, false)
+	bx(L, v(0.22, 0.44, -1.05), v(0.44, 0.88, 1.3), white)
+	bx(L, v(0.22, 0.9, -1.05), v(0.46, 0.04, 1.34), mat(Color(0.32, 0.3, 0.28), 0.4))
+	var cm := v(0.2, 0.92, -1.25)
+	var blk := mat(Color(0.1, 0.1, 0.11), 0.35)
+	bx(L, cm + v(0, 0.02, 0), v(0.26, 0.04, 0.22), blk)
+	bx(L, cm + v(-0.06, 0.2, 0), v(0.14, 0.36, 0.22), blk)
+	bx(L, cm + v(0.03, 0.34, 0), v(0.22, 0.08, 0.22), blk)
+	part(L, "cyl", cm + v(0.06, 0.09, 0), v(0.1, 0.1, 0), glass(Color(0.3, 0.15, 0.08), 0.6), Vector3.ZERO, false)
+	part(L, "cyl", cm + v(0.06, 0.07, 0), v(0.085, 0.05, 0), mat(Color(0.2, 0.1, 0.05), 0.2), Vector3.ZERO, false)
+	part(L, "sphere", cm + v(0.012, 0.3, 0.0), v(0.02, 0.02, 0), neon(Color(1.0, 0.4, 0.15), 4.0), Vector3.ZERO, false)
+	for k in 2:
+		var mp := v(0.24, 0.92, -0.75 + k * 0.12)
+		part(L, "cyl", mp + v(0, 0.045, 0), v(0.07, 0.09, 0), mat(Color(0.85, 0.4, 0.2) if k == 0 else Color(0.92, 0.92, 0.88), 0.4), Vector3.ZERO, false)
+	part(L, "cyl", v(1.15, RH - 0.02, -1.3), v(0.3, 0.03, 0), neon(Color(1.0, 0.85, 0.6), 1.5), Vector3.ZERO, false)
+	light(v(1.15, RH - 0.3, -1.3), Color(1.0, 0.8, 0.55), 0.6, 2.6)
 
 
 func _hallway() -> void:
@@ -601,7 +634,7 @@ func _bedroom() -> void:
 func _lights() -> void:
 	# Zacht vullicht zodat de hoeken niet zwart worden
 	light(v(0, 1.8, 4.5), Color(1.0, 0.82, 0.6), 0.8, 7.0)
-	light(v(0, 1.8, 11.2), Color(0.7, 0.7, 1.0), 0.4, 4.0)
+	light(v(0, 1.8, 11.2), Color(1.0, 0.75, 0.5), 0.5, 4.0)
 	# Startplek: een muismat
 	bx(L, v(0, 0.005, 8.0 / SCALE), v(0.36, 0.01, 0.28), neon(ORANGE, 1.0), Vector3.ZERO, false)
 
@@ -635,12 +668,14 @@ func _robot_vacuum(c: Vector3, rad: float) -> void:
 	# piepen eronder uit. Witte snoet met roze neus hoog op de kop.
 	var fur := mat(Color(0.2, 0.2, 0.22))
 	var white := mat(Color(0.92, 0.92, 0.9))
-	var cat := p + v(0, 0.095, 0)
+	var cat := p + v(0, 0.07, 0)
+	# Platte vachtbodem: de kat zit echt óp de stofzuiger
+	part(rv, "cyl", cat + v(0, 0.035, -0.025), v(0.2, 0.02, 0), fur, Vector3.ZERO, false)
 	part(rv, "sphere", cat + v(0, 0.062, -0.005), v(0.21, 0.13, 0), fur, Vector3.ZERO, false)
 	part(rv, "sphere", cat + v(0, 0.055, -0.06), v(0.19, 0.115, 0), fur, Vector3.ZERO, false)
 	for px: float in [-0.035, 0.035]:
-		part(rv, "sphere", cat + v(px, 0.012, 0.088), v(0.045, 0.024, 0), white, Vector3.ZERO, false)
-	part(rv, "cyl", cat + v(0.08, 0.016, -0.02), v(0.028, 0.17, 0), fur, Vector3(90, 0, 0), false)
+		part(rv, "sphere", cat + v(px, 0.038, 0.088), v(0.045, 0.024, 0), white, Vector3.ZERO, false)
+	part(rv, "cyl", cat + v(0.08, 0.04, -0.02), v(0.028, 0.17, 0), fur, Vector3(90, 0, 0), false)
 	var hd := cat + v(0, 0.15, 0.065)
 	part(rv, "sphere", hd, v(0.12, 0.11, 0), fur, Vector3.ZERO, false)
 	part(rv, "sphere", hd + v(0, 0.0, 0.05), v(0.06, 0.042, 0), white, Vector3.ZERO, false)

@@ -709,7 +709,7 @@ func _build_environment() -> void:
 	var s: float = level_def.get("scale", 1.0)
 	# Dag/nacht: keuze van de speler, tenzij de map zelf een vaste tijd heeft (bijv. zonsopgang).
 	var tod: String = level_def.get("time_of_day", "day" if GameState.day_mode else "night")
-	is_day = tod != "night"
+	is_day = tod != "night" and tod != "evening"
 	var env := Environment.new()
 	var sky_mat := ProceduralSkyMaterial.new()
 	var sky := Sky.new()
@@ -750,6 +750,15 @@ func _build_environment() -> void:
 		sun.rotation_degrees = Vector3(-50.0, 25.0, 0.0)
 		sun.light_color = Color(0.6, 0.68, 1.0)
 		sun.light_energy = float(level_def.get("moon", 0.25))
+		if tod == "evening":
+			# Altijd avond: diepblauwe schemerlucht, warm gedimd omgevingslicht.
+			sky_mat.sky_top_color = Color(0.05, 0.06, 0.16)
+			sky_mat.sky_horizon_color = Color(0.32, 0.16, 0.2)
+			sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+			env.ambient_light_color = Color(0.42, 0.28, 0.18)
+			env.ambient_light_energy = 1.5
+			env.fog_light_color = Color(0.2, 0.12, 0.08)
+			sun.light_color = Color(1.0, 0.6, 0.4)
 	else:
 		var sunrise := tod == "sunrise"
 		sky_mat.sky_top_color = Color(0.22, 0.38, 0.72) if not sunrise else Color(0.25, 0.3, 0.62)
