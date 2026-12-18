@@ -56,6 +56,8 @@ Echte FPV-camera's hebben een fisheye-lens. In **Instellingen → Fisheye-lens**
    - beide sticks rondjes draaien (min/max)
    - per kanaal één stick naar één kant houden; de as en de richting worden automatisch herkend
 3. Controleer de kanaalbalken en klik **Opslaan**.
+4. **Geen wegdrijvende drone:** rond het midden van yaw, pitch en roll zit een dode zone van 5%. Elke keer dat je armt (gas dicht, sticks los) meet het spel bovendien waar je sticks in rust staan. Wijkt dat een klein beetje (minder dan 12%) af van het opgeslagen midden, dan wordt dat het nieuwe midden. Zo rolt je drone niet langzaam weg als een gimbal net naast het midden terugveert.
+5. **F3 tijdens het vliegen** toont een meetvenster: wat het spel van je sticks binnenkrijgt (T/Y/P/R), hoe snel de drone draait en je FPS. Handig als de drone toch vanzelf draait.
 
 ## Gameplay
 - **Tricks:** Front Flip, Back Flip, Power Loop (langzame back flip met gas), Roll, Barrel Roll (roll met snelheid), 360 Yaw, Corkscrew (flip + roll tegelijk), Juicy Flick (halve roll heen en terug), Split-S (halve roll + halve backflip, andere kant op), Matty Flip (halve backflip, stoppen op je kop, gasstoot omlaag), Trippy Spin (yaw spin ondersteboven; ongeveer driekwart slag op je kop is genoeg, en even half omrollen breekt hem niet af), Dive (recht naar beneden en optrekken), Rubik's Cube (drie kwartslagen op drie assen).

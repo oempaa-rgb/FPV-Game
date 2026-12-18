@@ -352,24 +352,32 @@ func _trick_test() -> void:
 ## Rolt hij vanzelf weg, dan zie je de rolhoek oplopen.
 func _drift_test() -> void:
 	var tree := get_tree()
-	for which in ["arena", "swarm"]:
+	for which in ["arena", "swarm", "station"]:
 		if which == "arena":
 			start_lesson("")
 		else:
-			start_level("swarm")
+			start_level(which)
 		var session := _current as FlightSession
 		var d := session.drone
 		Calibration.override_sticks = {"throttle": 0.0}
 		await tree.create_timer(1.0).timeout
 		Calibration.override_sticks = {"throttle": 0.75}
 		await tree.create_timer(0.6).timeout
-		Calibration.override_sticks = {"throttle": 0.5}
 		var line := ""
-		for k in 8:
+		for k in 12:
+			# eerst zweven, dan vooruit (neus omlaag), dan weer sticks los
+			Calibration.override_sticks = {"throttle": 0.5, "pitch": 0.25 if k >= 4 and k < 8 else 0.0}
 			await tree.create_timer(0.5).timeout
-			var e := d.global_basis.get_euler()
-			line += " r%+.0f/p%+.0f(w%.1f)" % [rad_to_deg(e.z), rad_to_deg(e.x), d.angular_velocity.length()]
+			var lw := d.global_basis.inverse() * d.angular_velocity
+			var up := d.global_basis.y
+			var ref := d.ref_up
+			var roll := rad_to_deg(asin(clampf(d.global_basis.x.dot(ref), -1.0, 1.0)))
+			line += " %+.0f°(%+.2f)" % [roll, lw.z]
 		print("drift %-6s armed=%s %s  sticks=%s" % [which, d.armed, line, d.sticks])
+		if which == "swarm":
+			session._toggle_diag()
+			await tree.create_timer(0.3).timeout
+			print("diag: ", session._diag.text.replace("\n", " | "))
 	Calibration.override_sticks = {}
 	tree.quit()
 

@@ -19,7 +19,9 @@ var device: int = -1
 var device_name: String = ""
 ## kanaal -> { "axis": int, "min": float, "max": float, "center": float, "invert": bool }
 var channels: Dictionary = {}
-var deadzone: float = 0.02
+## Dode zone rond het midden (yaw/pitch/roll). Was 2%: te klein, een stick die net naast het midden
+## terugveert liet de drone dan langzaam wegrollen.
+var deadzone: float = 0.05
 ## Joystick-knop (AUX-switch) voor resetten naar checkpoint. -1 = niet ingesteld.
 var reset_button: int = -1
 
@@ -85,6 +87,30 @@ func get_sticks(delta: float) -> Dictionary:
 		if absf(g.yaw) + absf(g.pitch) + absf(g.roll) > 0.05 or g.throttle > 0.02:
 			return g
 	return s
+
+
+## Automatisch middelpunt: bij het armen staan yaw/pitch/roll los in het midden. Wijkt de echte
+## middenstand een klein beetje af van wat bij het kalibreren is opgeslagen (gimbals veren nooit
+## precies terug), dan nemen we de huidige stand als nieuw midden. Bij een grote afwijking
+## (je houdt de stick bewust vast) doen we niets. Geeft het aantal aangepaste kanalen terug.
+func auto_center() -> int:
+	if not override_sticks.is_empty() or not transmitter_connected():
+		return 0
+	var changed := 0
+	for ch in ["yaw", "pitch", "roll"]:
+		if not channels.has(ch):
+			continue
+		var c: Dictionary = channels[ch]
+		var v: float = Input.get_joy_axis(device, int(c["axis"]))
+		var center: float = c["center"]
+		var span := maxf(float(c["max"]) - float(c["min"]), 0.001)
+		var off := absf(v - center) / span * 2.0  # in stick-eenheden (-1..1)
+		if off > 0.004 and off < 0.12:
+			c["center"] = v
+			changed += 1
+	if changed > 0:
+		save()
+	return changed
 
 
 ## Eén gekalibreerd kanaal uitlezen.
@@ -156,7 +182,7 @@ func _load() -> void:
 		return
 	device_name = cfg.get_value("device", "name", "")
 	device = cfg.get_value("device", "index", -1)
-	deadzone = cfg.get_value("device", "deadzone", 0.02)
+	deadzone = maxf(0.05, float(cfg.get_value("device", "deadzone", 0.05)))
 	reset_button = cfg.get_value("device", "reset_button", -1)
 	channels = {}
 	if cfg.has_section("channels"):

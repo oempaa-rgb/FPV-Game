@@ -99,6 +99,8 @@ func reset_to(t: Transform3D) -> void:
 func _set_armed(v: bool) -> void:
 	if armed != v:
 		armed = v
+		if v and input_enabled and stick_override.is_empty():
+			Calibration.auto_center()
 		armed_changed.emit(v)
 
 

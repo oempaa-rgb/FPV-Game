@@ -211,7 +211,35 @@ func _physics_process(delta: float) -> void:
 			_on_finished()
 
 
+## F3: meetvenster met de ruwe sticks, de draaisnelheid van de drone en de FPS.
+## Om te zien of een drone die "vanzelf" draait iets van de zender binnenkrijgt.
+var _diag: Label
+
+
+func _toggle_diag() -> void:
+	if _diag == null:
+		_diag = UI.label("", 16, UI.YELLOW, 4)
+		_diag.position = Vector2(30, 260)
+		_diag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hud.add_child(_diag)
+		_diag.visible = false
+	_diag.visible = not _diag.visible
+
+
+func _update_diag() -> void:
+	if _diag == null or not _diag.visible:
+		return
+	var st := drone.sticks
+	var w := drone.global_basis.inverse() * drone.angular_velocity
+	var src := Calibration.source_label() + "  (%d pads)" % Input.get_connected_joypads().size()
+	_diag.text = "STICKS  T %.2f  Y %+.2f  P %+.2f  R %+.2f\nSPIN  roll %+4.0f°/s  pitch %+4.0f°/s  yaw %+4.0f°/s\nFPS %d   physics %d/s   %s" % [
+		float(st.throttle), float(st.yaw), float(st.pitch), float(st.roll),
+		rad_to_deg(-w.z), rad_to_deg(-w.x), rad_to_deg(-w.y),
+		Engine.get_frames_per_second(), Engine.physics_ticks_per_second, src]
+
+
 func _process(_delta: float) -> void:
+	_update_diag()
 	hud.set_score(combo.score)
 	if level_def.has("time_limit"):
 		hud.set_time(maxf(0.0, float(level_def.time_limit) - run_time))
@@ -271,6 +299,9 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_F3:
+		_toggle_diag()
+		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		if _pause == null and not done:
