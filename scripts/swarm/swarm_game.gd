@@ -179,6 +179,8 @@ const FREEZE_MAX := 2.4
 # Eindbaas-trucs: waarschuwingen (cirkels/strepen die vollopen), zuurplassen, zuur op je drone
 var tells: Array = []
 var pools: Array = []
+## Zuurbellen die uit de plassen opstijgen en in de lucht ploffen.
+var acid_bubbles: Array = []
 var acid_t := 0.0
 var _acid_tick := 0.0
 var _players: Array[AudioStreamPlayer3D] = []
@@ -2247,7 +2249,7 @@ func add_pool(p: Vector3, r: float, life: float) -> void:
 	level.get_parent().add_child(mi)
 	mi.global_position = ground_point(p) + up_at(p) * 0.04 * s
 	mi.scale = Vector3(r, 1, r)
-	pools.append({p = ground_point(p), r = r, t = life, life = life, node = mi})
+	pools.append({p = ground_point(p), r = r, t = life, life = life, node = mi, bub = randf_range(0.6, 1.4)})
 	play_at("hit", p, 0.5, -4.0)
 
 
@@ -2265,6 +2267,12 @@ func _update_pools(dt: float) -> void:
 		if rng.randf() < dt * 6.0:
 			var bp: Vector3 = pl.p + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * float(pl.r) * 0.7
 			add_fx(bp, 0.05 * s, 0.35 * s, 0.4, Color(0.5, 1.0, 0.2, 0.7))
+		# Langzaam blaast de plas een bel op die omhoog drijft
+		pl.bub = float(pl.bub) - dt
+		if float(pl.bub) <= 0.0 and float(pl.t) > 1.5 and acid_bubbles.size() < 24:
+			pl.bub = rng.randf_range(1.6, 2.6)
+			var bp: Vector3 = pl.p + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * float(pl.r) * 0.5
+			_spawn_bubble(bp)
 		var flat := (dpos - (pl.p as Vector3))
 		flat -= up_at(dpos) * flat.dot(up_at(dpos))
 		if flat.length() < float(pl.r) and alt(dpos) < 2.5 * s:
@@ -2273,6 +2281,7 @@ func _update_pools(dt: float) -> void:
 			acid_t = 2.0
 		keep.append(pl)
 	pools = keep
+	_update_bubbles(dt)
 	# Zuur op je drone: kleine schade per seconde, ook als je net geraakt bent
 	if acid_t > 0.0 and not over:
 		acid_t -= dt
@@ -3381,3 +3390,65 @@ func _fx_mesh() -> Mesh:
 	m.radial_segments = 20
 	m.rings = 10
 	return m
+
+
+## Zuurbel: zwelt op aan de plas, drijft wiebelend omhoog en plooft op 4-12 m hoogte.
+## Raak je hem (of zit je in de plof), dan zit er zuur op je drone.
+func _spawn_bubble(p: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 12
+	sm.rings = 6
+	mi.mesh = sm
+	mi.material_override = _tell_mat(Color(0.45, 1.0, 0.2), 0.5)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level.get_parent().add_child(mi)
+	mi.global_position = p
+	mi.scale = Vector3.ONE * 0.05 * s
+	acid_bubbles.append({node = mi, p = p, grow = 0.0, h = rng.randf_range(4.0, 12.0) * s, y = 0.0,
+		r = rng.randf_range(0.45, 0.75) * s, ph = rng.randf() * TAU})
+
+
+func _update_bubbles(dt: float) -> void:
+	var keep: Array = []
+	for b: Dictionary in acid_bubbles:
+		var mi := b.node as MeshInstance3D
+		if not is_instance_valid(mi):
+			continue
+		var up := up_at(b.p)
+		var r := float(b.r)
+		var pop := false
+		if float(b.grow) < 1.0:
+			# Eerst langzaam opzwellen op de plas
+			b.grow = minf(1.0, float(b.grow) + dt / 1.2)
+		else:
+			b.y = float(b.y) + dt * 2.2 * s
+			if float(b.y) >= float(b.h):
+				pop = true
+		var wob := Vector3(sin(time * 2.0 + float(b.ph)), 0, cos(time * 1.7 + float(b.ph))) * 0.25 * s * minf(1.0, float(b.y) / (2.0 * s))
+		var pos: Vector3 = (b.p as Vector3) + up * (r * float(b.grow) + float(b.y)) + wob
+		var sq := 1.0 + 0.06 * sin(time * 9.0 + float(b.ph))
+		mi.global_position = pos
+		mi.scale = Vector3(sq, 2.0 - sq, sq) * r * maxf(0.05, float(b.grow))
+		if float(b.grow) >= 1.0 and dpos.distance_to(pos) < r + 0.35 * s:
+			pop = true
+		if pop:
+			_pop_bubble(pos, r)
+			mi.queue_free()
+			continue
+		keep.append(b)
+	acid_bubbles = keep
+
+
+func _pop_bubble(p: Vector3, r: float) -> void:
+	for k in 6:
+		var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
+		add_fx(p + d * r * 0.6, 0.08 * s, r * 1.4, 0.45, Color(0.5, 1.0, 0.2, 0.75))
+	play_at("hit", p, 1.6, -6.0)
+	if dpos.distance_to(p) < r * 2.6 and not over:
+		if acid_t <= 0.0:
+			hud.add_feed("Acid bubble! It burns")
+		acid_t = maxf(acid_t, 2.5)
+		hurt(4.0, "acid")

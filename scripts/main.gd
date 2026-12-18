@@ -1376,6 +1376,9 @@ func _swarm_test(dir: String) -> void:
 			g.loot._spawn_cat(g.dpos + Vector3(18, 0, -14) * g.s)
 		if a == "--swarmchest":
 			g.loot._next_chest = 2.0
+		# --swarmacid: een zuurplas vlak voor de drone (bellen die opstijgen en ploffen)
+		if a == "--swarmacid":
+			g.add_pool(g.dpos + Vector3(0, 0, -5) * g.s, 2.5 * g.s, 30.0)
 		if a.begins_with("--swarmweap="):
 			for w in a.trim_prefix("--swarmweap=").split(","):
 				g.weapons[w] = 5
