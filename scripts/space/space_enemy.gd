@@ -34,6 +34,7 @@ var _hard := 0  # volgende geschutspositie van de kruiser
 var _probe_t := 0.0
 var _avoid := Vector3.ZERO
 var _avoid_t := 0.0
+var title := ""  # eigen naam voor een missiebaas
 
 
 func setup_space(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mult: float) -> void:
@@ -70,6 +71,8 @@ func setup_space(k: String, scale_s: float, hp_mult: float, speed_mult: float, d
 
 
 func display_name() -> String:
+	if title != "":
+		return title
 	return SPACE_NAMES.get(kind, SPACE_DUTCH.get(kind, kind))
 
 

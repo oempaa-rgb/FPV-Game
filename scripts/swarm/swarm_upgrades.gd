@@ -46,9 +46,6 @@ const ABILITIES := {
 	"spin_storm": {name = "Spin Storm", trick = "Trippy Spin", clean = false, color = Color(0.6, 0.5, 1.0), cap = 3,
 		info = "Trippy Spin: chain lightning shoots in all directions for a few seconds.",
 		lv = ["", "longer and more bolts", "5 seconds, lightning everywhere"]},
-	"split_boost": {name = "Split-S Boost", trick = "Split-S", clean = true, color = Color(0.3, 1.0, 0.6), cap = 3,
-		info = "Clean Split-S: a speed boost. Ram straight through enemies while it lasts.",
-		lv = ["", "faster and longer", "huge boost, more ram damage"]},
 	"flip_shield": {name = "Flip Shield", trick = "Back Flip", clean = true, color = Color(0.35, 0.8, 1.0), cap = 3,
 		info = "Do ONE clean back flip and fly on straight: a shield that blocks all damage.",
 		lv = ["", "lasts longer", "lasts much longer, faster cooldown"]},
@@ -63,8 +60,6 @@ static func ability_stats(id: String, lv: int) -> Dictionary:
 		"spin_storm":
 			return {time = [3.0, 4.0, 5.0][lv - 1], every = [0.3, 0.22, 0.15][lv - 1], dmg = [8.0, 10.0, 13.0][lv - 1],
 				reach = [12.0, 14.0, 17.0][lv - 1], jumps = [2, 3, 4][lv - 1], cd = 10.0}
-		"split_boost":
-			return {time = [2.5, 3.2, 4.0][lv - 1], push = [9.0, 12.0, 15.0][lv - 1], dmg = [12.0, 18.0, 28.0][lv - 1], cd = 5.0}
 		"flip_shield":
 			return {time = [4.0, 6.0, 8.0][lv - 1], cd = [12.0, 11.0, 9.0][lv - 1]}
 	return {}

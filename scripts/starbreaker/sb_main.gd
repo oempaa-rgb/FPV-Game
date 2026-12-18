@@ -160,6 +160,7 @@ func _progress_text() -> String:
 func back_to_fpv() -> void:
 	if test_mode:
 		return
+	GameState.skip_mode_select = true
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
 

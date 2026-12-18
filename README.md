@@ -6,6 +6,9 @@ Een arcade FPV-dronegame in **Godot 4.6**. Je vliegt door lineaire levels vol ob
 1. Open Godot 4.6 of nieuwer, klik **Import** en kies `project.godot` in deze map.
 2. Druk op **F5** (Play).
 
+## Startscherm
+Bij het opstarten kies je je spel: links een grote knop **FPV Trick Run** (een neon racebaan bij nacht met zwevende gates en een drone die flipt), rechts **Starbreaker** (sterrenhemel met het Sterrenfort). Kiezen met de muis, ← → + Enter, of met je sticks: roll links/rechts om te kiezen en gas- of pitch-stick naar voren houden om te starten. Kom je uit Starbreaker terug, dan ga je meteen naar het FPV-menu.
+
 ## Besturing
 | | Zender (aanbevolen) | Gamepad (Mode 2) | Toetsenbord |
 |---|---|---|---|
@@ -102,10 +105,10 @@ Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-
 - **Wapens (max 5, elk tot lv 5):** Pulslaser · **Richtkop** (auto-aim: een tweede, wijdere cirkel die zelf richt) · **Bommen** (alleen op de grond) · **Magneetklem** (alleen in de ruimte: pakt om de paar seconden vanzelf 2 vijanden, liefst die je in beeld hebt, en knalt ze tegen elkaar, met een blauwe magneetstraal) · **Raketten** (zoeken zelf hun doel) · **Rotormessen** (draaien om je drone) · **Bliksemspoel** (springt van insect naar insect, met dikke gloeiende bliksemstralen, zijtakjes en vonken) · **Schokgolf** · **Overload** (elke 10 seconden een enorme ontlading rond je drone die alles in de buurt wegblaast; voor de momenten dat de zwerm je overspoelt). **Extra's (max 4):** vermogen, koeling, magneet, pantser, nanobots, optiek.
 - **Elke golf duurt 60 seconden en eindigt met een baas:** de Koningin-mier (springt en maakt schokgolven), de Moederwesp (vuurt angels en stormt op je af) en de Titan-spuiter. Versla hem voor de volgende golf (en 35 pantser terug). Daarna begint het rijtje opnieuw, maar sterker.
 - **Tricks lonen:** elke trick geeft 2,5 s sneller vuren en wat extra energie.
-- **Trick-abilities (max 2, elk tot lv 3)** kies je bij een level-up. Ze gaan af als je een bepaalde trick vliegt. Bij de flips en de Split-S moet het **strak**: precies één trick en dan recht doorvliegen (even niet draaien). Doe je er een tweede flip of roll achteraan, dan telt hij niet ("TOO MANY TRICKS"). Linksonder zie je of hij klaar is (READY), aan het opladen is, of dat je nu moet doorvliegen (FLY STRAIGHT!).
+- **Trick-abilities (max 2, elk tot lv 3)** kies je bij een level-up. Ze gaan af als je een bepaalde trick vliegt. Bij de flips moet het **strak**: precies één trick en dan recht doorvliegen (even niet draaien); een tweede flip of roll erachteraan telt niet. Er komt geen tekst in beeld: rechts in het midden staan ronde **cooldown-timers** (taartpunt + seconden, READY als hij klaar is, STRAIGHT! als je moet doorvliegen), en met een actief schild zie je een blauwe **schildbalk** boven je HP-balk. De **Flip Blast** knalt met een flits, schudt het beeld, schiet vurige stralen naar elke geraakte vijand en heeft twee nagolven.
   - **Flip Blast** (frontflip): een grote explosie om je heen.
   - **Spin Storm** (trippy spin): 3 tot 5 seconden kettingbliksem alle kanten op.
-  - **Split-S Boost** (Split-S): een snelheidsboost waarmee je dwars door vijanden ramt.
+  - **Throttle punch** (geen upgrade, altijd beschikbaar): vol gas, gas helemaal dicht en meteen weer vol (binnen ±0,4 s) geeft een korte speed boost waarmee je door vijanden ramt (cooldown 2,5 s).
   - **Flip Shield** (backflip): een schild dat 4 tot 8 seconden alle schade tegenhoudt.
 - Je **pantser** staat onderaan; botsen kost ook pantser. Rode pijltjes aan de rand laten zien waar insecten vlakbij zijn. Kies de moeilijkheid (Makkelijk / Normaal / Zwaar) op de kaart bij Vrij vliegen. Je record wordt bewaard.
 - **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map>` (opties `--swarmtime=60`, `--swarmdiff=0..2`, `--swarmboss`, `--swarmweap=smart,bombs`, `--swarmpick` voor screenshots van het upgrade-scherm, `--swarmkinds=jumper,weaver` voor alleen die beestjes, `--swarmchest` voor meteen een kist, `--swarmabil` om alle trick-abilities te testen). Close-ups van de beestjes, webben, kisten en rupsen: `godot --path . -- --swarmzoo=<map>`.
@@ -134,16 +137,18 @@ Een **losse game** in hetzelfde project, met een eigen titelscherm en eigen scè
 **Missies.** Na de eerste drie parcoursen gaan de missies open. Elke missie start vanaf het dek van het moederschip **Resolute**, net buiten het Sterrenfort, en begint met een **briefing** (gesproken, met een tactisch hologram) en speelt op het Sterrenfort, met alles uit de ruimte-survival (geschutskoepels, jagers, bommenwerpers, upgrades). De bazen zijn **stilstaande doelen op de romp** en **grote schepen in een baan rond het station**:
 1. **First Strike** (voor nieuwe piloten): een verrassingsaanval op de eerste van 3 **sensorsatellieten**. Daarna ga je meteen een level omhoog en kies je een upgrade; dan komen 2 golven jagers en een baas (gunship). Daarna heb je tijd voor de tweede satelliet, weer een upgrade, 2 zwaardere golven en de zwarte jager, en dan de derde satelliet. Tot slot verschijnt de **stargate** (een gepantserde ring met een draaiende binnenring, steunarmen met knipperlichten en een draaikolk vol lichtstrepen). Tot je erdoorheen vliegt blijven er golven jagers komen; zodra je erdoor gaat spring je in **hyperspace** en is de missie meteen klaar. Satellieten hebben een schild tot ze aan de beurt zijn.
 2. **Shield Breakers:** 4 schildgeneratoren; hun schild valt pas weg als je er heel dichtbij vliegt. Daarna komt de Schaduw-ace.
-3. **Supply Line:** 3 vrachtschepen in een baan; schiet hun motoren kapot voordat ze aanmeren. De dock-timer staat stil zolang er vijanden om je heen vechten (*HELD: DOGFIGHT*), dus je hebt geen haast zolang het gevecht loopt.
-4. **The Big Gun:** de krater is een superlaser. Eerst 4 condensatorpilaren op de rand (elke pilaar geeft je 20 s extra), dan de kern. Te laat? Dan vuurt het kanon.
+3. **Supply Line:** 3 vrachtschepen in een baan; schiet hun motoren kapot voordat ze aanmeren. Daarna komt de **Escort Carrier** (eindbaas). De dock-timer staat stil zolang er vijanden om je heen vechten (*HELD: DOGFIGHT*), dus je hebt geen haast zolang het gevecht loopt.
+4. **The Big Gun:** de krater is een superlaser. Eerst 4 condensatorpilaren op de rand (elke pilaar geeft je 20 s extra), dan de kern. Te laat? Dan vuurt het kanon. Is de kern kapot, dan komt de **Crater Warden** (eindbaas) uit de krater.
 5. **Iron Admiral:** het vlaggenschip *Iron Verdict*: eerst de 4 geschutsbatterijen en 2 motoren, dan ligt de brug open. Het schip lanceert zelf jagers.
-6. **Starbreaker:** 3 koelventielen in de geul, dan de reactor in de krater, en dan **klimmen naar 70 m** voordat het station ontploft.
+6. **Starbreaker:** 3 koelventielen in de geul, dan **Vorn's Last Ace** (eindbaas), dan de reactor in de krater, en dan **klimmen naar 70 m** voordat het station ontploft.
 
 **Badges.** Na een missie krijg je naast de uitslag 8 medailles in brons, zilver of goud, elk met een tekeningetje: Ace Pilot (kills), Treasure Hunter (kisten), Scavenger (munten), Showboat (tricks), Iron Hull (weinig schade), Sharpshooter (critical hits), Giant Slayer (bazen) en Overclocked (drone-level).
 
+**Eindbazen en koepels.** Elke missie heeft een eigen eindbaas (Gunship en Black Fighter, Shadow Ace, Escort Carrier, Crater Warden, de Iron Verdict, Vorn's Last Ace). Tijdens een eindbaas loopt er geen tijdsdruk. In elke missie duiken er ook **geschutskoepels** op uit de romp (meer in latere missies).
+
 **Golven.** In de missies komen de vijanden in golven: eerst ±12 s rust, dan een eskader dat langzaam groter wordt (sneller als je alles opgeruimd hebt). Vijanden schieten minder snel dan in de survival en worden per missie minder snel taai.
 
-Doelen hebben markeringen met hun afstand en levensbalk, en pijlen aan de rand als ze buiten beeld zijn.
+Doelen hebben markeringen met hun afstand en levensbalk, en pijlen aan de rand als ze buiten beeld zijn. Vijanden krijgen **rode hoekjes** als je ze ziet (met de afstand als ze dichtbij zijn) en een **rode pijl** aan de rand van je beeld als ze buiten beeld in de buurt zijn; eindbazen zijn roze.
 
 **Rustiger station.** Het Sterrenfort heeft de helft minder losse 3D-objecten op de romp; in plaats daarvan staan er meer platte details op de romp zelf: waarschuwingsstrepen, ventilatieroosters, pijlen, lichtpuntjes en knipperende looplichten.
 

@@ -58,7 +58,19 @@ func _ready() -> void:
 		if a.begins_with("--shot="):
 			_screenshot_test.call_deferred(a.trim_prefix("--shot="))
 			return
-	show_menu()
+	if GameState.skip_mode_select or not args.is_empty():
+		GameState.skip_mode_select = false
+		show_menu()
+	else:
+		show_mode_select()
+
+
+## Startscherm: FPV Trick Run (links) of Starbreaker (rechts).
+func show_mode_select() -> void:
+	var ms := ModeSelect.new()
+	ms.trick_run.connect(show_menu)
+	ms.starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
+	_swap(ms)
 
 
 func _swap(node: Node) -> void:
@@ -531,6 +543,9 @@ func _ui_screenshot_test(dir: String) -> void:
 	var save := func(name: String) -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, name])
+	show_mode_select()
+	await tree.create_timer(1.5).timeout
+	await save.call("mode_select")
 	show_menu()
 	await tree.create_timer(1.5).timeout
 	await save.call("menu")

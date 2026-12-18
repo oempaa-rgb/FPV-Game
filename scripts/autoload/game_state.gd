@@ -4,6 +4,8 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 
 var credits: int = 0
+# Terug uit Starbreaker naar FPV Trick Run: meteen het FPV-menu, niet het keuzescherm
+var skip_mode_select := false
 var unlocked_tier: int = 1
 var owned: Array[String] = []
 var build_ids: Dictionary = {}  # slot -> part id

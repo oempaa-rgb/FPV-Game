@@ -64,9 +64,21 @@ var abilities := {}
 var ab_cd := {}           # id -> resterende cooldown
 var _ab_pending := {}     # {id, t, calm}: trick gedaan, wacht tot je strak doorvliegt
 var shield_t := 0.0
+var shield_max := 1.0
+var blast_flash := 0.0   # oranje flits over het beeld bij een Flip Blast
+var shake := 0.0
+var _blast_rings: Array = []  # {d: vertraging, r, life, col}
 var storm_t := 0.0
 var _storm_tick := 0.0
 var boost_t := 0.0
+# Throttle punch: vol gas, gas helemaal dicht en meteen weer vol = korte speed boost (altijd beschikbaar)
+const PUNCH_CD := 2.5
+const PUNCH_TIME := 0.8
+const PUNCH_DMG := 12.0
+var punch_cd := 0.0
+var _punch_state := 0   # 0 = wacht op vol gas, 1 = vol gas, 2 = gas dicht (wacht op vol)
+var _punch_t := 0.0
+var punches := 0
 var _boost_dir := Vector3.ZERO
 var _shield_mesh: MeshInstance3D
 var cds := {}
@@ -215,6 +227,7 @@ func _process(delta: float) -> void:
 		map.update(dpos)
 	_update_fx(delta)
 	_update_debris(delta)
+	_update_shake(delta)
 	_update_nums(delta)
 	if over:
 		_render()
@@ -1119,7 +1132,7 @@ func _ability_trick(n: String) -> void:
 		"Reverse Split-S", "Matty Flip", "Juicy Flick", "Trippy Spin", "360 Yaw"]
 	if not _ab_pending.is_empty() and n in SPINS:
 		var pa: Dictionary = SwarmUpgrades.ABILITIES[_ab_pending.id]
-		hud.show_message("TOO MANY TRICKS: no %s" % pa.name, Color(1.0, 0.5, 0.4), 1.2)
+		hud.add_feed("Too many tricks: no %s" % pa.name)
 		_ab_pending = {}
 		return
 	for id: String in abilities:
@@ -1151,7 +1164,7 @@ func _update_abilities(dt: float) -> void:
 			_ab_pending = {}
 			_fire_ability(id)
 		elif float(_ab_pending.t) > 1.3:
-			hud.show_message("NOT CLEAN: fly straight after the trick", Color(1.0, 0.5, 0.4), 1.2)
+			hud.add_feed("Not clean: fly straight after the trick")
 			_ab_pending = {}
 	# Schild
 	if shield_t > 0.0:
@@ -1188,26 +1201,67 @@ func _update_abilities(dt: float) -> void:
 		if _storm_tick <= 0.0:
 			_storm_tick = float(st.every)
 			_storm_bolt(st)
-	# Snelheidsboost: duwt je vooruit en je ramt vijanden kapot
+	_update_punch(dt)
+	# Snelheidsboost (throttle punch): duwt je vooruit en je ramt vijanden kapot
 	if boost_t > 0.0:
 		boost_t -= dt
-		var st := SwarmUpgrades.ability_stats("split_boost", int(abilities.get("split_boost", 1)))
 		var fwd := drone.linear_velocity
 		if fwd.length() < 1.0 * s:
 			fwd = _boost_dir
 		fwd = fwd.normalized()
-		var want := float(st.push) * s
+		var want := maxf(14.0 * s, _boost_speed)
 		var along := drone.linear_velocity.dot(fwd)
 		if along < want:
 			drone.linear_velocity += fwd * minf(want - along, want * 4.0 * dt)
 		for e: SwarmEnemy in query(dpos, 1.6 * s):
 			if e.hp > 0.0 and not e.objective and e.position.distance_to(dpos) < e.radius + 0.8 * s and e.blade_cd <= 0.0:
 				e.blade_cd = 0.3
-				damage(e, float(st.dmg) * _mult_dmg(), dpos)
+				damage(e, PUNCH_DMG * _mult_dmg(), dpos)
 		for k in 3:
 			debris.append({p = dpos - fwd * 0.3 * s, v = -fwd * rng.randf_range(3.0, 6.0) * s + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * s,
 				t = 0.35, life = 0.35, col = Color(0.4, 1.0, 0.6) if k % 2 == 0 else Color(1, 1, 1), sz = 0.1 * s, g = 0.0})
 		inv = maxf(inv, 0.1)
+
+
+## Throttle punch herkennen: vol gas (>90%), dan helemaal dicht (<12%) en binnen 0,45 s weer vol.
+func _update_punch(dt: float) -> void:
+	punch_cd = maxf(0.0, punch_cd - dt)
+	var thr := float(drone.sticks.get("throttle", 0.0))
+	match _punch_state:
+		0:
+			if thr > 0.9:
+				_punch_state = 1
+		1:
+			if thr < 0.12:
+				_punch_state = 2
+				_punch_t = 0.0
+			elif thr < 0.9 and thr > 0.5:
+				pass
+			elif thr <= 0.5:
+				_punch_state = 0
+		2:
+			_punch_t += dt
+			if thr > 0.9:
+				_punch_state = 1
+				if punch_cd <= 0.0 and _punch_t < 0.45:
+					_throttle_punch()
+			elif _punch_t > 0.45:
+				_punch_state = 0
+
+
+var _boost_speed := 0.0
+
+
+func _throttle_punch() -> void:
+	punch_cd = PUNCH_CD
+	punches += 1
+	boost_t = PUNCH_TIME
+	_boost_dir = cam_fwd
+	# 40% sneller dan je nu vliegt (minstens een flinke duw)
+	_boost_speed = drone.linear_velocity.length() * 1.4 + 4.0 * s
+	add_fx(dpos, 0.2 * s, 1.4 * s, 0.25, Color(0.4, 1.0, 0.6, 0.8))
+	ui.boost_flash()
+	Sound.play("launch", 1.6, -5.0)
 
 
 func _fire_ability(id: String) -> void:
@@ -1222,34 +1276,70 @@ func _fire_ability(id: String) -> void:
 			add_fx(dpos, 0.3 * s, r, 0.5, Color(1.0, 0.5, 0.15, 0.85))
 			add_fx(dpos, 0.2 * s, r * 0.75, 0.35, Color(1.0, 0.85, 0.4, 0.9))
 			add_fx(dpos, 0.5 * s, r * 1.2, 0.7, Color(1.0, 0.3, 0.1, 0.3))
+			# Nagolven: nog twee schokgolven die na elkaar uitdijen
+			_blast_rings.append({d = 0.12, r = r * 1.35, life = 0.6, col = Color(1.0, 0.75, 0.35, 0.55)})
+			_blast_rings.append({d = 0.26, r = r * 1.6, life = 0.7, col = Color(1.0, 0.95, 0.8, 0.3)})
+			blast_flash = 1.0
+			add_shake(0.9)
+			var hit_n := 0
 			for e: SwarmEnemy in enemies.duplicate():
 				if not is_instance_valid(e) or e.hp <= 0.0:
 					continue
 				var to := e.position - dpos
 				var d := to.length()
 				if d < r + e.radius:
+					# Vurige straal van jou naar elke getroffen vijand
+					if hit_n < 14:
+						hit_n += 1
+						bolts.append({pts = PackedVector3Array([dpos, e.position + up_at(e.position) * e.radius * 0.4]), t = 0.28, t0 = 0.28, w = 0.09, jit = 0.25, col = Color(1.0, 0.6, 0.2)})
 					damage(e, float(st.dmg) * _mult_dmg() * (1.0 - 0.4 * clampf(d / r, 0.0, 1.0)), dpos)
 					if is_instance_valid(e) and e.hp > 0.0 and not e.boss:
 						e.vel += to.normalized() * 12.0 * s
 			webs.blast(dpos, r, float(st.dmg) * 2.0)
 			loot.blast(dpos, r * 0.5)
-			for k in 40:
+			for k in 90:
 				var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
-				debris.append({p = dpos, v = dir * r * rng.randf_range(1.5, 2.6), t = 0.6, life = 0.6,
-					col = [Color(1.0, 0.85, 0.3), Color(1.0, 0.45, 0.1), Color(0.3, 0.25, 0.2)][k % 3], sz = 0.16 * s, g = 0.0})
+				var life := rng.randf_range(0.5, 1.1)
+				debris.append({p = dpos, v = dir * r * rng.randf_range(1.2, 3.2), t = life, life = life,
+					col = [Color(1.0, 0.95, 0.6), Color(1.0, 0.85, 0.3), Color(1.0, 0.45, 0.1), Color(0.3, 0.25, 0.2)][k % 4], sz = rng.randf_range(0.1, 0.24) * s, g = 0.0})
 			Sound.play("boom_big", 1.0, -2.0)
+			Sound.play("boom", 0.6, -4.0)
 		"spin_storm":
 			storm_t = float(st.time)
 			_storm_tick = 0.0
 			Sound.play("zap", 0.6, -2.0)
-		"split_boost":
-			boost_t = float(st.time)
-			_boost_dir = cam_fwd
-			Sound.play("launch", 1.4, -3.0)
 		"flip_shield":
 			shield_t = float(st.time)
+			shield_max = shield_t
 			add_fx(dpos, 0.2 * s, 1.6 * s, 0.3, Color(0.4, 0.8, 1.0, 0.9))
 			Sound.play("levelup", 1.5, -4.0)
+
+
+## Camera schudden (SBMission heeft een eigen schudder; die neemt het daar over).
+func add_shake(v: float) -> void:
+	shake = maxf(shake, v)
+
+
+func _update_shake(dt: float) -> void:
+	blast_flash = maxf(0.0, blast_flash - dt * 2.2)
+	# Vertraagde schokgolven van de Flip Blast
+	var keep: Array = []
+	for b: Dictionary in _blast_rings:
+		b.d = float(b.d) - dt
+		if float(b.d) <= 0.0:
+			add_fx(dpos, 0.3 * s, float(b.r), float(b.life), b.col)
+		else:
+			keep.append(b)
+	_blast_rings = keep
+	if shake <= 0.0:
+		return
+	shake = maxf(0.0, shake - dt * 1.6)
+	var cam := drone.camera
+	cam.h_offset = rng.randf_range(-1, 1) * 0.03 * s * shake
+	cam.v_offset = rng.randf_range(-1, 1) * 0.03 * s * shake
+	if shake <= 0.0:
+		cam.h_offset = 0.0
+		cam.v_offset = 0.0
 
 
 ## Eén kettingbliksem van de bliksemstorm: naar een vijand in een willekeurige richting,

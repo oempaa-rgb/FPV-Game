@@ -124,6 +124,17 @@ func draw_overlay(c: Control) -> void:
 			c.draw_rect(Rect2(sz.x - w, 0, w, sz.y), col)
 	if g.trick_boost > 0.0:
 		c.draw_rect(Rect2(Vector2(4, 4), sz - Vector2(8, 8)), Color(1.0, 0.8, 0.2, 0.35 + _boost), false, 3.0)
+	# Flip Blast: korte oranje-witte flits die vanaf de randen wegtrekt
+	if g.blast_flash > 0.0:
+		var f := g.blast_flash
+		c.draw_rect(Rect2(Vector2.ZERO, sz), Color(1.0, 0.85, 0.55, f * f * 0.35))
+		for k in 8:
+			var w := 20.0 + k * 22.0
+			var col := Color(1.0, 0.5, 0.15, f * 0.35 * (1.0 - k / 8.0))
+			c.draw_rect(Rect2(0, 0, sz.x, w), col)
+			c.draw_rect(Rect2(0, sz.y - w, sz.x, w), col)
+			c.draw_rect(Rect2(0, 0, w, sz.y), col)
+			c.draw_rect(Rect2(sz.x - w, 0, w, sz.y), col)
 	# XP-balk bovenaan
 	var xr := Rect2(70, 14, sz.x - 140, 10)
 	c.draw_rect(xr, Color(0, 0, 0, 0.55))
@@ -136,6 +147,19 @@ func draw_overlay(c: Control) -> void:
 	var hc := Color(0.3, 1.0, 0.4).lerp(Color(1.0, 0.2, 0.15), 1.0 - hk)
 	c.draw_rect(Rect2(hr.position, Vector2(hr.size.x * hk, hr.size.y)), hc)
 	c.draw_rect(hr, Color(1, 1, 1, 0.5), false, 1.5)
+	# Schildbalk (Flip Shield) net boven de HP-balk
+	if g.shield_t > 0.0:
+		var sr := Rect2(hr.position + Vector2(0, -16), Vector2(hr.size.x, 9))
+		var sk := clampf(g.shield_t / maxf(g.shield_max, 0.1), 0.0, 1.0)
+		var scol := Color(0.4, 0.85, 1.0)
+		if g.shield_t < 1.5 and fmod(g.time, 0.3) < 0.15:
+			scol = Color.WHITE
+		c.draw_rect(sr, Color(0, 0, 0, 0.55))
+		c.draw_rect(Rect2(sr.position, Vector2(sr.size.x * sk, sr.size.y)), scol)
+		c.draw_rect(sr, Color(0.6, 0.9, 1.0, 0.7), false, 1.5)
+		c.draw_string_outline(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+		c.draw_string(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, scol)
+	_draw_abilities(c, font, sz)
 	# Baas-balk
 	if g.boss != null:
 		var br := Rect2(mid.x - 300, 80, 600, 12)
@@ -198,13 +222,18 @@ func draw_overlay(c: Control) -> void:
 				var sp := _to_screen(cam, e.position + g.up_at(e.position) * e.radius * 0.4)
 				var h := 14.0
 				c.draw_rect(Rect2(sp - Vector2(h, h), Vector2(h, h) * 2.0), Color(1.0, 0.85, 0.2), false, 2.0)
+	# Ruimte: rode hoekjes om vijanden die je ziet, zodat je ze tegen het station terugvindt
+	var warn_r := 11.0 * g.s
+	if space:
+		warn_r = 70.0 * g.s
+		_draw_enemy_corners(c, cam, sz)
 	# Waarschuwingen: vijanden dichtbij die je niet ziet
 	var near: Array = []
 	for e in g.enemies:
 		var d := e.position.distance_to(g.dpos)
 		if e.objective:
 			continue
-		if d < 11.0 * g.s or e.boss:
+		if d < warn_r or e.boss:
 			near.append([d, e])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
 	var shown := 0
@@ -226,7 +255,7 @@ func draw_overlay(c: Control) -> void:
 		var kx := (mid.x - 40.0) / maxf(absf(dir2.x), 0.0001)
 		var ky := (mid.y - 40.0) / maxf(absf(dir2.y), 0.0001)
 		var edge := mid + dir2 * minf(kx, ky)
-		var close := 1.0 - clampf(float(pair[0]) / (11.0 * g.s), 0.0, 1.0)
+		var close := 1.0 - clampf(float(pair[0]) / warn_r, 0.0, 1.0)
 		var col := Color(1.0, 0.25, 0.2, 0.45 + 0.55 * close) if not e.boss else Color(1.0, 0.1, 0.6, 0.95)
 		var ang := dir2.angle()
 		var tri := PackedVector2Array([edge + Vector2(16, 0).rotated(ang), edge + Vector2(-8, 10).rotated(ang), edge + Vector2(-8, -10).rotated(ang)])
@@ -234,6 +263,48 @@ func draw_overlay(c: Control) -> void:
 		if e.boss:
 			c.draw_string(font, edge + Vector2(-20, 26), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 		shown += 1
+
+
+## Rode hoekjes om vijanden in beeld (ruimte). Dichtbij: groter en feller, met de afstand erbij.
+func _draw_enemy_corners(c: Control, cam: Camera3D, sz: Vector2) -> void:
+	var g := game
+	var half_v := deg_to_rad(cam.fov) * 0.5
+	var font := ThemeDB.fallback_font
+	var list: Array = []
+	for e in g.enemies:
+		if e.objective or e.hp <= 0.0:
+			continue
+		var d := e.position.distance_to(cam.global_position)
+		if d > 160.0 * g.s:
+			continue
+		list.append([d, e])
+	list.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	var n := 0
+	for pair: Array in list:
+		if n >= 24:
+			break
+		var e: SwarmEnemy = pair[1]
+		var d := float(pair[0])
+		var p := e.position + g.up_at(e.position) * e.radius * 0.3
+		if cam.is_position_behind(p):
+			continue
+		var sp := _to_screen(cam, p)
+		if sp.x < 0 or sp.y < 0 or sp.x > sz.x or sp.y > sz.y:
+			continue
+		n += 1
+		var r := clampf(e.radius / maxf(d, 0.1) / tan(half_v) * sz.y * 0.5, 7.0, 70.0) + 5.0
+		var near := 1.0 - clampf(d / (160.0 * g.s), 0.0, 1.0)
+		var col := Color(1.0, 0.18, 0.12, 0.45 + 0.5 * near) if not e.boss else Color(1.0, 0.1, 0.6, 0.95)
+		var l := maxf(4.0, r * 0.45)
+		for sx: float in [-1.0, 1.0]:
+			for sy: float in [-1.0, 1.0]:
+				var corner := sp + Vector2(sx * r, sy * r)
+				c.draw_line(corner, corner - Vector2(sx * l, 0), col, 2.0)
+				c.draw_line(corner, corner - Vector2(0, sy * l), col, 2.0)
+		if d < 60.0 * g.s:
+			var txt := "%dm" % int(d / g.s)
+			c.draw_string_outline(font, sp + Vector2(r + 4, -r + 10), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
+			c.draw_string(font, sp + Vector2(r + 4, -r + 10), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 
 
 ## Zwevende schadegetallen. Ze springen eruit (pop), zweven omhoog en vervagen.
@@ -322,14 +393,6 @@ func _draw_loadout(c: Control, font: Font, sz: Vector2) -> void:
 		rows.append([id, SwarmUpgrades.WEAPONS[id].name, int(g.weapons[id]), int(SwarmUpgrades.WEAPONS[id].cap), SwarmUpgrades.WEAPONS[id].color])
 	for id: String in g.passives:
 		rows.append([id, SwarmUpgrades.PASSIVES[id].name, int(g.passives[id]), int(SwarmUpgrades.PASSIVES[id].cap), Color(0.6, 0.85, 1.0)])
-	for id: String in g.abilities:
-		var a: Dictionary = SwarmUpgrades.ABILITIES[id]
-		var cd := float(g.ab_cd.get(id, 0.0))
-		var state := "READY" if cd <= 0.0 else "%ds" % int(ceil(cd))
-		if g._ab_pending.get("id", "") == id:
-			state = "FLY STRAIGHT!"
-		rows.append([id, "%s · %s · %s" % [a.name, a.trick, state], int(g.abilities[id]), int(a.cap),
-			a.color if cd <= 0.0 else Color(a.color, 0.45)])
 	var y := sz.y - 120.0 - rows.size() * 24.0
 	for r: Array in rows:
 		var col: Color = r[4]
@@ -343,6 +406,61 @@ func _draw_loadout(c: Control, font: Font, sz: Vector2) -> void:
 			var filled := k < int(r[2])
 			c.draw_rect(Rect2(nx + k * 9.0, y - 3, 6, 6), col if filled else Color(1, 1, 1, 0.18))
 		y += 24.0
+
+
+## Trick-abilities aan de rechterkant van het beeld: rond pictogram met een cooldown-taartpunt,
+## de trick eronder en de seconden. Klaar = volle kleur en een zachte gloed.
+func _draw_abilities(c: Control, font: Font, sz: Vector2) -> void:
+	var g := game
+	# [pictogram, kleur, cooldown 0..1, klaar, trick, status]
+	var items: Array = []
+	for id: String in g.abilities:
+		var a: Dictionary = SwarmUpgrades.ABILITIES[id]
+		var st := SwarmUpgrades.ability_stats(id, int(g.abilities[id]))
+		var cd := float(g.ab_cd.get(id, 0.0))
+		var state := "READY" if cd <= 0.0 else "%.0f" % ceil(cd)
+		if g._ab_pending.get("id", "") == id:
+			state = "STRAIGHT!"
+		items.append([id, a.color, clampf(cd / maxf(float(st.cd), 0.1), 0.0, 1.0), cd <= 0.0, String(a.trick).to_upper(), state])
+	# Throttle punch: altijd beschikbaar
+	items.append(["punch", Color(0.4, 1.0, 0.6), clampf(g.punch_cd / g.PUNCH_CD, 0.0, 1.0), g.punch_cd <= 0.0,
+		"THROTTLE PUNCH", "READY" if g.punch_cd <= 0.0 else "%.0f" % ceil(g.punch_cd)])
+	var y := sz.y * 0.5 - (items.size() - 1) * 46.0
+	for it: Array in items:
+		var col: Color = it[1]
+		var k: float = it[2]
+		var ready: bool = it[3]
+		var ctr := Vector2(sz.x - 52, y)
+		var R := 26.0 if String(it[0]) != "punch" else 20.0
+		if ready:
+			c.draw_circle(ctr, R + 6.0 + sin(g.time * 4.0) * 2.0, Color(col, 0.18))
+		c.draw_circle(ctr, R, Color(0, 0, 0, 0.6))
+		# Cooldown: taartpunt die met de klok mee verdwijnt
+		if not ready and k > 0.01:
+			var pts := PackedVector2Array([ctr])
+			var n := 32
+			for i in n + 1:
+				var an := -PI * 0.5 + TAU * k * float(i) / n
+				pts.append(ctr + Vector2(cos(an), sin(an)) * R)
+			c.draw_colored_polygon(pts, Color(col, 0.18))
+		c.draw_arc(ctr, R, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - k), 40, col if ready else Color(col, 0.8), 3.0)
+		var icol := col if ready else Color(col, 0.45)
+		if String(it[0]) == "punch":
+			# Twee pijlpunten vooruit
+			for dx: float in [-6.0, 3.0]:
+				c.draw_polyline(PackedVector2Array([ctr + Vector2(dx - 4, -8), ctr + Vector2(dx + 4, 0), ctr + Vector2(dx - 4, 8)]), icol, 3.0)
+		else:
+			SwarmIcons.draw(c, String(it[0]), ctr, 15.0, icol)
+		var lab: String = it[4]
+		var tw := font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		c.draw_string_outline(font, ctr + Vector2(-tw * 0.5, R + 14), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
+		c.draw_string(font, ctr + Vector2(-tw * 0.5, R + 14), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UI.TEXT)
+		var state: String = it[5]
+		var sw := font.get_string_size(state, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var at := ctr + Vector2(-R - 12 - sw, 5)
+		c.draw_string_outline(font, at, state, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 3, Color(0, 0, 0, 0.8))
+		c.draw_string(font, at, state, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col if ready else UI.TEXT)
+		y += 92.0
 
 
 func _marker(c: Control, cam: Camera3D, p: Vector3, icon: String, col: Color, show_dist: bool, font: Font, sz: Vector2) -> void:

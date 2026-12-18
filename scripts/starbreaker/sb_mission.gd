@@ -46,6 +46,7 @@ var _wave_no := 0
 ## Golvenregisseur: eerst rust, dan om de zoveel tijd (of zodra alles weg is) een nieuwe golf
 var _dir_t := 12.0
 var _dir_wave := 0
+var _turret_up := 0.0
 
 
 func setup(sess: FlightSession) -> void:
@@ -166,6 +167,12 @@ func _spawn(dt: float) -> void:
 		return
 	# Missie 1 heeft vaste golven, maar bij de stargate blijven ze komen tot jij springt
 	var gate_phase := String(phase.get("type", "")) == "gate"
+	# Geschutskoepels op de romp, in elke missie (na de rustige start)
+	_turret_up -= dt
+	if _turret_up <= 0.0 and _dir_t < 6.0:
+		_turret_up = 16.0
+		if _count("turret") < 2 + int(mission.level) / 2:
+			spawn_space("turret", _space_point("turret"))
 	if not bool(mission.get("spawn", true)) and not gate_phase:
 		return
 	var hostile := 0
@@ -190,8 +197,6 @@ func _spawn(dt: float) -> void:
 		nb = 1 + (1 if lvl >= 5 and _dir_wave > 3 else 0)
 	for i in mini(nb, maxi(0, room - nf)):
 		spawn_space("bomber", _space_point("bomber"))
-	if lvl >= 3 and _count("turret") < 2 + lvl / 2:
-		spawn_space("turret", _space_point("turret"))
 	hud.add_feed("Enemy wave %d incoming!" % _dir_wave)
 
 
@@ -253,6 +258,10 @@ func _boss_dead(e: SwarmEnemy) -> void:
 	hud.show_message("%s DESTROYED!" % e.display_name(), Color(0.5, 1.0, 0.5), 3.0)
 
 
+func add_shake(v: float) -> void:
+	_shake = maxf(_shake, v)
+
+
 func run_ended() -> bool:
 	return over or ending
 
@@ -286,6 +295,8 @@ func _next_phase() -> void:
 	phase = phases[phase_i]
 	if phase.has("lines"):
 		voice.say(phase.lines)
+	if String(phase.type) == "boss":
+		fail_t = -1.0  # tijdens een eindbaas geen tijdsdruk
 	if phase.has("fail_timer"):
 		fail_t = float(phase.fail_timer)
 		fail_total = fail_t
@@ -297,6 +308,8 @@ func _next_phase() -> void:
 			var k := String(phase.kind)
 			var p := spawn_rel(0.0, 50.0 * s, alt(dpos) + 10.0 * s)
 			boss = spawn_space(k, p)
+			if phase.has("name"):
+				(boss as SpaceEnemy).title = String(phase.name)
 			boss.hp *= float(phase.get("hp", 1.3))
 			boss.max_hp = boss.hp
 			objectives = [boss]
