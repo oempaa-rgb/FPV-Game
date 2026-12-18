@@ -50,6 +50,10 @@ var vacuum_t := 0.0
 const VACUUM_TIME := 2.0
 var rerolls := 2         # nieuwe keuzes trekken, twee keer per run
 var kills := 0
+## Kills per wapen/ability: dmg_src is de bron van de schade die nu wordt uitgedeeld.
+var dmg_src := ""
+var kills_by := {}
+var _kills_save_t := 0.0
 var trick_boost := 0.0
 ## Zwevende schadegetallen: {p, up, val, crit, t, life, eid, side}
 var dmg_nums: Array = []
@@ -267,6 +271,7 @@ func _process(delta: float) -> void:
 	hurt_flash = maxf(0.0, hurt_flash - dt)
 	trick_boost = maxf(0.0, trick_boost - dt)
 	_update_abilities(dt)
+	dmg_src = ""
 	_pickup_snd -= dt
 	_shoot_snd -= dt
 	var nano: int = passives.get("nano", 0)
@@ -281,6 +286,11 @@ func _process(delta: float) -> void:
 	_separate(dt)
 	_weapons(dt)
 	_update_proj(dt)
+	dmg_src = ""
+	_kills_save_t += dt
+	if _kills_save_t >= 10.0:
+		_kills_save_t = 0.0
+		save_kill_log(false)
 	_update_eproj(dt)
 	_update_tells(dt)
 	_update_pools(dt)
@@ -509,6 +519,8 @@ func _weapons(dt: float) -> void:
 	for id: String in weapons:
 		var lv: int = weapons[id]
 		var st := SwarmUpgrades.stats(id, lv)
+		dmg_src = id
+		var n_proj := proj.size()
 		match id:
 			"blaster":
 				# Richtvierkant: elk frame bijwerken (de HUD tekent het slot erop)
@@ -606,6 +618,11 @@ func _weapons(dt: float) -> void:
 					_play2d("launch", 1.8, -10.0)
 			"wingman":
 				_wingmen(dt, st)
+		# Nieuwe schoten onthouden van welk wapen ze komen
+		for i in range(n_proj, proj.size()):
+			if not (proj[i] as Dictionary).has("src"):
+				proj[i].src = id
+	dmg_src = ""
 	if not weapons.has("wingman"):
 		for w in wingmen:
 			w.visible = false
@@ -957,6 +974,7 @@ func _magnet_pick(busy: Array, from: Vector3, reach: float, partner: SwarmEnemy)
 
 
 func _update_magnet(dt: float) -> void:
+	dmg_src = "tractor"
 	var keep: Array = []
 	for m: Dictionary in magnet_pairs:
 		var a: Variant = m.a
@@ -1101,6 +1119,7 @@ func _update_proj(dt: float) -> void:
 	for p: Dictionary in proj:
 		p.life -= dt
 		var kind: String = p.kind
+		dmg_src = String(p.get("src", ""))
 		if kind == "mine":
 			if _update_mine(p, dt):
 				keep.append(p)
@@ -1349,6 +1368,8 @@ func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 func _kill(e: SwarmEnemy) -> void:
 	enemies.erase(e)
 	kills += 1
+	var src := dmg_src if dmg_src != "" else "other"
+	kills_by[src] = int(kills_by.get(src, 0)) + 1
 	if e == boss:
 		bosses_killed += 1
 	combo.add_bonus(e.points)
@@ -1808,6 +1829,7 @@ func _update_abilities(dt: float) -> void:
 		for e: SwarmEnemy in query(dpos, 1.6 * s):
 			if e.hp > 0.0 and not e.objective and e.position.distance_to(dpos) < e.radius + 0.8 * s and e.blade_cd <= 0.0:
 				e.blade_cd = 0.3
+				dmg_src = "punch"
 				damage(e, PUNCH_DMG * _mult_dmg(), dpos)
 		for k in 3:
 			debris.append({p = dpos - fwd * 0.3 * s, v = -fwd * rng.randf_range(3.0, 6.0) * s + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * s,
@@ -1874,6 +1896,7 @@ func _throttle_punch() -> void:
 
 
 func _fire_ability(id: String) -> void:
+	dmg_src = id
 	var lv := int(abilities.get(id, 1))
 	var st := SwarmUpgrades.ability_stats(id, lv)
 	ab_cd[id] = float(st.cd)
@@ -1954,6 +1977,7 @@ func _update_shake(dt: float) -> void:
 ## Eén kettingbliksem van de bliksemstorm: naar een vijand in een willekeurige richting,
 ## en dan door naar de volgende. Zonder vijanden in de buurt: een losse bliksemstraal in de lucht.
 func _storm_bolt(st: Dictionary) -> void:
+	dmg_src = "spin_storm"
 	var reach := float(st.reach) * s
 	var cands: Array = []
 	for e in enemies:
@@ -2121,11 +2145,28 @@ func _apply_choice(c: Dictionary) -> void:
 
 ## Uitslag voor het resultatenscherm (ook als je tussentijds stopt met Esc).
 func make_result() -> Dictionary:
+	save_kill_log(true)
 	return {"survival": true, "wave": wave, "kills": kills, "crits": crits, "survived": time, "lvl": lvl,
 		"difficulty": DIFF[diff][0], "swarm_record": false, "coins": loot.collected,
 		"coin_credits": loot.collected * SwarmLoot.COIN_CREDITS,
 		"chests": chests_opened, "dmg_taken": dmg_taken, "tricks": tricks_done,
-		"abilities_fired": abilities_fired, "bosses": bosses_killed, "best_combo": combo.best_combo}
+		"abilities_fired": abilities_fired, "bosses": bosses_killed, "best_combo": combo.best_combo,
+		"kills_by": kills_by.duplicate()}
+
+
+## Schrijft de kills per wapen naar user://last_survival.txt (elke 10 s en aan het eind),
+## zodat je ook na een crash nog ziet hoe de run ging.
+func save_kill_log(finished: bool) -> void:
+	var lines := PackedStringArray()
+	lines.append("%s  wave %d  %d:%02d  %d kills  level %d" % ["FINISHED" if finished else "RUNNING", wave, int(time) / 60, int(time) % 60, kills, lvl])
+	for row: Array in SwarmUpgrades.kill_rows(kills_by):
+		lines.append("%s\t%d" % [row[0], row[1]])
+	var f := FileAccess.open(SwarmUpgrades.KILL_LOG, FileAccess.WRITE)
+	if f != null:
+		f.store_string("\n".join(lines) + "\n")
+		f.flush()
+	if not finished and int(time) % 60 < 10:
+		GameState.crumb("survival: golf %d, %d kills" % [wave, kills])
 
 
 func spark(p: Vector3, col: Color, n: int) -> void:

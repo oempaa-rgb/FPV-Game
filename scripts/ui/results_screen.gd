@@ -72,6 +72,20 @@ func _ready() -> void:
 	elif survival:
 		left.add_child(UI.neon_label("WAVE %d" % int(result.wave), 34, Color("ff7a5a")))
 		left.add_child(UI.label("%d kills  ·  %d critical hits" % [int(result.kills), int(result.get("crits", 0))], 17, UI.TEXT))
+		# Kills per wapen, meeste bovenaan (max 8 regels)
+		var rows := SwarmUpgrades.kill_rows(result.get("kills_by", {}))
+		if not rows.is_empty():
+			left.add_child(UI.label("KILLS PER WEAPON", 12, UI.DIM))
+			var grid := GridContainer.new()
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 18)
+			grid.add_theme_constant_override("v_separation", 0)
+			for row: Array in rows.slice(0, 8):
+				grid.add_child(UI.label(String(row[0]), 13, UI.TEXT))
+				var n := UI.label(str(int(row[1])), 13, UI.YELLOW)
+				n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				grid.add_child(n)
+			left.add_child(grid)
 		if result.get("swarm_record", false):
 			left.add_child(_badge("★ NEW RECORD", UI.YELLOW))
 	elif not free:

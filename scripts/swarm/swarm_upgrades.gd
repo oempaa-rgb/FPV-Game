@@ -67,6 +67,30 @@ const ABILITIES := {
 }
 
 
+const KILL_LOG := "user://last_survival.txt"
+
+
+## Leesbare naam van een schadebron (wapen, ability of iets anders).
+static func src_name(id: String) -> String:
+	if WEAPONS.has(id):
+		return String(WEAPONS[id].name)
+	if ABILITIES.has(id):
+		return String(ABILITIES[id].name)
+	match id:
+		"punch":
+			return "Throttle Punch"
+	return "Other"
+
+
+## Kills per bron als [[naam, aantal], ...], meeste kills bovenaan.
+static func kill_rows(kills_by: Dictionary) -> Array:
+	var rows: Array = []
+	for id: String in kills_by:
+		rows.append([src_name(id), int(kills_by[id])])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return int(a[1]) > int(b[1]))
+	return rows
+
+
 ## Waarden van een trick-ability op een level.
 static func ability_stats(id: String, lv: int) -> Dictionary:
 	match id:

@@ -787,7 +787,8 @@ func _ui_screenshot_test(dir: String) -> void:
 	var rs2 := ResultsScreen.new()
 	rs2.setup({level_id = "swarm", score = 18400, finished = true, time = 300.0, crashes = 2, gaps = 0, best_combo = 900,
 		survival = true, wave = 9, kills = 2020, crits = 773, survived = 661.0, lvl = 22, difficulty = "Easy", abilities_fired = 12, bosses = 8,
-		swarm_record = true, coins = 407, coin_credits = 2038, chests = 5, dmg_taken = 260.0, tricks = 31},
+		swarm_record = true, coins = 407, coin_credits = 2038, chests = 5, dmg_taken = 260.0, tricks = 31,
+		kills_by = {disc = 612, cryo = 388, blades = 401, gust = 230, flip_blast = 190, punch = 77, spin_storm = 99, other = 3}},
 		{credits = 120, new_best = false, goal_reached = false, tier_unlocked = 0})
 	_swap(rs2)
 	await tree.create_timer(2.5).timeout

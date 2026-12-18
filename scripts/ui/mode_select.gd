@@ -69,6 +69,21 @@ func _ready() -> void:
 		cr.size = Vector2(1000, 22)
 		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(cr)
+		# Survival-run die niet werd afgemaakt: laat de kills per wapen zien
+		if FileAccess.file_exists(SwarmUpgrades.KILL_LOG):
+			var klog := FileAccess.get_file_as_string(SwarmUpgrades.KILL_LOG).strip_edges().split("\n")
+			if klog.size() > 0 and klog[0].begins_with("RUNNING"):
+				var parts: PackedStringArray = []
+				for i in range(1, mini(klog.size(), 9)):
+					parts.append(klog[i].replace("\t", " "))
+				var kl := UI.label("Last survival run: " + klog[0].trim_prefix("RUNNING").strip_edges() + ("  ·  " + ", ".join(parts) if not parts.is_empty() else ""), 13, Color(1.0, 0.7, 0.55))
+				kl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+				kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				kl.position = Vector2(-560, 30)
+				kl.size = Vector2(1120, 40)
+				kl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				add_child(kl)
 	var fg := Frame.new()
 	fg.ms = self
 	fg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
