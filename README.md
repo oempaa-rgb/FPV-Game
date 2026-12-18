@@ -232,7 +232,7 @@ Ze vliegen formatie, zoeken zelf doelen en roepen over de radio (*"Bandit on you
 **Zoeklichten en alarm.** Bij geheime basissen zwaaien zoeklichten heen en weer. Pakt een bundel je, dan kleurt hij rood, gaat hij je volgen en loopt de **ALARM**-meter bovenin vol (*SPOTTED! BREAK THE BEAM*). Bomen, heuvels en gebouwen houden de bundel tegen; uit het licht zakt het alarm langzaam weer. Op Easy loopt het alarm trager op, op Insanity veel sneller.
 
 **Missies (deel 1):**
-1. **Whisper** (nacht, solo): je vliegt een **ongewapende spionagedrone** naar de bosrand, dan naar de afluisterpost. Blijf binnen 24 m van de antenne tot de **download** op 100% staat (alleen binnen bereik loopt hij op); ondertussen hoor je onderschepte Dominion-radio die de volgende missies verraadt. Vol alarm = missie mislukt. Daarna terug naar de LZ zonder gezien te worden.
+1. **Whisper** (nacht, solo): je vliegt een **ongewapende spionagedrone** naar de bosrand, dan naar de afluisterpost. Blijf binnen 24 m van de antenne tot de **download** op 100% staat (alleen binnen bereik loopt hij op); ondertussen hoor je onderschepte Dominion-radio die de volgende missies verraadt. Vol alarm = missie mislukt. Daarna terug naar de LZ zonder gezien te worden. Het is een **silent drone**: max **22 m** boven de grond, en hard vliegen maakt **lawaai** (geluidsmeter) waardoor het alarm oploopt. Geen upgrade-kisten in deze missie.
 2. **First Contact** (met de Night Owls): verkenningsvlucht langs 3 scanpunten bij radarstation Halo, dan dogfights: eerst 2 interceptors, een upgrade, twee elementen van 3, nog een upgrade, en tot slot het element van **Talon Lead**. Daarna terug naar de LZ.
 3. t/m 8. staan al in het menu (op slot, *coming soon*): Demolition, Canyon Run, Blackout, Air Superiority, Lifeline en Iron Root.
 
@@ -411,3 +411,8 @@ scripts/
 - Online leaderboards
 - Volledige DVR-replay in derde persoon na een run
 - Meer tricks: Matty Flip, Juicy Flick, Rubik's Cube
+
+### Starbreaker: radar en tricks
+- **Mini-radar** rechtsonder in alle Starbreaker-missies (koers-boven): vijanden rood, doelen geel, missiepunten blauw, squad groen, zoeklichten oranje. Wat buiten bereik is staat als streepje op de rand, zodat je ziet van welke kant ze komen.
+- Missiepunten op de planeet hebben een **lichtzuil met ring** op de grond.
+- In **Survival en Starbreaker** tellen trickpunten niet: geen XP, geen score, geen combo-tekst en geen credits uit tricks. Tricks laden daar alleen je trick-abilities.

@@ -240,7 +240,11 @@ func _update_diag() -> void:
 
 func _process(_delta: float) -> void:
 	_update_diag()
-	hud.set_score(combo.score)
+	if _quiet_tricks():
+		if hud.trick_score:
+			hud.trick_score = false
+	else:
+		hud.set_score(combo.score)
 	if level_def.has("time_limit"):
 		hud.set_time(maxf(0.0, float(level_def.time_limit) - run_time))
 	else:
@@ -391,7 +395,18 @@ func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
+## Survival en Starbreaker: trickpunten tellen niet en worden niet getoond of genoemd.
+func _quiet_tricks() -> bool:
+	return swarm != null or sb_training != null
+
+
 func _on_trick(n: String, p: int) -> void:
+	if _quiet_tricks():
+		if hud.trick_score:
+			hud.trick_score = false
+		if not n.begins_with("Gap"):
+			Sound.play("trick", 1.0, -8.0)
+		return
 	hud.add_feed("%s  +%d" % [n, p])
 	if n in GATE_SPINS:
 		var t := _now()
@@ -576,6 +591,8 @@ func _gate_trick_bonus(n: String, p: int) -> void:
 
 
 func _on_combo_landed(points: int, entries: PackedStringArray) -> void:
+	if _quiet_tricks():
+		return
 	if entries.size() >= 2:
 		Sound.play("land", 1.0 if entries.size() < 5 else 1.12)
 	if entries.size() >= 3:
@@ -583,7 +600,7 @@ func _on_combo_landed(points: int, entries: PackedStringArray) -> void:
 
 
 func _on_combo_bailed(lost: int) -> void:
-	if lost > 0:
+	if lost > 0 and not _quiet_tricks():
 		hud.add_feed("Combo lost (-%d)" % lost)
 		Sound.play("bail")
 
@@ -610,6 +627,9 @@ func _on_finished() -> void:
 		clean_bonus = 0
 	combo.add_bonus(time_bonus + clean_bonus)
 	if batt_dead:
+		combo.score = 0
+	# Survival/Starbreaker: trickpunten tellen niet mee (ook geen credits via de score)
+	if swarm != null:
 		combo.score = 0
 	# Survival en de Starbreaker-simulator hebben een eigen eindpaneel: geen tekst eroverheen
 	if not race_mode and swarm == null and sb_training == null:

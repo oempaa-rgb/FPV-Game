@@ -2014,7 +2014,7 @@ func _on_trick(n: String, _p: int) -> void:
 		return
 	trick_boost = 2.5
 	tricks_done += 1
-	gain_xp(2)
+	# Tricks leveren hier geen XP of punten op: ze laden alleen je trick-abilities
 	ui.boost_flash()
 	if n == "Barrel Roll" or n == "Roll":
 		_vacuum()

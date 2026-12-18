@@ -252,8 +252,18 @@ func set_progress(p: float) -> void:
 	progress_bar.value = p
 
 
+## Uit in Survival en Starbreaker: daar tellen trickpunten niet (geen score, geen combo-tekst).
+var trick_score := true:
+	set(v):
+		trick_score = v
+		if score_label != null:
+			score_label.visible = v
+		if not v and combo_entries != null:
+			set_combo(PackedStringArray(), 0, 0, 0.0)
+
+
 func set_combo(entries: PackedStringArray, base: int, multiplier: int, time_left: float) -> void:
-	if entries.is_empty():
+	if entries.is_empty() or not trick_score:
 		combo_entries.text = ""
 		combo_value.text = ""
 		combo_bar.visible = false

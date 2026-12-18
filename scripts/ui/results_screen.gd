@@ -55,10 +55,14 @@ func _ready() -> void:
 	left.add_child(ln)
 	left.add_child(_spacer(6))
 
-	left.add_child(UI.label("SCORE", 14, UI.DIM))
+	# Survival: geen trickscore (tricks tellen daar niet mee)
+	var sc_lbl := UI.label("SCORE", 14, UI.DIM)
+	left.add_child(sc_lbl)
 	_score_label = UI.neon_label("0", 64, UI.YELLOW)
 	left.add_child(_score_label)
-	if reward.get("new_best", false):
+	sc_lbl.visible = not survival
+	_score_label.visible = not survival
+	if reward.get("new_best", false) and not survival:
 		left.add_child(_badge("★ NEW RECORD", UI.YELLOW))
 
 	if race:
@@ -165,7 +169,8 @@ func _ready() -> void:
 		if not free:
 			right.add_child(_line("Time bonus", "+%d" % int(result.get("time_bonus", 0)), UI.GOOD))
 			right.add_child(_line("No-crash bonus", "+%d" % int(result.get("clean_bonus", 0)), UI.GOOD))
-	right.add_child(_line("Best combo", str(result.best_combo), UI.ACCENT))
+	if not survival:
+		right.add_child(_line("Best combo", str(result.best_combo), UI.ACCENT))
 	right.add_child(_line("Crashes", str(result.crashes), UI.BAD if int(result.crashes) > 0 else UI.GOOD))
 	if survival:
 		_survival_badges(right)

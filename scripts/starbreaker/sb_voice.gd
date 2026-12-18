@@ -28,6 +28,9 @@ var _blip_n := 0
 var anchor_x := 0.5
 ## Zoveel pixels hoger dan normaal (bv. om ruimte te maken voor iets onderin).
 var lift := 0.0
+## Optioneel: eigen plek als ankers (x = links, y = onderkant, w = rechts) in plaats van midden-onder.
+## Zo kan de praatbox rechtsonder naast een menu staan.
+var box := Rect2()
 
 
 func _ready() -> void:
@@ -54,6 +57,15 @@ func _ready() -> void:
 	_panel.offset_right = w * 0.5
 	_panel.offset_top = -(240.0 if big else 268.0) - lift
 	_panel.offset_bottom = -(70.0 if big else 128.0) - lift
+	if box.size.x > 0.0:
+		_panel.anchor_left = box.position.x
+		_panel.anchor_right = box.size.x
+		_panel.anchor_top = box.position.y
+		_panel.anchor_bottom = box.position.y
+		_panel.offset_left = 0.0
+		_panel.offset_right = 0.0
+		_panel.offset_top = -176.0 - lift
+		_panel.offset_bottom = -lift
 	root.add_child(_panel)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 14)

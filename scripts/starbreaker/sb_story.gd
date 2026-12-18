@@ -218,7 +218,8 @@ const MISSIONS := [
 const MISSIONS2 := [
 	{id = "g1", campaign = 2, title = "WHISPER", sub = "Spy on the listening post", col = Color("8a9bff"), level = 1,
 		tod = "planet_night", spy = true, lights = true, alarm_fail = true, squad = false,
-		goal = "Fly the unarmed spy drone to the Dominion listening post. Stay out of the searchlights and hover near the antenna until the download is complete. Then fly back to the LZ.",
+		silent = true, max_alt = 22.0, quiet_speed = 9.0,
+		goal = "Fly the unarmed SILENT spy drone to the Dominion listening post. It can't fly higher than 22 m, and flying fast makes noise. Stay out of the searchlights and hover near the antenna until the download is complete. Then fly back to the LZ.",
 		phases = [
 			{type = "reach", point = "forest_edge", radius = 14.0, label = "FOREST EDGE",
 				lines = [["kit", "Stay low over the trees. The searchlights cannot see through the forest."]]},
@@ -236,8 +237,9 @@ const MISSIONS2 := [
 			["brannock", "Which is why you're getting a squad soon. But not tonight. Tonight you fly alone, and you fly quiet."],
 			["reyes", "There's a listening post in the northern woods. Get close to its antenna and let the spy drone copy their radio traffic."],
 			["kit", "The spy drone has no weapons. If a searchlight holds you for too long, the alarm goes off. Break the beam: trees and hills block it."],
+			["kit", "It's a silent drone: whisper rotors. They don't lift it higher than twenty-two meters, and if you push it fast, they can hear you coming."],
 			["thomas", "Low, slow and in the shadows. Got it."]],
-		start = [["kit", "Spy drone online. Weapons offline. The forest edge is marked."]],
+		start = [["kit", "Silent drone online. Weapons offline. Keep it slow and low. The forest edge is marked."]],
 		done = [["reyes", "Download complete, and you're home. Nicely done, ghost."]],
 		fail = [["reyes", "They spotted you! Abort, Thomas. We'll try again before they move the post."]],
 		debrief = [["reyes", "The intercepts are gold. Their main base is called Iron Root. And they have interceptors down here."],

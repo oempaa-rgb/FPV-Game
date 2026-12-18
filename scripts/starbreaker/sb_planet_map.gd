@@ -335,23 +335,37 @@ func _forest_and_rocks() -> void:
 				continue
 			var v := 0 if _rng.randf() < 0.7 else 1
 			var sc := _rng.randf_range(0.85, 1.5)
-			var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc, sc * _rng.randf_range(0.9, 1.25), sc) * s)
+			var sy := sc * _rng.randf_range(0.9, 1.25)
+			var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc, sy, sc) * s)
 			var pos := Vector3(px, height(px * s, pz * s) / s - 0.3, pz) * s
 			var ck := Vector2i(int(floor(px / 120.0)), int(floor(pz / 120.0)))
 			if not cells.has(ck):
 				cells[ck] = [[], []]
 			cells[ck][v].append(Transform3D(b, pos))
-			var cs := CollisionShape3D.new()
-			var cyl := CylinderShape3D.new()
-			cyl.radius = 1.7 * sc * s
-			cyl.height = 8.0 * sc * s
-			cs.shape = cyl
-			cs.position = pos + Vector3(0, cyl.height * 0.5, 0)
-			_add_shape(cs)
+			# Botsing zo breed als de kruin (anders vlieg je erin en blijf je aan de stam haken):
+			# een korte stam-cilinder plus een kegelvormige kruin van twee cilinders
+			var trunk := CollisionShape3D.new()
+			var tc := CylinderShape3D.new()
+			tc.radius = 0.5 * sc * s
+			tc.height = 2.0 * sy * s
+			trunk.shape = tc
+			trunk.position = pos + Vector3(0, tc.height * 0.5, 0)
+			_add_shape(trunk)
+			var crowns := [[2.3, 1.6, 4.0], [1.6, 5.2, 3.4]] if v == 0 else [[2.5, 1.8, 3.6]]
+			for c: Array in crowns:
+				var cs := CollisionShape3D.new()
+				var cyl := CylinderShape3D.new()
+				cyl.radius = float(c[0]) * sc * s
+				cyl.height = float(c[2]) * sy * s
+				cs.shape = cyl
+				cs.position = pos + Vector3(0, (float(c[1]) + float(c[2]) * 0.5) * sy * s, 0)
+				_add_shape(cs)
 		x += step
 	var tm := StandardMaterial3D.new()
 	tm.vertex_color_use_as_albedo = true
 	tm.roughness = 0.9
+	# Kegels zonder bodem: van binnen/onder ook tekenen, dan zien ze er niet hol uit
+	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var meshes := [_tree_mesh(0), _tree_mesh(1)]
 	var count := 0
 	for ck: Vector2i in cells:

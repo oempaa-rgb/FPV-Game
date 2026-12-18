@@ -40,7 +40,7 @@ func _swap(node: Node) -> void:
 
 
 ## Nieuw menuscherm: sterrenhemel met het Sterrenfort, plus een grote radio voor dialogen.
-func _screen(accent: Color, fort := true, voice_x := 0.5, voice_lift := 0.0) -> Control:
+func _screen(accent: Color, fort := true, voice_x := 0.5, voice_lift := 0.0, voice_box := Rect2()) -> Control:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.theme = UI.theme()
@@ -54,6 +54,7 @@ func _screen(accent: Color, fort := true, voice_x := 0.5, voice_lift := 0.0) -> 
 	_voice.big = true
 	_voice.anchor_x = voice_x
 	_voice.lift = voice_lift
+	_voice.box = voice_box
 	_voice.muted = test_mode
 	add_child(_voice)
 	_ui = root
@@ -303,7 +304,8 @@ func show_missions(camp := 0) -> void:
 	if _camp == 2 and not SBSave.campaign_unlocked(2):
 		_camp = 1
 	var accent := Color("ff4a3d") if _camp == 1 else Color("ffb347")
-	var root := _screen(accent)
+	# Praatbox rechtsonder naast het menu (anders valt hij over de Back-knop)
+	var root := _screen(accent, true, 0.5, 0.0, Rect2(0.55, 0.95, 0.96, 0.0))
 	var left := _panel(root, 0.04, 0.05, 0.52, 0.95, accent)
 	# Tabbladen
 	var tabs := UI.hbox(8)

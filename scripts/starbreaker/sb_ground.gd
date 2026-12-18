@@ -39,6 +39,13 @@ var _order_t := 0.0
 var _streaks: Array = []
 var _streak_mats := {}
 var gh: GroundHUD
+## Silent drone (Whisper): maximale hoogte boven de grond en geluid (0..1) bij hard vliegen.
+var max_alt := 0.0
+var noise := 0.0
+var _noise_warn := 0.0
+## Baken: lichtzuil + ring op de grond bij het volgende missiepunt.
+var beacon: Node3D
+var _beacon_ring: MeshInstance3D
 
 
 func setup(sess: FlightSession) -> void:
@@ -47,6 +54,7 @@ func setup(sess: FlightSession) -> void:
 	if bool(mission.get("spy", false)):
 		# Ongewapende spionagedrone
 		weapons = {}
+	max_alt = float(mission.get("max_alt", 0.0))
 
 
 ## Start op onze landingsplaats in het zuiden, neus naar het noorden. De squad staat naast je.
@@ -87,6 +95,10 @@ func _ready() -> void:
 	gh = GroundHUD.new()
 	gh.g = self
 	add_child(gh)
+	if bool(mission.get("spy", false)) and loot != null:
+		# Geen kisten met upgrades: die heb je met de spionagedrone niet nodig
+		loot._next_chest = 1e9
+	_build_beacon()
 
 
 func _intro() -> void:
@@ -94,6 +106,8 @@ func _intro() -> void:
 	hud.add_feed(String(mission.goal))
 	if not squad.is_empty():
 		hud.add_feed("Squad orders: Q / Tab (or a free button on your radio): ATTACK, COVER ME, REGROUP")
+	if bool(mission.get("silent", false)):
+		hud.add_feed("SILENT DRONE: max %d m above the ground. Flying fast makes noise!" % int(max_alt))
 
 
 func hud_head() -> String:
@@ -245,6 +259,27 @@ func extra_marks() -> Array:
 	return []
 
 
+func radar_friends() -> Array:
+	var out: Array = []
+	for w: SBWing in squad:
+		if is_instance_valid(w) and not w.out:
+			out.append(w.global_position)
+	return out
+
+
+func radar_hazards() -> Array:
+	if not bool(mission.get("lights", false)):
+		return []
+	var out: Array = []
+	for l: Dictionary in pmap.lights:
+		out.append((l.pivot as Node3D).global_position)
+	return out
+
+
+func radar_range() -> float:
+	return 220.0
+
+
 ## Testpiloot: waar kijkt hij heen als hij er is (afluisteren: naar de antenne).
 func test_look() -> Variant:
 	if String(phase.get("type", "")) == "listen":
@@ -272,6 +307,7 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if pmap != null:
 		pmap.animate(delta, dpos)
+	_update_beacon(delta)
 	_update_streaks(delta)
 	if not started or failed or success:
 		if started and success:
@@ -289,6 +325,8 @@ func _process(delta: float) -> void:
 	_callouts(dt)
 	if bool(mission.get("lights", false)):
 		_update_alarm(dt)
+	if bool(mission.get("silent", false)):
+		_update_silent(dt)
 	match String(phase.get("type", "")):
 		"listen":
 			in_listen = dpos.distance_to(reach_p) < float(phase.get("radius", 24.0)) * s
@@ -575,6 +613,89 @@ func _update_alarm(dt: float) -> void:
 		_alarm_fail()
 
 
+## Silent drone: boven de maximale hoogte zakt hij vanzelf terug (de stille rotors dragen niet
+## hoger), en wie hard vliegt maakt lawaai: dat laat de alarmmeter oplopen.
+func _update_silent(dt: float) -> void:
+	if max_alt > 0.0:
+		var a := alt(dpos) / s
+		if a > max_alt:
+			var v := drone.linear_velocity
+			var over := a - max_alt
+			v.y = minf(v.y, -over * 2.5 * s)
+			drone.linear_velocity = v
+	var spd := drone.linear_velocity.length() / s
+	var quiet := float(mission.get("quiet_speed", 9.0))
+	var want := clampf((spd - quiet) / 8.0, 0.0, 1.0)
+	noise = lerpf(noise, want, 1.0 - exp(-dt * 4.0))
+	if session != null and session.motor_sound != null:
+		# Bijna stil; alleen als je hard gaat hoor je hem
+		session.motor_sound.volume_db = lerpf(-30.0, -6.0, noise)
+	if noise > 0.15:
+		var rate: float = [0.12, 0.18, 0.25, 0.32][clampi(diff, 0, 3)]
+		alarm = minf(1.0, alarm + dt * rate * noise)
+		_unseen_t = 0.0
+		_noise_warn -= dt
+		if _noise_warn <= 0.0 and noise > 0.5:
+			_noise_warn = 12.0
+			voice.say([["kit", "Too loud! Slow down, they can hear the rotors."]])
+		if alarm >= 1.0 and bool(mission.get("alarm_fail", false)):
+			_alarm_fail()
+
+
+## Baken bij het volgende missiepunt: een zachte lichtzuil vanaf de grond en een ring.
+func _build_beacon() -> void:
+	beacon = Node3D.new()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(0.35, 0.75, 1.0, 0.22)
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.5 * s
+	cm.bottom_radius = 0.9 * s
+	cm.height = 70.0 * s
+	cm.cap_top = false
+	cm.cap_bottom = false
+	cm.radial_segments = 12
+	var beam := MeshInstance3D.new()
+	beam.mesh = cm
+	beam.material_override = m
+	beam.position = Vector3(0, 35.0 * s, 0)
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beacon.add_child(beam)
+	var rm := m.duplicate() as StandardMaterial3D
+	rm.albedo_color = Color(0.45, 0.85, 1.0, 0.7)
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.94
+	tm.outer_radius = 1.0
+	tm.rings = 32
+	_beacon_ring = MeshInstance3D.new()
+	_beacon_ring.mesh = tm
+	_beacon_ring.material_override = rm
+	_beacon_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beacon.add_child(_beacon_ring)
+	beacon.visible = false
+	level.get_parent().add_child.call_deferred(beacon)
+
+
+func _update_beacon(_dt: float) -> void:
+	if beacon == null or not beacon.is_inside_tree():
+		return
+	var marks := extra_marks()
+	if marks.is_empty() or not started or success or failed:
+		beacon.visible = false
+		return
+	var p: Vector3 = marks[0][0]
+	beacon.visible = true
+	beacon.global_position = ground_point(p) + Vector3.UP * 0.3 * s
+	var r := float(phase.get("radius", 14.0)) * s
+	if String(phase.get("type", "")) == "extract":
+		r = 9.0 * s
+	var pulse := 1.0 + 0.05 * sin(time * 4.0)
+	_beacon_ring.scale = Vector3(r, r * 0.4, r) * pulse
+
+
 func _alarm_fail() -> void:
 	if failed or success:
 		return
@@ -729,6 +850,20 @@ class GroundHUD:
 			_c.draw_rect(Rect2(ar.position, Vector2(ar.size.x * g.alarm, ar.size.y)), ac)
 			_c.draw_rect(ar, Color(1, 1, 1, 0.5), false, 1.0)
 			_txt(Vector2(ar.position.x, ar.position.y - 6), "ALARM", 15, ac)
+			if bool(g.mission.get("silent", false)):
+				# Geluidsmeter + hoogte van de silent drone
+				var nr := Rect2(ar.position + Vector2(0, 30), Vector2(150, 8))
+				_c.draw_rect(nr, Color(0, 0, 0, 0.6))
+				var nc := Color(0.5, 0.9, 0.6).lerp(Color(1.0, 0.3, 0.15), g.noise)
+				_c.draw_rect(Rect2(nr.position, Vector2(nr.size.x * g.noise, nr.size.y)), nc)
+				_txt(nr.position + Vector2(0, 24), "NOISE" if g.noise < 0.15 else "TOO LOUD! SLOW DOWN", 14, nc)
+				var a := maxf(0.0, g.alt(g.dpos) / g.s)
+				var hr := Rect2(ar.end.x - 150, ar.position.y + 30, 150, 8)
+				_c.draw_rect(hr, Color(0, 0, 0, 0.6))
+				var hk := clampf(a / maxf(g.max_alt, 1.0), 0.0, 1.0)
+				var hc := Color(0.6, 0.8, 1.0) if hk < 0.95 else Color(1.0, 0.7, 0.2)
+				_c.draw_rect(Rect2(hr.position, Vector2(hr.size.x * hk, hr.size.y)), hc)
+				_txt(Vector2(hr.position.x, hr.position.y + 24), "ALT %d / %d m%s" % [int(a), int(g.max_alt), "  MAX" if hk >= 0.95 else ""], 14, hc)
 			_txt(Vector2(ar.end.x - 60, ar.position.y - 6), "%d%%" % int(g.alarm * 100.0), 15, ac, HORIZONTAL_ALIGNMENT_RIGHT, 60)
 			if g.spotted:
 				var on2 := fmod(_t, 0.4) < 0.25

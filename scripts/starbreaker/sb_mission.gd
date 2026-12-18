@@ -558,6 +558,20 @@ func extra_marks() -> Array:
 	return []
 
 
+## Radar: posities van eigen toestellen (groen) en gevaren zoals zoeklichten (oranje).
+func radar_friends() -> Array:
+	return []
+
+
+func radar_hazards() -> Array:
+	return []
+
+
+## Bereik van de radar in meters.
+func radar_range() -> float:
+	return 260.0
+
+
 ## Voor de testpiloot: waar kijkt hij heen? (null = in de vliegrichting)
 func test_look() -> Variant:
 	return null
@@ -946,9 +960,74 @@ class MissionHUD:
 				_mark(cam, g.gate.global_position, "STARGATE", 1.0, true, sz)
 			for em: Array in g.extra_marks():
 				_mark(cam, em[0], String(em[1]), float(em[2]), bool(em[3]), sz, true)
+		if g.started and not g.success and not g.failed:
+			_radar(sz)
 		# Flits (station ontploft / kanon vuurt)
 		if g._flash > 0.0:
 			_c.draw_rect(Rect2(Vector2.ZERO, sz), Color(1.0, 0.95, 0.85, g._flash))
+
+	## Mini-radar rechtsonder: koers-boven (wat voor je ligt staat bovenaan). Vijanden rood,
+	## doelen geel, missiepunten blauw, squad groen, zoeklichten oranje. Wat buiten bereik is
+	## staat als streepje op de rand: zo zie je van welke kant ze aankomen.
+	func _radar(sz: Vector2) -> void:
+		var R := 92.0
+		var c := Vector2(sz.x - R - 28.0, sz.y - R - 120.0)
+		var rng_m := g.radar_range() * g.s
+		var cam := g.drone.camera
+		var up := g.up_at(g.dpos)
+		var fwd := -cam.global_basis.z
+		fwd -= up * fwd.dot(up)
+		if fwd.length() < 0.01:
+			fwd = cam.global_basis.y
+			fwd -= up * fwd.dot(up)
+		fwd = fwd.normalized()
+		var right := fwd.cross(up).normalized()
+		_c.draw_circle(c, R + 4.0, Color(0.0, 0.03, 0.06, 0.7))
+		_c.draw_arc(c, R + 4.0, 0, TAU, 48, Color(0.4, 0.9, 1.0, 0.7), 2.0)
+		_c.draw_arc(c, R * 0.5, 0, TAU, 32, Color(0.4, 0.9, 1.0, 0.18), 1.0)
+		_c.draw_line(c - Vector2(R, 0), c + Vector2(R, 0), Color(0.4, 0.9, 1.0, 0.12), 1.0)
+		_c.draw_line(c - Vector2(0, R), c + Vector2(0, R), Color(0.4, 0.9, 1.0, 0.12), 1.0)
+		# Draaiende sweep
+		var sa := fmod(_t * 2.2, TAU) - PI * 0.5
+		for k in 6:
+			_c.draw_line(c, c + Vector2.from_angle(sa - k * 0.06) * R, Color(0.4, 0.9, 1.0, 0.16 - k * 0.025), 2.0)
+		var to2 := func(p: Vector3) -> Vector2:
+			var d := p - g.dpos
+			return Vector2(d.dot(right), -d.dot(fwd)) / rng_m * R
+		var blip := func(p: Vector3, col: Color, kind: int) -> void:
+			var v: Vector2 = to2.call(p)
+			if v.length() > R:
+				# Buiten bereik: streepje op de rand
+				var dir := v.normalized()
+				_c.draw_line(c + dir * (R - 6.0), c + dir * (R + 6.0), col, 4.0)
+				return
+			var q := c + v
+			match kind:
+				0:
+					_c.draw_rect(Rect2(q - Vector2(3, 3), Vector2(6, 6)), col)
+				1:
+					_c.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -6), q + Vector2(6, 0), q + Vector2(0, 6), q + Vector2(-6, 0)]), col)
+				2:
+					_c.draw_circle(q, 3.5, col)
+		for p in g.radar_hazards():
+			blip.call(p, Color(1.0, 0.6, 0.2, 0.85), 2)
+		for em: Array in g.extra_marks():
+			blip.call(em[0], Color(0.45, 0.85, 1.0), 1)
+		if g.gate != null and String(g.phase.get("type", "")) == "gate":
+			blip.call(g.gate.global_position, Color(0.45, 0.85, 1.0), 1)
+		var objs := {}
+		for o in g.objectives:
+			if is_instance_valid(o) and (o as SwarmEnemy).hp > 0.0:
+				objs[o] = true
+				blip.call((o as SwarmEnemy).position, Color(1.0, 0.85, 0.25), 1)
+		for e in g.enemies:
+			if is_instance_valid(e) and e.hp > 0.0 and not objs.has(e) and not (e is SBTarget):
+				blip.call(e.position, Color(1.0, 0.25, 0.2), 0)
+		for p in g.radar_friends():
+			blip.call(p, Color(0.4, 1.0, 0.5), 2)
+		# Jij in het midden
+		_c.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8), c + Vector2(6, 6), c + Vector2(0, 3), c + Vector2(-6, 6)]), Color.WHITE)
+		_txt(c + Vector2(-R, R + 22), "RADAR  %d m" % int(g.radar_range()), 13, Color(0.5, 0.9, 1.0, 0.8))
 
 	func _mark(cam: Camera3D, p: Vector3, nm: String, hpk: float, shielded: bool, sz: Vector2, plain := false) -> void:
 		var mid := sz * 0.5
