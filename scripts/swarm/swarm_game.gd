@@ -49,6 +49,8 @@ var choosing := false
 var orbs_fall := true
 ## Stofzuiger: na een (barrel) roll worden even ALLE energie-bolletjes naar je toe gezogen.
 var vacuum_t := 0.0
+var vacuum_cd := 0.0
+const VACUUM_CD := 6.0
 const VACUUM_TIME := 2.0
 var rerolls := 2         # nieuwe keuzes trekken, twee keer per run
 var kills := 0
@@ -119,6 +121,9 @@ var orbs: Array = []
 var debris: Array = []
 var fx: Array = []
 var bolts: Array = []
+var mine_zones: Array = []   # [{c, ring, rx, rz}] doelovalen van de Lure Mines
+var mine_aim_t := 0.0
+var mine_fade := 0.0
 var tesla_locks: Array = []   # [{e, p, i, at, pinged}] tijdens het locken
 var tesla_lock_t := 0.0
 var tesla_seek := false
@@ -1060,18 +1065,7 @@ func _weapons(dt: float) -> void:
 				if beam_t > 0.0:
 					_sweep_beam(dt, st, cam_up)
 			"cryo":
-				if _cd(id, dt, float(st.interval)):
-					# Hooguit 12 mijnen tegelijk op de grond
-					var live := 0
-					for q: Dictionary in proj:
-						if String(q.kind) == "mine":
-							live += 1
-					for k in mini(int(st.count), maxi(0, 12 - live)):
-						var side := drone.global_basis.x * (k - (int(st.count) - 1) * 0.5) * 0.6 * s
-						proj.append({p = dpos + side, v = dvel * 0.3 + grav_dir(dpos) * 2.0 * s, dmg = float(st.dmg), life = float(st.life),
-							r = 0.22 * s, col = Color(0.45, 0.9, 1.0), pierce = 0, kind = "mine", blast = float(st.radius) * s,
-							slow = float(st.slow), trigger = float(st.trigger) * s, landed = false, hit = [],
-							lure = float(st.lure) * s, pull = float(st.pull) * s, pulse = 0.0})
+				_mine_tick(dt, id, st)
 			"disc":
 				if _cd(id, dt, float(st.interval)):
 					var n := int(st.count)
@@ -1912,10 +1906,18 @@ func _update_mine(p: Dictionary, dt: float) -> bool:
 	if not bool(p.landed):
 		p.v = (p.v as Vector3) + grav_dir(p.p) * 9.0 * s * dt
 		p.p = (p.p as Vector3) + (p.v as Vector3) * dt
-		if alt(p.p) <= 0.12 * s:
+		if _agl(p.p) <= 0.12 * s:
 			p.landed = true
 			p.v = Vector3.ZERO
 			p.p = ground_point(p.p) + up_at(p.p) * 0.12 * s
+			# Doelovaal: loopt daar iets, dan meteen ontploffen
+			if p.has("zone_c"):
+				var zc: Vector3 = p.zone_c
+				for e: SwarmEnemy in query(zc, float(p.zone_r) + 1.0 * s):
+					if e.hp > 0.0 and e.position.distance_to(zc) < float(p.zone_r) + e.radius:
+						p.life = -1.0
+						p.hot = true
+						break
 	else:
 		# Knipperen: sneller als hij bijna verloopt
 		var blink := 0.5 + 0.5 * sin(float(p.life) * (6.0 if float(p.life) > 3.0 else 16.0))
@@ -1931,6 +1933,8 @@ func _update_mine(p: Dictionary, dt: float) -> bool:
 		if e.hp > 0.0 and e.position.distance_to(p.p) < float(p.trigger) + e.radius:
 			trig = true
 			break
+	if bool(p.get("hot", false)):
+		trig = true
 	if trig or float(p.life) <= 0.0:
 		cryo_blast(p.p, float(p.blast) * (1.0 if trig else 0.6), float(p.dmg), float(p.slow))
 		add_fx(p.p, 0.3 * s, float(p.blast) * 1.1, 0.35, Color(1.0, 0.6, 0.25, 0.6))
@@ -1946,6 +1950,109 @@ func _update_mine(p: Dictionary, dt: float) -> bool:
 					lure = float(p.get("lure", 0.0)) * 0.7, pull = float(p.get("pull", 4.5 * s)), pulse = 0.0, src = p.get("src", "cryo")})
 		return false
 	return true
+
+
+## Lure Mines: is de cooldown klaar, dan liggen er links en rechts van je vizier twee ovale
+## doelgebieden op de grond (ze volgen de vorm van de grond en bewegen mee met je camera).
+## Na een korte richttijd worden de mijnen er in een boog naartoe geschoten. Loopt er iets
+## in het ovaal, dan ontploffen ze meteen bij de landing; anders blijven ze als mijnenveld liggen.
+const MINE_AIM_TIME := 0.8
+const MINE_FLIGHT := 0.7
+
+
+func _agl(p: Vector3) -> float:
+	return (p - ground_point(p)).dot(up_at(p))
+
+
+## Middelpunt van een doelovaal: straal vanuit de camera, side graden opzij, schuin naar beneden.
+func _mine_spot(side_deg: float) -> Vector3:
+	var up := up_at(dpos)
+	var f := cam_fwd
+	var flat := (f - up * f.dot(up)).normalized()
+	if flat.length() < 0.1:
+		flat = -drone.global_basis.z
+	# Minstens 12° naar beneden kijken, zodat het ovaal altijd vóór je op de grond ligt
+	var right := flat.cross(up).normalized()
+	var pitch := minf(f.dot(up), -sin(deg_to_rad(12.0)))
+	var dir := (flat * sqrt(maxf(0.0, 1.0 - pitch * pitch)) + up * pitch).rotated(up, deg_to_rad(-side_deg)).normalized()
+	var p := cam_pos
+	var step := 0.6 * s
+	for i in 70:
+		p += dir * step
+		if _agl(p) <= 0.0:
+			break
+	var d := (p - cam_pos).length()
+	if d < 6.0 * s:
+		p = cam_pos + dir * 6.0 * s
+	return ground_point(p)
+
+
+## Ringpunten van een ovaal op de grond (volgt de grondvorm).
+func _mine_ring(c: Vector3, rx: float, rz: float, n: int) -> PackedVector3Array:
+	var up := up_at(c)
+	var f := cam_fwd - up * cam_fwd.dot(up)
+	f = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
+	var r := f.cross(up).normalized()
+	var pts := PackedVector3Array()
+	for i in n + 1:
+		var a := TAU * i / n
+		var q := c + r * cos(a) * rx + f * sin(a) * rz
+		pts.append(ground_point(q) + up_at(q) * 0.08 * s)
+	return pts
+
+
+func _mine_tick(dt: float, id: String, st: Dictionary) -> void:
+	var rx := float(st.zone) * s
+	var rz := rx * 0.62
+	if mine_aim_t > 0.0:
+		mine_aim_t -= dt
+		mine_zones.clear()
+		for sd: float in [-27.0, 27.0]:
+			var c := _mine_spot(sd)
+			mine_zones.append({c = c, ring = _mine_ring(c, rx, rz, 28), rx = rx, rz = rz})
+		if mine_aim_t <= 0.0:
+			mine_aim_t = 0.0
+			_mine_launch(st)
+			mine_fade = 0.6
+		return
+	mine_fade = maxf(0.0, mine_fade - dt)
+	if mine_fade <= 0.0:
+		mine_zones.clear()
+	if _cd(id, dt, float(st.interval)):
+		mine_aim_t = MINE_AIM_TIME
+		_play2d("click", 1.4, -10.0)
+
+
+func _mine_launch(st: Dictionary) -> void:
+	var live := 0
+	for q: Dictionary in proj:
+		if String(q.kind) == "mine":
+			live += 1
+	var room := maxi(0, 18 - live)
+	var g := 9.0 * s
+	for z: Dictionary in mine_zones:
+		var c: Vector3 = z.c
+		var up := up_at(c)
+		var f := cam_fwd - up * cam_fwd.dot(up)
+		f = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
+		var r := f.cross(up).normalized()
+		var n := mini(int(st.count), room)
+		room -= n
+		for k in n:
+			# Verdeeld binnen het ovaal
+			var a := TAU * (k + rng.randf() * 0.5) / maxf(1.0, n)
+			var rr := 0.0 if k == 0 else rng.randf_range(0.35, 0.8)
+			var tgt := ground_point(c + r * cos(a) * float(z.rx) * rr + f * sin(a) * float(z.rz) * rr) + up_at(c) * 0.12 * s
+			var p0 := dpos + drone.global_basis.x * (0.25 if (tgt - dpos).dot(drone.global_basis.x) > 0.0 else -0.25) * s
+			var T := MINE_FLIGHT + rng.randf_range(-0.08, 0.08)
+			# Ballistische boog: v = verschil / T  minus  zwaartekracht × T / 2
+			var v := (tgt - p0) / T - grav_dir(p0) * g * T * 0.5
+			proj.append({p = p0, v = v, dmg = float(st.dmg), life = float(st.life),
+				r = 0.22 * s, col = Color(0.45, 0.9, 1.0), pierce = 0, kind = "mine", blast = float(st.radius) * s,
+				slow = float(st.slow), trigger = float(st.trigger) * s, landed = false, hit = [],
+				lure = float(st.lure) * s, pull = float(st.pull) * s, pulse = 0.0,
+				zone_c = c, zone_r = float(z.rx)})
+	_play2d("launch", 1.1, -7.0)
 
 
 ## Boemerangschijf: vliegt rechtdoor, keert om en komt terug naar de drone. Snijdt door alles heen;
@@ -2539,7 +2646,8 @@ func _on_trick(n: String, _p: int) -> void:
 	tricks_done += 1
 	# Tricks leveren hier geen XP of punten op: ze laden alleen je trick-abilities
 	ui.boost_flash()
-	if n == "Barrel Roll" or n == "Roll":
+	if (n == "Barrel Roll" or n == "Roll") and vacuum_cd <= 0.0:
+		vacuum_cd = VACUUM_CD
 		_vacuum()
 	_ability_trick(n)
 
@@ -2839,6 +2947,7 @@ func _update_orbs(dt: float) -> void:
 	var magnet := (5.0 + 2.0 * int(passives.get("magnet", 0))) * s
 	var keep: Array = []
 	vacuum_t = maxf(0.0, vacuum_t - dt)
+	vacuum_cd = maxf(0.0, vacuum_cd - dt)
 	for o: Dictionary in orbs:
 		o.t += dt
 		var to: Vector3 = dpos - (o.p as Vector3)

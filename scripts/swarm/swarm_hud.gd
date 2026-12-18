@@ -159,6 +159,51 @@ func _draw_beam_lock(c: Control, cam: Camera3D, _font: Font) -> void:
 			2: _lock_tri(c, sp, lerpf(46.0, 18.0, pop), t * (7.0 if firing else 1.5), col)
 
 
+## Lure Mines: twee ovalen op de grond (geprojecteerd, volgen de grond). Tijdens het richten
+## krimpen ze iets en draaien er streepjes langs; na het schieten vervagen ze.
+func _draw_mine_zones(c: Control, cam: Camera3D) -> void:
+	var g := game
+	if g.mine_zones.is_empty():
+		return
+	var aiming := g.mine_aim_t > 0.0
+	var k := 1.0 - g.mine_aim_t / g.MINE_AIM_TIME if aiming else 1.0
+	var a := 0.85 if aiming else g.mine_fade / 0.6 * 0.6
+	var col := Color(0.45, 0.9, 1.0, a)
+	for z: Dictionary in g.mine_zones:
+		var ring: PackedVector3Array = z.ring
+		var pts := PackedVector2Array()
+		var ok := true
+		for q: Vector3 in ring:
+			if cam.is_position_behind(q):
+				ok = false
+				break
+			pts.append(_to_screen(cam, q))
+		if not ok or pts.size() < 3:
+			continue
+		var ctr := Vector2.ZERO
+		for q in pts:
+			ctr += q
+		ctr /= pts.size()
+		# Binnenring krimpt naar de buitenring toe tijdens het richten
+		var inner := PackedVector2Array()
+		var sc := lerpf(0.35, 0.82, 1.0 - pow(1.0 - k, 2.0))
+		for q in pts:
+			inner.append(ctr + (q - ctr) * sc)
+		c.draw_polyline(pts, Color(col, a * 0.3), 6.0)
+		c.draw_polyline(pts, col, 2.0)
+		c.draw_polyline(inner, Color(col, a * 0.6), 1.5)
+		# Draaiende streepjes langs de rand
+		var n := pts.size() - 1
+		var off := int(g.time * 14.0) % n
+		for j in 4:
+			var i0 := (off + j * n / 4) % n
+			var i1 := (i0 + 2) % n
+			c.draw_line(pts[i0], pts[i1], Color(1, 1, 1, a), 3.0)
+		# Middenkruisje
+		c.draw_line(ctr - Vector2(5, 0), ctr + Vector2(5, 0), col, 1.5)
+		c.draw_line(ctr - Vector2(0, 4), ctr + Vector2(0, 4), col, 1.5)
+
+
 ## Tesla Coil: dunne paarse cirkel = binnen deze cirkel lockt hij niet (alleen als er geen
 ## Richtkop-cirkel is). Tijdens het locken: per doelwit een draaiende zeshoekige bliksemrune
 ## die dichtklapt met een witte flits, en een flakkerende stippellijn die het pad van de
@@ -387,6 +432,7 @@ func draw_overlay(c: Control) -> void:
 	_draw_numbers(c, cam, font)
 	_draw_beam_lock(c, cam, font)
 	_draw_tesla_lock(c, cam)
+	_draw_mine_zones(c, cam)
 	# Gele richtcirkel van de Richtkop
 	if g.weapons.has("smart"):
 		var st := SwarmUpgrades.stats("smart", int(g.weapons.smart))
@@ -798,13 +844,16 @@ func _draw_abilities(c: Control, font: Font, sz: Vector2) -> void:
 	# Throttle punch: altijd beschikbaar
 	items.append(["punch", Color(0.4, 1.0, 0.6), clampf(g.punch_cd / g.PUNCH_CD, 0.0, 1.0), g.punch_cd <= 0.0,
 		"THROTTLE PUNCH", "READY" if g.punch_cd <= 0.0 else "%.0f" % ceil(g.punch_cd)])
+	# Barrel Roll-stofzuiger: kleine cooldown, onder de dash
+	items.append(["vacuum", Color(0.3, 1.0, 0.85), clampf(g.vacuum_cd / g.VACUUM_CD, 0.0, 1.0), g.vacuum_cd <= 0.0,
+		"BARREL ROLL", "READY" if g.vacuum_cd <= 0.0 else "%.0f" % ceil(g.vacuum_cd)])
 	var y := sz.y * 0.5 - (items.size() - 1) * 46.0
 	for it: Array in items:
 		var col: Color = it[1]
 		var k: float = it[2]
 		var ready: bool = it[3]
 		var ctr := Vector2(sz.x - 52, y)
-		var R := 26.0 if String(it[0]) != "punch" else 20.0
+		var R := 26.0 if not (String(it[0]) in ["punch", "vacuum"]) else 20.0
 		if ready:
 			c.draw_circle(ctr, R + 6.0 + sin(g.time * 4.0) * 2.0, Color(col, 0.18))
 		c.draw_circle(ctr, R, Color(0, 0, 0, 0.6))
@@ -822,6 +871,16 @@ func _draw_abilities(c: Control, font: Font, sz: Vector2) -> void:
 			# Twee pijlpunten vooruit
 			for dx: float in [-6.0, 3.0]:
 				c.draw_polyline(PackedVector2Array([ctr + Vector2(dx - 4, -8), ctr + Vector2(dx + 4, 0), ctr + Vector2(dx - 4, 8)]), icol, 3.0)
+		elif String(it[0]) == "vacuum":
+			# Draaikolk: spiraal die naar binnen zuigt, met drie bolletjes
+			var sp := PackedVector2Array()
+			for i in 22:
+				var an := -g.time * (4.0 if ready else 1.0) + i * 0.55
+				sp.append(ctr + Vector2(cos(an), sin(an)) * (12.0 - i * 0.5))
+			c.draw_polyline(sp, icol, 2.0)
+			for q in 3:
+				var an := g.time * 2.0 + q * TAU / 3.0
+				c.draw_circle(ctr + Vector2(cos(an), sin(an)) * 13.0, 2.2, icol)
 		else:
 			SwarmIcons.draw(c, String(it[0]), ctr, 15.0, icol)
 		var lab: String = it[4]
