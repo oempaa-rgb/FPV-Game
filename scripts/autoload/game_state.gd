@@ -55,6 +55,8 @@ var vol_sfx: float = 0.8
 var vol_motor: float = 0.6
 ## Trick School: les-id -> true als geleerd.
 var lessons_done: Dictionary = {}
+## Trick School-uitdagingen van de coach die al beloond zijn ("les:uitdaging" -> true).
+var coach_done: Dictionary = {}
 ## Dag of nacht (keuze in het hoofdmenu).
 var day_mode: bool = false
 ## Global illumination (mooier licht, kost wat meer van de videokaart).
@@ -143,6 +145,7 @@ func new_game() -> void:
 	best_scores = {}
 	goals_reached = {}
 	lessons_done = {}
+	coach_done = {}
 	score_history = {}
 	spots_done = {}
 	race_times = {}
@@ -350,6 +353,7 @@ func save_game() -> void:
 	cfg.set_value("settings", "vol_sfx", vol_sfx)
 	cfg.set_value("settings", "vol_motor", vol_motor)
 	cfg.set_value("player", "lessons_done", lessons_done)
+	cfg.set_value("player", "coach_done", coach_done)
 	cfg.set_value("player", "score_history", score_history)
 	cfg.set_value("player", "spots_done", spots_done)
 	cfg.set_value("player", "race_times", race_times)
@@ -387,6 +391,7 @@ func load_game() -> bool:
 	vol_sfx = cfg.get_value("settings", "vol_sfx", vol_sfx)
 	vol_motor = cfg.get_value("settings", "vol_motor", vol_motor)
 	lessons_done = cfg.get_value("player", "lessons_done", {})
+	coach_done = cfg.get_value("player", "coach_done", {})
 	score_history = cfg.get_value("player", "score_history", {})
 	spots_done = cfg.get_value("player", "spots_done", {})
 	race_times = cfg.get_value("player", "race_times", {})

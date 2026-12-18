@@ -26,6 +26,9 @@ var build: DroneBuild
 var lesson: Dictionary = {}
 var lesson_reps: int = 0
 var lesson_done: bool = false
+## Trick School: gate-pad voor de les en de coach (null buiten de Trick School).
+var trick_path: TrickPath
+var coach: TrickCoach
 var arena: bool = false
 var motor_sound: MotorSound
 var level: Level
@@ -150,6 +153,15 @@ func _ready() -> void:
 		hud.set_time_visible(level_def.has("time_limit"))
 	if not lesson.is_empty():
 		hud.show_lesson(lesson.title, lesson.steps, lesson.reps)
+	# Trick School: gate-pad dat de trick voordoet, en Coach Mika
+	if level_def.get("id", "") == "arena":
+		if not lesson.is_empty() and TrickPath.has_path(String(lesson.id)):
+			trick_path = TrickPath.new()
+			world.add_child(trick_path)
+			trick_path.setup(String(lesson.id), level.s, drone)
+		coach = TrickCoach.new()
+		coach.setup(self, trick_path)
+		add_child(coach)
 	if free_mode:
 		hud.set_time_visible(race_mode)
 		if race_mode:

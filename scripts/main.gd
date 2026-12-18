@@ -41,6 +41,12 @@ func _ready() -> void:
 		if a.begins_with("--sbmission="):
 			_sb_mission_test.call_deferred(a.trim_prefix("--sbmission="))
 			return
+		if a.begins_with("--pathtest="):
+			_path_test.call_deferred(a.trim_prefix("--pathtest="))
+			return
+		if a.begins_with("--coachtest="):
+			_coach_test.call_deferred(a.trim_prefix("--coachtest="))
+			return
 		if a == "--modeswitch":
 			_mode_switch_test.call_deferred()
 			return
@@ -336,6 +342,117 @@ func _trick_test() -> void:
 		print("%-14s -> %s %s" % [trick, "OK " if trick in seen else "MIS", seen])
 	print("lessen: %d, arena-nodes: %d" % [session.lesson_reps, session.level.get_child_count()])
 	Calibration.override_sticks = {}
+	tree.quit()
+
+
+## Coach-test: doet alsof je een paar keer de les-trick landt, en kijkt of de uitdagingen lopen.
+func _coach_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	GameState.coach_done.clear()
+	start_lesson("juicy_flick")
+	var session := _current as FlightSession
+	var c := session.coach
+	session.drone.freeze = true
+	session.drone.armed = true
+	var cr0 := GameState.credits
+	await tree.create_timer(2.0).timeout
+	get_viewport().get_texture().get_image().save_png(dir + "/coach_intro.png")
+	for k in 3:
+		session.combo.add_trick("Juicy Flick", 100)
+		await tree.create_timer(1.0).timeout
+	print("coach: reps %d, uitdaging '%s', wacht %.1f" % [c._reps, c._chal.get("id", ""), c._chal_wait])
+	await tree.create_timer(4.5).timeout
+	print("coach: uitdaging nu '%s'" % c._chal.get("id", ""))
+	await tree.create_timer(1.5).timeout
+	get_viewport().get_texture().get_image().save_png(dir + "/coach_challenge.png")
+	# Gate-lijn-uitdaging: doe alsof het pad perfect is gevlogen
+	if c._chal.get("id", "") == "line":
+		c._on_path_done(10, 10, 10)
+	await tree.create_timer(6.0).timeout
+	print("coach: na lijn -> '%s'" % c._chal.get("id", ""))
+	session.combo.add_trick("Juicy Flick", 100)
+	await tree.create_timer(1.0).timeout
+	session.combo.add_trick("Juicy Flick", 100)
+	await tree.create_timer(6.0).timeout
+	print("coach: na b2b -> '%s'" % c._chal.get("id", ""))
+	for k in 3:
+		session.combo.add_trick("Juicy Flick", 100)
+		await tree.create_timer(0.5).timeout
+	await tree.create_timer(6.0).timeout
+	print("coach: na combo3 -> '%s'" % c._chal.get("id", ""))
+	for k in 3:
+		session.combo.add_trick("Juicy Flick", 100)
+		await tree.create_timer(0.5).timeout
+	await tree.create_timer(1.0).timeout
+	get_viewport().get_texture().get_image().save_png(dir + "/coach_done.png")
+	print("coach: klaar, uitdagingen over %d, beloond %s, credits +%d" % [c._chals.size(), GameState.coach_done.keys(), GameState.credits - cr0])
+	tree.quit()
+
+
+## Trick School gate-paden: per les het pad perfect "uitvliegen" (drone precies door elke gate, in de
+## houding van de spookdrone), tellen of alles klopt en screenshots maken (overzicht + vanuit de drone).
+## --pathid=split_s,roll  voor alleen die lessen.
+func _path_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	var ids: Array = TrickPath.PATHS.keys()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--pathid="):
+			ids = Array(arg.trim_prefix("--pathid=").split(","))
+	for id: String in ids:
+		start_lesson(id)
+		var session := _current as FlightSession
+		var tp := session.trick_path
+		var sc := session.level.s
+		var lo := Vector3.INF
+		var hi := -Vector3.INF
+		for g in tp.gates:
+			var o: Vector3 = (g.xf as Transform3D).origin / sc
+			lo = lo.min(o)
+			hi = hi.max(o)
+		session.drone.freeze = true
+		var res := {hit = 0, ok = 0, miss = 0, done = ""}
+		tp.gate_hit.connect(func(_i: int, ok: bool) -> void:
+			res.hit += 1
+			if ok:
+				res.ok += 1)
+		tp.gate_missed.connect(func(_i: int) -> void: res.miss += 1)
+		tp.path_done.connect(func(h: int, m: int, t: int) -> void: res.done = "%d/%d (%d)" % [h, t, m])
+		await tree.create_timer(0.6).timeout
+		# Overzicht: camera schuin van opzij
+		var mid := (lo + hi) * 0.5 * sc
+		var cam := Camera3D.new()
+		session.world.add_child(cam)
+		cam.fov = 60.0
+		cam.global_position = mid + Vector3(16, 5, 6) * sc
+		cam.look_at(mid)
+		cam.current = true
+		await tree.create_timer(0.4).timeout
+		get_viewport().get_texture().get_image().save_png("%s/path_%s.png" % [dir, id])
+		cam.current = false
+		session.drone.camera.current = true
+		# Perfect uitvliegen: van achter gate 0 door alle gates heen
+		var first: Transform3D = tp.gates[0].xf
+		var pts: Array[Transform3D] = [Transform3D(tp.gates[0].att, first.origin + first.basis.z * 2.0 * sc)]
+		for g in tp.gates:
+			pts.append(Transform3D(g.att, (g.xf as Transform3D).origin))
+		var lastg: Transform3D = tp.gates[-1].xf
+		pts.append(Transform3D(tp.gates[-1].att, lastg.origin - lastg.basis.z * 1.5 * sc))
+		var shot_at := 3
+		for k in range(pts.size() - 1):
+			for f in 6:
+				var u := float(f + 1) / 6.0
+				var a0: Transform3D = pts[k]
+				var a1: Transform3D = pts[k + 1]
+				session.drone.global_transform = a0.interpolate_with(a1, u)
+				await tree.physics_frame
+				if k == shot_at and f == 3:
+					for w in 3:
+						await tree.process_frame
+					get_viewport().get_texture().get_image().save_png("%s/pov_%s.png" % [dir, id])
+		print("pad %-12s gates %2d  hit %2d ok %2d mis %d  klaar %s  x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f" % [id,
+			tp.gates.size(), res.hit, res.ok, res.miss, res.done, lo.x, hi.x, lo.y, hi.y, lo.z, hi.z])
 	tree.quit()
 
 

@@ -260,6 +260,8 @@ Per level en per vrije map je **top 5** (score, datum, tijd, crashes, drone), me
 Nieuwe spelmodus (knop in het hoofdmenu). 13 lessen van Beginner tot Pro: Roll, Front/Back Flip, Yaw Spin, Juicy Flick, Barrel Roll, Power Loop, Split-S, Matty Flip, Dive, Trippy Spin, Corkscrew en Rubik's Cube.
 - Elke les heeft uitleg, stap-voor-stap stickbewegingen (Mode 2), een tip en een **animatie** met twee bewegende sticks en een drone die precies laat zien wat er gebeurt.
 - **Oefenen** gebeurt in de Trick Arena: een open plein met een loop-poort, een duiktoren, een hoge stang en gates. Het lespaneel rechtsboven telt hoe vaak je de trick goed doet; haal je het doel, dan krijg je credits.
+- **Gate-pad per trick:** in elke les hangt in de arena een rij zwevende gates die de trick stap voor stap voordoet. Bij een roll draait elk volgend vierkant een stukje verder om; bij de Split-S draaien de gates eerst een halve slag (je hangt op je kop) en buigen ze dan in een boog omlaag en terug. In elke gate hangt een kleine doorzichtige **spookdrone** die laat zien hoe jouw drone daar moet hangen (oranje neus = voorkant, geel vinnetje = bovenkant), zodat je ook flips en yaw-spins kunt volgen. De volgende gate is geel, de gates daarna blauw; na het passeren kleurt een gate groen (goede hoek), oranje (erdoor, maar verkeerde hoek) of rood (gemist). De startgate herken je aan de lichtzuil eronder. Haak je af, crash je of duurt het te lang, dan begint het pad weer bij de startgate.
+- **Coach Mika** (linksonder) kijkt mee: uitleg aan het begin, tips als je gas geeft terwijl je op je kop hangt, als je crasht, een gate mist of de spookdrone niet volgt, en een geheugensteuntje als je even niets laat zien. Ze geeft complimenten bij gelukte tricks en een mooie lijn, en geeft je na je eerste gelukte trick **uitdagingen**: het hele gate-pad vliegen met 70% goede hoeken (+100), de trick twee keer binnen 5 s (+100), drie keer in één combo (+150) en drie keer binnen 30 s (+150). De credits krijg je één keer per les per uitdaging. In Vrij vliegen moedigt ze je alleen aan.
 - **Vrij vliegen** = de arena in zonder les.
 - De arena schaalt mee met je drone (whoop t/m 5").
 
@@ -307,6 +309,8 @@ scripts/
   level/island_places.gd    eiland: alle locaties + bunker + verhaalpunten
   level/island_map.gd       eiland: hoogtekaart, rivier, wegen, begroeiing
   gameplay/island_lore.gd   radio-verhaal, logboeken, voorleesstem
+  gameplay/trick_path.gd    Trick School: gate-pad dat een trick voordoet, met spookdrones
+  gameplay/trick_coach.gd   Trick School: Coach Mika (tips, complimenten, uitdagingen)
   audio/speech.gd           voorzichtige laag rond de Windows-voorleesstem
   swarm/                    Zwerm-survival: SwarmGame (golven, wapens), SwarmEnemy (insect-AI + looppas),
                             SwarmUpgrades, SwarmHUD, SwarmIcons (pictogrammen), SwarmMeshes,
