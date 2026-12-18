@@ -106,24 +106,33 @@ func game_over() -> void:
 
 # ------------------------------------------------------------------ tekenen
 
-## Sweep Laser: zoekcirkel (auto-aim-gebied), daarna een lock-animatie die van de cirkel
-## naar het doelwit draait en dichtklapt, met 3 witte knippers; "LOCKED" als hij vuurt.
-func _draw_beam_lock(c: Control, cam: Camera3D, font: Font) -> void:
+## Sweep Laser, zonder tekst: een draaiende stippelring rond het vizier = laser klaar
+## (auto-aim-gebied). Tijdens het locken verschijnen om het doelwit 3 buitenaardse vormen,
+## elk met een witte flits (tegelijk met de 3 knippers): 1) een ring met runen-tandjes,
+## 2) hoekige [ ]-klauwen met inkepingen, 3) een draaiende driehoek met haakpunten die
+## dichtknijpt. Alle drie staan = vuren; dan pulseren ze en tolt de driehoek.
+func _draw_beam_lock(c: Control, cam: Camera3D, _font: Font) -> void:
 	var g := game
 	if not g.weapons.has("beam"):
 		return
 	var mid := c.size * 0.5
 	var t := Time.get_ticks_msec() * 0.001
+	var red := Color(1.0, 0.22, 0.2)
 	# Straal van de auto-aim-kegel op het scherm
 	var ar := tan(deg_to_rad(g.beam_aim_deg)) / tan(deg_to_rad(cam.fov * 0.5)) * c.size.y * 0.5
 	if g.beam_seek:
-		var pulse := 0.35 + 0.2 * sin(t * 6.0)
-		var segs := 24
+		var pulse := 0.3 + 0.2 * sin(t * 6.0)
+		var segs := 18
 		for i in segs:
-			if i % 2 == 0:
-				var a0 := TAU * i / segs + t * 0.8
-				c.draw_arc(mid, ar, a0, a0 + TAU / segs, 4, Color(1.0, 0.3, 0.25, pulse), 1.5)
-		_txt(c, font, mid + Vector2(-26, ar + 14), "LASER READY", Color(1.0, 0.4, 0.3, pulse + 0.3))
+			var a0 := TAU * i / segs + t * 0.8
+			c.draw_arc(mid, ar, a0, a0 + TAU / segs * 0.55, 4, Color(red, pulse), 1.5)
+		# Drie kleine runen-pijltjes die naar binnen wijzen
+		for q in 3:
+			var an := t * -1.3 + q * TAU / 3.0
+			var d := Vector2(cos(an), sin(an))
+			var tv := Vector2(-d.y, d.x)
+			var p := mid + d * (ar + 7.0)
+			c.draw_colored_polygon(PackedVector2Array([p - d * 6.0, p + tv * 3.5, p + d * 1.5, p - tv * 3.5]), Color(red, pulse + 0.25))
 		return
 	if g.beam_lock_t <= 0.0 and g.beam_t <= 0.0:
 		return
@@ -131,39 +140,61 @@ func _draw_beam_lock(c: Control, cam: Camera3D, font: Font) -> void:
 	if tp == null or cam.is_position_behind(tp):
 		return
 	var sp := _to_screen(cam, tp)
-	var k := 1.0 - g.beam_lock_t / g.BEAM_LOCK_TIME if g.beam_lock_t > 0.0 else 1.0
-	var e := 1.0 - pow(1.0 - k, 3.0)
-	var locking := g.beam_lock_t > 0.0
-	# Centrum schuift van het vizier naar het doelwit, haken draaien en klappen dicht
-	var cp := mid.lerp(sp, e) if locking else sp
-	var h := lerpf(maxf(ar, 40.0), 15.0, e) if locking else 15.0 + 2.0 * sin(t * 30.0)
-	var rot := (1.0 - e) * PI * 1.5
-	var col := Color(1.0, 0.25, 0.2, 0.55 + 0.45 * k)
-	if locking and int(k * 7.0) % 2 == 1:
-		col = Color(1.0, 0.95, 0.9, 1.0)
-	var L := 9.0
-	for q in 4:
-		var ang := rot + q * PI * 0.5 + PI * 0.25
-		var dir := Vector2(cos(ang), sin(ang))
-		var tan_v := Vector2(-dir.y, dir.x)
-		var p := cp + dir * h
-		c.draw_polyline(PackedVector2Array([p - (dir + tan_v).normalized() * L, p, p - (dir - tan_v).normalized() * L]), col, 2.5)
-	# Krimpende ring om het doelwit + lijn vanaf het vizier
-	if locking:
-		c.draw_arc(sp, lerpf(h * 1.8, 18.0, e), 0, TAU, 28, Color(col, 0.5 * (1.0 - k) + 0.25), 1.5)
-		c.draw_line(mid, sp, Color(1.0, 0.3, 0.25, 0.25 + 0.3 * k), 1.0)
-		# Voortgangsbalkje
-		var bw := 40.0
-		c.draw_rect(Rect2(sp + Vector2(-bw * 0.5, h + 8), Vector2(bw, 4)), Color(0, 0, 0, 0.6))
-		c.draw_rect(Rect2(sp + Vector2(-bw * 0.5, h + 8), Vector2(bw * k, 4)), col)
-		_txt(c, font, sp + Vector2(-24, h + 26), "LOCKING", col)
-	else:
-		_txt(c, font, sp + Vector2(-22, h + 16), "LOCKED", Color(1.0, 0.3, 0.2))
+	var firing := g.beam_lock_t <= 0.0
+	var k := 1.0 if firing else 1.0 - g.beam_lock_t / g.BEAM_LOCK_TIME
+	# Dunne lijn van het vizier naar het doelwit zolang hij lockt
+	if not firing:
+		c.draw_line(mid, sp, Color(red, 0.15 + 0.25 * k), 1.0)
+	for n in 3:
+		var at := (n + 0.5) / 3.5
+		if k < at:
+			break
+		var age := (k - at) * g.BEAM_LOCK_TIME   # seconden sinds deze vorm verscheen
+		var pop := clampf(age / 0.12, 0.0, 1.0)  # inklap-animatie
+		var flash := age < 0.07 and not firing
+		var col := Color(1, 1, 1, 1) if flash else Color(red, 0.85 if not firing else 0.7 + 0.3 * sin(t * 25.0 + n))
+		match n:
+			0: _lock_ring(c, sp, lerpf(70.0, 38.0, pop), t, col)
+			1: _lock_claws(c, sp, lerpf(54.0, 28.0, pop), col)
+			2: _lock_tri(c, sp, lerpf(46.0, 18.0, pop), t * (7.0 if firing else 1.5), col)
 
 
-func _txt(c: Control, font: Font, p: Vector2, s: String, col: Color) -> void:
-	c.draw_string_outline(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
-	c.draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+## Vorm 1: ring met runen-tandjes die langzaam draait
+func _lock_ring(c: Control, p: Vector2, r: float, t: float, col: Color) -> void:
+	c.draw_arc(p, r, 0, TAU, 40, col, 2.0)
+	for i in 6:
+		var an := t * 0.9 + i * TAU / 6.0
+		var d := Vector2(cos(an), sin(an))
+		var tv := Vector2(-d.y, d.x)
+		var ln := 9.0 if i % 2 == 0 else 5.0
+		c.draw_line(p + d * r, p + d * (r - ln), col, 2.5)
+		if i % 2 == 0:
+			c.draw_line(p + d * (r + 5.0) - tv * 4.0, p + d * (r + 5.0) + tv * 4.0, col, 2.0)
+
+
+## Vorm 2: hoekige [ ]-klauwen met een inkeping en een spoortje naar buiten
+func _lock_claws(c: Control, p: Vector2, h: float, col: Color) -> void:
+	for sx: float in [-1.0, 1.0]:
+		var x := p.x + sx * h
+		var pts := PackedVector2Array([
+			Vector2(x - sx * 10.0, p.y - h * 0.9), Vector2(x, p.y - h * 0.6),
+			Vector2(x, p.y - h * 0.18), Vector2(x - sx * 6.0, p.y),
+			Vector2(x, p.y + h * 0.18), Vector2(x, p.y + h * 0.6),
+			Vector2(x - sx * 10.0, p.y + h * 0.9)])
+		c.draw_polyline(pts, col, 3.0)
+		c.draw_line(Vector2(x + sx * 4.0, p.y), Vector2(x + sx * 12.0, p.y), col, 2.0)
+
+
+## Vorm 3: driehoek van drie haakpunten die naar het midden knijpen
+func _lock_tri(c: Control, p: Vector2, r: float, spin: float, col: Color) -> void:
+	for q in 3:
+		var an := spin + q * TAU / 3.0 - PI * 0.5
+		var d := Vector2(cos(an), sin(an))
+		var tv := Vector2(-d.y, d.x)
+		var tip := p + d * r
+		# Haak: punt naar binnen, met een omgekrulde staart
+		c.draw_colored_polygon(PackedVector2Array([tip - d * 8.0, tip + tv * 6.0 + d * 6.0, tip + d * 3.0, tip - tv * 6.0 + d * 6.0]), col)
+		c.draw_polyline(PackedVector2Array([tip + d * 4.0, tip + d * 13.0, tip + d * 16.0 + tv * 7.0]), col, 2.0)
 
 
 func _to_screen(cam: Camera3D, p: Vector3) -> Vector2:
