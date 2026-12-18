@@ -35,7 +35,7 @@ const WEAPONS := {
 		info = "Your props blast a gust of wind forward: hurts and blows away everything in front of you.",
 		lv = ["", "longer reach", "+60% damage", "more often", "wider cone, double push"]},
 	"beam": {name = "Sweep Laser", color = Color(1.0, 0.25, 0.35), cap = 5,
-		info = "Every few seconds a thick laser beam burns for a moment, straight through everything you look at.",
+		info = "Every few seconds a thick laser beam burns for a moment. Just before it fires it locks on: keep your crosshair close to a bug and the beam follows it.",
 		lv = ["", "burns longer", "+50% damage", "more often", "2 beams in a V"]},
 	"cryo": {name = "Lure Mines", color = Color(0.45, 0.9, 1.0), cap = 5,
 		info = "Drops bait mines on the ground. Bugs can't resist them: they crawl straight to the mine and get blasted and frozen.",

@@ -106,6 +106,28 @@ func game_over() -> void:
 
 # ------------------------------------------------------------------ tekenen
 
+## Sweep Laser: rode lock-haken die dichtklappen op het doelwit; "LOCK" als hij vastzit.
+func _draw_beam_lock(c: Control, cam: Camera3D, font: Font) -> void:
+	var g := game
+	if not g.weapons.has("beam") or (g.beam_lock_t <= 0.0 and g.beam_t <= 0.0):
+		return
+	var tp: Variant = g.beam_aim_point()
+	if tp == null or cam.is_position_behind(tp):
+		return
+	var sp := _to_screen(cam, tp)
+	var k := 1.0 - g.beam_lock_t / g.BEAM_LOCK_TIME if g.beam_lock_t > 0.0 else 1.0
+	var h := lerpf(42.0, 15.0, k)
+	var col := Color(1.0, 0.25, 0.2, 0.5 + 0.5 * k)
+	var L := 8.0
+	for dx: float in [-1.0, 1.0]:
+		for dy: float in [-1.0, 1.0]:
+			var p := sp + Vector2(dx, dy) * h
+			c.draw_polyline(PackedVector2Array([p - Vector2(0, dy * L), p, p - Vector2(dx * L, 0)]), col, 2.5)
+	if k >= 1.0:
+		c.draw_string_outline(font, sp + Vector2(-20, h + 16), "LOCK", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+		c.draw_string(font, sp + Vector2(-20, h + 16), "LOCK", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+
+
 func _to_screen(cam: Camera3D, p: Vector3) -> Vector2:
 	var vp := cam.get_viewport().get_visible_rect().size
 	var sc := overlay.size / vp
@@ -229,6 +251,7 @@ func draw_overlay(c: Control) -> void:
 	if g.weapons.has("blaster"):
 		_draw_aim_box(c, cam, font, mid, sz, cc, space)
 	_draw_numbers(c, cam, font)
+	_draw_beam_lock(c, cam, font)
 	# Gele richtcirkel van de Richtkop
 	if g.weapons.has("smart"):
 		var st := SwarmUpgrades.stats("smart", int(g.weapons.smart))

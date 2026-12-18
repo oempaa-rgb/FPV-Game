@@ -16,6 +16,8 @@ const STATS := {
 	"fly": [0.42, 0.24, 4.8, 2.0, 6.0, 1, 10, true],
 	"wasp": [0.65, 0.32, 3.8, 6.0, 14.0, 2, 25, true],
 	"dragonfly": [0.95, 0.36, 8.0, 5.0, 10.0, 3, 30, true],
+	# Vlinder (alleen als baas): grote vleugels, fladdert om je heen en strooit gifstof
+	"butterfly": [1.0, 0.4, 4.5, 6.0, 10.0, 3, 40, true],
 	"jumper": [0.7, 0.34, 3.4, 7.0, 12.0, 2, 30, false],
 	"weaver": [1.0, 0.5, 2.0, 12.0, 8.0, 3, 40, false],
 	# Kleine ijsspin: snel, zwak, maar een beet maakt je drone traag
@@ -99,7 +101,10 @@ var minion := ""
 var _tt := {}              # truc -> seconden tot de volgende keer
 var _dash_t := 0.0
 var _dash_v := Vector3.ZERO
-var _hold := 0.0           # even stilstaan en trillen (aankondiging)
+var _hold := 0.0
+## Knaagdier graaft zich in: onzichtbaar, kruipt onder je en springt dan omhoog.
+var _burrow_t := 0.0
+var _burrow_warned := false           # even stilstaan en trillen (aankondiging)
 var _shield_t := 0.0
 var _shield_node: MeshInstance3D
 var _orbs: Array[MeshInstance3D] = []
@@ -212,6 +217,9 @@ func update(dt: float, g: SwarmGame) -> void:
 	if not traits.is_empty():
 		_tick_traits(dt, g)
 	var busy := false
+	if _burrow_t > 0.0:
+		_burrow(dt, g)
+		return
 	if _dash_t > 0.0:
 		# Doorstormen langs de aangekondigde streep
 		_dash_t -= dt
@@ -254,7 +262,7 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 			position += vel * dt
 		"wasp":
 			_wasp(dt, g, dp, to, dist)
-		"dragonfly":
+		"dragonfly", "butterfly":
 			_dragonfly(dt, dp, to, dist)
 		"mother":
 			_mother(dt, g, dp, to, dist)
@@ -611,7 +619,11 @@ func _animate(dt: float) -> void:
 		_walk(dt)
 	if wings.size() == 2:
 		var f := 55.0 if kind == "fly" else (38.0 if kind != "mother" else 20.0)
-		var w := sin(anim * f) * 0.9
+		var amp := 0.9
+		if kind == "butterfly":
+			f = 7.0
+			amp = 1.15
+		var w := sin(anim * f) * amp
 		wings[0].rotation.z = w
 		wings[1].rotation.z = -w
 
@@ -723,6 +735,23 @@ func _tint(col: Color) -> void:
 
 
 ## Een treffer: voor regen (wacht even) en schild.
+## Onder de grond naar de drone toe; na 1,6 s een waarschuwingscirkel, dan omhoog springen.
+func _burrow(dt: float, g: SwarmGame) -> void:
+	_burrow_t -= dt
+	var target := g.ground_point(g.dpos)
+	if _burrow_t > 1.0:
+		var to := target - position
+		to.y = 0.0
+		position += to.limit_length(speed * 2.5 * dt)
+		if randf() < 0.6:
+			g.dirt(position, radius)
+	elif not _burrow_warned:
+		_burrow_warned = true
+		g.warn_circle(position, radius * 2.2, 1.0, Color(1.0, 0.3, 0.2), func() -> void: g.burrow_up(self), self)
+	if _burrow_t <= 0.0:
+		_burrow_t = 0.0
+
+
 func on_hit() -> void:
 	_since_hit = 0.0
 
@@ -774,7 +803,7 @@ func _tick_traits(dt: float, g: SwarmGame) -> void:
 			continue
 		_fire_trait(t, g)
 		_tt[t] = float({"pulse": 7.0, "acid": 4.5, "dash": 6.0, "brood": 9.0, "nova": 5.5, "mines": 7.0, "teleport": 9.0,
-			"shield": 12.0, "meteor": 8.0, "acorns": 6.0, "web": 6.0, "lightning": 6.5, "stingers": 6.0}.get(t, 999.0)) * mult
+			"shield": 12.0, "meteor": 8.0, "acorns": 6.0, "web": 6.0, "lightning": 6.5, "stingers": 6.0, "claw": 4.0, "scream": 14.0, "burrow": 16.0, "dust": 5.0}.get(t, 999.0)) * mult
 
 
 func _fire_trait(t: String, g: SwarmGame) -> void:
@@ -792,6 +821,24 @@ func _fire_trait(t: String, g: SwarmGame) -> void:
 			g.enemy_lob(from, target, 1.0, dmg * 0.4, 0.35 * s)
 			g.warn_circle(target, 2.8 * s, 1.0, col, g.add_pool.bind(target, 2.8 * s, 7.0))
 			g.play_at("launch", position, 0.8)
+		"dust":
+			_hold = 0.4
+			g.boss_dust(self)
+		"claw":
+			# Klauwslag: alleen als je dichtbij genoeg bent; even opheffen (rood) en dan meppen
+			if position.distance_to(dp) > radius * 3.2:
+				return
+			_hold = 0.55
+			flash = 0.1
+			g.claw_tell(self)
+		"scream":
+			_hold = 1.2
+			flash = 0.2
+			g.boss_scream(self)
+		"burrow":
+			_burrow_t = 2.6
+			_burrow_warned = false
+			g.burrow_down(self)
 		"stingers":
 			_hold = 0.5
 			flash = 0.1

@@ -356,7 +356,12 @@ func _update_cats(dt: float) -> void:
 		c.life = float(c.life) - dt
 		var to := game.dpos - node.position
 		var flat := Vector2(to.x, to.z)
-		if to.length() < 0.8 * s:
+		# Tijdens de speed boost zuig je larven op waar je vlak langs/overheen vliegt
+		var suck := game.boost_t > 0.0 and to.length() < 3.5 * s
+		if suck:
+			node.position = node.position.move_toward(game.dpos, dt * 30.0 * s)
+			to = game.dpos - node.position
+		if to.length() < (1.3 if suck else 0.8) * s:
 			game.heal(20.0, "Larva eaten")
 			game.add_fx(node.position + Vector3(0, 0.2 * s, 0), 0.1 * s, 1.2 * s, 0.3, Color(0.4, 1.0, 0.3, 0.8))
 			game.add_fx(node.position + Vector3(0, 0.3 * s, 0), 0.05 * s, 0.6 * s, 0.25, Color(1.0, 0.2, 0.2, 0.8))

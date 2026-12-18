@@ -222,6 +222,8 @@ static func parts(kind: String) -> Dictionary:
 			d = _wasp({y = Color(0.85, 0.12, 0.08), k = Color(0.08, 0.03, 0.04), g = Color(1.0, 0.85, 0.2)}, true)
 		"dragonfly":
 			d = _dragonfly()
+		"butterfly":
+			d = _butterfly()
 		"jumper":
 			d = _jumper()
 		"weaver":
@@ -229,7 +231,7 @@ static func parts(kind: String) -> Dictionary:
 		"cricket":
 			d = _cricket()
 		"rat":
-			d = _rodent({fur = Color(0.32, 0.28, 0.27), belly = Color(0.5, 0.45, 0.42), skin = Color(0.85, 0.5, 0.55), tail = "rat", ear = 0.11})
+			d = _maniac_rat()
 		"mouse":
 			d = _rodent({fur = Color(0.55, 0.47, 0.38), belly = Color(0.85, 0.8, 0.72), skin = Color(0.95, 0.6, 0.62), tail = "rat", ear = 0.16})
 		"squirrel":
@@ -361,6 +363,52 @@ static func _wing(wlen: float, w: float, side: float, col: Color, angle: float) 
 	b.add("sphere", T(Vector3(side * wlen * 0.5, 0, 0), Vector3(wlen, 0.012, w), Vector3(0, side * angle, 0)), col)
 	# Nerven
 	b.seg(Vector3(0, 0.004, 0), Vector3(side * wlen * 0.95, 0.004, -w * 0.1 + sin(deg_to_rad(side * angle)) * wlen * -0.5), 0.008, Color(0.1, 0.12, 0.15, 0.8))
+	return b
+
+
+## Vlinder: slank behaard lijf, voelsprieten met knopjes, vier grote vleugels met gloeiende ogen.
+static func _butterfly() -> Dictionary:
+	var b := Builder.new()
+	var body := Color(0.12, 0.09, 0.08)
+	var fuzz := Color(0.35, 0.25, 0.18)
+	for k in 5:
+		b.add("sphere", T(Vector3(0, 0, 0.05 + k * 0.11), Vector3(0.13 - k * 0.012, 0.13 - k * 0.012, 0.14)), body if k % 2 == 0 else fuzz)
+	b.add("sphere", T(Vector3(0, 0.01, -0.12), Vector3(0.17, 0.16, 0.24)), fuzz)
+	b.add("sphere", T(Vector3(0, 0.02, -0.3), Vector3(0.14, 0.13, 0.13)), body)
+	for sx: float in [-1.0, 1.0]:
+		b.add("sphere", T(Vector3(sx * 0.06, 0.04, -0.34), Vector3(0.07, 0.08, 0.07)), Color(0.1, 0.9, 0.6), true, 4.0)
+		b.seg(Vector3(sx * 0.03, 0.08, -0.36), Vector3(sx * 0.16, 0.3, -0.6), 0.008, body)
+		b.add("sphere", T(Vector3(sx * 0.16, 0.3, -0.6), Vector3.ONE * 0.035), Color(1.0, 0.8, 0.3), true, 3.0)
+		for k in 3:
+			var z := -0.18 + k * 0.08
+			b.seg(Vector3(sx * 0.05, -0.06, z), Vector3(sx * 0.13, -0.2, z + 0.03), 0.012, body)
+	# Opgerolde roltong
+	b.seg(Vector3(0, -0.04, -0.38), Vector3(0, -0.12, -0.42), 0.012, body)
+	var wl := _bwing(-1.0)
+	var wr := _bwing(1.0)
+	return {body = b.mesh(), wing_pivot = Vector3(0, 0.07, -0.1), wing_l = wl.mesh(), wing_r = wr.mesh()}
+
+
+static func _bwing(side: float) -> Builder:
+	var b := Builder.new()
+	var orange := Color(1.0, 0.5, 0.1)
+	var black := Color(0.06, 0.04, 0.04)
+	var white := Color(0.95, 0.92, 0.85)
+	# Voorvleugel (groot, naar voren) en achtervleugel (rond, naar achteren); zwarte rand
+	b.add("sphere", T(Vector3(side * 0.42, 0.0, -0.12), Vector3(0.86, 0.014, 0.52), Vector3(0, side * 22, 0)), black)
+	b.add("sphere", T(Vector3(side * 0.4, 0.004, -0.11), Vector3(0.74, 0.016, 0.42), Vector3(0, side * 22, 0)), orange)
+	b.add("sphere", T(Vector3(side * 0.3, 0.0, 0.24), Vector3(0.56, 0.014, 0.5), Vector3(0, side * -20, 0)), black)
+	b.add("sphere", T(Vector3(side * 0.29, 0.004, 0.23), Vector3(0.46, 0.016, 0.4), Vector3(0, side * -20, 0)), orange.darkened(0.15))
+	# Oogvlekken (gloeien) en witte stippen langs de rand
+	b.add("sphere", T(Vector3(side * 0.5, 0.012, -0.12), Vector3(0.16, 0.01, 0.14)), black)
+	b.add("sphere", T(Vector3(side * 0.5, 0.016, -0.12), Vector3(0.09, 0.01, 0.08)), Color(0.3, 0.8, 1.0), true, 4.0)
+	b.add("sphere", T(Vector3(side * 0.33, 0.016, 0.26), Vector3(0.08, 0.01, 0.07)), Color(1.0, 0.3, 0.4), true, 4.0)
+	for k in 5:
+		var a := deg_to_rad(-60.0 + k * 22.0)
+		b.add("sphere", T(Vector3(side * (0.42 + cos(a) * 0.38), 0.016, -0.12 + sin(a) * 0.2), Vector3.ONE * 0.04 * Vector3(1, 0.3, 1)), white)
+	# Aders
+	for k in 3:
+		b.seg(Vector3(side * 0.02, 0.018, -0.06), Vector3(side * 0.75, 0.018, -0.32 + k * 0.14), 0.006, black)
 	return b
 
 
@@ -531,6 +579,81 @@ static func _cricket() -> Dictionary:
 ## Knaagdier-eindbaas (rat, muis, eekhoorn): groot vachtlijf, kop met snuit en een roze neus
 ## (de zwakke plek), oren, snorharen, vier pootjes en een staart.
 ## nose = waar de neus zit (modelruimte), zodat het spel daar de zwakke plek kan neerzetten.
+## Reuzenrat in cartoon-horrorstijl: roze, magere lange poten met zwarte haakklauwen, enorme ronde
+## oren met borstelharen, uitpuilende scheve ogen, brede grijns met scheve tanden, krulstaart.
+static func _maniac_rat() -> Dictionary:
+	var b := Builder.new()
+	var pink := Color(0.93, 0.47, 0.58)
+	var pink2 := Color(0.98, 0.62, 0.7)
+	var black := Color(0.04, 0.03, 0.04)
+	var cream := Color(0.95, 0.9, 0.72)
+	var y := 0.26
+	# Mager, gebogen lijf (hoge rug), dikke buik
+	b.add("sphere", T(Vector3(0, y + 0.08, 0.12), Vector3(0.42, 0.44, 0.78), Vector3(-8, 0, 0)), pink)
+	b.add("sphere", T(Vector3(0, y - 0.03, 0.02), Vector3(0.36, 0.3, 0.55)), pink2)
+	b.add("sphere", T(Vector3(0, y + 0.18, 0.32), Vector3(0.38, 0.36, 0.42)), pink)
+	# Kop: lang, naar voren, met brede grijns
+	b.add("sphere", T(Vector3(0, y + 0.14, -0.36), Vector3(0.36, 0.32, 0.38)), pink)
+	b.add("sphere", T(Vector3(0, y + 0.07, -0.56), Vector3(0.22, 0.17, 0.3), Vector3(-10, 0, 0)), pink)
+	var nose := Vector3(0, y + 0.12, -0.73)
+	b.add("sphere", T(nose, Vector3(0.11, 0.09, 0.1)), black)
+	b.add("sphere", T(nose + Vector3(-0.02, 0.025, -0.03), Vector3(0.03, 0.02, 0.02)), Color(1, 1, 1))
+	# Grijns: donkere bek met een rij scheve tanden
+	b.add("sphere", T(Vector3(0, y + 0.0, -0.53), Vector3(0.3, 0.07, 0.2)), Color(0.35, 0.05, 0.1))
+	var tx := [-0.11, -0.065, -0.02, 0.025, 0.07, 0.115]
+	for i in tx.size():
+		var hgt: float = [0.05, 0.08, 0.06, 0.09, 0.05, 0.07][i]
+		var xx: float = tx[i]
+		var rz: float = [8.0, -6.0, 4.0, -10.0, 7.0, -5.0][i]
+		b.add("box", T(Vector3(xx, y + 0.0 - hgt * 0.3, -0.6 + absf(xx) * 0.35), Vector3(0.04, hgt, 0.02), Vector3(0, 0, rz)), cream)
+	# Uitpuilende ogen: links groot, rechts kleiner en bloeddoorlopen; pupillen kijken verschillende kanten op
+	for sx: float in [-1.0, 1.0]:
+		var er := 0.15 if sx < 0.0 else 0.12
+		var ep := Vector3(sx * 0.1, y + 0.3, -0.48)
+		b.add("sphere", T(ep, Vector3.ONE * er), Color(0.97, 0.95, 0.9))
+		var look := Vector3(-0.025, 0.02, -er * 0.42) if sx < 0.0 else Vector3(0.03, -0.015, -er * 0.42)
+		b.add("sphere", T(ep + look, Vector3.ONE * er * 0.5), Color(1.0, 0.55, 0.1) if sx > 0.0 else Color(0.2, 0.7, 0.3))
+		b.add("sphere", T(ep + look * 1.12, Vector3.ONE * er * 0.25), black)
+		if sx > 0.0:
+			for k in 3:
+				b.seg(ep + Vector3(0.05, 0.02 * (k - 1), -0.03), ep + Vector3(0.02, 0.04 * (k - 1), -0.06), 0.004, Color(0.9, 0.1, 0.1))
+	# Enorme ronde oren met borstelharen op de rand
+	for sx: float in [-1.0, 1.0]:
+		var oc := Vector3(sx * 0.24, y + 0.52, -0.26)
+		b.add("sphere", T(oc, Vector3(0.42, 0.42, 0.06), Vector3(0, sx * 25, sx * -15)), pink)
+		b.add("sphere", T(oc + Vector3(0, 0, -0.02), Vector3(0.32, 0.32, 0.04), Vector3(0, sx * 25, sx * -15)), pink2)
+		for k in 4:
+			var a := deg_to_rad(40.0 + k * 30.0)
+			var rim := oc + Vector3(sx * cos(a) * 0.2, sin(a) * 0.2, 0)
+			b.seg(rim, rim + Vector3(sx * cos(a) * 0.07, sin(a) * 0.07, 0), 0.006, black)
+	# Lange zwarte haakklauwen aan alle poten (voor: grote, om je uit de lucht te meppen)
+	for sx: float in [-1.0, 1.0]:
+		for k in 3:
+			# Voorklauw: haak (voet naar voren, punt kromt omlaag)
+			var cx := sx * (0.12 + k * 0.045)
+			var sp := sx * (k - 1) * 10.0
+			b.add("cone", T(Vector3(cx, 0.07, -0.42), Vector3(0.045, 0.13, 0.045), Vector3(-75, sp, 0)), black)
+			b.add("cone", T(Vector3(cx, 0.06, -0.5), Vector3(0.032, 0.1, 0.032), Vector3(-140, sp, 0)), black)
+			b.add("cone", T(Vector3(sx * (0.13 + k * 0.035), 0.04, 0.42), Vector3(0.025, 0.08, 0.025), Vector3(-120, 0, 0)), black)
+	# Krulstaart: recht naar achteren, dan een spiraal
+	var prev := Vector3(0, y + 0.05, 0.5)
+	for k in 6:
+		var nxt := prev + Vector3(0, 0.03, 0.12)
+		b.seg(prev, nxt, 0.04 - k * 0.003, pink)
+		prev = nxt
+	var cen := prev + Vector3(0, 0.2, 0)
+	for k in 22:
+		var a0 := -PI * 0.5 + k * 0.45
+		var r0 := 0.22 * (1.0 - k / 26.0)
+		var r1 := 0.22 * (1.0 - (k + 1) / 26.0)
+		var p0 := cen + Vector3(0, sin(a0) * r0, cos(a0) * r0)
+		var p1 := cen + Vector3(0, sin(a0 + 0.45) * r1, cos(a0 + 0.45) * r1)
+		b.seg(p0, p1, 0.03 - k * 0.0009, pink)
+	var d := {body = b.mesh(), legs = _leg_set(y, 0.17, [-0.25, 0.3], [-0.3, 0.34], 0.1, -0.12, 0.06, pink, pink2)}
+	d["nose"] = nose
+	return d
+
+
 static func _rodent(p: Dictionary) -> Dictionary:
 	var b := Builder.new()
 	var fur: Color = p.fur
@@ -546,9 +669,34 @@ static func _rodent(p: Dictionary) -> Dictionary:
 	b.add("sphere", T(Vector3(0, y + 0.0, -0.56), Vector3(0.15, 0.08, 0.18)), belly)
 	var nose := Vector3(0, y + 0.07, -0.68)
 	b.add("sphere", T(nose, Vector3(0.07, 0.06, 0.06)), skin.lerp(Color(1.0, 0.45, 0.55), 0.5))
-	# Tanden
+	# Tanden: lange gele knaagtanden en hoektanden uit de bek
+	var bone := Color(0.9, 0.84, 0.62)
 	for sx: float in [-1.0, 1.0]:
-		b.add("box", T(Vector3(sx * 0.018, y - 0.04, -0.64), Vector3(0.03, 0.06, 0.015)), Color(0.95, 0.85, 0.5))
+		b.add("box", T(Vector3(sx * 0.02, y - 0.06, -0.64), Vector3(0.035, 0.1, 0.018)), Color(0.95, 0.8, 0.35))
+		b.add("cone", T(Vector3(sx * 0.07, y - 0.06, -0.58), Vector3(0.025, 0.09, 0.025), Vector3(180, 0, sx * 10)), bone)
+	# Alien-mutant: benige stekels over de ruggengraat, gloeiende aderen, pantserplaten, littekens
+	var vein := Color(1.0, 0.25, 0.08)
+	var plate := Color(0.18, 0.18, 0.2)
+	for k in 9:
+		var tt := k / 8.0
+		var z := -0.28 + tt * 0.85
+		var hy := y + 0.27 + sin(tt * PI) * 0.1
+		b.add("cone", T(Vector3(0, hy, z), Vector3(0.05, 0.12 + sin(tt * PI) * 0.12, 0.06), Vector3(25, 0, 0)), bone)
+	for sx: float in [-1.0, 1.0]:
+		# Schouderplaat met gloeiende klinknagels
+		b.add("box", T(Vector3(sx * 0.23, y + 0.13, -0.12), Vector3(0.025, 0.13, 0.24), Vector3(0, 0, sx * 25)), plate)
+		for k in 3:
+			b.add("sphere", T(Vector3(sx * 0.245, y + 0.13, -0.2 + k * 0.08), Vector3.ONE * 0.022), vein, true, 4.0)
+		# Aderen over de flank
+		for k in 4:
+			b.add("box", T(Vector3(sx * 0.245, y + 0.05 + k * 0.03, 0.05 + k * 0.1), Vector3(0.01, 0.012, 0.16), Vector3(0, sx * 15, k * 12.0)), vein, true, 3.0)
+		# Grote klauwen aan de voorpoten (drie gekromde haken)
+		for k in 3:
+			var cx := sx * (0.15 + k * 0.035)
+			b.add("cone", T(Vector3(cx, 0.03, -0.42), Vector3(0.03, 0.13, 0.03), Vector3(-105, 0, 0)), bone)
+	# Derde oog op het voorhoofd en een litteken over de kop
+	b.add("sphere", T(Vector3(0, y + 0.24, -0.45), Vector3(0.05, 0.05, 0.04)), Color(1.0, 0.85, 0.1), true, 6.0)
+	b.add("box", T(Vector3(0.05, y + 0.22, -0.42), Vector3(0.015, 0.01, 0.18), Vector3(0, 30, 0)), Color(0.6, 0.15, 0.15))
 	for sx: float in [-1.0, 1.0]:
 		# Gloeiende alien-ogen
 		b.add("sphere", T(Vector3(sx * 0.11, y + 0.17, -0.5), Vector3(0.07, 0.07, 0.06)), Color(1.0, 0.2, 0.1), true, 5.0)

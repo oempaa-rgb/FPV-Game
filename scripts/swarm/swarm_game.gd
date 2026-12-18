@@ -156,6 +156,11 @@ var _imesh: ImmediateMesh
 var blades: Array[MeshInstance3D] = []
 # Sweep Laser: hoe lang de straal nog brandt, en een tikje-teller voor de schade
 var beam_t := 0.0
+## Sweep Laser lock-on: vlak voor het vuren 0,6 s richten. Zit je vizier binnen ~10° van een vijand,
+## dan klikt de lock vast en volgt de straal dat doelwit (zolang het binnen ~16° blijft).
+var beam_lock_t := 0.0
+var beam_target: SwarmEnemy = null
+const BEAM_LOCK_TIME := 0.6
 var _beam_tick := 0.0
 # Wingman Drones: kleine hulpdrones die met je meevliegen
 var wingmen: Array[Node3D] = []
@@ -337,7 +342,11 @@ func _process(delta: float) -> void:
 	webs.update(dt)
 	loot.update(dt)
 	if webs.drone_check(dpos) and stuck <= 0.0:
-		if perks.has("web_cutter") and (weapons.has("disc") or weapons.has("blades")):
+		if perks.has("web_dash") and boost_t > 0.0:
+			# Web Breaker: met de dash scheur je er dwars doorheen
+			hud.show_message("WEB TORN!", Color(0.85, 0.95, 1.0), 0.8)
+			_spark(dpos, Color(0.95, 0.95, 1.0), 12)
+		elif perks.has("web_cutter") and (weapons.has("disc") or weapons.has("blades")):
 			# Web Cutter: de schijf/rotorbladen snijden je meteen los
 			hud.show_message("WEB CUT!", Color(0.6, 1.0, 0.4), 0.8)
 			_spark(dpos, Color(0.9, 1.0, 0.8), 10)
@@ -447,6 +456,14 @@ func _wave_kinds() -> Dictionary:
 
 
 func _pick_kind() -> String:
+	# Wormen uit de grond (tuin, vanaf golf 4), niet te veel tegelijk
+	if wave >= 4 and force_kinds.is_empty() and has_caterpillars() and rng.randf() < 0.04:
+		var n := 0
+		for e in enemies:
+			if e is SwarmWorm:
+				n += 1
+		if n < 3 + wave / 6:
+			return "worm"
 	var w := _wave_kinds()
 	var total := 0.0
 	for k: String in w:
@@ -541,6 +558,97 @@ func _hive_dead(e: SwarmHive) -> void:
 	Sound.play("boom_big", 0.9)
 	shake = maxf(shake, 0.4)
 	hud.add_feed("Hive destroyed!")
+
+
+## Knaagdier-klauw: rode streep voor zijn neus, na de aankondiging mept hij. Raak = flinke
+## schade en je wordt omlaag en weg geslagen.
+func claw_tell(e: SwarmEnemy) -> void:
+	var nose := e.nose_world() if e.nose_local != Vector3.INF else e.position
+	add_fx(nose, 0.2 * s, e.radius * 1.2, 0.5, Color(1.0, 0.15, 0.1, 0.5))
+	play_at("click", nose, 0.5, 0.0)
+	get_tree().create_timer(0.5, false).timeout.connect(func() -> void:
+		if not is_instance_valid(e) or e.hp <= 0.0 or over:
+			return
+		var n := e.nose_world() if e.nose_local != Vector3.INF else e.position
+		for k in 3:
+			var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.0), rng.randf_range(-1, 1)) * e.radius * 0.6
+			add_fx(n + off, 0.1 * s, e.radius * 0.8, 0.25, Color(1.0, 0.9, 0.85, 0.9))
+		play_at("launch", n, 0.5, 2.0)
+		if dpos.distance_to(n) < e.radius * 2.4:
+			var away := (dpos - e.position)
+			away.y = 0.0
+			hurt(e.dmg * 1.3, "claw", away)
+			drone.linear_velocity += away.normalized() * 9.0 * s + Vector3.DOWN * 7.0 * s
+			hud.show_message("SWATTED!", Color(1.0, 0.3, 0.2), 0.9)
+			add_shake(0.6))
+
+
+## Schreeuw: grote ringen, en binnen 45 m vallen je wapens een paar seconden stil.
+var silence_t := 0.0
+
+
+func boss_scream(e: SwarmEnemy) -> void:
+	var c := e.position + Vector3(0, e.radius, 0)
+	for k in 4:
+		add_fx(c, 0.5 * s, (6.0 + k * 6.0) * s, 0.5 + k * 0.15, Color(1.0, 0.85, 0.7, 0.45))
+	play_at("boss", c, 1.4, 4.0)
+	add_shake(0.5)
+	if dpos.distance_to(c) < 45.0 * s:
+		silence_t = 3.0
+		hud.show_message("SCREECH! WEAPONS JAMMED", Color(1.0, 0.7, 0.3), 2.0)
+
+
+## Ingraven: stofwolk en weg. Opduiken: onder de drone omhoog springen.
+func burrow_down(e: SwarmEnemy) -> void:
+	boss_blast_fx(e.position, e.radius * 2.0)
+	e.visible = false
+	if e.weak != null and is_instance_valid(e.weak):
+		e.weak.visible = false
+	hud.add_feed("It dug into the ground!")
+
+
+func dirt(p: Vector3, r: float) -> void:
+	debris.append({p = p + Vector3(rng.randf_range(-1, 1), 0.1, rng.randf_range(-1, 1)) * r * 0.6, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(1.5, 3.0), rng.randf_range(-1, 1)) * s,
+		t = 0.6, life = 0.6, col = Color(0.35, 0.25, 0.18), sz = 0.12 * s, g = 6.0})
+
+
+func burrow_up(e: SwarmEnemy) -> void:
+	if not is_instance_valid(e) or e.hp <= 0.0:
+		return
+	e.visible = true
+	if e.weak != null and is_instance_valid(e.weak):
+		e.weak.visible = true
+	e._burrow_t = 0.0
+	boss_blast_fx(e.position, e.radius * 2.5)
+	add_shake(0.7)
+	play_at("boom", e.position, 0.5, 4.0)
+	var d := dpos - e.position
+	if Vector2(d.x, d.z).length() < e.radius * 2.4 and alt(dpos) < e.radius * 3.5:
+		hurt(e.dmg * 1.5, "ambush", Vector3.UP)
+		drone.linear_velocity += Vector3.UP * 10.0 * s
+		hud.show_message("AMBUSH FROM BELOW!", Color(1.0, 0.3, 0.2), 1.2)
+
+
+func boss_blast_fx(p: Vector3, r: float) -> void:
+	add_fx(p, 0.3 * s, r, 0.5, Color(0.55, 0.4, 0.28, 0.7))
+	for k in 30:
+		var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.3, 1.5), rng.randf_range(-1, 1)).normalized()
+		debris.append({p = p, v = d * r * rng.randf_range(1.0, 2.2), t = 0.9, life = 0.9, col = Color(0.4, 0.28, 0.18) if k % 2 == 0 else Color(0.2, 0.15, 0.1), sz = 0.2 * s, g = 7.0})
+
+
+## Vlinder-baas: een wolk gifstof van de vleugels, trage gloeiende bollen die op je af drijven.
+func boss_dust(e: SwarmEnemy) -> void:
+	var to := (dpos - e.position).normalized()
+	var side := to.cross(Vector3.UP).normalized()
+	var col := Color(0.95, 0.5, 1.0)
+	if e._tint_mat != null:
+		col = e._tint_mat.albedo_color.lightened(0.3)
+	for i in 10:
+		var d := (to + side * rng.randf_range(-0.6, 0.6) + Vector3.UP * rng.randf_range(-0.3, 0.4)).normalized()
+		eproj.append({p = e.position + side * rng.randf_range(-1, 1) * e.radius, v = d * rng.randf_range(4.0, 7.0) * s,
+			dmg = e.dmg * 0.3, life = 4.5, r = 0.32 * s, col = col, g = 0.0})
+	add_fx(e.position, 0.3 * s, e.radius * 2.5, 0.5, Color(col, 0.5))
+	play_at("zap", e.position, 0.5, -2.0)
 
 
 ## Wesp-baas: de stekels op zijn rug zijn raketten. Ze schieten omhoog en zoeken je dan op.
@@ -680,8 +788,14 @@ func _spawn_point(force_air: bool) -> Vector3:
 
 
 func spawn_enemy(k: String, p: Vector3) -> SwarmEnemy:
-	var e := SwarmEnemy.new()
 	var hpm := (1.0 + 0.42 * (wave - 1)) * float(DIFF[diff][3])
+	if k == "worm":
+		var w := SwarmWorm.new()
+		w.init_worm(p, s, hpm, float(DIFF[diff][2]))
+		level.get_parent().add_child(w)
+		enemies.append(w)
+		return w
+	var e := SwarmEnemy.new()
 	e.setup(k, s, hpm, float(DIFF[diff][1]), float(DIFF[diff][2]))
 	if e.air and p.y < 1.0 * s:
 		p.y = clampf(dpos.y + rng.randf_range(-4.0, 9.0) * s, 1.5 * s, dpos.y + 15.0 * s)
@@ -719,7 +833,7 @@ func _spawn_boss() -> void:
 	if String(v.base) == "dragonfly" and not "lightning" in tr:
 		tr.append("lightning")
 	if bool(v.rodent):
-		for t: String in ["dash", "pulse", "meteor"]:
+		for t: String in ["dash", "pulse", "meteor", "claw", "scream", "burrow"]:
 			if not t in tr:
 				tr.append(t)
 	# Wespen schieten de stekels op hun rug af als raketten en chargen met hun angel
@@ -753,7 +867,7 @@ func _spawn_boss() -> void:
 func _boss_guards(b: SwarmEnemy, v: Dictionary) -> void:
 	var t := "dash"
 	for x: String in b.traits:
-		if x in ["pulse", "acid", "nova", "lightning", "acorns", "stingers"]:
+		if x in ["pulse", "acid", "nova", "lightning", "acorns", "stingers", "dust", "claw"]:
 			t = x
 			break
 	var to := (dpos - b.position).normalized()
@@ -819,6 +933,10 @@ func _cd(id: String, dt: float, interval: float) -> bool:
 
 
 func _weapons(dt: float) -> void:
+	if silence_t > 0.0:
+		# Knaagdier-schreeuw: wapens even stil
+		silence_t -= dt
+		return
 	var origin := cam_pos + cam_fwd * 0.12 * s
 	var cam_up := drone.camera.global_basis.y
 	smart_targets.clear()
@@ -889,9 +1007,18 @@ func _weapons(dt: float) -> void:
 				if _cd(id, dt, float(st.interval)):
 					_gust(st)
 			"beam":
-				if beam_t <= 0.0 and _cd(id, dt, float(st.interval)):
-					beam_t = float(st.time)
-					_play2d("zap", 0.45, -4.0)
+				if beam_t <= 0.0 and beam_lock_t <= 0.0 and _cd(id, dt, float(st.interval)):
+					beam_lock_t = BEAM_LOCK_TIME
+					beam_target = null
+				if beam_lock_t > 0.0:
+					beam_lock_t -= dt
+					beam_target = _beam_pick(float(st.reach) * s, 10.0)
+					if beam_lock_t <= 0.0:
+						beam_lock_t = 0.0
+						beam_t = float(st.time)
+						_play2d("zap", 0.45, -4.0)
+						if beam_target != null:
+							_play2d("click", 1.6, -2.0)
 				if beam_t > 0.0:
 					_sweep_beam(dt, st, cam_up)
 			"cryo":
@@ -972,14 +1099,46 @@ func _gust(st: Dictionary) -> void:
 
 
 ## Sweep Laser: de straal volgt je camera. Elk tikje schade aan alles op de lijn.
+## Vijand die het dichtst bij het vizier zit (binnen max_deg en bereik), of null.
+func _beam_pick(reach: float, max_deg: float) -> SwarmEnemy:
+	var best: SwarmEnemy = null
+	var best_a := deg_to_rad(max_deg)
+	for e: SwarmEnemy in enemies:
+		if not is_instance_valid(e) or e.hp <= 0.0 or not e.visible or e.weak_of != null:
+			continue
+		var c := e.position + up_at(e.position) * e.radius * 0.4
+		var d := c - cam_pos
+		if d.length() > reach:
+			continue
+		var a := cam_fwd.angle_to(d)
+		if a < best_a:
+			best_a = a
+			best = e
+	return best
+
+
+func beam_aim_point() -> Variant:
+	if beam_target == null or not is_instance_valid(beam_target) or beam_target.hp <= 0.0:
+		return null
+	return beam_target.position + up_at(beam_target.position) * beam_target.radius * 0.4
+
+
 func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 	beam_t -= dt
 	var reach := float(st.reach) * s
 	# Van onder je beeld (net onder de camera, waar de drone zit) schuin omhoog naar het vizier
 	var origin := cam_pos + cam_fwd * 0.5 * s - cam_up * 0.45 * s
-	var dirs: Array[Vector3] = [cam_fwd]
+	var aim := cam_fwd
+	var tp: Variant = beam_aim_point()
+	if tp != null:
+		var td := (tp as Vector3) - origin
+		if cam_fwd.angle_to(td) < deg_to_rad(16.0) and td.length() < reach * 1.1:
+			aim = td.normalized()
+		else:
+			beam_target = null
+	var dirs: Array[Vector3] = [aim]
 	if int(st.beams) >= 2:
-		dirs = [cam_fwd.rotated(cam_up, deg_to_rad(7.0)), cam_fwd.rotated(cam_up, deg_to_rad(-7.0))]
+		dirs = [aim.rotated(cam_up, deg_to_rad(7.0)), aim.rotated(cam_up, deg_to_rad(-7.0))]
 	_beam_tick -= dt
 	var tick := _beam_tick <= 0.0
 	if tick:
@@ -1016,6 +1175,7 @@ func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 				add_fire(end)
 	if beam_t <= 0.0:
 		beam_t = 0.0
+		beam_target = null
 
 
 ## Wingman Drones: vliegen schuin voor je (zodat je ze ziet) en schieten zelf op de dichtstbijzijnde vijand.
@@ -1800,6 +1960,8 @@ func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 func damage_direct(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 	if not is_instance_valid(e) or e.hp <= 0.0:
 		return
+	if not e.visible:
+		return  # ingegraven
 	if e._shield_t > 0.0:
 		# Baas met schild: kaatst af
 		if rng.randf() < 0.3:
@@ -2363,6 +2525,10 @@ func _throttle_punch() -> void:
 	punches += 1
 	boost_t = PUNCH_TIME
 	_boost_dir = cam_fwd
+	if stuck > 0.0 and perks.has("web_dash"):
+		stuck = 0.0
+		hud.show_message("BROKE FREE!", Color(0.85, 0.95, 1.0), 1.0)
+		_spark(dpos, Color(0.95, 0.95, 1.0), 14)
 	# 40% sneller dan je nu vliegt (minstens een flinke duw)
 	_boost_speed = drone.linear_velocity.length() * 1.4 + 4.0 * s
 	add_fx(dpos, 0.2 * s, 1.4 * s, 0.25, Color(0.4, 1.0, 0.6, 0.8))
