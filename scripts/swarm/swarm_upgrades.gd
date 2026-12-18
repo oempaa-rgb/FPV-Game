@@ -23,7 +23,7 @@ const WEAPONS := {
 		info = "Big glowing propeller blades that spin around your drone and knock bugs away. Every hit heals you a little. Fly right through the swarm!",
 		lv = ["", "+1 blade", "wider orbit", "+60% damage", "+2 blades, faster"]},
 	"tesla": {name = "Tesla Coil", color = Color(0.65, 0.55, 1.0), cap = 5,
-		info = "Locks onto bug clusters at the edge of your view (outside the middle circle). The lightning jumps through every locked target and arcs into all bugs close to them: up to 60 hits.",
+		info = "Locks onto bug clusters at the edge of your view (outside the middle circle). The lightning jumps through every locked target and arcs into all bugs close to them (up to 40 hits), stunning them for a moment.",
 		lv = ["", "+1 lock target", "+50% damage", "+1 lock target, more often", "+1 lock target, bigger arcs"]},
 	"overload": {name = "Overload", color = Color(1.0, 0.8, 0.25), cap = 5,
 		info = "Every 10 seconds a HUGE discharge around your drone. Clears the swarm when it gets too much.",
@@ -38,8 +38,8 @@ const WEAPONS := {
 		info = "Every few seconds a thick laser beam burns for a moment. Just before it fires it locks on: keep your crosshair close to a bug and the beam follows it.",
 		lv = ["", "burns longer, wider auto-aim", "+50% damage, wider auto-aim", "more often, wider auto-aim", "2 beams in a V, widest auto-aim"]},
 	"cryo": {name = "Lure Mines", color = Color(0.45, 0.9, 1.0), cap = 5,
-		info = "When ready, two target ovals appear on the ground left and right of your aim. Mines are shot into them: if bugs walk there they blow up on landing, otherwise they stay as a bait minefield.",
-		lv = ["", "+1 mine per oval", "bigger ovals, bigger blast, stronger lure", "+60% damage", "+1 mine per oval, more often"]},
+		info = "When ready, a red target circle appears on the ground left of your aim. Mines are shot into it: if bugs walk there they blow up on landing, otherwise they stay as a bait minefield.",
+		lv = ["", "+2 mines", "bigger circle, bigger blast, stronger lure", "+60% damage", "+2 mines, more often"]},
 	"disc": {name = "Boomerang Disc", color = Color(1.0, 0.65, 0.2), cap = 5,
 		info = "Throws a spinning disc forward that cuts through everything and comes back to you. Its spin sucks nearby bugs along, right into your aim.",
 		lv = ["", "+1 disc", "+50% damage", "flies further and faster, sucks harder", "+2 discs"]},
@@ -85,6 +85,15 @@ static func kill_rows(kills_by: Dictionary) -> Array:
 	for id: String in kills_by:
 		rows.append([src_name(id), int(kills_by[id])])
 	rows.sort_custom(func(a: Array, b: Array) -> bool: return int(a[1]) > int(b[1]))
+	return rows
+
+
+## Schade per bron als [[naam, schade], ...], meeste bovenaan.
+static func dmg_rows(dmg_by: Dictionary) -> Array:
+	var rows: Array = []
+	for id: String in dmg_by:
+		rows.append([src_name(id), float(dmg_by[id])])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return float(a[1]) > float(b[1]))
 	return rows
 
 
@@ -134,9 +143,10 @@ static func stats(id: String, lv: int) -> Dictionary:
 				dmg = 7.0 * (1.6 if lv >= 4 else 1.0), spin = 5.0 * (1.4 if lv >= 5 else 1.0),
 				lifesteal = 0.4 + 0.1 * (lv - 1)}
 		"tesla":
-			return {locks = [2, 3, 3, 4, 5][lv - 1], dmg = 14.0 * (1.5 if lv >= 3 else 1.0),
-				interval = 4.0 * (0.75 if lv >= 4 else 1.0), reach = 45.0 * (1.2 if lv >= 5 else 1.0),
-				splash = 5.0 * (1.35 if lv >= 5 else 1.0), max_hits = 60, inner = 16.0}
+			return {locks = [2, 3, 3, 4, 5][lv - 1], dmg = 7.0 * (1.5 if lv >= 3 else 1.0),
+				interval = 2.6 * (0.75 if lv >= 4 else 1.0), reach = 45.0 * (1.2 if lv >= 5 else 1.0),
+				splash = 5.0 * (1.35 if lv >= 5 else 1.0), max_hits = 40, inner = 16.0,
+				stun = 1.2 + 0.2 * (lv - 1)}
 		"overload":
 			return {interval = 10.0 * (0.8 if lv >= 2 else 1.0) * (0.75 if lv >= 5 else 1.0),
 				radius = 13.0 * (1.35 if lv >= 3 else 1.0) * (1.3 if lv >= 5 else 1.0),
@@ -156,7 +166,7 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {count = [2, 3, 3, 3, 4][lv - 1], radius = 3.8 * (1.35 if lv >= 3 else 1.0),
 				slow = 2.5 * (1.5 if lv >= 3 else 1.0), dmg = 16.0 * (1.6 if lv >= 4 else 1.0),
 				interval = 3.4 * (0.75 if lv >= 5 else 1.0), life = 14.0, trigger = 1.3,
-				lure = 10.0 * (1.35 if lv >= 3 else 1.0), pull = 4.5, zone = 2.6 * (1.25 if lv >= 3 else 1.0)}
+				lure = 10.0 * (1.35 if lv >= 3 else 1.0), pull = 4.5, zone = 2.1 * (1.25 if lv >= 3 else 1.0)}
 		"disc":
 			return {count = 1 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 5.0 * (1.5 if lv >= 3 else 1.0),
 				out = 0.8 * (1.3 if lv >= 4 else 1.0), speed = 20.0 * (1.25 if lv >= 4 else 1.0), interval = 2.6, r = 0.35,

@@ -159,49 +159,41 @@ func _draw_beam_lock(c: Control, cam: Camera3D, _font: Font) -> void:
 			2: _lock_tri(c, sp, lerpf(46.0, 18.0, pop), t * (7.0 if firing else 1.5), col)
 
 
-## Lure Mines: twee ovalen op de grond (geprojecteerd, volgen de grond). Tijdens het richten
-## krimpen ze iets en draaien er streepjes langs; na het schieten vervagen ze.
+## Lure Mines: één rode cirkel op de grond (volgt de grond), met drie draaiende
+## klauwtekens die tijdens het richten naar binnen schuiven. Rustig: geen extra ringen.
 func _draw_mine_zones(c: Control, cam: Camera3D) -> void:
 	var g := game
 	if g.mine_zones.is_empty():
 		return
 	var aiming := g.mine_aim_t > 0.0
 	var k := 1.0 - g.mine_aim_t / g.MINE_AIM_TIME if aiming else 1.0
-	var a := 0.85 if aiming else g.mine_fade / 0.6 * 0.6
-	var col := Color(0.45, 0.9, 1.0, a)
+	var a := 0.8 if aiming else g.mine_fade / 0.6 * 0.5
+	var col := Color(1.0, 0.25, 0.22, a)
 	for z: Dictionary in g.mine_zones:
 		var ring: PackedVector3Array = z.ring
 		var pts := PackedVector2Array()
-		var ok := true
 		for q: Vector3 in ring:
 			if cam.is_position_behind(q):
-				ok = false
+				pts.clear()
 				break
 			pts.append(_to_screen(cam, q))
-		if not ok or pts.size() < 3:
+		if pts.size() < 3:
 			continue
 		var ctr := Vector2.ZERO
 		for q in pts:
 			ctr += q
 		ctr /= pts.size()
-		# Binnenring krimpt naar de buitenring toe tijdens het richten
-		var inner := PackedVector2Array()
-		var sc := lerpf(0.35, 0.82, 1.0 - pow(1.0 - k, 2.0))
-		for q in pts:
-			inner.append(ctr + (q - ctr) * sc)
-		c.draw_polyline(pts, Color(col, a * 0.3), 6.0)
-		c.draw_polyline(pts, col, 2.0)
-		c.draw_polyline(inner, Color(col, a * 0.6), 1.5)
-		# Draaiende streepjes langs de rand
+		c.draw_polyline(pts, Color(col, a * 0.25), 5.0)
+		c.draw_polyline(pts, col, 1.8)
+		# Drie klauwtekens op de ring die meedraaien en naar binnen schuiven
 		var n := pts.size() - 1
-		var off := int(g.time * 14.0) % n
-		for j in 4:
-			var i0 := (off + j * n / 4) % n
-			var i1 := (i0 + 2) % n
-			c.draw_line(pts[i0], pts[i1], Color(1, 1, 1, a), 3.0)
-		# Middenkruisje
-		c.draw_line(ctr - Vector2(5, 0), ctr + Vector2(5, 0), col, 1.5)
-		c.draw_line(ctr - Vector2(0, 4), ctr + Vector2(0, 4), col, 1.5)
+		for j in 3:
+			var idx := (int(g.time * 6.0) + j * n / 3) % n
+			var p := pts[idx]
+			var inw := (ctr - p).normalized()
+			var tv := inw.orthogonal()
+			var tip := p + inw * lerpf(2.0, 9.0, k)
+			c.draw_polyline(PackedVector2Array([p - inw * 4.0 + tv * 5.0, tip, p - inw * 4.0 - tv * 5.0]), Color(1.0, 0.45, 0.35, a), 2.0)
 
 
 ## Tesla Coil: dunne paarse cirkel = binnen deze cirkel lockt hij niet (alleen als er geen

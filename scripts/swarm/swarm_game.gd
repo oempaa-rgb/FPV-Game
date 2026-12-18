@@ -57,6 +57,7 @@ var kills := 0
 ## Kills per wapen/ability: dmg_src is de bron van de schade die nu wordt uitgedeeld.
 var dmg_src := ""
 var kills_by := {}
+var dmg_by := {}   # echte schade per wapen (overkill telt niet mee)
 ## Perks die aan staan voor deze run (SwarmPerks; alleen in Survival)
 var perks := {}
 var perks_new: Array = []
@@ -1255,28 +1256,36 @@ func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 	var origin := cam_pos + cam_fwd * 0.5 * s - cam_up * 0.45 * s
 	var aim := cam_fwd
 	var tp: Variant = beam_aim_point()
+	var lock_end := Vector3.INF
 	if tp != null:
 		# Eenmaal aan het schieten volgt de straal het doelwit, waar het ook heen vliegt
 		var td := (tp as Vector3) - origin
 		if td.length() < reach * 1.6:
 			aim = td.normalized()
 			reach = maxf(reach, td.length() + 2.0 * s)
+			# De straal eindigt precies op het doelwit (ook als het laag in beeld zit)
+			lock_end = (tp as Vector3) + aim * (beam_target.radius * 0.5 if beam_target != null else 0.0)
 		else:
 			beam_target = null
 	var dirs: Array[Vector3] = [aim]
 	if int(st.beams) >= 2:
-		dirs = [aim.rotated(cam_up, deg_to_rad(7.0)), aim.rotated(cam_up, deg_to_rad(-7.0))]
+		# Lv 5: de eerste straal blijft op het doelwit, de tweede waaiert uit
+		dirs = [aim, aim.rotated(cam_up, deg_to_rad(-12.0))]
 	_beam_tick -= dt
 	var tick := _beam_tick <= 0.0
 	if tick:
 		_beam_tick = 0.12
-	for d in dirs:
+	for di in dirs.size():
+		var d: Vector3 = dirs[di]
 		var end := origin + d * reach
-		var wh := world_block(origin, end)
-		if not wh.is_empty():
-			end = wh.position
-		if alt(end) < 0.0:
-			end = ground_point(end)
+		if di == 0 and lock_end != Vector3.INF:
+			end = lock_end
+		else:
+			var wh := world_block(origin, end)
+			if not wh.is_empty():
+				end = wh.position
+			if alt(end) < 0.0:
+				end = ground_point(end)
 		var flick := 0.85 + 0.15 * sin(time * 60.0)
 		# Leeft net één frame (ook bij lage fps), elk frame komt er een nieuwe
 		var bt := dt + 0.02
@@ -1841,6 +1850,14 @@ func _tesla_pick(st: Dictionary) -> Array:
 	return picks
 
 
+## Verdoven (bazen veel korter)
+func _stun(e: Variant, t: float) -> void:
+	if e == null or not is_instance_valid(e) or (e as SwarmEnemy).hp <= 0.0:
+		return
+	var en := e as SwarmEnemy
+	en.stun_t = maxf(en.stun_t, t * (0.25 if en.boss else 1.0))
+
+
 func _tesla_fire(st: Dictionary) -> void:
 	var dmg := float(st.dmg) * _mult_dmg()
 	var splash := float(st.splash) * s
@@ -1858,6 +1875,7 @@ func _tesla_fire(st: Dictionary) -> void:
 			hit[e] = true
 			count += 1
 			damage(e as SwarmEnemy, dmg, main[main.size() - 2])
+			_stun(e, float(st.stun))
 		hits_at.append(tp)
 		# Overslaan op alles in de buurt (2 stappen diep)
 		var front: Array[Vector3] = [tp]
@@ -1876,6 +1894,7 @@ func _tesla_fire(st: Dictionary) -> void:
 					count += 1
 					bolts.append({pts = PackedVector3Array([fp, op]), t = 0.3, t0 = 0.3, w = 0.045, jit = 0.3, col = Color(0.7, 0.6, 1.0)})
 					damage(o, dmg * (1.0 if depth == 0 else 0.8), fp)
+					_stun(o, float(st.stun))
 					hits_at.append(op)
 					nxt.append(op)
 			front = nxt
@@ -2059,8 +2078,8 @@ func _update_mine(p: Dictionary, dt: float) -> bool:
 		_lure(p.p, float(p.get("lure", 0.0)), dt, float(p.get("pull", 5.0 * s)))
 		p.pulse = float(p.get("pulse", 0.0)) - dt
 		if float(p.pulse) <= 0.0 and float(p.get("lure", 0.0)) > 0.0:
-			p.pulse = 1.1
-			add_fx(p.p, float(p.lure) * 0.9, 0.3 * s, 0.9, Color(0.45, 0.9, 1.0, 0.35))
+			p.pulse = 2.2
+			add_fx(p.p, float(p.lure) * 0.5, 0.3 * s, 0.7, Color(1.0, 0.35, 0.3, 0.1))
 	var trig := false
 	for e: SwarmEnemy in query(p.p, float(p.trigger) + 1.0 * s):
 		if e.hp > 0.0 and e.position.distance_to(p.p) < float(p.trigger) + e.radius:
@@ -2098,7 +2117,7 @@ func _agl(p: Vector3) -> float:
 
 
 ## Middelpunt van een doelovaal: straal vanuit de camera, side graden opzij, schuin naar beneden.
-func _mine_spot(side_deg: float) -> Vector3:
+func _mine_spot(side_deg: float, down_deg := 12.0) -> Vector3:
 	var up := up_at(dpos)
 	var f := cam_fwd
 	var flat := (f - up * f.dot(up)).normalized()
@@ -2106,7 +2125,7 @@ func _mine_spot(side_deg: float) -> Vector3:
 		flat = -drone.global_basis.z
 	# Minstens 12° naar beneden kijken, zodat het ovaal altijd vóór je op de grond ligt
 	var right := flat.cross(up).normalized()
-	var pitch := minf(f.dot(up), -sin(deg_to_rad(12.0)))
+	var pitch := minf(f.dot(up) - sin(deg_to_rad(down_deg - 12.0)), -sin(deg_to_rad(down_deg)))
 	var dir := (flat * sqrt(maxf(0.0, 1.0 - pitch * pitch)) + up * pitch).rotated(up, deg_to_rad(-side_deg)).normalized()
 	var p := cam_pos
 	var step := 0.6 * s
@@ -2135,14 +2154,14 @@ func _mine_ring(c: Vector3, rx: float, rz: float, n: int) -> PackedVector3Array:
 
 
 func _mine_tick(dt: float, id: String, st: Dictionary) -> void:
+	# Eén cirkel, links van het vizier en wat lager (rustiger in beeld dan twee ovalen)
 	var rx := float(st.zone) * s
-	var rz := rx * 0.62
+	var rz := rx
 	if mine_aim_t > 0.0:
 		mine_aim_t -= dt
 		mine_zones.clear()
-		for sd: float in [-27.0, 27.0]:
-			var c := _mine_spot(sd)
-			mine_zones.append({c = c, ring = _mine_ring(c, rx, rz, 28), rx = rx, rz = rz})
+		var c := _mine_spot(-18.0, 16.0)
+		mine_zones.append({c = c, ring = _mine_ring(c, rx, rz, 32), rx = rx, rz = rz})
 		if mine_aim_t <= 0.0:
 			mine_aim_t = 0.0
 			_mine_launch(st)
@@ -2169,7 +2188,7 @@ func _mine_launch(st: Dictionary) -> void:
 		var f := cam_fwd - up * cam_fwd.dot(up)
 		f = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
 		var r := f.cross(up).normalized()
-		var n := mini(int(st.count), room)
+		var n := mini(int(st.count) * 2, room)
 		room -= n
 		for k in n:
 			# Verdeeld binnen het ovaal
@@ -2378,6 +2397,8 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 				t = 0.35, life = 0.35, col = Color(1.0, 0.9, 0.4), sz = 0.06 * s, g = 0.0})
 		play_at("hit", e.position, rng.randf_range(1.5, 1.8), -1.0)
 	_add_num(e, amount, crit)
+	var dsrc := dmg_src if dmg_src != "" else "other"
+	dmg_by[dsrc] = float(dmg_by.get(dsrc, 0.0)) + minf(amount, e.hp)
 	e.hp -= amount
 	e.flash = 0.07
 	if not e.boss:
@@ -3217,7 +3238,7 @@ func make_result() -> Dictionary:
 		"coin_credits": loot.collected * SwarmLoot.COIN_CREDITS,
 		"chests": chests_opened, "dmg_taken": dmg_taken, "tricks": tricks_done,
 		"abilities_fired": abilities_fired, "bosses": bosses_killed, "best_combo": combo.best_combo,
-		"kills_by": kills_by.duplicate(), "perks_new": perks_new.duplicate()}
+		"kills_by": kills_by.duplicate(), "dmg_by": dmg_by.duplicate(), "perks_new": perks_new.duplicate()}
 
 
 ## Schrijft de kills per wapen naar user://last_survival.txt (elke 10 s en aan het eind),
@@ -3225,8 +3246,15 @@ func make_result() -> Dictionary:
 func save_kill_log(finished: bool) -> void:
 	var lines := PackedStringArray()
 	lines.append("%s  wave %d  %d:%02d  %d kills  level %d" % ["FINISHED" if finished else "RUNNING", wave, int(time) / 60, int(time) % 60, kills, lvl])
+	lines.append("-- kills per wapen --")
 	for row: Array in SwarmUpgrades.kill_rows(kills_by):
 		lines.append("%s\t%d" % [row[0], row[1]])
+	lines.append("-- schade per wapen (procent van totaal) --")
+	var tot := 0.0
+	for k: String in dmg_by:
+		tot += float(dmg_by[k])
+	for row: Array in SwarmUpgrades.dmg_rows(dmg_by):
+		lines.append("%s\t%d\t%d%%" % [row[0], int(row[1]), int(round(float(row[1]) / maxf(tot, 1.0) * 100.0))])
 	var f := FileAccess.open(SwarmUpgrades.KILL_LOG, FileAccess.WRITE)
 	if f != null:
 		f.store_string("\n".join(lines) + "\n")

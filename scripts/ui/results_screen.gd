@@ -79,16 +79,29 @@ func _ready() -> void:
 		# Kills per wapen, meeste bovenaan (max 8 regels)
 		var rows := SwarmUpgrades.kill_rows(result.get("kills_by", {}))
 		if not rows.is_empty():
-			left.add_child(UI.label("KILLS PER WEAPON", 12, UI.DIM))
+			left.add_child(UI.label("KILLS / DAMAGE PER WEAPON", 12, UI.DIM))
 			var grid := GridContainer.new()
 			grid.columns = 2
 			grid.add_theme_constant_override("h_separation", 18)
 			grid.add_theme_constant_override("v_separation", 0)
+			grid.columns = 3
+			var dmg_by: Dictionary = result.get("dmg_by", {})
+			var tot := 0.0
+			for k: String in dmg_by:
+				tot += float(dmg_by[k])
+			# Schade per wapen (procent), opgezocht via de weergavenaam
+			var dmg_named := {}
+			for row: Array in SwarmUpgrades.dmg_rows(dmg_by):
+				dmg_named[String(row[0])] = float(row[1])
 			for row: Array in rows.slice(0, 8):
 				grid.add_child(UI.label(String(row[0]), 13, UI.TEXT))
 				var n := UI.label(str(int(row[1])), 13, UI.YELLOW)
 				n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				grid.add_child(n)
+				var pc := float(dmg_named.get(String(row[0]), 0.0)) / maxf(tot, 1.0) * 100.0
+				var dl := UI.label("%d%% dmg" % int(round(pc)), 13, UI.DIM)
+				dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				grid.add_child(dl)
 			left.add_child(grid)
 		if result.get("swarm_record", false):
 			left.add_child(_badge("★ NEW RECORD", UI.YELLOW))

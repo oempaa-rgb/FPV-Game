@@ -77,6 +77,7 @@ var flash := 0.0
 var blade_cd := 0.0
 ## Bevroren door een cryo-mijn: zolang dit loopt beweegt en valt hij veel trager aan.
 var slow_t := 0.0
+var stun_t := 0.0   # verdoofd door de Tesla Coil: staat even stil
 ## Staat vast (geschutskoepel): wordt niet weggeduwd door andere vijanden
 var anchored := false
 ## Missiedoel (Starbreaker): eigen markering in de HUD, geen "BOSS"-pijltje.
@@ -202,6 +203,13 @@ func display_name() -> String:
 func update(dt: float, g: SwarmGame) -> void:
 	if weak_of != null:
 		_follow_nose(dt)
+		return
+	if stun_t > 0.0:
+		# Verdoofd: niets doen, alleen wat paarse vonkjes
+		stun_t -= dt
+		vel *= 0.8
+		if randf() < 0.12:
+			g.spark(position + Vector3(0, radius, 0), Color(0.75, 0.6, 1.0), 1)
 		return
 	if slow_t > 0.0:
 		slow_t -= dt
