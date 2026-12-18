@@ -206,7 +206,7 @@ func _open(c: Dictionary) -> void:
 		_spawn_cat((c.node as Node3D).position + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.6 * s)
 	var msg := "CHEST OPEN: %d coins" % n_coins
 	if n_cats > 0:
-		msg += ", %d %s!" % [n_cats, "caterpillar" if n_cats == 1 else "caterpillars"]
+		msg += ", %d %s!" % [n_cats, "larva" if n_cats == 1 else "larvae"]
 	game.hud.add_feed(msg)
 	if gold:
 		game.hud.show_message("GOLDEN CHEST: free upgrade!", Color(1.0, 0.5, 1.0), 2.0)
@@ -326,20 +326,26 @@ func _update_coins(dt: float) -> void:
 # ------------------------------------------------------------------ rupsen
 
 func _spawn_cat(p: Vector3) -> void:
-	var d := SwarmMeshes.caterpillar()
+	var d := SwarmMeshes.larva()
 	var root := Node3D.new()
 	root.position = Vector3(p.x, 0, p.z)
 	root.rotation.y = rng.randf() * TAU
-	var segs: Array[MeshInstance3D] = []
-	for i in 7:
-		var mi := MeshInstance3D.new()
-		mi.mesh = d.head if i == 0 else d.seg
-		var sc := (0.2 if i == 0 else 0.19 - absf(i - 2.5) * 0.012) * s
-		mi.scale = Vector3.ONE * sc
-		root.add_child(mi)
-		segs.append(mi)
+	var body := Node3D.new()
+	root.add_child(body)
+	var mi := MeshInstance3D.new()
+	mi.mesh = d.body
+	body.add_child(mi)
+	# Zes stompe pootjes die in de lucht spartelen
+	var legs: Array[Node3D] = []
+	for i in 6:
+		var lg := MeshInstance3D.new()
+		lg.mesh = d.leg
+		lg.position = Vector3((-1.0 if i % 2 == 0 else 1.0) * 0.27, 0.22, -0.32 + int(i / 2) * 0.24)
+		body.add_child(lg)
+		legs.append(lg)
+	body.scale = Vector3.ONE * 0.62 * s
 	add_child(root)
-	cats.append({node = root, segs = segs, t = rng.randf() * 3.0, life = 30.0, yaw = root.rotation.y})
+	cats.append({node = root, body = body, legs = legs, t = rng.randf() * 3.0, life = 40.0})
 
 
 func _update_cats(dt: float) -> void:
@@ -350,37 +356,28 @@ func _update_cats(dt: float) -> void:
 		c.life = float(c.life) - dt
 		var to := game.dpos - node.position
 		var flat := Vector2(to.x, to.z)
-		if to.length() < 0.75 * s:
-			game.heal(20.0, "Caterpillar caught")
+		if to.length() < 0.8 * s:
+			game.heal(20.0, "Larva eaten")
 			game.add_fx(node.position + Vector3(0, 0.2 * s, 0), 0.1 * s, 1.2 * s, 0.3, Color(0.4, 1.0, 0.3, 0.8))
+			game.add_fx(node.position + Vector3(0, 0.3 * s, 0), 0.05 * s, 0.6 * s, 0.25, Color(1.0, 0.2, 0.2, 0.8))
 			node.queue_free()
 			continue
 		if float(c.life) <= 0.0 or flat.length() > 130.0 * s:
 			node.queue_free()
 			continue
-		# Kruipt weg van de drone als die dichtbij komt, anders scharrelt hij rond
-		var want: float = c.yaw
-		if flat.length() < 8.0 * s:
-			want = atan2(flat.x, flat.y)  # wegkijken = -Z van ons af
-		else:
-			want += sin(float(c.t) * 0.7) * dt
-		c.yaw = lerp_angle(float(c.yaw), want, 1.0 - exp(-dt * 2.0))
-		node.rotation.y = c.yaw
-		# Rupsengang: een bult loopt van achter naar voor; alleen tijdens de bult schuift hij op
-		var wave := float(c.t) * 5.0
-		var push := maxf(0.0, sin(wave)) * 0.9 * s * (1.6 if flat.length() < 8.0 * s else 1.0)
-		node.position += -node.global_basis.z * push * dt
-		node.position.y = 0.0
-		var segs: Array = c.segs
-		var spacing := 0.22 * s
-		for i in segs.size():
-			var mi := segs[i] as MeshInstance3D
-			var hump := maxf(0.0, sin(wave - i * 0.75)) * 0.12 * s
-			var squeeze := hump * 0.6
-			mi.position = Vector3(sin(float(c.t) * 2.0 - i * 0.6) * 0.03 * s, 0.16 * s + hump, (i * spacing) - squeeze * i * 0.3)
-			mi.rotation.x = cos(wave - i * 0.75) * 0.35 * (1.0 if i > 0 else 0.5)
-		# Kop zwaait heen en weer, antennes gaan mee
-		(segs[0] as Node3D).rotation.y = sin(float(c.t) * 2.4) * 0.35
+		# Ligt op zijn rug en wiebelt: van links naar rechts rollen, ademen, pootjes spartelen
+		var t := float(c.t)
+		var body := c.body as Node3D
+		var near := 1.0 if flat.length() < 6.0 * s else 0.0
+		var wob := sin(t * (2.2 + near * 3.0)) * (0.18 + near * 0.15)
+		body.rotation = Vector3(sin(t * 1.3) * 0.06, 0.0, wob)
+		var breath := 1.0 + 0.05 * sin(t * 3.0)
+		body.scale = Vector3(breath, 1.0 / breath, 1.0) * 0.62 * s
+		body.position.y = 0.2 * s
+		var legs: Array = c.legs
+		for i in legs.size():
+			var lg := legs[i] as Node3D
+			lg.rotation = Vector3(sin(t * 12.0 + i * 1.7) * 0.6, 0.0, (-1.0 if i % 2 == 0 else 1.0) * (0.4 + sin(t * 9.0 + i) * 0.3))
 		keep.append(c)
 	cats = keep
 

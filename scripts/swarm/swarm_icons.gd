@@ -173,10 +173,16 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 			ci.draw_rect(Rect2(c + Vector2(-0.85, -0.7) * r, Vector2(1.7, 1.45) * r), col, false, w * 0.7)
 			ci.draw_rect(Rect2(c + Vector2(-0.15, -0.35) * r, Vector2(0.3, 0.35) * r), col)
 		"caterpillar":
-			for k in 5:
-				var p := c + Vector2(-0.7 + k * 0.35, sin(k * 1.3) * 0.15) * r
-				ci.draw_circle(p, r * (0.26 if k < 4 else 0.3), Color(0.4, 0.85, 0.2, col.a))
-			ci.draw_circle(c + Vector2(0.75, -0.1) * r, r * 0.08, Color(0, 0, 0, col.a))
+			# Dikke larve op zijn rug: pootjes omhoog en een rood kruis op de buik
+			for k in 3:
+				var lx := (-0.35 + k * 0.35) * r
+				ci.draw_line(c + Vector2(lx, -0.25 * r), c + Vector2(lx + 0.06 * r, -0.62 * r), Color(0.3, 0.65, 0.18, col.a), w)
+			ci.draw_circle(c + Vector2(-0.35, 0.05) * r, r * 0.42, Color(0.42, 0.9, 0.25, col.a))
+			ci.draw_circle(c + Vector2(0.25, 0.05) * r, r * 0.45, Color(0.42, 0.9, 0.25, col.a))
+			ci.draw_circle(c + Vector2(0.8, 0.0) * r, r * 0.24, Color(0.55, 0.95, 0.35, col.a))
+			ci.draw_circle(c + Vector2(0.86, -0.06) * r, r * 0.06, Color(0, 0, 0, col.a))
+			ci.draw_rect(Rect2(c + Vector2(-0.13, -0.32) * r, Vector2(0.18, 0.56) * r), Color(0.95, 0.08, 0.08, col.a))
+			ci.draw_rect(Rect2(c + Vector2(-0.32, -0.13) * r, Vector2(0.56, 0.18) * r), Color(0.95, 0.08, 0.08, col.a))
 		"gust":
 			# Drie golvende windstrepen met een propje links
 			for k in 3:

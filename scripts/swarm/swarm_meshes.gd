@@ -578,6 +578,43 @@ static func supply_pod(gold: bool) -> Dictionary:
 	return d
 
 
+## Larve (HP): dikke groene made die op zijn rug ligt, met een rood kruis op zijn buik.
+## Geeft {body, leg}: het lijf in één mesh (lengte langs Z, buik naar boven) en een pootje.
+static func larva() -> Dictionary:
+	if _cache.has("larva"):
+		return _cache["larva"]
+	var green := Color(0.42, 0.9, 0.25)
+	var belly := Color(0.75, 1.0, 0.55)
+	var crease := Color(0.22, 0.55, 0.12)
+	var red := Color(0.95, 0.08, 0.08)
+	var b := Builder.new()
+	# Dikke ringen van kop naar staart (in het midden het dikst)
+	for i in 7:
+		var z := -0.6 + i * 0.2
+		var r := 0.34 - absf(i - 3.0) * 0.035
+		b.add("sphere", T(Vector3(0, 0, z), Vector3(r * 2.1, r * 1.85, 0.34)), green)
+		if i > 0:
+			b.add("cyl", T(Vector3(0, 0, z - 0.1), Vector3(r * 1.98, 0.02, r * 1.74), Vector3(90, 0, 0)), crease)
+	# Lichte buik bovenop (hij ligt op zijn rug) met een rood kruis
+	b.add("sphere", T(Vector3(0, 0.2, 0), Vector3(0.5, 0.36, 1.1)), belly)
+	b.add("box", T(Vector3(0, 0.385, 0), Vector3(0.11, 0.03, 0.42)), red, true, 1.5)
+	b.add("box", T(Vector3(0, 0.385, -0.02), Vector3(0.36, 0.03, 0.11)), red, true, 1.5)
+	# Kop met ogen en een open mondje (achterover)
+	b.add("sphere", T(Vector3(0, 0.02, -0.78), Vector3(0.44, 0.4, 0.36)), Color(0.55, 0.95, 0.35))
+	for sx: float in [-1.0, 1.0]:
+		b.add("sphere", T(Vector3(sx * 0.09, 0.12, -0.9), Vector3(0.06, 0.07, 0.05)), Color(0.05, 0.05, 0.05))
+		b.add("sphere", T(Vector3(sx * 0.08, 0.15, -0.93), Vector3(0.02, 0.02, 0.02)), Color(1, 1, 1))
+	b.add("sphere", T(Vector3(0, 0.0, -0.95), Vector3(0.06, 0.035, 0.03)), Color(0.35, 0.05, 0.05))
+	# Staartpuntje
+	b.add("sphere", T(Vector3(0, -0.02, 0.72), Vector3(0.26, 0.22, 0.24)), green)
+	var l := Builder.new()
+	l.add("cyl", T(Vector3(0, 0.07, 0), Vector3(0.05, 0.07, 0.05)), crease)
+	l.add("lowsphere", T(Vector3(0, 0.15, 0), Vector3.ONE * 0.06), Color(0.3, 0.65, 0.18))
+	var d := {body = b.mesh(), leg = l.mesh()}
+	_cache["larva"] = d
+	return d
+
+
 ## Rups: één segment (hergebruikt) en een kop.
 static func caterpillar() -> Dictionary:
 	if _cache.has("cat"):

@@ -1026,7 +1026,7 @@ func _swarm_zoo(dir: String) -> void:
 	# Rupsen dichtbij
 	for c: Dictionary in g.loot.cats:
 		(c.node as Node3D).position = Vector3(randf_range(-0.6, 0.6), 0, -1.5 + randf_range(-0.3, 0.3)) * s
-	cam_at.call((O + Vector3(0.3, 0.5, -0.2) * s), (O + Vector3(0, 0.1, -1.6) * s))
+	cam_at.call((O + Vector3(0.3, 0.9, -0.3) * s), (O + Vector3(0.2, 0.1, -1.4) * s))
 	g.loot._spawn_cat((O + Vector3(0.4, 0, -1.2) * s))
 	t = 0.0
 	while t < 1.0:
@@ -1156,6 +1156,29 @@ func _swarm_test(dir: String) -> void:
 		var ht := 2.5 if map_id == "swarm" else 7.0
 		session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-8.0), yaw, 0)), Vector3(sin(t * 0.2) * 6.0, ht + sin(t * 0.5), cos(t * 0.2) * 6.0) * s)
 		hp_min = minf(hp_min, g.hp)
+		# --swarmvac: op 10 s een barrel roll; liggen alle bolletjes daarna bij je?
+		if OS.get_cmdline_user_args().has("--swarmvac"):
+			if t >= 10.0 and t - dt < 10.0:
+				print("vacuum: %d bolletjes liggen er, roll!" % g.orbs.size())
+				g._on_trick("Barrel Roll", 100)
+			if t >= 12.6 and t - dt < 12.6:
+				print("vacuum: na 2,6 s nog %d bolletjes over" % g.orbs.size())
+		# --swarmpunch: gas vol, rustig los (door het midden), weer vol: telt de boosts
+		if OS.get_cmdline_user_args().has("--swarmpunch") and t > 3.0:
+			var ph := fmod(t - 3.0, 3.0)
+			var thr := 1.0
+			if ph < 0.6:
+				thr = 1.0
+			elif ph < 0.9:
+				thr = lerpf(1.0, 0.05, (ph - 0.6) / 0.3)
+			elif ph < 1.05:
+				thr = 0.05
+			elif ph < 1.35:
+				thr = lerpf(0.05, 1.0, (ph - 1.05) / 0.3)
+			session.drone.stick_override = {throttle = thr, yaw = 0.0, pitch = 0.0, roll = 0.0}
+			session.drone.sticks = session.drone.stick_override.duplicate()
+			if t >= dur - 0.05 and t - dt < dur - 0.05:
+				print("punch: %d boosts in %d pogingen" % [g.punches, int((t - 3.0) / 3.0)])
 		# --swarmbosskill: de eindbaas na 6 s meteen verslaan (test wat er daarna gebeurt)
 		if OS.get_cmdline_user_args().has("--swarmbosskill") and t > 6.0 and not g.tells.is_empty() and g.boss != null and is_instance_valid(g.boss) and g.boss.hp > 0.0:
 			print("baas verslaan: %s (aanvallen onderweg: %d)" % [g.boss.display_name(), g.tells.size()])

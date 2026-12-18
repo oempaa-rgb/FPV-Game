@@ -45,6 +45,9 @@ var pending := 0
 var choosing := false
 ## Energie-bolletjes vallen naar de grond (uit in Starbreaker-missies: daar zweven ze in de ruimte).
 var orbs_fall := true
+## Stofzuiger: na een (barrel) roll worden even ALLE energie-bolletjes naar je toe gezogen.
+var vacuum_t := 0.0
+const VACUUM_TIME := 2.0
 var rerolls := 2         # nieuwe keuzes trekken, twee keer per run
 var kills := 0
 var trick_boost := 0.0
@@ -122,6 +125,7 @@ var mm_proj: MultiMeshInstance3D
 var mm_orb: MultiMeshInstance3D
 var mm_deb: MultiMeshInstance3D
 var mm_fx: MultiMeshInstance3D
+var mm_disc: MultiMeshInstance3D
 var lightning: MeshInstance3D
 var _imesh: ImmediateMesh
 var blades: Array[MeshInstance3D] = []
@@ -169,6 +173,7 @@ func _ready() -> void:
 	mm_orb = _mm(world, _orb_mesh(), _glow_mm_mat(false), 500)
 	mm_deb = _mm(world, _deb_mesh(), _deb_mat(), 500)
 	mm_fx = _mm(world, _fx_mesh(), _glow_mm_mat(true), 80)
+	mm_disc = _mm(world, _disc_mesh(), null, 24)
 	_imesh = ImmediateMesh.new()
 	lightning = MeshInstance3D.new()
 	lightning.mesh = _imesh
@@ -647,7 +652,8 @@ func _gust(st: Dictionary) -> void:
 func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 	beam_t -= dt
 	var reach := float(st.reach) * s
-	var origin := cam_pos + cam_fwd * 0.9 * s - cam_up * 0.3 * s
+	# Van onder je beeld (net onder de camera, waar de drone zit) schuin omhoog naar het vizier
+	var origin := cam_pos + cam_fwd * 0.5 * s - cam_up * 0.45 * s
 	var dirs: Array[Vector3] = [cam_fwd]
 	if int(st.beams) >= 2:
 		dirs = [cam_fwd.rotated(cam_up, deg_to_rad(7.0)), cam_fwd.rotated(cam_up, deg_to_rad(-7.0))]
@@ -665,10 +671,10 @@ func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 		var flick := 0.85 + 0.15 * sin(time * 60.0)
 		# Leeft net één frame (ook bij lage fps), elk frame komt er een nieuwe
 		var bt := dt + 0.02
-		bolts.append({pts = PackedVector3Array([origin, end]), t = bt, t0 = bt, w = float(st.width) * 0.35 * flick, jit = 0.0, col = Color(1.0, 0.12, 0.2)})
-		bolts.append({pts = PackedVector3Array([origin, end]), t = bt, t0 = bt, w = float(st.width) * 0.1, jit = 0.0, col = Color(1.0, 0.75, 0.75)})
-		if rng.randf() < 0.6:
-			_spark(end, Color(1.0, 0.4, 0.3), 2)
+		bolts.append({pts = PackedVector3Array([origin, end]), t = bt, t0 = bt, w = float(st.width) * 0.3 * flick, jit = 0.0,
+			col = Color(1.0, 0.1, 0.12), soft = true})
+		if rng.randf() < 0.3:
+			_spark(end, Color(1.0, 0.35, 0.3), 1)
 		if not tick:
 			continue
 		var w := float(st.width) * s
@@ -1694,7 +1700,18 @@ func _on_trick(n: String, _p: int) -> void:
 	tricks_done += 1
 	gain_xp(2)
 	ui.boost_flash()
+	if n == "Barrel Roll" or n == "Roll":
+		_vacuum()
 	_ability_trick(n)
+
+
+## Barrel roll: alle energie op de map komt naar je toe vliegen.
+func _vacuum() -> void:
+	vacuum_t = VACUUM_TIME
+	if not orbs.is_empty():
+		hud.show_message("VACUUM! %d energy" % orbs.size(), Color(0.4, 1.0, 0.85), 1.2)
+	add_fx(dpos, 0.2 * s, 3.0 * s, 0.4, Color(0.3, 1.0, 0.85, 0.6))
+	_play2d("pickup", 0.6, -4.0)
 
 
 # ================================================================== trick-abilities
@@ -1798,29 +1815,46 @@ func _update_abilities(dt: float) -> void:
 		inv = maxf(inv, 0.1)
 
 
-## Throttle punch herkennen: vol gas (>90%), dan helemaal dicht (<12%) en binnen 0,45 s weer vol.
+## Throttle punch herkennen: hard gas (>80%), loslaten (<25%) en meteen weer hard gas.
+## Ruim gemeten: het loslaten en het weer vol geven mogen elk 0,6 s duren, en de stick mag
+## daarbij rustig door het midden zakken.
+const PUNCH_HI := 0.8
+const PUNCH_LO := 0.25
+const PUNCH_WINDOW := 0.6
+var _punch_hi_t := 99.0   # hoe lang geleden het gas voor het laatst hoog was
+
+
 func _update_punch(dt: float) -> void:
 	punch_cd = maxf(0.0, punch_cd - dt)
 	var thr := float(drone.sticks.get("throttle", 0.0))
+	_punch_t += dt
 	match _punch_state:
 		0:
-			if thr > 0.9:
+			# Wacht op hard gas
+			if thr > PUNCH_HI:
 				_punch_state = 1
+				_punch_hi_t = 0.0
 		1:
-			if thr < 0.12:
-				_punch_state = 2
-				_punch_t = 0.0
-			elif thr < 0.9 and thr > 0.5:
-				pass
-			elif thr <= 0.5:
-				_punch_state = 0
+			# Hard gas gehad: zakt hij snel genoeg naar "los"?
+			if thr > PUNCH_HI:
+				_punch_hi_t = 0.0
+			else:
+				_punch_hi_t += dt
+				if thr < PUNCH_LO and _punch_hi_t < PUNCH_WINDOW:
+					_punch_state = 2
+					_punch_t = 0.0
+				elif _punch_hi_t >= PUNCH_WINDOW:
+					_punch_state = 0
 		2:
-			_punch_t += dt
-			if thr > 0.9:
+			# Los: binnen de tijd weer hard gas = boost
+			if thr > PUNCH_HI:
 				_punch_state = 1
-				if punch_cd <= 0.0 and _punch_t < 0.45:
+				_punch_hi_t = 0.0
+				if punch_cd <= 0.0:
 					_throttle_punch()
-			elif _punch_t > 0.45:
+			elif _punch_t > PUNCH_WINDOW and thr > PUNCH_LO:
+				_punch_state = 0
+			elif _punch_t > PUNCH_WINDOW * 2.5:
 				_punch_state = 0
 
 
@@ -1960,11 +1994,15 @@ func _storm_bolt(st: Dictionary) -> void:
 func _update_orbs(dt: float) -> void:
 	var magnet := (5.0 + 2.0 * int(passives.get("magnet", 0))) * s
 	var keep: Array = []
+	vacuum_t = maxf(0.0, vacuum_t - dt)
 	for o: Dictionary in orbs:
 		o.t += dt
 		var to: Vector3 = dpos - (o.p as Vector3)
 		var d := to.length()
-		if d < magnet:
+		if vacuum_t > 0.0:
+			# Stofzuiger: van overal snel naar je toe (verre bolletjes vliegen harder)
+			o.v = (o.v as Vector3).lerp(to / maxf(d, 0.001) * maxf(22.0 * s, d * 3.5), 1.0 - exp(-dt * 6.0))
+		elif d < magnet:
 			o.v = (o.v as Vector3).lerp(to / maxf(d, 0.001) * maxf(14.0 * s, d * 5.0), 1.0 - exp(-dt * 7.0))
 		elif orbs_fall:
 			# Vallen naar de grond, een keer stuiteren en dan blijven liggen
@@ -2268,9 +2306,13 @@ func _render() -> void:
 	# Projectielen
 	var mm := mm_proj.multimesh
 	var n := 0
+	var discs: Array = []
 	for p: Dictionary in proj + eproj:
 		if n >= mm.instance_count:
 			break
+		if p.has("kind") and String(p.kind) == "disc":
+			discs.append(p)
+			continue
 		var v: Vector3 = p.v
 		var b := Basis.IDENTITY
 		var ln := 1.0
@@ -2285,6 +2327,21 @@ func _render() -> void:
 		mm.set_instance_color(n, p.col)
 		n += 1
 	mm.visible_instance_count = n
+	# Boemerangschijven: plat, liggend in de vliegrichting, en ze tollen snel rond
+	var dm := mm_disc.multimesh
+	var dn := 0
+	for p: Dictionary in discs:
+		if dn >= dm.instance_count:
+			break
+		# Schuin naar de camera gekanteld (zoals een frisbee), zodat je de bovenkant ziet
+		var u := up_at(p.p)
+		var nrm := (u + ((cam_pos - (p.p as Vector3)).normalized()) * 0.9).normalized()
+		var b := Basis(Quaternion(Vector3.UP, nrm)) * Basis(Vector3.UP, float(p.age) * 28.0)
+		var rr := float(p.hr) * 0.85
+		dm.set_instance_transform(dn, Transform3D(b.scaled(Vector3(rr, rr, rr)), p.p))
+		dm.set_instance_color(dn, Color(1, 1, 1, 1))
+		dn += 1
+	dm.visible_instance_count = dn
 	# Energie-bolletjes
 	mm = mm_orb.multimesh
 	n = 0
@@ -2342,6 +2399,11 @@ func _render() -> void:
 				for j in range(1, nseg):
 					line.append(a.lerp(c, float(j) / nseg) + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * jit * s)
 			line.append(pts[pts.size() - 1])
+			if bool(b.get("soft", false)):
+				# Zachte straal (Sweep Laser): één doorzichtige baan, geen witte kern
+				_ribbon(line, wid * 2.2, Color(bc.r, bc.g, bc.b) * 0.12)
+				_ribbon(line, wid, Color(bc.r, bc.g, bc.b) * 0.28)
+				continue
 			_ribbon(line, wid * 4.0, Color(bc.r, bc.g, bc.b) * 0.35 * fade)
 			_ribbon(line, wid * 1.6, Color(bc.r, bc.g, bc.b) * 0.8 * fade)
 			_ribbon(line, wid * 0.55, Color(1.0, 1.0, 1.0) * fade)
@@ -2416,6 +2478,20 @@ func _deb_mat() -> StandardMaterial3D:
 	m.emission_enabled = true
 	m.emission = Color(0.1, 0.1, 0.1)
 	return m
+
+
+## Zaagschijf: oranje metaal, een gloeiende rand en zes tanden (straal ongeveer 1).
+func _disc_mesh() -> Mesh:
+	var b := SwarmMeshes.Builder.new()
+	var T := SwarmMeshes.T
+	b.add("cyl", T.call(Vector3.ZERO, Vector3(1.6, 0.08, 1.6)), Color(1.0, 0.62, 0.2))
+	b.add("cyl", T.call(Vector3.ZERO, Vector3(1.75, 0.04, 1.75)), Color(1.0, 0.55, 0.1), true, 4.0)
+	b.add("cyl", T.call(Vector3(0, 0.045, 0), Vector3(1.1, 0.01, 1.1)), Color(1.0, 0.85, 0.45), true, 1.5)
+	b.add("cyl", T.call(Vector3.ZERO, Vector3(0.5, 0.14, 0.5)), Color(1.0, 0.45, 0.1), true, 2.5)
+	for k in 6:
+		var a := k * TAU / 6.0
+		b.add("box", T.call(Vector3(cos(a), 0, sin(a)) * 0.85, Vector3(0.3, 0.06, 0.16), Vector3(0, -rad_to_deg(a) + 30.0, 0)), Color(1.0, 0.8, 0.4), true, 2.0)
+	return b.mesh()
 
 
 func _proj_mesh() -> Mesh:
