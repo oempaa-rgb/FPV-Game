@@ -25,7 +25,8 @@ static func pixel_font() -> Font:
 		_pixel = ThemeDB.fallback_font
 		return _pixel
 	ff = ff.duplicate() as FontFile
-	ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	# Grijze anti-aliasing: blijft leesbaar op kleine/oneven groottes (OSD-tekst)
+	ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 	ff.hinting = TextServer.HINTING_NONE
 	ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	ff.fallbacks = [SystemFont.new()]
@@ -34,6 +35,18 @@ static func pixel_font() -> Font:
 	fv.variation_opentype = {"wght": 500}
 	_pixel = fv
 	return _pixel
+
+
+## Overal het pixel-lettertype gebruiken, ook in getekende tekst (OSD, draw_string).
+static func use_pixel_font() -> void:
+	ThemeDB.fallback_font = pixel_font()
+	# Ook het standaardthema (alle Labels zonder eigen thema, zoals de OSD in de lucht)
+	var dt := ThemeDB.get_default_theme()
+	if dt != null:
+		dt.default_font = pixel_font()
+	var pt := ThemeDB.get_project_theme()
+	if pt != null:
+		pt.default_font = pixel_font()
 
 
 ## Pixel-art: tekent `inner` op een kleiner doek (1/shrink) en schaalt dat op zonder

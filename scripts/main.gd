@@ -137,9 +137,10 @@ func start_lesson(lesson_id: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
 
-func show_garage() -> void:
+## Garage. Met `on_back` ga je daarna ergens anders heen (bijv. meteen terug de lucht in).
+func show_garage(on_back: Callable = Callable()) -> void:
 	var g := Garage.new()
-	g.back.connect(show_menu)
+	g.back.connect(on_back if on_back.is_valid() else show_menu)
 	_swap(g)
 
 
@@ -166,7 +167,9 @@ func start_level(level_id: String, race: bool = false, force: bool = false) -> v
 	session.setup(def, build)
 	session.run_finished.connect(show_results)
 	session.quit_requested.connect(show_free if def.get("free", false) else show_menu)
-	session.garage_requested.connect(show_garage)
+	# Garage vanuit het pauzemenu: na het kiezen meteen verder vliegen op dezelfde map
+	session.garage_requested.connect(func() -> void:
+		show_garage(func() -> void: start_level(level_id, race, true)))
 	_swap(session)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
@@ -429,12 +432,16 @@ func _island_shots(session: FlightSession, dir: String) -> void:
 	for lg: Dictionary in im.logs:
 		var c: Vector3 = lg.pos
 		shots.append(["log_" + String(lg.id), c + Vector3(2.5, 1.6, 2.5), c])
+	shots.append(["spawn", sp + Vector3(0, 0.02, 0), sp + Vector3(0, -1.0, -20)])
+	for sk: Dictionary in im.skeletons:
+		var c: Vector3 = sk.pos
+		shots.append(["skel_" + String(sk.id), c + Vector3(1.8, 1.5, 1.8), c])
 	var only := false
 	for a in OS.get_cmdline_user_args():
 		if a == "--isles-only":
 			only = true
 	if only:
-		shots.clear()
+		shots = shots.filter(func(sh: Array) -> bool: return String(sh[0]).begins_with("skel_") or sh[0] == "spawn")
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--isles="):
 			for e in a.trim_prefix("--isles=").split(";"):
@@ -449,6 +456,30 @@ func _island_shots(session: FlightSession, dir: String) -> void:
 		await tree.create_timer(0.5).timeout
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, sh[0]])
+	# --isletest: drone in zee en boven de lava zetten; moet kapot gaan
+	if OS.get_cmdline_user_args().has("--isletest"):
+		var fx: IslandFx = null
+		for c in session.get_children():
+			if c is IslandFx:
+				fx = c
+		for spot: Array in [["sea", sp + Vector3(0, -2.0, 40)], ["lava", Vector3(im.lava_pools[0].x, im.lava_pools[0].y + 1.5, im.lava_pools[0].z)]]:
+			session.drone.freeze = false
+			session.drone.armed = true
+			session.drone.input_enabled = true
+			var pp: Vector3 = spot[1]
+			if spot[0] == "sea":
+				pp.y = -0.3
+			session.drone.global_transform = Transform3D(Basis.IDENTITY, pp * s)
+			for k in 120:
+				await tree.process_frame
+				session.drone.global_transform = Transform3D(Basis.IDENTITY, pp * s)
+				session.drone.linear_velocity = Vector3.ZERO
+				if fx._dead_t > 0.0:
+					break
+			print("isletest %s: vernietigd %s heat %.2f" % [spot[0], fx._dead_t > 0.0, fx.heat])
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/test_%s.png" % [dir, spot[0]])
+			fx._dead_t = 0.0
 
 
 ## Screenshots van de bando-map vanaf een paar standpunten (voor ontwikkeling).

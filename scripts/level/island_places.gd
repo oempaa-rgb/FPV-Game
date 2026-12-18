@@ -9,6 +9,10 @@ const WATERFALL_SH := preload("res://shaders/waterfall.gdshader")
 var lore_points: Array = []
 ## Logboeken (bandrecorders): {id, node, pos, who, lines}
 var logs: Array = []
+## Skeletten van oude bewoners om te verzamelen: {id, name, pos, lines}
+var skeletons: Array = []
+## Lavameren: Vector4(x, y, z, straal) in kaart-eenheden
+var lava_pools: Array[Vector4] = []
 
 # Grot + bunker (vaste maten, zie IslandMap voor het terrein eromheen)
 const CAVE_X := -151.0
@@ -70,7 +74,8 @@ func place_beach(shore: Vector3) -> Vector3:
 	var z1 := shore.z + 34.0
 	var x := shore.x
 	var jm := wd(Color(0.55, 0.44, 0.32), 0.15)
-	bx(L, v(x, deck_y - 0.1, (z0 + z1) * 0.5), v(3.2, 0.12, z1 - z0), jm)
+	# Botsvloer valt samen met de bovenkant van de planken (anders zak je bij de start in de planken)
+	bx(L, v(x, deck_y - 0.02, (z0 + z1) * 0.5), v(3.2, 0.12, z1 - z0), jm)
 	var z := z0
 	var k := 0
 	while z < z1:
@@ -148,7 +153,7 @@ func place_beach(shore: Vector3) -> Vector3:
 		part(L, "sphere", fp + v(cos(a) * 1.0, 0.1, sin(a) * 1.0), v(0.45, 0.3, 0), rk(Color(0.4, 0.38, 0.36), 0.0), Vector3.ZERO, false)
 	for k5 in 4:
 		rod(L, fp + v(rng.randf_range(-0.5, 0.5), 0.1, rng.randf_range(-0.5, 0.5)), fp + v(rng.randf_range(-0.5, 0.5), 0.15, rng.randf_range(-0.5, 0.5)), 0.12, wd(Color(0.1, 0.08, 0.07), 0.0), false)
-	var start := v(x, deck_y + 0.35, z1 - 2.0)
+	var start := v(x, deck_y + 0.6, z1 - 4.5)
 	return start
 
 
@@ -468,7 +473,7 @@ func place_village(c: Vector3) -> void:
 	bx(L, gp + v(0, 4.6, 0), v(9.6, 0.5, 0.4), pt(Color(0.12, 0.3, 0.5), 0.3))
 	lab(L, gp + v(0, 4.6, 0.22), "LIVING QUARTERS  ·  MERIDIAN FOUNDATION", Color(0.95, 0.95, 0.95), 0.0042, Vector3.ZERO, 48)
 	var gate := sub(L, gp + v(-4.1, 0, 0.2), v(0, -70, 0))
-	bx(gate, v(2.0, 1.2, 0), v(4.0, 2.2, 0.05), glass(Color(0.25, 0.27, 0.27), 0.45), Vector3.ZERO, false)
+	bx(gate, v(2.0, 1.2, 0), v(4.0, 2.2, 0.05), glass(Color(0.25, 0.27, 0.27), 0.45))
 	plank(gate, v(0, 2.3, 0), v(4.0, 2.3, 0), 0.08, 0.08, mt(Color(0.5, 0.5, 0.5)), false)
 	var booth := sub(L, gp + v(7.5, 0, 3.0), v(0, 0, 0))
 	wall_x(booth, v(0, 0, 1.5), 3.0, 2.6, 0.15, wd(Color(0.9, 0.9, 0.85), 0.4), [[-0.9, 0.9, 1.0, 2.0]])
@@ -778,7 +783,7 @@ func _ambulance(p: Vector3, yaw: float) -> void:
 		bx(g, v(sx * 1.16, 1.4, -0.6), v(0.03, 0.3, 4.6), pt(Color(0.85, 0.12, 0.1), 0.1), Vector3.ZERO, false)
 		bx(g, v(sx * 0.6, 2.86, 1.4), v(0.4, 0.15, 0.3), glass(Color(0.3, 0.5, 1.0), 0.7), Vector3.ZERO, false)
 		var door := sub(g, v(sx * 1.1, 0.5, -2.9), v(0, sx * 100.0, 0))
-		bx(door, v(-sx * 0.55, 1.2, 0), v(1.1, 2.2, 0.06), w, Vector3.ZERO, false)
+		bx(door, v(-sx * 0.55, 1.2, 0), v(1.1, 2.2, 0.06), w)
 	for z: float in [1.8, -2.0]:
 		for sx: float in [-1.0, 1.0]:
 			part(g, "cyl", v(sx * 1.05, 0.42, z), v(0.8, 0.3, 0), rb(), v(0, 0, 90))
@@ -1408,8 +1413,87 @@ func _core() -> void:
 func place_volcano(c: Vector3, top: float) -> void:
 	particles(c + v(0, top + 6.0, 0), v(10, 2, 10), 160, 12.0, v(0.6, 1.4, 0.2), Vector2(1.0, 3.0), [Color(0.55, 0.55, 0.55, 0.45), Color(0.75, 0.72, 0.7, 0.35)], 5.0, 25.0)
 	part(L, "cyl", c + v(0, top - 12.0, 0), v(26.0, 0.4, 0), glo(Color(1.0, 0.35, 0.08), 2.5), Vector3.ZERO, false)
+	lava_pools.append(Vector4(c.x, top - 12.0, c.z, 13.0))
 	light(c + v(0, top - 6.0, 0), Color(1.0, 0.4, 0.1), 4.0, 40.0)
 	gapr("Crater Dive", 1000, c + v(0, top + 2.0, 0), v(22.0, 3.0, 22.0), v(90, 0, 0), false, true)
 	add_lore("volcano", "The volcano", c + v(0, top, 0), 40.0, [
 		"You're up high now. That's the volcano, and it's still smoking a little.",
 		"From here you can see the whole island. Down there, by the waterfall, is the plateau."])
+
+
+# =================================================================== skeletten
+
+## Een skelet op zijn rug (lokale Z = lengte, hoofd aan de -Z kant), met een paar spullen
+## die laten zien wie het was. Wordt verzameld door hem een tijdje in je vizier te houden.
+func skeleton(id: String, nm: String, p: Vector3, yaw: float, kind: String, lines: Array) -> void:
+	var g := sub(L, p, v(0, yaw, 0))
+	var burnt := kind == "burnt"
+	var bone := mt(Color(0.05, 0.045, 0.04), 0.0) if burnt else pt(Color(0.9, 0.87, 0.76), 0.25)
+	var dark := pt(Color(0.05, 0.04, 0.04), 0.0)
+	# Schedel met oogkassen en kaak
+	part(g, "sphere", v(0, 0.13, -0.86), v(0.26, 0.24, 0), bone, Vector3.ZERO, false)
+	for sx: float in [-1.0, 1.0]:
+		part(g, "sphere", v(sx * 0.055, 0.22, -0.92), v(0.07, 0.05, 0), dark, Vector3.ZERO, false)
+	bx(g, v(0, 0.06, -0.75), v(0.15, 0.05, 0.09), bone, Vector3.ZERO, false)
+	# Wervelkolom, ribben, bekken
+	rod(g, v(0, 0.06, -0.7), v(0, 0.06, 0.06), 0.05, bone, false)
+	for k in 5:
+		var z := -0.6 + k * 0.085
+		var w := 0.17 - absf(k - 1.5) * 0.015
+		for sx: float in [-1.0, 1.0]:
+			rod(g, v(0, 0.08, z), v(sx * w * 0.8, 0.15, z + 0.02), 0.028, bone, false)
+			rod(g, v(sx * w * 0.8, 0.15, z + 0.02), v(sx * w, 0.06, z + 0.05), 0.028, bone, false)
+	bx(g, v(0, 0.07, 0.1), v(0.3, 0.08, 0.14), bone, Vector3.ZERO, false)
+	# Armen en benen (een beetje scheef, zoals ze gevallen zijn)
+	for sx: float in [-1.0, 1.0]:
+		var spread := 0.08 if sx > 0 else 0.0
+		rod(g, v(sx * 0.2, 0.08, -0.58), v(sx * (0.28 + spread), 0.05, -0.28), 0.04, bone, false)
+		rod(g, v(sx * (0.28 + spread), 0.05, -0.28), v(sx * (0.3 + spread * 2.0), 0.05, 0.0), 0.035, bone, false)
+		rod(g, v(sx * 0.1, 0.05, 0.15), v(sx * 0.13, 0.05, 0.56), 0.05, bone, false)
+		rod(g, v(sx * 0.13, 0.05, 0.56), v(sx * (0.14 + spread), 0.05, 0.96), 0.04, bone, false)
+		bx(g, v(sx * (0.14 + spread), 0.05, 1.03), v(0.08, 0.04, 0.14), bone, Vector3.ZERO, false)
+	match kind:
+		"fisher":
+			# Strohoed en een hengel die over de rand hangt
+			part(g, "cyl", v(0, 0.14, -1.08), v(0.55, 0.04, 0), wd(Color(0.85, 0.72, 0.4), 0.0), v(70, 0, 0), false)
+			rod(g, v(0.33, 0.06, 0.0), v(0.9, 0.5, 2.4), 0.03, wd(Color(0.45, 0.32, 0.18), 0.0), false)
+			bx(g, v(-0.55, 0.12, 0.3), v(0.4, 0.22, 0.28), pt(Color(0.25, 0.45, 0.6), 0.2), v(0, 20, 0), false)
+		"burnt":
+			# Gloeiende sintels tussen de botten
+			for k in 6:
+				part(g, "sphere", v(rng.randf_range(-0.3, 0.3), 0.05, rng.randf_range(-0.8, 0.9)), v(0.07, 0.05, 0), glo(Color(1.0, 0.35, 0.05), 3.0), Vector3.ZERO, false)
+		"scientist":
+			# Gescheurde labjas, bril en klembord
+			bx(g, v(0, 0.04, -0.3), v(0.5, 0.03, 0.7), fb(Color(0.92, 0.92, 0.88), 0.3), v(0, 8, 0), false)
+			for sx: float in [-1.0, 1.0]:
+				part(g, "torus", v(sx * 0.06, 0.25, -0.93), v(0.06, 0, 0.012), stl(Color(0.2, 0.2, 0.2)), Vector3.ZERO, false)
+			bx(g, v(0.55, 0.03, -0.1), v(0.26, 0.02, 0.34), wd(Color(0.6, 0.45, 0.3), 0.0), v(0, -25, 0), false)
+			bx(g, v(0.55, 0.045, -0.1), v(0.2, 0.01, 0.26), pt(Color(0.95, 0.95, 0.92), 0.0), v(0, -25, 0), false)
+		"pilot":
+			part(g, "sphere", v(0, 0.14, -0.86), v(0.34, 0.3, 0), pt(Color(0.85, 0.85, 0.8), 0.2), Vector3.ZERO, false)
+			bx(g, v(0, 0.24, -0.95), v(0.22, 0.06, 0.08), glass(Color(0.2, 0.3, 0.35), 0.5), Vector3.ZERO, false)
+			bx(g, v(-0.7, 0.03, 0.4), v(1.0, 0.04, 1.4), fb(Color(0.9, 0.5, 0.15), 0.3), v(0, 30, 0), false)
+		"nurse":
+			bx(g, v(0, 0.24, -0.98), v(0.22, 0.05, 0.12), fb(Color(0.95, 0.95, 0.95), 0.1), Vector3.ZERO, false)
+			bx(g, v(0, 0.27, -0.98), v(0.08, 0.01, 0.03), pt(Color(0.85, 0.1, 0.1), 0.0), Vector3.ZERO, false)
+			bx(g, v(0.5, 0.08, 0.2), v(0.34, 0.16, 0.22), pt(Color(0.85, 0.85, 0.85), 0.2), v(0, 15, 0), false)
+		"worker":
+			part(g, "hemi", v(0, 0.2, -0.88), v(0.32, 0.32, 0), pt(Color(1.0, 0.8, 0.1), 0.1), v(-80, 0, 0), false)
+			rod(g, v(-0.45, 0.04, -0.1), v(-0.6, 0.04, 0.35), 0.05, stl(), false)
+		"radio":
+			part(g, "torus", v(0, 0.14, -0.86), v(0.15, 0, 0.025), pt(Color(0.15, 0.15, 0.15), 0.1), v(0, 0, 90), false)
+			bx(g, v(0.55, 0.15, -0.45), v(0.4, 0.3, 0.25), mt(Color(0.35, 0.38, 0.3), 0.3), v(0, -10, 0), false)
+			rod(g, v(0.65, 0.3, -0.45), v(0.7, 1.1, -0.5), 0.02, stl(), false)
+		"explorer":
+			bx(g, v(-0.45, 0.18, -0.35), v(0.38, 0.36, 0.5), fb(Color(0.45, 0.4, 0.25), 0.4), v(0, 15, 10), false)
+			rod(g, v(0.35, 0.03, -0.2), v(0.45, 0.03, 0.4), 0.04, stl(Color(0.6, 0.6, 0.6)), false)
+			part(g, "cyl", v(0, 0.16, -1.05), v(0.5, 0.05, 0), fb(Color(0.55, 0.48, 0.3), 0.2), v(65, 0, 0), false)
+		"gardener":
+			part(g, "cyl", v(0, 0.14, -1.08), v(0.55, 0.04, 0), wd(Color(0.85, 0.72, 0.4), 0.0), v(70, 0, 0), false)
+			part(g, "cyl", v(0.6, 0.15, 0.3), v(0.3, 0.3, 0), mt(Color(0.3, 0.55, 0.35), 0.2), Vector3.ZERO, false)
+			rod(g, v(0.7, 0.2, 0.3), v(0.95, 0.35, 0.3), 0.05, mt(Color(0.3, 0.55, 0.35), 0.2), false)
+		"diver":
+			bx(g, v(0, 0.22, -0.92), v(0.22, 0.1, 0.06), glass(Color(0.3, 0.7, 0.8), 0.5), Vector3.ZERO, false)
+			for sx: float in [-1.0, 1.0]:
+				bx(g, v(sx * 0.16, 0.04, 1.2), v(0.14, 0.02, 0.35), pt(Color(0.95, 0.85, 0.1), 0.1), Vector3.ZERO, false)
+	skeletons.append({id = id, name = nm, pos = p + Basis(Vector3.UP, deg_to_rad(yaw)) * v(0, 0.2, -0.2), lines = lines})

@@ -157,6 +157,9 @@ func _ready() -> void:
 				var lore := IslandLore.new()
 				lore.setup(level.bando as IslandMap, drone, hud, combo, level.s)
 				add_child(lore)
+				var ifx := IslandFx.new()
+				ifx.setup(self, level.bando as IslandMap)
+				add_child(ifx)
 			var spots := SpotChallenges.for_map(level_def.id) if not level_def.has("sb") else []
 			var open_spots := spots.filter(func(sp: Dictionary) -> bool: return not GameState.spots_done.has(sp.id))
 			if not open_spots.is_empty():

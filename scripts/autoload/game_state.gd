@@ -86,6 +86,7 @@ const CAMERA_ANGLE_MAX := 60
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	UI.use_pixel_font()
 	if not load_game():
 		new_game()
 

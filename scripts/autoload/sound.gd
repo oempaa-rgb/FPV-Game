@@ -113,6 +113,8 @@ func _make_sfx() -> void:
 	_sfx["bail"] = _wav(_sweep(420.0, 70.0, 0.45, 0.35))
 	_sfx["crash"] = _wav(_crash())
 	_sfx["gap"] = _wav(_whoosh(0.45))
+	_sfx["rustle"] = _wav(_rustle(0.7))
+	_sfx["sizzle"] = _wav(_sizzle(0.9))
 	_sfx["trip"] = _wav(_trip())
 	_sfx["monkey"] = _wav(_monkey())
 	_sfx["radio"] = _wav(_radio())
@@ -260,6 +262,44 @@ func _crash() -> PackedFloat32Array:
 			clank += sin(t * m * TAU) * 0.25
 		clank *= exp(-t * 14.0)
 		buf[i] = (lp * 0.9 * exp(-t * 6.0) + thump * 0.8 + clank * 0.35) * 0.7
+	return buf
+
+
+## Geritsel van bladeren: hoge ruis met kleine knispertjes.
+func _rustle(dur: float) -> PackedFloat32Array:
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var lp := 0.0
+	var crackle := 0.0
+	for i in n:
+		var t := float(i) / n
+		var env := sin(t * PI) * (1.0 - t * 0.4)
+		var w := _rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.35
+		var hp := w - lp
+		if _rng.randf() < 0.0025:
+			crackle = _rng.randf_range(0.5, 1.0)
+		crackle *= 0.993
+		buf[i] = hp * env * (0.25 + crackle * 0.9) * 0.9
+	return buf
+
+
+## Sissen en knetteren (te dicht bij de lava).
+func _sizzle(dur: float) -> PackedFloat32Array:
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var lp := 0.0
+	var pop := 0.0
+	for i in n:
+		var t := float(i) / n
+		var w := _rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.6
+		if _rng.randf() < 0.0012:
+			pop = 1.0
+		pop *= 0.985
+		buf[i] = (lp * 0.45 + w * pop * 0.8) * (1.0 - t) * 0.8
 	return buf
 
 

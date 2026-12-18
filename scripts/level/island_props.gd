@@ -825,7 +825,8 @@ func bungalow(p: Vector3, yaw: float, wall: Color, roof: Color, trim: Color, num
 	# Palen en vloer
 	for sx: float in [-1.0, 0.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			bx(g, v(sx * (W2 * 0.5 - 0.3), FH * 0.5 - 0.3, sz * (D * 0.5 - 0.3)), v(0.45, FH + 0.6, 0.45), cn())
+			# Palen lopen ver de grond in: ook op een helling staat het huisje nergens los
+			bx(g, v(sx * (W2 * 0.5 - 0.3), FH * 0.5 - 1.3, sz * (D * 0.5 - 0.3)), v(0.45, FH + 2.6, 0.45), cn())
 	bx(g, v(0, FH - 0.08, 0), v(W2 + 0.1, 0.16, D + 0.1), wd(Color(0.45, 0.35, 0.25)))
 	bx(g, v(0, FH + 0.01, 0), v(W2 - 0.3, 0.02, D - 0.3), wd(Color(0.55, 0.42, 0.28), 0.1), Vector3.ZERO, false)
 	# Muren met openingen
@@ -853,7 +854,7 @@ func bungalow(p: Vector3, yaw: float, wall: Color, roof: Color, trim: Color, num
 		bx(g, v(-1.05 + sx * 0.6, FH + 1.1, D * 0.5), v(0.1, 2.25, 0.24), tm, Vector3.ZERO, false)
 	bx(g, v(-1.05, FH + 2.25, D * 0.5), v(1.3, 0.1, 0.24), tm, Vector3.ZERO, false)
 	var hinge := sub(g, v(-1.6, FH, D * 0.5 - 0.05), v(0, -75, 0))
-	bx(hinge, v(0.5, 1.1, 0), v(1.0, 2.15, 0.06), pt(trim.darkened(0.2), 0.3), Vector3.ZERO, false)
+	bx(hinge, v(0.5, 1.1, 0), v(1.0, 2.15, 0.06), pt(trim.darkened(0.2), 0.3))
 	part(hinge, "sphere", v(0.88, 1.05, 0.06), v(0.07, 0.07, 0), stl(Color(0.75, 0.65, 0.3)), Vector3.ZERO, false)
 	# Veranda
 	var pz := D * 0.5 + 1.2
@@ -862,6 +863,9 @@ func bungalow(p: Vector3, yaw: float, wall: Color, roof: Color, trim: Color, num
 		bx(g, v(-W2 * 0.5 + 0.4 + k * 0.8, FH, pz), v(0.02, 0.01, 2.3), wd(Color(0.35, 0.26, 0.16)), Vector3.ZERO, false)
 	for k in 3:
 		bx(g, v(-1.05, FH - 0.25 - k * 0.22, D * 0.5 + 2.55 + k * 0.32), v(1.4, 0.1, 0.32), wd(Color(0.48, 0.38, 0.26)))
+	# Trapboom tot in de grond
+	for sx: float in [-1.0, 1.0]:
+		bx(g, v(-1.05 + sx * 0.72, FH * 0.5 - 1.2, D * 0.5 + 2.9), v(0.12, FH + 2.2, 0.12), wd(Color(0.4, 0.3, 0.2)))
 	for sx: float in [-1.0, -0.35, 0.35, 1.0]:
 		part(g, "box", v(sx * (W2 * 0.5 - 0.15), FH + WH * 0.5, pz + 1.05), v(0.14, WH, 0.14), tm)
 	# Reling met spijlen (gat bij de trap)

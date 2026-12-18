@@ -704,7 +704,7 @@ func _build_choices() -> void:
 		MainMenu._accent_button(b, Color(1.0, 0.82, 0.3), false)
 		rr.add_child(b)
 		reroll_btns.append(b)
-	var hint := UI.label("Roll ← → to select, then hold the throttle (or pitch) stick forward to choose  ·  hold yaw to reroll  ·  or 1 / 2 / 3 / R / click", 16, UI.DIM)
+	var hint := UI.label("Yaw (or roll) ← → to select, then hold the throttle stick up to choose  ·  hold pitch to reroll  ·  or 1 / 2 / 3 / R / click", 16, UI.DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(hint)
 
@@ -796,20 +796,22 @@ func _choice_input(delta: float) -> void:
 	# Gas naar voren kiest ook, maar pas nadat hij eerst onder de helft was (een zender veert niet terug)
 	if thr < 0.55:
 		_thr_armed = true
-	if absf(roll) > 0.6:
+	# Kiezen: yaw (linker stick) of roll links/rechts tikken
+	var yaw: float = st.get("yaw", 0.0)
+	var side := yaw if absf(yaw) > absf(roll) else roll
+	if absf(side) > 0.6:
 		if not _roll_latch:
-			_sel = (_sel + (1 if roll > 0.0 else -1) + 3) % 3
+			_sel = (_sel + (1 if side > 0.0 else -1) + 3) % 3
 			_roll_latch = true
 			_hold = 0.0
 			Sound.play("click")
-	elif absf(roll) < 0.3:
+	elif absf(side) < 0.3:
 		_roll_latch = false
-	# Yaw vasthouden (links of rechts) = reroll
-	var yaw: float = st.get("yaw", 0.0)
+	# Pitch vasthouden (voor of achter) = reroll
 	if _yaw_hold < 0.0:
-		if absf(yaw) < 0.3:
+		if absf(pitch) < 0.3:
 			_yaw_hold = 0.0
-	elif absf(yaw) > 0.7 and game.rerolls > 0:
+	elif absf(pitch) > 0.7 and game.rerolls > 0:
 		_yaw_hold += delta
 		_style_rerolls()
 		if _yaw_hold > 0.7:
@@ -818,9 +820,8 @@ func _choice_input(delta: float) -> void:
 	elif _yaw_hold > 0.0:
 		_yaw_hold = 0.0
 		_style_rerolls()
-	if absf(pitch) < 0.3:
-		_pitch_latch = false
-	if ((pitch < -0.7 or pitch > 0.7) and not _pitch_latch) or (_thr_armed and thr > 0.85):
+	# Bevestigen alleen met de linker stick: gas naar voren vasthouden
+	if _thr_armed and thr > 0.85:
 		_hold += delta
 		if _hold > 0.6:
 			_pick(_sel)

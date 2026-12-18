@@ -157,7 +157,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	# --- Turtle mode: op z'n kop op de grond + gas = omdraaien ---
 	var up := state.transform.basis.y
-	if armed and crash_recovery and touching and up.dot(ref_up) < -0.2 and v.length() < 1.5 and throttle > 0.15:
+	# Ook met roll: stick opzij houden draait je weer om (zoals turtle mode op een echte drone)
+	var roll_turtle := absf(float(sticks.get("roll", 0.0))) > 0.6
+	if armed and (crash_recovery or roll_turtle) and touching and up.dot(ref_up) < -0.2 and v.length() < 1.5 and (throttle > 0.15 or roll_turtle):
 		_turtle_time += dt
 		if _turtle_time > TURTLE_DELAY:
 			_turtle_time = 0.0
@@ -326,8 +328,21 @@ func _build_shape_and_visual() -> void:
 	var model := DroneModel.build(build)
 	model.position.y = -s * 0.05
 	add_child(model)
+	# Het frame (ducts/prop guards) niet in je eigen FPV-beeld: eigen render-laag die de
+	# drone-camera overslaat. Schaduwen en andere camera's (garage) zien hem nog wel.
+	_hide_from_fpv(model)
 	for p in model.get_meta("props", []):
 		_props.append(p)
+
+
+const MODEL_LAYER := 1 << 19
+
+
+func _hide_from_fpv(n: Node) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = MODEL_LAYER
+	for c in n.get_children():
+		_hide_from_fpv(c)
 
 
 ## Camerahoek live aanpassen (graden uptilt).
@@ -346,5 +361,6 @@ func _build_camera() -> void:
 	# Met fisheye (instelling) kijkt de camera breder en vervormt de post-shader het beeld.
 	camera.fov = GameState.fisheye_fov(build.camera_fov())
 	camera.near = 0.01
+	camera.cull_mask = camera.cull_mask & ~MODEL_LAYER
 	camera.far = 3000.0
 	add_child(camera)

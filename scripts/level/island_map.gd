@@ -33,6 +33,8 @@ var river: Array = []
 var roads: Array = []
 var bumps: Array = []
 var places := {}
+## Boomkruinen (x, y, z = midden, w = straal) in kaart-eenheden: voor bladeren en geritsel.
+var canopies: Array[Vector4] = []
 var start_pos := Vector3.ZERO
 
 
@@ -65,6 +67,7 @@ func build_map() -> void:
 	place_radio(places.radio)
 	place_cave_and_bunker(_cave_top())
 	place_volcano(v(VOLCANO.x, 0, VOLCANO.y), gy(VOLCANO.x + 20.0, VOLCANO.y))
+	_skeletons(shore)
 	_road_props()
 	_bridges()
 	var t2 := Time.get_ticks_msec()
@@ -429,6 +432,67 @@ func _free_spot(x: float, z: float, h: float) -> bool:
 	return true
 
 
+## Tien skeletten van oude bewoners, elk op een plek die bij ze past.
+func _skeletons(shore: Vector3) -> void:
+	var gp := func(x: float, z: float) -> Vector3: return v(x, gy(x, z) + 0.02, z)
+	skeleton("fisher", "The Fisherman", v(shore.x + 0.6, 1.72, shore.z + 31.5), 175.0, "fisher", [
+		"Someone sat here fishing until the very end. The line is still in the water.",
+		"Didn't even try to get on the plane. Maybe he thought the sea was safer than the trees."])
+	# Op de kraterrand: het hoogste punt op een lijn vanaf het midden, net aan de buitenkant
+	var best_r := 20.0
+	var best_h := -1e9
+	var dirv := Vector2(1, 0.3).normalized()
+	for k in 60:
+		var rr := 8.0 + k * 1.0
+		var hh := gy(VOLCANO.x + dirv.x * rr, VOLCANO.y + dirv.y * rr)
+		if hh > best_h:
+			best_h = hh
+			best_r = rr
+	var vt := v(VOLCANO.x + dirv.x * (best_r + 2.5), 0, VOLCANO.y + dirv.y * (best_r + 2.5))
+	skeleton("burnt", "The Climber", gp.call(vt.x, vt.z), 60.0, "burnt", [
+		"Burnt to the bone, right on the rim of the crater. Careful, pilot: that lava will do the same to your drone.",
+		"Why climb up here? From the top you can see the whole island... and every tree that moves."])
+	skeleton("scientist", "The Scientist", gp.call(places.lab.x + 26.0, places.lab.z + 18.0), -30.0, "scientist", [
+		"A lab coat. Clipboard still in reach. One of the VERDANT-7 team.",
+		"The last line on that clipboard: 'growth no longer responds to the inhibitor.'"])
+	skeleton("pilot", "The Pilot", gp.call(places.plane.x + 14.0, places.plane.z + 10.0), 110.0, "pilot", [
+		"The pilot of flight MF-12. He got out of the wreck... and didn't get far.",
+		"His parachute is still packed. They never even got high enough to use it."])
+	skeleton("nurse", "The Nurse", gp.call(places.hospital.x + 22.0, places.hospital.z + 30.0), 200.0, "nurse", [
+		"A nurse, with her medical bag. She was still treating people out here.",
+		"The bag is full of empty antidote vials."])
+	skeleton("worker", "The Foreman", gp.call(places.factory.x - 46.0, places.factory.z + 30.0), 15.0, "worker", [
+		"Hard hat, wrench. He kept the VERDANT-7 lines running.",
+		"Four hundred barrels. He must have known what was in them."])
+	skeleton("radio", "The Radio Operator", gp.call(places.radio.x + 6.0, places.radio.z - 13.0), -60.0, "radio", [
+		"The radio operator. That signal that plays every night? I think it's an automatic loop he set up.",
+		"He stayed at his post until the end. Someone had to keep calling for help."])
+	skeleton("explorer", "The Explorer", gp.call(places.woods.x + 18.0, places.woods.z - 22.0), 140.0, "explorer", [
+		"A backpack, a machete. Someone tried to cut a path out through the jungle.",
+		"The jungle won."])
+	skeleton("gardener", "The Gardener", gp.call(places.village.x + 1.0, places.village.z + 13.0), 80.0, "gardener", [
+		"A watering can. This must be who grew that giant tomato plant.",
+		"A drop of VERDANT-7 in the water. Just to see what it would do."])
+	skeleton("diver", "The Diver", _flat_spot(POOL.x, POOL.z, 22.0), -110.0, "diver", [
+		"A diving mask, by the pool under the waterfall. Was he looking for the cave?",
+		"He found it. He just never came back out."])
+
+
+## Het vlakste punt op een cirkel rond (cx, cz).
+func _flat_spot(cx: float, cz: float, r: float) -> Vector3:
+	var best := Vector3.ZERO
+	var bs := 1e9
+	for k in 24:
+		var a := TAU * k / 24.0
+		var x := cx + cos(a) * r
+		var z := cz + sin(a) * r
+		var sl := gslope(x, z)
+		if sl < bs:
+			bs = sl
+			best = v(x, gy(x, z) + 0.02, z)
+	return best
+
+
 func _vegetation() -> void:
 	var bark := bark_mat()
 	var leaves := foliage_mat(0.03, 0.3)
@@ -458,7 +522,11 @@ func _vegetation() -> void:
 		var yaw := rng.randf() * TAU
 		var tb := Basis(Vector3.UP, yaw)
 		var vi := rng.randi() % 3
-		inst("trunk%d" % vi, trunk_meshes[vi], Transform3D(tb.scaled(v(tr * 2.0, th, tr * 2.0)), v(x, h - 0.3, z)),
+		# Stam begint diep genoeg in de grond (laagste punt rond de voet), zodat hij op een
+		# helling nergens los hangt
+		var foot := minf(h, minf(minf(gy(x + tr * 2.0, z), gy(x - tr * 2.0, z)), minf(gy(x, z + tr * 2.0), gy(x, z - tr * 2.0)))) - 1.2
+		var th2 := th + (h - foot)
+		inst("trunk%d" % vi, trunk_meshes[vi], Transform3D(tb.scaled(v(tr * 2.0, th2, tr * 2.0)), v(x, foot, z)),
 			Color(0.42 + rng.randf_range(-0.06, 0.06), 0.34, 0.25, 0.7), bark)
 		var cs := CylinderShape3D.new()
 		cs.radius = tr * s
@@ -466,11 +534,17 @@ func _vegetation() -> void:
 		add_shape(cs, Transform3D(Basis.IDENTITY, v(x, h + th * 0.42, z) * s))
 		var top := v(x, h + th, z)
 		var cr := th * (0.32 if tall else 0.28)
-		var nb := 3 if tall else rng.randi_range(2, 4)
+		# Volle kruin: een grote kern plus een krans van blobs eromheen
+		var nb := rng.randi_range(5, 7) if tall else rng.randi_range(4, 6)
 		var col: Color = pick(_canopy_colors())
+		canopies.append(Vector4(top.x, top.y, top.z, cr * 1.25))
 		for q in nb:
-			var off := v(rng.randf_range(-cr * 0.6, cr * 0.6), rng.randf_range(-cr * 0.25, cr * 0.2), rng.randf_range(-cr * 0.6, cr * 0.6))
-			var sc := cr * rng.randf_range(0.7, 1.05)
+			var off := v(0, 0, 0)
+			if q > 0:
+				var qa := TAU * q / float(nb - 1) + rng.randf_range(-0.3, 0.3)
+				var qr := cr * rng.randf_range(0.45, 0.7)
+				off = v(cos(qa) * qr, rng.randf_range(-cr * 0.3, cr * 0.15), sin(qa) * qr)
+			var sc := cr * (rng.randf_range(0.85, 1.1) if q == 0 else rng.randf_range(0.6, 0.9))
 			var flat := 0.45 if tall else 0.7
 			inst("leaf%d" % (q % 4), blob_mesh(q % 4, 1, 0.45), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(v(sc * 1.6, sc * flat, sc * 1.6)), top + off),
 				col.lerp(pick(_canopy_colors()), 0.3), leaves)
@@ -519,23 +593,25 @@ func _vegetation() -> void:
 			continue
 		var r := rng.randf()
 		var yb := Basis(Vector3.UP, rng.randf() * TAU)
+		# Op een helling dieper zetten, anders zweeft de onderkant
+		var sink := tan(acos(clampf(1.0 - gslope(x, z), 0.3, 1.0))) * 0.5
 		if r < 0.33:
 			var sc := rng.randf_range(1.4, 3.2)
-			inst("fern%d" % (k % 4), fern_mesh(k % 4), Transform3D(yb.scaled(Vector3.ONE * sc), v(x, h - 0.1, z)),
+			inst("fern%d" % (k % 4), fern_mesh(k % 4), Transform3D(yb.scaled(Vector3.ONE * sc), v(x, h - 0.1 - sink * sc, z)),
 				Color(0.55, 0.85, 0.4).lerp(Color(0.4, 0.7, 0.3), rng.randf()), fern_m, false, shrub_vis)
 		elif r < 0.5:
 			var sc := rng.randf_range(2.0, 4.0)
-			inst("big%d" % (k % 3), bigleaf_mesh(k % 3), Transform3D(yb.scaled(Vector3.ONE * sc), v(x, h - 0.1, z)),
+			inst("big%d" % (k % 3), bigleaf_mesh(k % 3), Transform3D(yb.scaled(Vector3.ONE * sc), v(x, h - 0.1 - sink * sc, z)),
 				Color(0.5, 0.85, 0.4).lerp(Color(0.35, 0.6, 0.3), rng.randf()), fern_m, false, shrub_vis)
 		elif r < 0.72:
 			var sc := rng.randf_range(1.2, 3.0)
-			inst("bush%d" % (k % 4), blob_mesh(k % 4, 1, 0.5), Transform3D(yb.scaled(v(sc * 1.3, sc * 0.8, sc * 1.3)), v(x, h + sc * 0.2, z)),
+			inst("bush%d" % (k % 4), blob_mesh(k % 4, 1, 0.5), Transform3D(yb.scaled(v(sc * 1.3, sc * 0.8, sc * 1.3)), v(x, h + sc * 0.2 - sink * sc, z)),
 				pick(_canopy_colors()), leaves, true, shrub_vis)
 		elif r < 0.9:
 			var sc := rng.randf_range(0.6, 1.3)
 			for q in 3:
 				inst("grass%d" % (q % 3), grass_mesh(q % 3), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(v(sc, sc * rng.randf_range(0.8, 1.4), sc)),
-					v(x + rng.randf_range(-1.5, 1.5), h - 0.05, z + rng.randf_range(-1.5, 1.5))), Color(0.7, 0.9, 0.5).lerp(Color(0.85, 0.85, 0.5), rng.randf() * 0.5), grass_m, false, small_vis)
+					v(x + rng.randf_range(-1.5, 1.5), h - 0.05 - sink * sc, z + rng.randf_range(-1.5, 1.5))), Color(0.7, 0.9, 0.5).lerp(Color(0.85, 0.85, 0.5), rng.randf() * 0.5), grass_m, false, small_vis)
 		elif r < 0.95:
 			var fc: Color = pick([Color(1.0, 0.25, 0.3), Color(1.0, 0.75, 0.15), Color(0.95, 0.4, 0.85), Color(1.0, 0.98, 0.92), Color(1.0, 0.5, 0.15)])
 			for q in 4:
