@@ -8,6 +8,8 @@ uniform float pixel_size = 3.0;
 uniform float vignette : hint_range(0.0, 1.0) = 0.35;
 // 0 = normaal, 1 = volle trip (golven, kleurverschuiving, chromatische aberratie)
 uniform float trip : hint_range(0.0, 1.0) = 0.0;
+// Soort trip: 0 = regenboog (vrije maps), 1 = slang (races: door een slang vliegen)
+uniform int trip_style = 0;
 // Videoverbinding: 0 = schoon, 1 = analoog (ruis/sneeuw), 2 = digitaal HD (blokjes/haperen)
 uniform int link_mode = 0;
 uniform float link_loss : hint_range(0.0, 1.0) = 0.0;
@@ -43,7 +45,13 @@ void fragment() {
 		uv = fd / vec2(asp, 1.0) + 0.5;
 	}
 	if (trip > 0.001) {
-		uv += vec2(sin(UV.y * 28.0 + TIME * 4.0), cos(UV.x * 22.0 + TIME * 3.1)) * 0.008 * trip;
+		if (trip_style == 1) {
+			// Slang: het beeld kronkelt als een S die langs glijdt
+			uv.x += sin(uv.y * 9.0 - TIME * 5.0) * 0.022 * trip;
+			uv.y += sin(uv.x * 5.0 + TIME * 2.0) * 0.006 * trip;
+		} else {
+			uv += vec2(sin(UV.y * 28.0 + TIME * 4.0), cos(UV.x * 22.0 + TIME * 3.1)) * 0.008 * trip;
+		}
 	}
 	float loss = clamp(link_loss, 0.0, 1.0);
 	vec2 res = 1.0 / SCREEN_PIXEL_SIZE;
@@ -81,8 +89,22 @@ void fragment() {
 		vec2 off = vec2(0.006 * trip, 0.0);
 		c.r = texture(TEXTURE, uv + off).r;
 		c.b = texture(TEXTURE, uv - off).b;
-		c = mix(c, hue_shift(c, TIME * 2.0 + UV.x * 6.0 + UV.y * 3.0), trip * 0.85);
-		c *= 1.0 + 0.25 * trip * sin(TIME * 9.0);
+		if (trip_style == 1) {
+			// Slangenhuid: groen-gouden kleuren en schubben die vanaf de randen over het beeld kruipen
+			float lum = dot(c, vec3(0.3, 0.59, 0.11));
+			vec3 skin = mix(vec3(0.05, 0.35, 0.12), vec3(0.95, 0.8, 0.2), smoothstep(0.2, 0.8, lum + 0.25 * sin(UV.y * 14.0 - TIME * 3.0)));
+			c = mix(c, skin * (0.6 + lum), trip * 0.55);
+			vec2 sc = vec2(UV.x * 16.0, UV.y * 9.0 - TIME * 1.5);
+			sc.x += floor(sc.y) * 0.5;
+			vec2 f = fract(sc) - 0.5;
+			float scale = smoothstep(0.42, 0.5, abs(f.x) + abs(f.y));
+			float edge = smoothstep(0.18, 0.5, length(UV - 0.5)) * trip;
+			c = mix(c, mix(vec3(0.1, 0.5, 0.15), vec3(0.85, 0.75, 0.15), f.y + 0.5) * 0.8, edge * (0.35 + 0.5 * scale));
+			c *= 1.0 + 0.15 * trip * sin(TIME * 6.0);
+		} else {
+			c = mix(c, hue_shift(c, TIME * 2.0 + UV.x * 6.0 + UV.y * 3.0), trip * 0.85);
+			c *= 1.0 + 0.25 * trip * sin(TIME * 9.0);
+		}
 	}
 	ivec2 p = ivec2(floor(FRAGCOORD.xy / pixel_size)) % 4;
 	float threshold = (BAYER[p.y * 4 + p.x] + 0.5) / 16.0 - 0.5;

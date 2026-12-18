@@ -12,8 +12,8 @@ const WAVE_LEN := 60.0
 const BOSSES := ["queen", "mother", "titan"]
 const DIFF := [
 	# naam, vijand-snelheid, schade, hp, spawn-tempo, richthulp-extra
-	["Easy", 0.8, 0.55, 0.8, 0.75, 4.0],
-	["Normal", 1.0, 1.0, 1.0, 1.0, 0.0],
+	["Easy", 0.8, 0.45, 0.75, 0.65, 4.0],
+	["Normal", 0.95, 0.85, 0.95, 0.88, 1.0],
 	["Hard", 1.18, 1.45, 1.3, 1.35, -1.5],
 ]
 
@@ -374,10 +374,10 @@ func _wave_kinds() -> Dictionary:
 		1:
 			return {"ant": 5.0, "fly": 4.5, "jumper": 0.8}
 		2:
-			return {"ant": 4.0, "fly": 4.0, "wasp": 2.0, "spitter": 1.2, "jumper": 1.2, "weaver": 0.6}
+			return {"ant": 4.0, "fly": 4.0, "wasp": 2.0, "spitter": 1.2, "jumper": 1.2, "mite": 1.0}
 		3:
-			return {"ant": 3.0, "fly": 3.0, "wasp": 2.0, "spitter": 2.0, "dragonfly": 1.2, "jumper": 1.4, "weaver": 0.9}
-	return {"ant": 3.0, "fly": 3.0, "wasp": 3.0, "spitter": 2.0, "dragonfly": 2.2, "jumper": 1.6, "weaver": 1.1}
+			return {"ant": 3.0, "fly": 3.0, "wasp": 2.0, "spitter": 1.6, "dragonfly": 1.2, "jumper": 1.4, "weaver": 0.35, "mite": 1.2, "acidspitter": 0.6}
+	return {"ant": 3.0, "fly": 3.0, "wasp": 3.0, "spitter": 1.6, "dragonfly": 2.2, "jumper": 1.6, "weaver": 0.45, "mite": 1.4, "acidspitter": 0.9}
 
 
 func _pick_kind() -> String:
@@ -1305,6 +1305,15 @@ func _boss_dead(e: SwarmEnemy) -> void:
 	boss_spawned = false
 
 
+## Ijsbeet (frost mite): korter en lichter dan bevriezen, zelfde ijs op het scherm.
+func chill(t: float) -> void:
+	if over:
+		return
+	if frozen <= 0.0:
+		hud.add_feed("Frost bite! Your drone slows down")
+	frozen = maxf(frozen, t)
+
+
 func freeze(t: float, from: Vector3) -> void:
 	if over:
 		return
@@ -1349,6 +1358,8 @@ func _contacts() -> void:
 		if d < e.radius + dr:
 			var push := (dpos - c).normalized()
 			hurt(e.dmg, e.display_name().to_lower(), push)
+			if e.kind == "mite":
+				chill(1.6)
 			if not e.boss:
 				e.vel = -push * e.speed
 				e.position -= push * 0.4 * s

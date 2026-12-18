@@ -161,7 +161,11 @@ func build(d: Dictionary) -> void:
 		sick.skin = dress.style
 		theme_pool = ThemeObstacles.pool(dress.style)
 	var theme_queue: Array[String] = []
-	if is_jungle:
+	# Fever Dream: ook alle jungle-obstakels ertussen (elke 7e kamer)
+	var jungle_mix: bool = d.get("jungle_mix", false)
+	var jungle_mix_i := 0
+	var sick_i := 0
+	if is_jungle or jungle_mix:
 		jungle = JungleObstacles.new(self)
 	var sick_queue: Array[String] = SickObstacles.KINDS.duplicate()
 	var jungle_queue: Array[String] = []
@@ -206,7 +210,12 @@ func build(d: Dictionary) -> void:
 		height = h
 		_add_checkpoint(z, i + 1)
 
-		if is_jungle:
+		if jungle_mix and i > 0 and i % 7 == 0 and jungle_mix_i < JungleObstacles.JUNGLE_KINDS.size():
+			var jm: String = JungleObstacles.JUNGLE_KINDS[jungle_mix_i]
+			jungle_mix_i += 1
+			jungle.build(jm, z - seg_len * 0.55)
+			last_kind = jm
+		elif is_jungle:
 			# Jungle: alleen jungle-obstakels; het "thema" van het level komt vaker terug.
 			if i == 0:
 				jungle.build("roots", z - seg_len * 0.55)
@@ -240,7 +249,8 @@ func build(d: Dictionary) -> void:
 				if sk == last_kind and not theme_queue.is_empty():
 					sk = theme_queue.pop_back()
 			if all_sick and d.has("sick_order"):
-				sk = SickObstacles.KINDS[(i - 1) % SickObstacles.KINDS.size()]
+				sk = SickObstacles.KINDS[sick_i % SickObstacles.KINDS.size()]
+				sick_i += 1
 			sick.build(sk, z - seg_len * 0.55)
 			last_kind = sk
 			if rng.randf() < 0.35:

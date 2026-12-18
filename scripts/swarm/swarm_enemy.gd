@@ -18,17 +18,24 @@ const STATS := {
 	"dragonfly": [0.95, 0.36, 8.0, 5.0, 10.0, 3, 30, true],
 	"jumper": [0.7, 0.34, 3.4, 7.0, 12.0, 2, 30, false],
 	"weaver": [1.0, 0.5, 2.0, 12.0, 8.0, 3, 40, false],
+	# Kleine ijsspin: snel, zwak, maar een beet maakt je drone traag
+	"mite": [0.42, 0.24, 4.6, 2.5, 3.0, 1, 15, false],
+	# Zuurspuwer: zijn lob laat een plas zuur achter waar je doorheen moet
+	"acidspitter": [0.8, 0.4, 2.2, 8.0, 5.0, 2, 30, false],
 	"queen": [3.2, 1.5, 3.2, 260.0, 22.0, 40, 3000, false],
 	"mother": [2.8, 1.35, 4.6, 320.0, 22.0, 50, 4000, true],
 	"titan": [4.4, 2.1, 2.2, 520.0, 28.0, 70, 6000, false],
 }
 const NAMES := {"queen": "QUEEN ANT", "mother": "MOTHER WASP", "titan": "HIVE TITAN"}
 const DUTCH := {"ant": "ant", "spitter": "spitter beetle", "fly": "fly", "wasp": "wasp", "dragonfly": "dragonfly",
-	"jumper": "jumping spider", "weaver": "web spider"}
+	"jumper": "jumping spider", "weaver": "web spider", "mite": "frost mite", "acidspitter": "acid spitter"}
+## Varianten gebruiken het model van een bestaande soort, met een eigen kleur
+const MESH_OF := {"mite": "jumper", "acidspitter": "spitter"}
+const TINT_OF := {"mite": Color(0.55, 0.85, 1.0), "acidspitter": Color(0.55, 1.0, 0.2)}
 ## Pas-snelheid (stappen per seconde × 2π), zwaai en optillen van de poten per soort
 const GAIT := {
 	"ant": [17.0, 0.42, 0.45], "queen": [8.0, 0.35, 0.4], "spitter": [10.0, 0.32, 0.35], "titan": [6.0, 0.3, 0.3],
-	"jumper": [15.0, 0.3, 0.4], "weaver": [7.0, 0.22, 0.3],
+	"jumper": [15.0, 0.3, 0.4], "weaver": [7.0, 0.22, 0.3], "mite": [20.0, 0.4, 0.45], "acidspitter": [10.0, 0.32, 0.35],
 }
 const G := 9.0
 
@@ -104,7 +111,7 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 	boss = NAMES.has(k)
 	seed_f = randf() * 100.0
 	timer = randf_range(0.5, 2.0)
-	var p := SwarmMeshes.parts(k)
+	var p := SwarmMeshes.parts(MESH_OF.get(k, k))
 	body = MeshInstance3D.new()
 	body.mesh = p.body
 	add_child(body)
@@ -137,6 +144,8 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 			piv.add_child(mi)
 			add_child(piv)
 			wings.append(piv)
+	if TINT_OF.has(k):
+		_tint(TINT_OF[k])
 
 
 func display_name() -> String:
@@ -189,9 +198,9 @@ func update(dt: float, g: SwarmGame) -> void:
 
 func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: Vector3, fdist: float) -> void:
 	match kind:
-		"ant", "queen":
+		"ant", "queen", "mite":
 			_ground_chaser(dt, g, dp, flat, fdist)
-		"spitter", "titan":
+		"spitter", "titan", "acidspitter":
 			_spitter(dt, g, dp, flat, fdist, dist)
 		"fly":
 			var wob := Vector3(sin(anim * 3.1 + seed_f), sin(anim * 2.3 + seed_f * 2.0) * 0.6, cos(anim * 2.7 + seed_f)) * speed * 0.55
@@ -211,8 +220,9 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 
 
 func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) -> void:
-	var reach := (3.2 if kind == "ant" else 9.0) * s
-	var jump_h := (3.6 if kind == "ant" else 7.0) * s
+	var small := kind == "ant" or kind == "mite"
+	var reach := (3.2 if small else 9.0) * s
+	var jump_h := (3.6 if small else 7.0) * s
 	if state == 0:
 		var d := flat / maxf(fdist, 0.001)
 		# Beetje zigzaggen, dan lijkt het een echte mier
@@ -228,7 +238,7 @@ func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: 
 			var t_up := vy / (G * s)
 			vel = flat / maxf(t_up * 1.4, 0.1) + Vector3.UP * vy
 			state = 1
-			timer = 1.6 if kind == "ant" else 3.5
+			timer = 1.6 if small else 3.5
 			if kind == "queen":
 				g.play_at("launch", position, 0.6)
 				# Waar hij neerkomt: een rode cirkel die volloopt tot de landing
@@ -250,7 +260,7 @@ func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: 
 
 
 func _spitter(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float, dist: float) -> void:
-	var pref := (11.0 if kind == "spitter" else 15.0) * s
+	var pref := (11.0 if kind != "titan" else 15.0) * s
 	var d := flat / maxf(fdist, 0.001)
 	var want := Vector3.ZERO
 	if fdist > pref + 2.0 * s:
@@ -268,6 +278,12 @@ func _spitter(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float,
 		if kind == "spitter":
 			timer = randf_range(2.2, 3.2)
 			g.enemy_lob(mouth, dp + g.dvel * 0.9, 1.1, dmg + 4.0, 0.22 * s)
+		elif kind == "acidspitter":
+			# Zuurbal met aankondiging: waar de groene cirkel volloopt komt een plas zuur
+			timer = randf_range(4.0, 5.5)
+			var land := g.ground_point(dp + g.dvel * 1.1)
+			g.enemy_lob(mouth, land, 1.1, dmg, 0.22 * s)
+			g.warn_circle(land, 2.4 * s, 1.1, SwarmBosses.TELL_COL.acid, func() -> void: g.add_pool(land, 2.4 * s, 6.0))
 		else:
 			timer = 3.0
 			flash = 0.12
@@ -437,7 +453,7 @@ func _weaver(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) 
 		position += vel * dt
 		if timer2 <= 0.0:
 			state = 0
-			timer = randf_range(5.5, 8.0)
+			timer = randf_range(10.0, 14.0)
 			var butt := position + Vector3(0, 0.9 * size * s, 0) - d * 0.3 * size * s
 			g.shoot_web(butt)
 
@@ -479,7 +495,7 @@ func _walk(dt: float) -> void:
 	gait += dt * float(gp[0]) * maxf(moving, 0.0)
 	var swing := float(gp[1]) * clampf(moving * 1.4, 0.0, 1.0)
 	var lift := float(gp[2]) * clampf(moving * 1.4, 0.0, 1.0)
-	var airborne := state == 1 and (kind == "ant" or kind == "queen" or kind == "jumper")
+	var airborne := state == 1 and (kind == "ant" or kind == "queen" or kind == "jumper" or kind == "mite")
 	var crouch := kind == "jumper" and state == 2
 	var rearing := kind == "weaver" and state == 1
 	for i in legs.size():

@@ -54,6 +54,16 @@ var timer_running: bool = false
 var crashes: int = 0
 var gaps_cleared: int = 0
 var done: bool = false
+## Race-batterij: in races is je accu een tijdslimiet. Hoe harder je vliegt, hoe sneller hij
+## leeg is. Eerst LOW BATTERY, dan LAND NOW (nog ~10 s om te finishen), dan valt de drone uit
+## en krijg je geen punten: punten tel je pas bij de finish.
+var race_battery := false
+var batt_budget := 0.0
+var batt_left := 0.0
+var land_t := -1.0
+var batt_dead := false
+const LAND_TIME := 10.0
+
 ## Trip-effect: tijd die nog over is (s). Tijdens een trip tellen punten dubbel.
 var trip_time: float = 0.0
 const TRIP_DURATION := 6.0
@@ -98,6 +108,13 @@ func _ready() -> void:
 	drone.armed_changed.connect(_on_armed_changed)
 	drone.camera.current = true
 	drone.infinite_battery = free_mode
+	race_battery = not free_mode and lesson.is_empty() and not level_def.has("sb") and not level_def.get("survival", false) \
+		and not level_def.has("time_limit") and not arena
+	if race_battery:
+		# Ongeveer 2,5× de par-tijd bij normaal vliegen: genoeg voor een goede run, niet voor eindeloos rondjes
+		batt_budget = maxf(60.0, float(level_def.get("par", 60.0)) * 2.5)
+		batt_left = batt_budget
+		drone.infinite_battery = true
 
 	_build_dust()
 
@@ -109,6 +126,8 @@ func _ready() -> void:
 
 	hud = HUD.new()
 	add_child(hud)
+	if race_battery:
+		hud.batt_alert = 0
 	combo.combo_changed.connect(hud.set_combo)
 	combo.trick_performed.connect(_on_trick)
 	combo.combo_landed.connect(_on_combo_landed)
@@ -171,6 +190,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if race_battery and not done and drone.armed:
+		_drain_battery(delta)
 	if timer_running and not done:
 		run_time += delta
 		if level_def.has("time_limit") and run_time >= float(level_def.time_limit):
@@ -266,8 +287,24 @@ func _open_pause() -> void:
 	_pause = PauseMenu.new()
 	var sb := level_def.has("sb")
 	_pause.can_restart = not sb and not level_def.get("arena", false)
-	_pause.can_edit = bool(level_def.get("free", false)) and not sb
+	_pause.can_edit = not sb
 	_pause.quit_text = "ABORT MISSION" if sb else "MAIN MENU"
+	# Thema van het pauzescherm
+	_pause.subtitle = String(level_def.get("name", ""))
+	if sb:
+		_pause.style = "space"
+		_pause.accent = Color(1.0, 0.7, 0.25)
+	elif level_def.get("survival", false):
+		_pause.style = "survival"
+		_pause.accent = Color(0.85, 1.0, 0.3)
+	elif level.bando is IslandMap:
+		_pause.style = "island"
+		_pause.accent = Color("2fd18a")
+	else:
+		_pause.style = "race"
+		_pause.accent = level_def.get("color", UI.ACCENT)
+	_pause.resume.connect(apply_live_settings)
+	_pause.settings_closed.connect(apply_live_settings)
 	_pause.restart.connect(func() -> void:
 		_restart()
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN)
@@ -367,6 +404,50 @@ func _on_crash(impact: float) -> void:
 		hud.show_message("CRASH!  (%.0f km/h)" % (impact * 3.6), UI.BAD, 0.9)
 
 
+func _drain_battery(delta: float) -> void:
+	if batt_dead:
+		return
+	# Gas kost het meest; hoge snelheid (luchtweerstand) kost extra
+	var sp := drone.linear_velocity.length() / maxf(level.s, 0.001)
+	var drain := 0.55 + 0.9 * pow(drone.motor_output, 1.5) + clampf(sp * 0.025, 0.0, 0.8)
+	batt_left = maxf(0.0, batt_left - drain * delta)
+	drone.used_mah = (1.0 - batt_left / batt_budget) * drone.build.battery_mah()
+	var charge := batt_left / batt_budget
+	if batt_left <= 0.0:
+		if land_t < 0.0:
+			land_t = LAND_TIME
+			Sound.play("arm", 0.6)
+			hud.add_feed("Battery empty: cross the finish to bank your points!")
+		land_t -= delta
+		hud.batt_alert = 2
+		hud.batt_land_t = land_t
+		if land_t <= 0.0:
+			_battery_dead()
+	elif charge < 0.25:
+		if hud.batt_alert < 1:
+			Sound.play("arm", 0.8, -4.0)
+		hud.batt_alert = 1
+	else:
+		hud.batt_alert = 0
+
+
+## Accu op: motoren vallen uit, de drone stort neer, geen punten.
+func _battery_dead() -> void:
+	batt_dead = true
+	hud.batt_alert = 0
+	drone.input_enabled = false
+	drone.motor_output = 0.0
+	Sound.play("crash", 0.8)
+	hud.show_message("BATTERY DEAD — NO POINTS", UI.BAD, 0.0)
+	combo.bail()
+	combo.score = 0
+	extra_result["battery_dead"] = true
+	await get_tree().create_timer(2.5).timeout
+	if not done:
+		combo.score = 0
+		_on_finished()
+
+
 func _reset_to_checkpoint() -> void:
 	combo.bail()
 	tricks.reset()
@@ -384,6 +465,11 @@ func _restart() -> void:
 	crashes = 0
 	gaps_cleared = 0
 	drone.used_mah = 0.0
+	batt_left = batt_budget
+	land_t = -1.0
+	batt_dead = false
+	if race_battery:
+		hud.batt_alert = 0
 	_reset_to_checkpoint()
 
 
@@ -395,9 +481,19 @@ func _on_gap(gap_name: String, points: int) -> void:
 	gaps_cleared += 1
 	if extras != null:
 		extras.tight_bonus(points)
-	if level.trip_gaps.has(gap_name):
+	# In races word je alleen nog high door een slang heen te vliegen (slangen-trip);
+	# op de vrije maps blijven de oude trip-gaten (regenboog-trip).
+	var tripping := level.trip_gaps.has(gap_name)
+	var snake := gap_name.contains("Snake")
+	if not free_mode:
+		tripping = snake
+	if tripping:
+		(view_container.material as ShaderMaterial).set_shader_parameter("trip_style", 1 if snake else 0)
 		if trip_time <= 0.0:
-			hud.show_message("TRIPPING!  2× points", Color(1.0, 0.4, 0.9), 1.5)
+			if snake:
+				hud.show_message("SSSNAKE TRIP!  2× points", Color(0.6, 1.0, 0.3), 1.5)
+			else:
+				hud.show_message("TRIPPING!  2× points", Color(1.0, 0.4, 0.9), 1.5)
 			Sound.play("trip")
 		trip_time = TRIP_DURATION
 		combo.point_mult = 2.0
@@ -466,7 +562,12 @@ func _on_finished() -> void:
 	var clean_bonus := 1500 if crashes == 0 and not free_mode else 0
 	if free_mode:
 		time_bonus = 0
+	if batt_dead:
+		time_bonus = 0
+		clean_bonus = 0
 	combo.add_bonus(time_bonus + clean_bonus)
+	if batt_dead:
+		combo.score = 0
 	if not race_mode and swarm == null:
 		hud.show_message("SESSION DONE" if free_mode else ("TIME'S UP!" if level_def.has("time_limit") else "FINISH!"), UI.GOOD, 0.0)
 	drone.input_enabled = false
@@ -516,6 +617,17 @@ func _build_viewport() -> void:
 	world = Node3D.new()
 	viewport.add_child(world)
 	_apply_pixel_size()
+
+
+## Instellingen uit het pauzemenu meteen toepassen op de drone en het beeld.
+func apply_live_settings() -> void:
+	drone.camera.rotation_degrees.x = GameState.camera_angle_for(build)
+	drone.camera.fov = GameState.fisheye_fov(build.camera_fov())
+	_apply_pixel_size()
+	if hud.osd_preset != "space":
+		hud.set_preset(GameState.osd_preset)
+	if extras != null:
+		extras.apply_link_setting()
 
 
 func _apply_pixel_size() -> void:

@@ -28,7 +28,9 @@ Bij het opstarten kies je je spel: links een grote knop **FPV Trick Run** (een n
 
 De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV-quad.
 
-**Pauze (Esc):** het spel staat stil en je krijgt even een "rust je duimen"-moment. Kies **hervatten**, **level herstarten**, **drone aanpassen** (alleen bij vrij vliegen), **instellingen** of **terug naar het menu** (bij Starbreaker: missie afbreken).
+**Pauze (Esc):** het spel staat stil en je krijgt even een "rust je duimen"-moment. Kies **hervatten**, **level herstarten**, **drone aanpassen**, **instellingen** of **terug naar het menu** (bij Starbreaker: missie afbreken). Het pauzemenu past bij waar je bent: een geblokte racevlag in de kleur van het level, een honingraat bij de survival, vallende pixelblaadjes op het eiland en de sterrenhemel bij Starbreaker. Wat je in de instellingen of de drone-editor verandert (camerahoek, FOV, pixelgrootte, OSD) zie je meteen als je hervat.
+
+**Batterij in races.** Je hebt per race een beperkte accu (ongeveer 2,5× de par-tijd; vol gas en hard vliegen trekt hem sneller leeg). Onder de 25% zie je **LOW BATTERY**, daarna knippert **LAND NOW!** met 10 seconden aftellen. Haal je de finish niet op tijd, dan valt de drone stil: **BATTERY DEAD** en je krijgt **geen punten**.
 
 **Rates per as** staan in het hoofdmenu onder de sticks, net als de rates-tabel in Betaflight: per as (roll, pitch, yaw) de center-gevoeligheid, max rate en expo. Met **RESET RATES** ga je terug naar de standaard.
 
@@ -110,7 +112,9 @@ Het eiland heeft een eigen tropische lucht overdag, en de videolink reikt er vee
 Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-drone. Je bent **piepklein** in een micro-wereld: grassprieten als bomen, kiezels als rotsen, paardenbloemen, klavers en gloeiende alien-kristallen. De wereld heeft **geen randen**: hij wordt om je heen opgebouwd terwijl je vliegt, en de insect-aliens komen van alle kanten op je af.
 - **Wapens vuren vanzelf.** Jij vliegt en mikt: de **Pulslaser** schiet op alles wat binnen het **richtvierkant** in het midden van je beeld valt (auto-aim). Staat er een vijand in het vierkant, dan kleuren de hoeken op en verschijnt er een ruitje met de afstand op je doelwit. Het vierkant wordt groter met de upgrade *optiek* en op Makkelijk.
 - **Vijanden over de grond:** mieren (springen op je af als je laag vliegt) en spuiters (blijven op afstand en spugen zuur in een boog). **Vanuit de lucht:** vliegen, wespen (hangen even stil en duiken dan op je af) en libellen (cirkelen en duiken).
-- **Spinnen:** de **springspin** sluipt in schokjes dichterbij, zakt even in elkaar (dat is je waarschuwing!) en springt je dan uit de lucht. De **webspin** blijft op afstand en schiet **webben** dwars door je vliegroute. Vlieg je erin, dan zit je even vast en kost het pantser. Webben kan je kapotschieten, opblazen of doorsnijden met de rotormessen.
+- **Spinnen:** de **springspin** sluipt in schokjes dichterbij, zakt even in elkaar (dat is je waarschuwing!) en springt je dan uit de lucht. De **webspin** (nu minder vaak en met een langere pauze tussen schoten) blijft op afstand en schiet **webben** dwars door je vliegroute. Vlieg je erin, dan zit je even vast en kost het pantser. Webben kan je kapotschieten, opblazen of doorsnijden met de rotormessen.
+- **Nieuwe varianten:** de **ijsmijt** is klein, snel en blauw; raakt hij je, dan word je even trager. De **zuurspuiter** (geelgroen) lobt zuur met een groene waarschuwingscirkel en laat een **zuurplas** achter die schade blijft doen als je er laag overheen vliegt.
+- De survival is wat **makkelijker** gemaakt: op Makkelijk en Normaal minder vijanden, minder schade en tragere schoten.
 - Alle beestjes lopen met een echte **looppas**: insecten met de driepootgang (drie poten tegelijk), spinnen met vier tegelijk. Het lijf deint mee en het achterlijf zwiept.
 - **Schatkisten** vallen af en toe met een vuurstaart uit de lucht en landen met een klap in de buurt (in de ruimte zijn het **bevoorradingscapsules** van het moederschip, met landingspoten en een luik), met een lichtzuil en een pijltje met afstand op je scherm. Vlieg ertegenaan of schiet erop: er komen **munten** (elk 5 credits voor de garage), energie en soms **rupsen** uit. Rupsen kruipen weg: vang ze voor +20 pantser. Elke verslagen baas laat een **gouden kist** achter met een gratis upgrade.
 - **Schadegetallen en kritieke treffers:** elke treffer laat een getal opspringen. Een **kritieke treffer** (standaard 8% kans, 2× schade) geeft een groot goud/oranje getal met een "!", een ster en vonken. Tijdens een trick boost is de kans 15% hoger. De upgrade **Kritiek** (tot lv 5) geeft per level +7% kans en +35% kritieke schade.
@@ -261,11 +265,11 @@ Alles wordt in code gemaakt, er zijn geen audiobestanden:
 - **Muziek:** een synthwave-loop (Am–F–C–G, 100 BPM) die bij het opstarten wordt gegenereerd.
 
 ## Gekke obstakels (60 stuks)
-Ongeveer 60% van de segmenten krijgt een obstakel uit `scripts/level/sick_obstacles.gd`. In het bonuslevel **Koortsdroom** (Fever Dream, helemaal onderaan als **tier 6**, opent na de jungle; 1,45× zo groot gebouwd zodat je er met een 65mm tinywhoop goed doorheen vliegt) zie je ze alle 60 achter elkaar:
+Ongeveer 60% van de segmenten krijgt een obstakel uit `scripts/level/sick_obstacles.gd`. In het bonuslevel **Koortsdroom** (Fever Dream, helemaal onderaan als **tier 6**, opent na de jungle; 1,45× zo groot gebouwd zodat je er met een 65mm tinywhoop goed doorheen vliegt) zie je ze alle 60, en elke 7e poort zit er ook een **jungle-obstakel** tussen (10 stuks, 70 in totaal, 71 segmenten):
 
 autowrak met vuur · kettingbotsing · brandende auto · file (lane split) · bus op z'n zij · reuzen-etalagebenen op hakken · kikkerbek met klappende kaak · glitterwaterval · psychedelische paddenstoelen · ring van ogen die je volgen · discobal · lava lamps · regenboogtunnel · tandenpoort · donut · badeend · wasmachine · pinball-bumpers (stuiteren!) · crushers · slingerbijlen · laser limbo · UFO met trekstraal · schedel (oogkassen) · slang · kwallen · tv-muur · fruitautomaat · bandenbrand · winkelwagentjes · neon palmbomen · draaiende lp · peace-hand · cactussen · pizza · reuzenrad · hamsterwiel · smiley · caleidoscoop · bubbels · zandworm · sleutelgat · zandloper · piñata · boombox · schaakstukken · dominostenen · guillotine · tollen · bowling · tandwielen · pionnen · graffitibogen · monstertruckbanden · wormgat · zwart gat · reuzenkat · rave-bos · stalactieten · kraken · liftdeuren
 
-**Trip:** door een paddenstoel, kikkerbek, lava lamp, regenboogtunnel, caleidoscoop, UFO-straal, wormgat of zwart gat vliegen geeft 6 seconden een psychedelisch beeld én 2× punten.
+**Trip:** in de races word je alleen nog trippy als je door de **slang** vliegt: **SSSNAKE TRIP!** geeft 6 seconden een kronkelend, groengouden slangenhuid-beeld én 2× punten. (Op de vrije maps geven paddenstoelen en co. nog steeds de oude trip.)
 
 ## Progressie
 - Score → credits → nieuwe onderdelen kopen in de **Garage**.

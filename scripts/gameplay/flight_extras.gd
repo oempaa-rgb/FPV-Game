@@ -41,6 +41,13 @@ var _ghost_rot := PackedVector4Array()
 var _ghost_label: Label3D
 
 
+## Videoverbinding opnieuw instellen (na een wijziging in het pauzemenu).
+func apply_link_setting() -> void:
+	link_mode = {"clean": 0, "analog": 1, "hd": 2}.get(GameState.video_link, 2)
+	shader.set_shader_parameter("link_mode", link_mode)
+	hud.link_mode = link_mode
+
+
 func setup(s: FlightSession) -> void:
 	session = s
 	drone = s.drone

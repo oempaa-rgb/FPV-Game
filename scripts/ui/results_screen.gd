@@ -42,7 +42,12 @@ func _ready() -> void:
 		head = "SURVIVAL OVER"
 	elif race:
 		head = "RACE FINISHED"
-	left.add_child(UI.neon_label(head, 40, UI.ACCENT if finished else UI.BAD))
+	var dead: bool = result.get("battery_dead", false)
+	if dead:
+		head = "BATTERY DEAD"
+	left.add_child(UI.neon_label(head, 40, UI.BAD if dead or not finished else UI.ACCENT))
+	if dead:
+		left.add_child(UI.label("You didn't make it to the finish: no points banked.", 16, UI.DIM))
 	var ln := UI.label(String(level.get("name", "")), 20, UI.BLUE)
 	ln.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(ln)

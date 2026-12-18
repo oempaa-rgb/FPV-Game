@@ -23,6 +23,10 @@ var _space_shield := 1.0
 var _fly_time: float = 0.0
 var _blink: float = 0.0
 var osd_warn: Label
+## Race-batterij: -1 = niet actief (oude waarschuwing), 0 = goed, 1 = LOW BATTERY, 2 = LAND NOW
+var batt_alert := -1
+var batt_land_t := 0.0
+var _batt_label: Label
 var osd_top: Label
 var _overlay: OsdOverlay
 var _cross: Label
@@ -108,6 +112,11 @@ func _ready() -> void:
 	osd_warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(osd_warn, Control.PRESET_CENTER, Vector2(-300, 60), Vector2(600, 40))
 	root.add_child(osd_warn)
+	# Batterij-waarschuwing in races: wat lager in beeld (wit), LAND NOW gloeit rood
+	_batt_label = UI.label("", 26, Color.WHITE, 6)
+	_batt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_batt_label, Control.PRESET_CENTER, Vector2(-300, 150), Vector2(600, 60))
+	root.add_child(_batt_label)
 	osd_top = UI.label("", 18, UI.TEXT, 6)
 	osd_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(osd_top, Control.PRESET_CENTER_TOP, Vector2(-400, 34), Vector2(800, 30))
@@ -273,6 +282,8 @@ func set_osd(drone: Drone) -> void:
 	var volt := cells * (lerpf(3.3, 4.2, charge) - thr * 0.25)
 	var amps := thr * drone.build.max_amps() * 0.8 + 0.4
 	var low := charge < 0.2 or volt / cells < 3.4
+	if batt_alert >= 0:
+		low = batt_alert >= 1
 	var tm := "%d:%02d" % [int(_fly_time) / 60, int(_fly_time) % 60]
 	var lq := int(round(link_quality * 100.0))
 	var state := "ACRO" if drone.armed else "DISARMED"
@@ -315,11 +326,30 @@ func set_osd(drone: Drone) -> void:
 	osd_right.add_theme_color_override("font_color", UI.BAD if low else UI.TEXT)
 	# Waarschuwingen in het midden (knipperen), zoals de Betaflight-warnings
 	var warn := ""
-	if low:
+	if low and batt_alert < 0:
 		warn = "LOW BATTERY"
+	_update_batt_label()
 	if link_quality < 0.35:
 		warn = ("RSSI LOW" if link_mode == 1 else "LINK LOW") if warn == "" else warn + "   " + ("RSSI LOW" if link_mode == 1 else "LINK LOW")
 	osd_warn.text = warn if fmod(_blink, 0.8) < 0.5 else ""
+
+
+func _update_batt_label() -> void:
+	if batt_alert <= 0:
+		_batt_label.text = ""
+		return
+	if batt_alert == 1:
+		_batt_label.text = "LOW BATTERY" if fmod(_blink, 1.2) < 0.85 else ""
+		_batt_label.add_theme_color_override("font_color", Color.WHITE)
+		_batt_label.add_theme_font_size_override("font_size", 30)
+		_batt_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	else:
+		var glow := 0.5 + 0.5 * sin(_blink * 9.0)
+		_batt_label.text = "LAND NOW!  %d" % int(ceil(maxf(batt_land_t, 0.0)))
+		_batt_label.add_theme_color_override("font_color", Color(1.0, 0.2 + 0.25 * glow, 0.15))
+		_batt_label.add_theme_font_size_override("font_size", 46)
+		_batt_label.add_theme_color_override("font_outline_color", Color(1.0, 0.1, 0.05, 0.5 + 0.45 * glow))
+		_batt_label.add_theme_constant_override("outline_size", 14)
 
 
 ## Tekent de OSD-onderdelen die geen tekst zijn: crosshair en kunstmatige horizon.

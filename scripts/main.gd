@@ -255,6 +255,32 @@ func _smoke_test() -> void:
 		print("sticks=%s pos=%s speed=%.1f m/s armed=%s score=%d combo=%s" % [
 			ph[1], d.global_position.snapped(Vector3.ONE * 0.01), d.speed(), d.armed,
 			session.combo.score, session.combo.entries])
+	# --pausetest: pauzescherm openen en een screenshot maken
+	if "--pausetest" in OS.get_cmdline_user_args():
+		session._open_pause()
+		for k in 20:
+			await tree.process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/claude-0/s/172044280143/scratchpad/pause.png")
+		session._pause._close()
+		session.apply_live_settings()
+		print("pauzetest ok")
+	# --battest: accu bijna leeg zetten en kijken of LOW → LAND NOW → leeg volgt
+	if "--battest" in OS.get_cmdline_user_args():
+		print("race-accu: actief %s, budget %.0f s, over %.1f s" % [session.race_battery, session.batt_budget, session.batt_left])
+		session.batt_left = 2.5
+		var shots := 0
+		for k in 80:
+			await tree.create_timer(0.25).timeout
+			if k % 8 == 0:
+				print("  t+%.1f  accu %.1f s  alert %d  land_t %.1f  dood %s  klaar %s" % [k * 0.25, session.batt_left, session.hud.batt_alert, session.land_t, session.batt_dead, session.done])
+			if (session.hud.batt_alert == 1 and shots == 0) or (session.hud.batt_alert == 2 and shots == 1):
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("/tmp/claude-0/s/172044280143/scratchpad/bat_%d.png" % shots)
+				shots += 1
+			if session.done:
+				break
+		print("battest: dood %s, score %d" % [session.batt_dead, session.combo.score])
 	session.combo.land()
 	print("Eindscore: %d, crashes: %d" % [session.combo.score, session.crashes])
 	Calibration.override_sticks = {}

@@ -46,8 +46,8 @@ const LEVELS: Array[Dictionary] = [
 		scale = 1.0, scale_by_build = true, indoor = true, theme = "jungle", goal = 38000, par = 60.0,
 		focus = ["monkeys", "temple_gate", "monkeys"]},
 	# --- Tier 6: de Koortsdroom, als allerlaatste. Ruimer gebouwd voor een 65mm tinywhoop. ---
-	{id = "t1_fever", name = "Fever Dream (all 60 crazy obstacles)", tier = 6, seed = 666, segments = 61,
-		scale = 1.45, indoor = true, theme = "home", goal = 40000, par = 180.0, all_sick = true, sick_order = true, bonus = true},
+	{id = "t1_fever", name = "Fever Dream (all 60 crazy + 10 jungle obstacles)", tier = 6, seed = 666, segments = 71,
+		scale = 1.45, indoor = true, theme = "home", goal = 45000, par = 200.0, all_sick = true, sick_order = true, jungle_mix = true, bonus = true},
 ]
 
 ## Losse vlieg-maps (eigen knop in het menu, tellen niet mee voor tiers).
