@@ -61,6 +61,8 @@ var tree_count := 0
 var tunnels: SBTunnels = null
 ## Zit de drone in de tunnels? Dan is "de grond" de tunnelvloer (voor hoogte en geschut).
 var under := false
+## Hoogte van de drone (in de tunnels): de vloer is die van de cel op die hoogte, niet de bovenste.
+var under_y := 0.0
 
 
 func build_map() -> void:
@@ -120,7 +122,7 @@ func height(x: float, z: float) -> float:
 	if N == 0:
 		return 0.0
 	if under and tunnels != null:
-		return tunnels.floor_at(Vector3(x, tunnels.root.position.y, z))
+		return tunnels.floor_at(Vector3(x, under_y, z))
 	var fx := clampf((x / s + HALF) / STEP, 0.0, N - 1.001)
 	var fz := clampf((z / s + HALF) / STEP, 0.0, N - 1.001)
 	var ix := int(fx)

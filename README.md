@@ -338,6 +338,15 @@ Alles wordt in code gemaakt, er zijn geen audiobestanden:
 - **Effecten** voor tricks (toonhoogte stijgt met je combo), combo geland, combo kwijt, crash, gap, checkpoint, armen, trip en finish.
 - **Muziek:** 18 eigen 8-bit nummers in `assets/music` (ogg), rustig en ambient in een 'Floyd'-stijl: lange zingende gitaarnoten met bends, orgelpads, een hartslag-kick en een stemmingsboog (stil begin, opbouw, kleine epische piek, weer dalen). Ze herhalen naadloos en wisselen met een zachte overgang. Startscherm, hoofdmenu en garage: *Horizon*. Elk race-level, Swarm, Star Fortress/Starbreaker, de simulator-training, het eiland en de bando hebben hun eigen nummer (de koppeling staat in `MUSIC` in `sound.gd`). Plekken zonder eigen nummer (Trick School, vrije maps) krijgen de synthwave-loop (Am–F–C–G, 100 BPM) die bij het opstarten wordt gegenereerd.
 
+## Multiplayer (1v1)
+Via **⚔ MULTIPLAYER** in het hoofdmenu. Kies **DOGFIGHT** of **RACE** en een map. De ene speler klikt **HOST** en krijgt een code van 4 letters; de ander typt die code bij **JOIN**. De host bepaalt mode, map en schaal (op basis van de drone-tier van de host).
+- **Dogfight:** je schiet automatisch zodra de tegenstander (rode ring, *RIVAL*) recht voor je camera vliegt. 100 HP, respawn na 2,5 s. Wie het eerst **5 kills** heeft wint. **Dash** = gas vol in één ruk (0,5 s, cooldown 2,5 s); erin rammen doet 25 schade.
+- **Race:** dezelfde baan, mét botsingen tussen de drones. De HUD toont P1/P2; wie eerst finisht wint.
+- De server staat in `server/` en draait gratis op Render; zie `server/README.md` voor het online zetten. Het serveradres vul je in bij **SERVER** in het multiplayer-scherm.
+
+## Muziek aan/uit
+In elk menu en in het pauzemenu staat rechtsboven een knop **♪ MUSIC: ON/OFF**. De toets **M** werkt overal. De keuze wordt bewaard.
+
 ## Gekke obstakels (60 stuks)
 Ongeveer 60% van de segmenten krijgt een obstakel uit `scripts/level/sick_obstacles.gd`. In het bonuslevel **Koortsdroom** (Fever Dream, helemaal onderaan als **tier 6**, opent na de jungle; 1,45× zo groot gebouwd zodat je er met een 65mm tinywhoop goed doorheen vliegt) zie je ze alle 60, en elke 7e poort zit er ook een **jungle-obstakel** tussen (10 stuks, 70 in totaal, 71 segmenten):
 

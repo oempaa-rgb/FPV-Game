@@ -13,6 +13,7 @@ signal open_free
 signal open_survival
 signal open_scores
 signal open_starbreaker
+signal open_multiplayer
 
 var showroom: DroneShowroom
 
@@ -74,6 +75,11 @@ func _ready() -> void:
 	free.disabled = err != ""
 	free.tooltip_text = "Open maps with no timer and no empty battery. Each map has a race option."
 	left.add_child(free)
+	var mpb := UI.button("⚔  MULTIPLAYER  ·  1v1 dogfight, race", func() -> void: open_multiplayer.emit(), 19)
+	_accent_button(mpb, Color("3dd6ff"), false)
+	mpb.disabled = err != ""
+	mpb.tooltip_text = "Play against a friend online: host a game and share the code."
+	left.add_child(mpb)
 	left.add_child(UI.button("GARAGE  ·  build your drone", func() -> void: open_garage.emit(), 22))
 	var row := UI.hbox(8)
 	var cal := UI.button("RADIO", func() -> void: open_calibration.emit(), 18)

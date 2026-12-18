@@ -1,0 +1,9 @@
+{
+  "name": "final-frequency-relay",
+  "version": "1.0.0",
+  "description": "Lobby- en relayserver voor FINAL FREQUENCY multiplayer (1v1 dogfight en race)",
+  "main": "relay.js",
+  "scripts": { "start": "node relay.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}

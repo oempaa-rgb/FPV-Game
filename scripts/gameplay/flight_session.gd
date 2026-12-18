@@ -77,6 +77,8 @@ var _pause: PauseMenu
 var swarm: SwarmGame
 ## Starbreaker-simulator (oefenparcoursen).
 var sb_training: SBTraining
+## Multiplayer-potje (1v1), of null.
+var mp: MpMatch
 var extra_result: Dictionary = {}
 
 
@@ -197,6 +199,10 @@ func _ready() -> void:
 				hud.add_feed("Spots: %d/%d left to find (see README)" % [open_spots.size(), spots.size()])
 
 	hud.show_message("Throttle down to arm", UI.TEXT, 0.0)
+	if level_def.has("mp"):
+		mp = MpMatch.new()
+		mp.setup(self)
+		add_child(mp)
 	if not build.is_valid():
 		hud.show_message(build.validate(), UI.BAD, 0.0)
 
@@ -614,6 +620,10 @@ func _on_finished() -> void:
 	if done:
 		return
 	done = true
+	if mp != null:
+		# Multiplayer: het potje regelt zelf het einde (wie won, terug naar het lobby-scherm)
+		mp.local_finished(race_time)
+		return
 	combo.land()
 	var lost := (swarm != null and swarm.over) or (sb_training != null and sb_training.over)
 	Sound.play("done_soft" if lost else "done")
@@ -1023,6 +1033,8 @@ func _on_race_gate(g: RaceGate) -> void:
 		race_started = true
 		hud.show_message("GO!", UI.GOOD, 0.8)
 	race_next += 1
+	if mp != null:
+		mp.on_gate(race_next)
 	Sound.play("checkpoint", 1.0 + race_next * 0.02)
 	var total := level.race_gates.size()
 	if race_next >= total:

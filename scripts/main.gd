@@ -63,6 +63,9 @@ func _ready() -> void:
 			return
 		if a.begins_with("--swarmtest="):
 			_swarm_test.call_deferred(a.trim_prefix("--swarmtest="))
+		if a.begins_with("--mptest="):
+			_mp_test.call_deferred(a.trim_prefix("--mptest="))
+			return
 		if a.begins_with("--shotmap="):
 			var mp := a.trim_prefix("--shotmap=").split(":")
 			_map_shots.call_deferred(mp[0], mp[1], mp.size() > 2)
@@ -123,8 +126,41 @@ func show_menu() -> void:
 	m.open_free.connect(show_free)
 	m.open_survival.connect(show_survival)
 	m.open_scores.connect(show_scores)
+	m.open_multiplayer.connect(show_multiplayer)
 	m.open_starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
 	_swap(m)
+
+
+func show_multiplayer() -> void:
+	GameState.crumb("multiplayer")
+	Sound.play_music_for("menu")
+	var mps := MultiplayerScreen.new()
+	mps.start_match.connect(start_mp)
+	mps.back.connect(show_menu)
+	_swap(mps)
+
+
+## Multiplayer-potje starten. mp = {mode: "dogfight"|"race", map, host, scale}
+func start_mp(mp: Dictionary) -> void:
+	GameState.crumb("mp %s %s" % [mp.get("mode", ""), mp.get("map", "")])
+	var build := GameState.current_build()
+	if not build.is_valid():
+		show_garage()
+		return
+	var id := String(mp.map)
+	Sound.play_music_for(id)
+	var def := LevelDefs.get_level(id).duplicate()
+	def.scale = float(mp.get("scale", 1.0))
+	def.race = String(mp.mode) == "race"
+	def.mp = mp
+	var session := FlightSession.new()
+	session.setup(def, build)
+	session.run_finished.connect(func(_r: Dictionary) -> void: show_multiplayer())
+	session.quit_requested.connect(func() -> void:
+		Net.leave()
+		show_multiplayer())
+	_swap(session)
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
 
 func show_free() -> void:
@@ -1882,3 +1918,80 @@ func _sb_menu_test(dir: String) -> void:
 	print("SB menu: %d screenshots" % shots.size())
 	get_tree().quit()
 
+
+
+## Multiplayer-test met twee instanties en een lokale server:
+## --mptest=<map> --mprole=host|join --mpurl=ws://localhost:8080 [--mpmode=dogfight|race] [--mptime=25]
+## De host schrijft de code naar <map>/code.txt, de gast leest hem daar. In de dogfight draait de
+## host zich naar de gast toe en blijft stil hangen: zijn laser moet raken tot de gast neergaat.
+func _mp_test(dir: String) -> void:
+	var tree := get_tree()
+	var role := _sb_arg("mprole", "host")
+	var mode := _sb_arg("mpmode", "dogfight")
+	var dur := float(_sb_arg("mptime", "25"))
+	Net.url = _sb_arg("mpurl", "ws://localhost:8080")
+	show_multiplayer()
+	var mps := _current as MultiplayerScreen
+	mps._set_mode(mode)
+	var code_file := dir + "/code.txt"
+	if role == "host":
+		DirAccess.remove_absolute(code_file)
+		mps._host()
+		var wait := 0.0
+		while Net.code == "" and wait < 20.0:
+			await tree.process_frame
+			wait += get_process_delta_time()
+		var f := FileAccess.open(code_file, FileAccess.WRITE)
+		f.store_string(Net.code)
+		f.close()
+		print("MP host code ", Net.code)
+	else:
+		var wait := 0.0
+		while not FileAccess.file_exists(code_file) and wait < 30.0:
+			await tree.create_timer(0.2).timeout
+			wait += 0.2
+		var c := FileAccess.get_file_as_string(code_file).strip_edges()
+		print("MP join code ", c)
+		mps._code_edit.text = c
+		mps._join()
+	# Wachten tot het potje loopt
+	var w := 0.0
+	while not (_current is FlightSession) and w < 30.0:
+		await tree.process_frame
+		w += get_process_delta_time()
+	if not (_current is FlightSession):
+		print("MP %s: geen potje gestart" % role)
+		tree.quit()
+		return
+	var session := _current as FlightSession
+	while session.mp == null:
+		await tree.process_frame
+	var mp := session.mp
+	var t := 0.0
+	var shot := 0
+	var hold := Transform3D()
+	var holding := false
+	while t < dur and is_instance_valid(session):
+		await tree.process_frame
+		t += get_process_delta_time()
+		if mp.started and role == "host" and mode == "dogfight" and mp._opp_age < 0.5:
+			if not holding:
+				holding = true
+				var to := mp.proxy.global_position
+				var from := to + (session.drone.global_position - to).normalized() * 3.0 * session.level.s
+				# Richten met de camera (die staat schuin omhoog op de drone)
+				var cam_local := session.drone.global_basis.inverse() * session.drone.camera.global_basis
+				hold = Transform3D(Basis.looking_at((to - from).normalized(), Vector3.UP) * cam_local.inverse(), from)
+			session.drone.global_transform = hold
+			session.drone.linear_velocity = Vector3.ZERO
+		if mp.started and role == "join":
+			Calibration.override_sticks = {"throttle": 0.0}
+		if t > 6.0 + shot * 6.0 and shot < 3:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s_%d.png" % [dir, role, shot])
+			shot += 1
+		if int(t * 2.0) != int((t - get_process_delta_time()) * 2.0) and int(t) % 3 == 0:
+			print("MP %s t=%4.1f started %s count %.1f hp %d kills %d deaths %d opp_age %.2f proxy-dist %.2f over %s" % [role, t, mp.started, mp.count_t, int(mp.hp), mp.kills, mp.deaths, mp._opp_age,
+				mp.proxy.global_position.distance_to(session.drone.global_position), mp.over])
+	print("MP %s einde: kills %d deaths %d over %s" % [role, mp.kills, mp.deaths, mp.over])
+	tree.quit()

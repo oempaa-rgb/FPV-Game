@@ -613,6 +613,7 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if pmap != null:
 		pmap.animate(delta, dpos)
+		pmap.under_y = dpos.y
 	_update_beacon(delta)
 	_update_streaks(delta)
 	if not started or failed or success:

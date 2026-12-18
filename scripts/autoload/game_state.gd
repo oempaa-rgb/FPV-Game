@@ -51,6 +51,8 @@ var camera_angle: int = -99
 ## Volumes 0..1
 var vol_master: float = 0.8
 var vol_music: float = 0.55
+## Muziek aan/uit (knop rechtsboven in elk menu, of M)
+var music_on: bool = true
 var vol_sfx: float = 0.8
 var vol_motor: float = 0.6
 ## Trick School: les-id -> true als geleerd.
@@ -358,6 +360,7 @@ func save_game() -> void:
 	cfg.set_value("settings", "camera_angle", camera_angle)
 	cfg.set_value("settings", "vol_master", vol_master)
 	cfg.set_value("settings", "vol_music", vol_music)
+	cfg.set_value("settings", "music_on", music_on)
 	cfg.set_value("settings", "vol_sfx", vol_sfx)
 	cfg.set_value("settings", "vol_motor", vol_motor)
 	cfg.set_value("player", "lessons_done", lessons_done)
@@ -399,6 +402,7 @@ func load_game() -> bool:
 	camera_angle = cfg.get_value("settings", "camera_angle", camera_angle)
 	vol_master = cfg.get_value("settings", "vol_master", vol_master)
 	vol_music = cfg.get_value("settings", "vol_music", vol_music)
+	music_on = cfg.get_value("settings", "music_on", true)
 	vol_sfx = cfg.get_value("settings", "vol_sfx", vol_sfx)
 	vol_motor = cfg.get_value("settings", "vol_motor", vol_motor)
 	lessons_done = cfg.get_value("player", "lessons_done", {})

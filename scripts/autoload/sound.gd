@@ -62,6 +62,54 @@ func _ready() -> void:
 	add_child(music_player)
 	_thread = Thread.new()
 	_thread.start(_render_music)
+	_build_music_button()
+
+
+# ------------------------------------------------------------------ muziek aan/uit
+
+var _music_layer: CanvasLayer
+var _music_btn: Button
+
+
+## Een vaste knop rechtsboven in elk menu (en in het pauzemenu): muziek aan of uit.
+## Tijdens het vliegen is hij verborgen (dan werkt de M-toets).
+func _build_music_button() -> void:
+	_music_layer = CanvasLayer.new()
+	_music_layer.layer = 120
+	add_child(_music_layer)
+	_music_btn = Button.new()
+	_music_btn.focus_mode = Control.FOCUS_NONE
+	_music_btn.add_theme_font_size_override("font_size", 15)
+	_music_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_music_btn.position = Vector2(-150, 8)
+	_music_btn.size = Vector2(140, 30)
+	_music_btn.pressed.connect(toggle_music)
+	_music_layer.add_child(_music_btn)
+	_update_music_btn()
+
+
+func toggle_music() -> void:
+	GameState.music_on = not GameState.music_on
+	apply_volumes()
+	GameState.save_game()
+	_update_music_btn()
+
+
+func _update_music_btn() -> void:
+	if _music_btn != null:
+		_music_btn.text = "♪ MUSIC: %s" % ("ON" if GameState.music_on else "OFF")
+		_music_btn.modulate = Color(1, 1, 1, 0.85) if GameState.music_on else Color(1.0, 0.6, 0.5, 0.85)
+
+
+func _process(_dt: float) -> void:
+	if _music_btn != null:
+		_music_btn.visible = Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo and k.keycode == KEY_M:
+		toggle_music()
 
 
 func _exit_tree() -> void:
@@ -98,7 +146,7 @@ func _setup_buses() -> void:
 ## Volumes uit GameState toepassen op de bussen.
 func apply_volumes() -> void:
 	_vol("Master", GameState.vol_master)
-	_vol("Music", GameState.vol_music)
+	_vol("Music", GameState.vol_music if GameState.music_on else 0.0)
 	_vol("SFX", GameState.vol_sfx)
 	_vol("Motor", GameState.vol_motor)
 
