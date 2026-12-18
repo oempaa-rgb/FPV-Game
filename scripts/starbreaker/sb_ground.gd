@@ -46,6 +46,12 @@ var _noise_warn := 0.0
 ## Baken: lichtzuil + ring op de grond bij het volgende missiepunt.
 var beacon: Node3D
 var _beacon_ring: MeshInstance3D
+## Fragiele drone (Whisper): botsen kost veel, landen breekt de propellers.
+var _ground_t := 0.0
+var _lore_said := false
+## Benoemde Dominion-azen (First Contact): {e, id, half}. Ze komen pas als je de grot uit bent.
+var aces: Array = []
+var aces_pending := false
 
 
 func setup(sess: FlightSession) -> void:
@@ -195,6 +201,62 @@ func _custom_phase() -> void:
 		"extract":
 			reach_p = lz
 			hud.show_message("RETURN TO THE LZ", Color(0.5, 1.0, 0.6), 2.5)
+		"sabotage":
+			_spawn_sabotage()
+		"aces":
+			aces_pending = true
+			reach_p = pmap.point(String(phase.get("exit", "cave_mouth")))
+			hud.show_message("GET OUT OF THE CAVE!", Color(1.0, 0.6, 0.3), 2.5)
+
+
+## Sabotagedoelen op de grond rond een punt (of precies op een spot, zoals de pomp in de grot).
+func _spawn_sabotage() -> void:
+	var k := String(phase.get("kind", "relay"))
+	var n := int(phase.get("count", 1))
+	var pk := String(phase.point)
+	var c := pmap.point(pk)
+	reach_p = _gp(c)
+	var spread := float(phase.get("spread", 9.0)) * s
+	var list: Array = []
+	for i in n:
+		var p := c
+		if n > 1:
+			var a := TAU * i / n + 0.5
+			p = c + Vector3(cos(a), 0.0, sin(a)) * spread
+		p.y = pmap.height(p.x, p.z)
+		var t := SBTarget.new()
+		t.setup_target(k, s, float(phase.get("hp", 1.0)))
+		t.title = String(phase.get("name", ""))
+		level.get_parent().add_child(t)
+		t.place(p, Basis(Vector3.UP, rng.randf() * TAU))
+		enemies.append(t)
+		list.append(t)
+	objectives = list
+	hud.show_message("SABOTAGE: %d × %s" % [n, String(phase.get("name", SBTarget.TNAMES.get(k, k)))], Color(1.0, 0.85, 0.3), 2.5)
+
+
+## De azen verschijnen buiten, tussen jou en de LZ, met hun escorte.
+func _spawn_aces() -> void:
+	aces_pending = false
+	var list: Array = []
+	var defs: Array = phase.aces
+	for i in defs.size():
+		var d: Array = defs[i]
+		var p := spawn_rel(-0.7 + 0.7 * i, rng.randf_range(110.0, 130.0) * s, 30.0 * s)
+		var e := spawn_space("talon", p) as SpaceEnemy
+		e.title = String(d[1])
+		e.hp *= float(d[2])
+		e.max_hp = e.hp
+		aces.append({e = e, id = String(d[0]), half = false})
+		list.append(e)
+	for n: int in phase.get("escort", []):
+		list.append_array(_element(n, rng.randf_range(-1.0, 1.0), false))
+	objectives = list
+	obj_total = list.size()
+	_last_alive = obj_total
+	voice.say(phase.get("taunts", []))
+	hud.show_message("⚠  DOMINION ACES  ⚠", Color(1.0, 0.3, 0.2), 3.0)
+	Sound.play("boss", 0.8)
 
 
 ## Een element interceptors in formatie (eerste = leider), ver weg op de rand van het gevecht.
@@ -231,8 +293,10 @@ func _custom_done() -> bool:
 			return listen_p >= 1.0
 		"recon":
 			return recon_i >= recon_pts.size()
-		"dogfight":
+		"dogfight", "sabotage":
 			return _alive_objectives() == 0
+		"aces":
+			return not aces_pending and _alive_objectives() == 0
 		"extract":
 			var flat := Vector2(dpos.x - lz.x, dpos.z - lz.z).length()
 			return flat < 9.0 * s and alt(dpos) < 6.0 * s
@@ -252,6 +316,12 @@ func custom_line() -> String:
 			return "%s  %d / %d" % [phase.label, obj_total - _alive_objectives(), obj_total]
 		"extract":
 			return "RETURN TO LZ  %d m" % int(_hd(dpos, lz) / s)
+		"sabotage":
+			return "%s  %d / %d  ·  %d m" % [phase.label, obj_total - _alive_objectives(), obj_total, int(_hd(dpos, reach_p) / s)]
+		"aces":
+			if aces_pending:
+				return "GET OUT OF THE CAVE"
+			return "%s  %d / %d" % [phase.label, obj_total - _alive_objectives(), obj_total]
 	return ""
 
 
@@ -266,6 +336,12 @@ func extra_marks() -> Array:
 				return [[recon_pts[recon_i], "SCAN POINT %d" % (recon_i + 1), 1.0, true]]
 		"extract":
 			return [[lz + Vector3.UP * 2.0 * s, "LZ", 1.0, true]]
+		"sabotage":
+			if _hd(dpos, reach_p) > 40.0 * s:
+				return [[reach_p + Vector3.UP * 4.0 * s, String(phase.label), 1.0, true]]
+		"aces":
+			if aces_pending:
+				return [[reach_p, "EXIT", 1.0, true]]
 	return []
 
 
@@ -308,6 +384,12 @@ func test_point() -> Variant:
 				return recon_pts[recon_i]
 		"extract":
 			return lz + Vector3.UP * 2.0 * s
+		"sabotage":
+			if _hd(dpos, reach_p) > 30.0 * s:
+				return reach_p + Vector3.UP * 6.0 * s
+		"aces":
+			if aces_pending:
+				return reach_p + Vector3(0, 6.0, 30.0) * s
 	return null
 
 
@@ -337,6 +419,8 @@ func _process(delta: float) -> void:
 		_update_alarm(dt)
 	if bool(mission.get("silent", false)):
 		_update_silent(dt)
+	if bool(mission.get("fragile", false)):
+		_update_fragile(dt)
 	match String(phase.get("type", "")):
 		"listen":
 			in_listen = _hd(dpos, reach_p) < float(phase.get("radius", 24.0)) * s
@@ -353,6 +437,54 @@ func _process(delta: float) -> void:
 				hud.show_message("SCANNED %d / %d" % [recon_i, recon_pts.size()], Color(0.5, 0.8, 1.0), 1.5)
 				if recon_i < recon_pts.size():
 					voice.say([["kit", "Scan complete. Next point marked."]])
+		"extract":
+			_check_lore()
+		"aces":
+			if aces_pending and _hd(dpos, pmap.spots.cave) > 32.0 * s:
+				_spawn_aces()
+			for a: Dictionary in aces:
+				if a.half or not is_instance_valid(a.e):
+					continue
+				var e: SwarmEnemy = a.e
+				if e.hp < e.max_hp * 0.5:
+					a.half = true
+					var ln: Dictionary = SBStory.ACE_LINES.get(String(a.id), {})
+					if ln.has("half"):
+						voice.say([[a.id, String(ln.half)]])
+
+
+## Fragiel: de grond raken (landen) breekt de propellers. Alleen op de LZ mag je neerzetten.
+func _update_fragile(dt: float) -> void:
+	if alt(dpos) < 0.55 * s and _hd(dpos, lz) > 12.0 * s:
+		_ground_t -= dt
+		if _ground_t <= 0.0:
+			_ground_t = 0.5
+			hurt(7.0, "props")
+			Sound.play("hit", 0.7, -3.0)
+			hud.show_message("PROPS HITTING THE GROUND!", Color(1.0, 0.35, 0.25), 1.2)
+	else:
+		_ground_t = 0.0
+
+
+## Botsen met een fragiele drone kost veel meer dan normaal.
+func _on_crash(impact: float) -> void:
+	if not bool(mission.get("fragile", false)):
+		super._on_crash(impact)
+		return
+	if started and not over:
+		hurt(clampf(12.0 + impact * 2.0, 14.0, 40.0), "crash")
+		hud.show_message("HULL DAMAGE! FLY CAREFULLY", Color(1.0, 0.35, 0.25), 1.5)
+
+
+## Terugvlucht: zodra je ver genoeg van alle zoeklichten bent vertelt de radio wie de vijand is.
+func _check_lore() -> void:
+	if _lore_said or not mission.has("lore"):
+		return
+	for l: Dictionary in pmap.lights:
+		if _hd(dpos, (l.pivot as Node3D).global_position) < 80.0 * s:
+			return
+	_lore_said = true
+	voice.say(mission.lore)
 
 
 # ================================================================== squad
@@ -440,6 +572,13 @@ func squad_beam(w: SBWing, from: Vector3, t: SwarmEnemy) -> void:
 
 func _kill(e: SwarmEnemy) -> void:
 	var src := dmg_src
+	for a: Dictionary in aces:
+		if a.e == e:
+			var ln: Dictionary = SBStory.ACE_LINES.get(String(a.id), {})
+			if ln.has("die"):
+				voice.say([[a.id, String(ln.die)]])
+			hud.show_message("%s DOWN!" % (e as SpaceEnemy).title, Color(0.5, 1.0, 0.5), 2.5)
+			combo.add_bonus(3000)
 	super._kill(e)
 	if src.begins_with("squad_"):
 		var id := src.trim_prefix("squad_")

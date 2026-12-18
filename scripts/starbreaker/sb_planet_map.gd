@@ -28,6 +28,7 @@ const SITES := {
 	"kessel": [Vector2(300, 200), 40.0],
 	"camp": [Vector2(-320, 300), 34.0],
 	"iron_root": [Vector2(0, -385), 50.0],
+	"cave": [Vector2(60, -150), 30.0],
 }
 ## Losse punten voor verkenning en route (x, z, hoogte boven het terrein).
 const POINTS := {
@@ -80,6 +81,7 @@ func build_map() -> void:
 	_halo()
 	_kessel()
 	_camp()
+	_cave()
 	_iron_root()
 	var lz: Vector3 = spots.lz
 	L.spawn_transform = Transform3D(Basis.IDENTITY, lz + Vector3(0, 0.35 * s, 0))
@@ -470,6 +472,60 @@ func _cy(parent: Node3D, pos: Vector3, rt: float, rb: float, h: float, col: Colo
 		cs.transform = parent.transform * Transform3D(Basis.from_euler(rot * PI / 180.0), pos * s)
 		_add_shape(cs)
 	return mi
+
+
+## Grot met pijpleidingen (First Contact): rotsheuvel met een tunnel naar een kamer met de pomp.
+## Ingang op het zuiden (+z, richting de LZ). Het doel zelf zet de missie neer (spots.cave_core).
+func _cave() -> void:
+	var n := _site("cave")
+	var rock := Color(0.3, 0.27, 0.24)
+	var dark := Color(0.2, 0.18, 0.17)
+	# Tunnel (binnen 8 breed, 6 hoog) van z=+14 tot z=-5
+	for sx: float in [-1.0, 1.0]:
+		_bx(n, Vector3(5.0 * sx, 3.0, 4.5), Vector3(2.0, 6.0, 19.0), dark)
+	_bx(n, Vector3(0, 7.0, 4.5), Vector3(12.0, 2.0, 19.0), dark)
+	# Kamer (binnen 18 breed, 10 hoog, 16 diep)
+	for sx: float in [-1.0, 1.0]:
+		_bx(n, Vector3(10.0 * sx, 5.0, -14.0), Vector3(2.0, 10.0, 18.0), dark)
+		_bx(n, Vector3(7.5 * sx, 5.0, -5.0), Vector3(7.0, 10.0, 2.0), dark)
+	_bx(n, Vector3(0, 8.0, -5.0), Vector3(8.0, 4.0, 2.0), dark)
+	_bx(n, Vector3(0, 5.0, -23.0), Vector3(22.0, 10.0, 2.0), dark)
+	_bx(n, Vector3(0, 11.0, -14.0), Vector3(22.0, 2.0, 18.0), dark)
+	# Rotsheuvel er omheen (ruw: scheve blokken)
+	_bx(n, Vector3(-14.0, 6.0, -6.0), Vector3(10.0, 13.0, 36.0), rock, 0.08)
+	_bx(n, Vector3(14.0, 6.0, -6.0), Vector3(10.0, 13.0, 36.0), rock, -0.06)
+	_bx(n, Vector3(0, 6.5, -28.0), Vector3(32.0, 13.0, 10.0), rock, 0.05)
+	_bx(n, Vector3(0, 14.0, -9.0), Vector3(30.0, 4.0, 30.0), rock, 0.12)
+	_bx(n, Vector3(0, 10.0, 6.0), Vector3(20.0, 6.0, 16.0), rock, -0.04)
+	_bx(n, Vector3(-6.0, 17.0, -12.0), Vector3(12.0, 4.0, 14.0), rock, 0.5)
+	_bx(n, Vector3(7.0, 16.5, -2.0), Vector3(9.0, 3.0, 10.0), rock, -0.4)
+	for sx: float in [-1.0, 1.0]:
+		_bx(n, Vector3(9.0 * sx, 4.0, 15.0), Vector3(6.0, 8.0, 5.0), rock, 0.3 * sx)
+	# Pijpleidingen: van de tanks buiten, over de grond de tunnel in tot in de kamer
+	var pipe := Color(0.42, 0.44, 0.47)
+	for sx: float in [-1.0, 1.0]:
+		var x := 2.6 * sx
+		_cy(n, Vector3(x, 0.6, 7.0), 0.45, 0.45, 42.0, pipe, false, 0.0, Vector3(90, 0, 0))
+		for k in 8:
+			var z := 26.0 - k * 5.5
+			_cy(n, Vector3(x, 0.6, z), 0.55, 0.55, 0.35, Color(1.0, 0.55, 0.15), false, 2.5, Vector3(90, 0, 0))
+			_bx(n, Vector3(x, 0.1, z + 2.0), Vector3(1.2, 0.2, 0.4), dark, 0.0, false)
+		_cy(n, Vector3(4.5 * sx, 2.6, 31.0), 2.4, 2.4, 5.2, Color(0.5, 0.48, 0.42))
+		_lamp(n, Vector3(4.5 * sx, 5.4, 31.0), Color(1.0, 0.3, 0.2), 0.3, true)
+	# Lampjes in de tunnel en licht in de kamer
+	for k in 3:
+		_lamp(n, Vector3(-3.8, 5.0, 12.0 - k * 7.0), Color(1.0, 0.6, 0.25), 0.22)
+		_lamp(n, Vector3(3.8, 5.0, 12.0 - k * 7.0), Color(1.0, 0.6, 0.25), 0.22)
+	for lp: Vector3 in [Vector3(0, 8.0, -14.0), Vector3(0, 4.5, 6.0)]:
+		var ol := OmniLight3D.new()
+		ol.light_color = Color(1.0, 0.6, 0.3)
+		ol.light_energy = 2.2
+		ol.omni_range = 16.0 * s
+		ol.position = lp * s
+		n.add_child(ol)
+	spots.cave_mouth = n.position + Vector3(0, 3.0, 16.0) * s
+	spots.cave_core = n.position + Vector3(0, 0, -15.0) * s
+	spots.cave = n.position
 
 
 ## Een lege "plek" op de basis: een Node3D op de grond van site k (lokaal: meters, Y omhoog).

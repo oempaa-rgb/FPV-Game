@@ -580,7 +580,7 @@ func _build_parts() -> void:
 		"vorn": _vorn()
 		"spark": _spark()
 		"bolt": _bolt()
-		"dom": _dom()
+		"dom", "hask", "vey", "krull": _dom()
 		_: _reyes()
 	_top.position = _pivot
 	_up.position = -_pivot

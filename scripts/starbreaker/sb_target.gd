@@ -93,6 +93,8 @@ func setup_target(k: String, scale_s: float, hp_mult: float) -> void:
 
 
 func display_name() -> String:
+	if title != "":
+		return title
 	return TNAMES.get(kind, kind.to_upper())
 
 
