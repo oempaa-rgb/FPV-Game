@@ -1415,6 +1415,11 @@ func _swarm_test(dir: String) -> void:
 		# --swarmacid: een zuurplas vlak voor de drone (bellen die opstijgen en ploffen)
 		if a == "--swarmacid":
 			g.add_pool(g.dpos + Vector3(0, 0, -5) * g.s, 2.5 * g.s, 30.0)
+		# --swarmshield: Flip Shield meteen aan (om de schild-HUD te bekijken)
+		if a == "--swarmshield":
+			g.shield_t = 9999.0
+			g.shield_max = 9999.0
+			g.shield_pool = g.SHIELD_CAP
 		if a.begins_with("--swarmweap="):
 			for w in a.trim_prefix("--swarmweap=").split(","):
 				g.weapons[w] = 5

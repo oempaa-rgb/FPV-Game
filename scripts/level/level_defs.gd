@@ -19,11 +19,11 @@ const TIER_NAMES := {
 
 const LEVELS: Array[Dictionary] = [
 	{id = "t1_living", name = "Living Room Run", tier = 1, seed = 11, segments = 12,
-		scale = 1.0, indoor = true, theme = "home", goal = 4000, par = 40.0},
+		scale = 1.2, indoor = true, theme = "home", goal = 4000, par = 44.0},
 	{id = "t1_garage", name = "Messy Garage", tier = 1, seed = 23, segments = 16,
 		scale = 1.0, indoor = true, theme = "garage", goal = 7000, par = 55.0},
 	{id = "t2_gym", name = "Gym", tier = 2, seed = 37, segments = 14,
-		scale = 1.6, indoor = true, theme = "gym", goal = 9000, par = 45.0},
+		scale = 1.92, indoor = true, theme = "gym", goal = 9000, par = 50.0},
 	{id = "t2_warehouse", name = "Empty Warehouse", tier = 2, seed = 41, segments = 18,
 		scale = 1.8, indoor = true, theme = "garage", dress = "warehouse", goal = 13000, par = 55.0},
 	{id = "t3_parking", name = "Parking Garage", tier = 3, seed = 53, segments = 16,

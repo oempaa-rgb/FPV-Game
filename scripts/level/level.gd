@@ -181,6 +181,8 @@ func build(d: Dictionary) -> void:
 	var prev_h := base_height
 	var z := -start_len
 	var last_kind := ""
+	var drng := RandomNumberGenerator.new()
+	drng.seed = hash("duik%d" % rng.seed)
 	for i in segments:
 		# Elk segment een eigen formaat (behalve het eerste: rustig beginnen).
 		var w: float = base_width * (1.0 if i == 0 else size_steps[rng.randi_range(0, size_steps.size() - 1)])
@@ -189,6 +191,13 @@ func build(d: Dictionary) -> void:
 		var ladder_seg: bool = not is_jungle and not all_sick and d.get("ladders", true) and i > 1 and i < segments - 1 and rng.randf() < 0.13
 		if ladder_seg:
 			h = base_height * rng.randf_range(2.2, 3.0)
+			w = maxf(w, base_width)
+		# Duik: hoge kamer met een gate onder het plafond en een gate vlak boven de vloer.
+		# Eigen random-reeks, zodat de rest van het level hetzelfde blijft.
+		var dive_seg: bool = not is_jungle and not all_sick and not ladder_seg and d.get("dives", true) \
+			and i > 1 and i < segments - 1 and drng.randf() < 0.16
+		if dive_seg:
+			h = base_height * 2.6
 			w = maxf(w, base_width)
 		# Bocht vóór dit segment (niet meteen na de start)
 		if i > 0 and trng.randf() < turn_chance:
@@ -232,6 +241,9 @@ func build(d: Dictionary) -> void:
 					jk = JungleObstacles.JUNGLE_KINDS[(i - 1) % JungleObstacles.JUNGLE_KINDS.size()]
 				jungle.build(jk, z - seg_len * 0.55)
 				last_kind = jk
+		elif dive_seg:
+			_dive(z)
+			last_kind = "dive"
 		elif ladder_seg:
 			window_ladder(Vector3(rng.randf_range(-0.2, 0.2) * w, 0, z - seg_len * 0.55), w, h, 0)
 			last_kind = "window_ladder"
@@ -1312,6 +1324,26 @@ func _split_s(z: float) -> void:
 	_gap("Split-S Dive", 500, Vector3(cx, lo_y, z - seg_len * 0.2), Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
 	# Balk ertussen dwingt je over de top.
 	_box(Vector3(cx, height * 0.5, z), Vector3(gw * 1.6, 0.15 * s, 0.15 * s), theme.obstacle)
+
+
+## Duik: een gate hoog onder het plafond, daarna een steile duik naar een gate vlak
+## boven de vloer. Beide halen binnen korte tijd = DIVE BOMB-bonus (in flight_session).
+func _dive(z: float) -> void:
+	var gw := 1.25 * s
+	var cx := rng.randf_range(-width * 0.2, width * 0.2)
+	var hi := Vector3(cx, height - gw * 0.5 - 0.25 * s, z + seg_len * 0.3)
+	var lo := Vector3(cx + rng.randf_range(-0.15, 0.15) * width, gw * 0.5 + 0.12 * s, z - seg_len * 0.38)
+	_gate_frame(hi, Vector2(gw, gw), ORANGE)
+	_gate_frame(lo, Vector2(gw, gw), YELLOW)
+	_gap("Dive Drop", 400, hi, Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
+	_gap("Dive Bomb", 600, lo, Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
+	# Neon pijlen naar beneden tussen de twee gates
+	for k in 3:
+		var t := (k + 1) / 4.0
+		var p := hi.lerp(lo, t)
+		for sd: float in [-1.0, 1.0]:
+			var bar := _neon_box(p + Vector3(sd * 0.18 * s, 0, 0), Vector3(0.05 * s, 0.4 * s, 0.05 * s), ORANGE, 3.0, false)
+			bar.rotation.z = sd * deg_to_rad(40.0)
 
 
 ## Twee gates boven elkaar in één wand: kies hoog of laag.

@@ -248,7 +248,8 @@ func draw_overlay(c: Control) -> void:
 	c.draw_rect(hr, Color(1, 1, 1, 0.5), false, 1.5)
 	# Schildbalk (Flip Shield) net boven de HP-balk
 	if g.shield_t > 0.0:
-		var sr := Rect2(hr.position + Vector2(0, -16), Vector2(hr.size.x, 9))
+		# Even lang als 25 HP op je HP-balk: een kwart bij 100 HP
+		var sr := Rect2(hr.position + Vector2(0, -16), Vector2(hr.size.x * clampf(g.SHIELD_CAP / maxf(g.max_hp, 1.0), 0.05, 1.0), 9))
 		var sk := clampf(g.shield_pool / g.SHIELD_CAP, 0.0, 1.0)
 		_shield_corners(c, sz, g)
 		var scol := Color(0.4, 0.85, 1.0)
@@ -394,20 +395,24 @@ var _frost_sz := Vector2.ZERO
 ## Flip Shield: blauwe haken in de hoeken van het beeld (dikker naarmate het schild voller is).
 func _shield_corners(c: CanvasItem, sz: Vector2, g: SwarmGame) -> void:
 	var k := clampf(g.shield_pool / g.SHIELD_CAP, 0.0, 1.0)
-	var a := 0.55 + 0.25 * sin(g.time * 5.0)
-	if g.shield_t < 1.5 and fmod(g.time, 0.3) < 0.15:
-		a = 0.2
-	var col := Color(0.4, 0.85, 1.0, a)
-	var L := 70.0 + 50.0 * k
-	var w := 3.0 + 4.0 * k
-	var m := 18.0
+	var pulse := 0.5 + 0.5 * sin(g.time * 5.0)
+	var fade := 0.25 if g.shield_t < 1.5 and fmod(g.time, 0.3) < 0.15 else 1.0
+	# Brede blauwe gloed die ver het beeld in komt (sterker naarmate het schild voller is)
+	var gw := sz.y * (0.16 + 0.08 * k + 0.03 * pulse)
+	_edge_glow(c, sz, Color(0.35, 0.75, 1.0, (0.28 + 0.22 * k) * fade), gw)
+	_edge_glow(c, sz, Color(0.6, 0.9, 1.0, (0.35 + 0.2 * pulse) * fade * (0.5 + 0.5 * k)), gw * 0.3)
+	# Dikke hoekhaken een flink stuk naar binnen
+	var col := Color(0.5, 0.9, 1.0, (0.6 + 0.3 * pulse) * fade)
+	var L := sz.y * (0.12 + 0.08 * k)
+	var w := 4.0 + 5.0 * k
+	var m := sz.y * 0.1
 	for cx: float in [0.0, 1.0]:
 		for cy: float in [0.0, 1.0]:
 			var p := Vector2(m if cx == 0.0 else sz.x - m, m if cy == 0.0 else sz.y - m)
 			var dx := 1.0 if cx == 0.0 else -1.0
 			var dy := 1.0 if cy == 0.0 else -1.0
+			c.draw_polyline(PackedVector2Array([p + Vector2(0, dy * L), p, p + Vector2(dx * L, 0)]), Color(col, col.a * 0.35), w * 2.6)
 			c.draw_polyline(PackedVector2Array([p + Vector2(0, dy * L), p, p + Vector2(dx * L, 0)]), col, w)
-	_edge_glow(c, sz, Color(0.4, 0.8, 1.0, 0.08 + 0.1 * k), 40.0)
 
 
 func _edge_glow(c: Control, sz: Vector2, col: Color, w: float) -> void:

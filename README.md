@@ -339,6 +339,15 @@ Alles wordt in code gemaakt, er zijn geen audiobestanden:
 - **Effecten** voor tricks (toonhoogte stijgt met je combo), combo geland, combo kwijt, crash, gap, checkpoint, armen, trip en finish.
 - **Muziek:** 18 eigen 8-bit nummers in `assets/music` (ogg), rustig en ambient in een 'Floyd'-stijl: lange zingende gitaarnoten met bends, orgelpads, een hartslag-kick en een stemmingsboog (stil begin, opbouw, kleine epische piek, weer dalen). Ze herhalen naadloos en wisselen met een zachte overgang. Startscherm, hoofdmenu en garage: *Horizon*. Elk race-level, Swarm, Star Fortress/Starbreaker, de simulator-training, het eiland en de bando hebben hun eigen nummer (de koppeling staat in `MUSIC` in `sound.gd`). Plekken zonder eigen nummer (Trick School, vrije maps) krijgen de synthwave-loop (Am–F–C–G, 100 BPM) die bij het opstarten wordt gegenereerd.
 
+## Races: duiken, dash en grotere eerste levels
+- **Grotere eerste levels:** *Living Room Run* (tier 1) en *Gym* (tier 2) zijn 20% groter, zodat de 65mm-whoop er niet te snel doorheen schiet (par-tijd iets ruimer).
+- **Dash:** ook in de races. Gas vol → dicht → weer vol (binnen ~0,6 s) geeft een korte boost in je vliegrichting; cooldown 2,5 s (zacht klikje als hij weer klaar is).
+- **Duiken:** in sommige races een extra hoge kamer met een oranje gate vlak onder het plafond en een gele gate vlak boven de vloer, met neon pijlen ertussen. Haal je de lage gate binnen 3 s na de hoge, dan krijg je de **DIVE BOMB**-bonus (+1500).
+
+## Survival: schild
+- Het schild (Flip Shield / Blast Shield) vangt 25 schade op. Het blauwe balkje boven je HP is daarom maar een kwart zo lang als de HP-balk (25 t.o.v. 100).
+- Zolang het schild aan staat, gloeit de hele rand van je beeld blauw (ver het beeld in), met dikke hoekhaken; hoe voller het schild, hoe sterker.
+
 ## Multiplayer (1v1)
 Via **⚔ MULTIPLAYER** in het hoofdmenu. Kies **DOGFIGHT** of **RACE** en een map. De ene speler klikt **HOST** en krijgt een code van 4 letters; de ander typt die code bij **JOIN**. De host bepaalt mode, map en schaal (op basis van de drone-tier van de host).
 - **Dogfight:** je schiet automatisch zodra de tegenstander (rode ring, *RIVAL*) recht voor je camera vliegt. 100 HP, respawn na 2,5 s. Wie het eerst **5 kills** heeft wint. **Dash** = gas vol in één ruk (0,5 s, cooldown 2,5 s); erin rammen doet 25 schade.

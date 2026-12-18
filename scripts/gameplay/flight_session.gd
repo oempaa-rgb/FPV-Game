@@ -61,6 +61,8 @@ var done: bool = false
 ## leeg is. Eerst LOW BATTERY, dan LAND NOW (nog ~10 s om te finishen), dan valt de drone uit
 ## en krijg je geen punten: punten tel je pas bij de finish.
 var race_battery := false
+var _dive_t := -99.0
+var dash: PunchDash
 var batt_budget := 0.0
 var batt_left := 0.0
 var land_t := -1.0
@@ -199,6 +201,11 @@ func _ready() -> void:
 				hud.add_feed("Spots: %d/%d left to find (see README)" % [open_spots.size(), spots.size()])
 
 	hud.show_message("Throttle down to arm", UI.TEXT, 0.0)
+	# Dash (gas-punch: vol, dicht, vol) in de races
+	if race_battery and not level_def.has("mp"):
+		dash = PunchDash.new()
+		dash.setup(self)
+		add_child(dash)
 	if level_def.has("mp"):
 		mp = MpMatch.new()
 		mp.setup(self)
@@ -562,6 +569,14 @@ func _on_gap(gap_name: String, points: int) -> void:
 		trip_time = TRIP_DURATION
 		combo.point_mult = 2.0
 	combo.add_trick("Gap: " + gap_name, points)
+	# Duik: eerst de hoge gate, binnen 3 s de lage = DIVE BOMB-bonus
+	if gap_name == "Dive Drop":
+		_dive_t = _now()
+	elif gap_name == "Dive Bomb" and _now() - _dive_t < 3.0:
+		_dive_t = -99.0
+		combo.add_trick("DIVE BOMB", 1500)
+		hud.show_message("DIVE BOMB!  +1500", Color(1.0, 0.7, 0.2), 1.4)
+		Sound.play("fanfare", 1.4, -6.0)
 	_gate_combo()
 
 
