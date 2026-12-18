@@ -20,6 +20,7 @@ class_name SwarmBosses
 ##   web       schiet webben
 ##   lightning een blauwe streep naar je toe, en dan een bliksemstraal
 ##   acorns    (eekhoorn) gooit eikels uit de lucht, net als meteor
+##   stink     (bromvlieg) groene stankwolk om hem heen: schade zolang je erin vliegt
 ##
 ## Elke 10e baas (golf 10, 20, 30 ...) is een reusachtig knaagdier uit RODENTS: rat, muis of
 ## eekhoorn. Die heeft een gloeiende zwakke plek op zijn neus: daar doe je dubbele schade.
@@ -43,7 +44,7 @@ const LIST := [
 	["SKY SCORCHER", "mother", Color(1.0, 0.35, 0.25), 1.05, 1.1, 1.0, ["pulse", "nova"], ""],
 	["TOXIC TITAN", "titan", Color(0.5, 1.0, 0.35), 1.0, 1.2, 1.0, ["acid", "regen"], ""],
 	["GLASS QUEEN", "queen", Color(0.7, 0.95, 1.0), 1.0, 1.0, 1.0, ["shield", "teleport"], ""],
-	["FLY KING", "fly", Color(0.4, 0.45, 0.5), 6.5, 0.9, 0.6, ["brood", "orbit"], "fly"],
+	["STINK FLY", "fly", Color(0.45, 0.55, 0.3), 7.0, 1.1, 0.6, ["brood", "stink", "orbit"], "fly"],
 	["RAGE ANT", "ant", Color(1.0, 0.3, 0.25), 5.5, 1.0, 0.9, ["frenzy", "dash"], ""],
 	["METEOR TITAN", "titan", Color(1.0, 0.6, 0.3), 1.05, 1.3, 1.0, ["meteor"], ""],
 	["SPLITTER QUEEN", "queen", Color(0.75, 0.45, 1.0), 1.0, 1.0, 1.0, ["split"], ""],
@@ -120,7 +121,7 @@ static func get_variant(i: int) -> Dictionary:
 static func describe(traits: Array) -> String:
 	var words := {"pulse": "explodes", "acid": "acid", "dash": "dashes", "brood": "spawns young", "nova": "bullet ring",
 		"mines": "mines", "teleport": "teleports", "shield": "shields", "regen": "regenerates", "frenzy": "enrages",
-		"split": "splits", "meteor": "meteors", "acorns": "throws acorns", "orbit": "orbs", "web": "webs", "lightning": "lightning"}
+		"split": "splits", "meteor": "meteors", "acorns": "throws acorns", "orbit": "orbs", "web": "webs", "lightning": "lightning", "stink": "stink aura"}
 	var out: Array = []
 	for t: String in traits:
 		out.append(words.get(t, t))

@@ -167,6 +167,18 @@ func draw_overlay(c: Control) -> void:
 		c.draw_rect(sr, Color(0.6, 0.9, 1.0, 0.7), false, 1.5)
 		c.draw_string_outline(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
 		c.draw_string(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, scol)
+	# Overschild (Overcharge-perk): balk boven de HP die oploopt + lichtblauwe gloed aan de randen
+	if g.oshield > 0.0 or (g.perks.has("regen_shield") and g.passives.get("nano", 0) > 0):
+		var ok := clampf(g.oshield / maxf(g.oshield_cap(), 1.0), 0.0, 1.0)
+		var orr := Rect2(hr.position + Vector2(0, -16 if g.shield_t <= 0.0 else -30), Vector2(hr.size.x, 9))
+		var ocol := Color(0.55, 0.85, 1.0)
+		c.draw_rect(orr, Color(0, 0, 0, 0.55))
+		c.draw_rect(Rect2(orr.position, Vector2(orr.size.x * ok, orr.size.y)), ocol)
+		c.draw_rect(orr, Color(0.7, 0.92, 1.0, 0.7), false, 1.5)
+		c.draw_string_outline(font, orr.position + Vector2(-96, 9), "OVERSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+		c.draw_string(font, orr.position + Vector2(-96, 9), "OVERSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ocol)
+		if ok > 0.0:
+			_edge_glow(c, sz, Color(0.55, 0.85, 1.0, 0.1 + 0.22 * ok), 70.0)
 	_draw_abilities(c, font, sz)
 	# Baas-balk
 	if g.boss != null:
@@ -283,6 +295,15 @@ const FREEZE_TOTAL := 2.4
 const FREEZE_GROW := 0.8
 var _frost_cells: Array = []  # [Rect2, drempel 0..1, kleur-index]
 var _frost_sz := Vector2.ZERO
+
+
+## Zachte gloed aan de schermranden (kleur loopt naar binnen weg).
+func _edge_glow(c: Control, sz: Vector2, col: Color, w: float) -> void:
+	var clr := Color(col, 0.0)
+	c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(sz.x, 0), Vector2(sz.x - w, w), Vector2(w, w)]), PackedColorArray([col, col, clr, clr]))
+	c.draw_polygon(PackedVector2Array([Vector2(0, sz.y), Vector2(w, sz.y - w), Vector2(sz.x - w, sz.y - w), Vector2(sz.x, sz.y)]), PackedColorArray([col, clr, clr, col]))
+	c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, w), Vector2(w, sz.y - w), Vector2(0, sz.y)]), PackedColorArray([col, clr, clr, col]))
+	c.draw_polygon(PackedVector2Array([Vector2(sz.x, 0), Vector2(sz.x, sz.y), Vector2(sz.x - w, sz.y - w), Vector2(sz.x - w, w)]), PackedColorArray([col, col, clr, clr]))
 
 
 func _draw_frost(c: Control, sz: Vector2) -> void:

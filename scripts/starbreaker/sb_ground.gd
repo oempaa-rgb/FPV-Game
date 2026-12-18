@@ -116,6 +116,16 @@ func hud_head() -> String:
 
 # ================================================================== wereld (vlak terrein)
 
+## Missiepunt op de grondhoogte van de map (net erboven), zodat het nooit onder de grond zit.
+func _gp(p: Vector3) -> Vector3:
+	return Vector3(p.x, pmap.height(p.x, p.z) + 1.5 * s, p.z)
+
+
+## Afstand over de grond (hoogte telt niet mee): je bent er zodra je erboven of ernaast vliegt.
+func _hd(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
 func ground_point(p: Vector3) -> Vector3:
 	return Vector3(p.x, pmap.height(p.x, p.z), p.z)
 
@@ -159,17 +169,17 @@ func lock_time() -> float:
 func _custom_phase() -> void:
 	match String(phase.type):
 		"reach":
-			reach_p = pmap.point(String(phase.point))
+			reach_p = _gp(pmap.point(String(phase.point)))
 			hud.show_message("FLY TO: %s" % String(phase.label), Color(0.5, 0.8, 1.0), 2.5)
 		"listen":
-			reach_p = pmap.point(String(phase.get("point", "antenna")))
+			reach_p = _gp(pmap.point(String(phase.get("point", "antenna"))))
 			listen_p = 0.0
 			_chat_i = 0
 			hud.show_message("EAVESDROP: HOVER NEAR THE ANTENNA", Color(0.5, 0.8, 1.0), 3.0)
 		"recon":
 			recon_pts = []
 			for k: String in phase.points:
-				recon_pts.append(pmap.point(k))
+				recon_pts.append(_gp(pmap.point(k)))
 			recon_i = 0
 			hud.show_message("RECON: SCAN %d POINTS" % recon_pts.size(), Color(0.5, 0.8, 1.0), 2.5)
 		"dogfight":
@@ -214,7 +224,7 @@ func _element(n: int, ang: float, lead: bool) -> Array:
 func _custom_done() -> bool:
 	match String(phase.get("type", "")):
 		"reach":
-			if dpos.distance_to(reach_p) < float(phase.get("radius", 14.0)) * s:
+			if _hd(dpos, reach_p) < float(phase.get("radius", 14.0)) * s:
 				Sound.play("ding", 1.2)
 				return true
 		"listen":
@@ -232,16 +242,16 @@ func _custom_done() -> bool:
 func custom_line() -> String:
 	match String(phase.get("type", "")):
 		"reach":
-			return "%s  %d m" % [phase.label, int(dpos.distance_to(reach_p) / s)]
+			return "%s  %d m" % [phase.label, int(_hd(dpos, reach_p) / s)]
 		"listen":
 			return "EAVESDROP  %d%%%s" % [int(listen_p * 100.0), "" if in_listen else "  ·  get closer"]
 		"recon":
 			if recon_i < recon_pts.size():
-				return "RECON %d / %d  ·  %d m" % [recon_i, recon_pts.size(), int(dpos.distance_to(recon_pts[recon_i]) / s)]
+				return "RECON %d / %d  ·  %d m" % [recon_i, recon_pts.size(), int(_hd(dpos, recon_pts[recon_i]) / s)]
 		"dogfight":
 			return "%s  %d / %d" % [phase.label, obj_total - _alive_objectives(), obj_total]
 		"extract":
-			return "RETURN TO LZ  %d m" % int(dpos.distance_to(lz) / s)
+			return "RETURN TO LZ  %d m" % int(_hd(dpos, lz) / s)
 	return ""
 
 
@@ -292,7 +302,7 @@ func test_point() -> Variant:
 		"reach":
 			return reach_p
 		"listen":
-			return reach_p + Vector3(12.0, -6.0, 14.0) * s
+			return _gp(reach_p + Vector3(12.0, 0.0, 14.0) * s)
 		"recon":
 			if recon_i < recon_pts.size():
 				return recon_pts[recon_i]
@@ -329,7 +339,7 @@ func _process(delta: float) -> void:
 		_update_silent(dt)
 	match String(phase.get("type", "")):
 		"listen":
-			in_listen = dpos.distance_to(reach_p) < float(phase.get("radius", 24.0)) * s
+			in_listen = _hd(dpos, reach_p) < float(phase.get("radius", 24.0)) * s
 			if in_listen:
 				listen_p = minf(1.0, listen_p + dt / float(phase.get("time", 40.0)))
 				var chat: Array = phase.get("chatter", [])
@@ -337,7 +347,7 @@ func _process(delta: float) -> void:
 					voice.say([[chat[_chat_i][1], chat[_chat_i][2]]])
 					_chat_i += 1
 		"recon":
-			if recon_i < recon_pts.size() and dpos.distance_to(recon_pts[recon_i]) < float(phase.get("radius", 18.0)) * s:
+			if recon_i < recon_pts.size() and _hd(dpos, recon_pts[recon_i]) < float(phase.get("radius", 18.0)) * s:
 				recon_i += 1
 				Sound.play("ding", 1.1 + recon_i * 0.1)
 				hud.show_message("SCANNED %d / %d" % [recon_i, recon_pts.size()], Color(0.5, 0.8, 1.0), 1.5)
@@ -587,6 +597,10 @@ func _update_alarm(dt: float) -> void:
 			var hit := probe(o + (dpos - o).normalized() * 1.0 * s, dpos)
 			if not hit.is_empty():
 				k = 0.0
+		# Valsspelen kan niet: wie in de buurt boven de lamp hangt, wordt door de wachtpost gezien
+		var lo := (l.pivot as Node3D).global_position
+		if dpos.y > lo.y - 1.0 * s and Vector2(dpos.x - lo.x, dpos.z - lo.z).length() < 35.0 * s:
+			k = maxf(k, 0.8)
 		if k > 0.0:
 			l.seen = minf(1.0, float(l.seen) + dt * 3.0)
 			l.lock = 1.0

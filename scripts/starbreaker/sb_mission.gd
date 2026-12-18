@@ -91,12 +91,14 @@ func _build_start() -> void:
 	if not sat_dirs.is_empty():
 		var d0: Vector3 = sat_dirs[0]
 		toward = (d0 - up * d0.dot(up)).normalized()
-	# Moederschip: 60 m boven de romp, met de boeg naar het eerste doel
-	var z := -toward
+	# Moederschip: een eind van het fort af in de ruimte, schuin erboven, met de boeg naar het fort.
+	# Zo zie je bij de start het hele fort voor je liggen.
+	var sdir := (toward * 0.92 + up * 0.4).normalized()
+	var z := sdir
 	var x := up.cross(z).normalized()
-	var cb := Basis(x, up, z)
+	var cb := Basis(x, z.cross(x).normalized(), z)
 	carrier = SBProps.carrier(s)
-	carrier.transform = Transform3D(cb, smap.C + up * (smap.R + 60.0 * s))
+	carrier.transform = Transform3D(cb, smap.C + sdir * (smap.R * 2.6 + 60.0 * s))
 	level.get_parent().add_child.call_deferred(carrier)
 	var deck: Vector3 = carrier.get_meta("deck")
 	var xf := Transform3D(cb, carrier.transform * deck)

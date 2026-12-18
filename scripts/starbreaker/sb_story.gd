@@ -218,8 +218,8 @@ const MISSIONS := [
 const MISSIONS2 := [
 	{id = "g1", campaign = 2, title = "WHISPER", sub = "Spy on the listening post", col = Color("8a9bff"), level = 1,
 		tod = "planet_night", spy = true, lights = true, alarm_fail = true, squad = false,
-		silent = true, max_alt = 22.0, quiet_speed = 9.0,
-		goal = "Fly the unarmed SILENT spy drone to the Dominion listening post. It can't fly higher than 22 m, and flying fast makes noise. Stay out of the searchlights and hover near the antenna until the download is complete. Then fly back to the LZ.",
+		silent = true, max_alt = 10.0, quiet_speed = 9.0,
+		goal = "Fly the unarmed SILENT spy drone to the Dominion listening post. It can't fly higher than 10 m (below the searchlight towers), and flying fast makes noise. Stay out of the searchlights and hover near the antenna until the download is complete. Then fly back to the LZ.",
 		phases = [
 			{type = "reach", point = "forest_edge", radius = 14.0, label = "FOREST EDGE",
 				lines = [["kit", "Stay low over the trees. The searchlights cannot see through the forest."]]},

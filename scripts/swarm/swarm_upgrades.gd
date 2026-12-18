@@ -106,7 +106,7 @@ const PASSIVES := {
 	"cooling": {name = "Turbo Cooling", info = "+12% fire rate for all weapons", cap = 5},
 	"magnet": {name = "Magnet", info = "+40% energy pickup range", cap = 4},
 	"armor": {name = "Armor", info = "+25 max HP (and instantly repaired)", cap = 5},
-	"nano": {name = "Nanobots", info = "+0.7 HP regen per second", cap = 4},
+	"nano": {name = "Nanobots", info = "+0.5 HP regen per second", cap = 4},
 	"optics": {name = "Optics", info = "+20% projectile speed and more aim assist", cap = 4},
 	"crit": {name = "Critical", info = "+7% critical hit chance and +35% critical damage", cap = 5},
 }

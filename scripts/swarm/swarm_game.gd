@@ -303,7 +303,7 @@ func _process(delta: float) -> void:
 	_shoot_snd -= dt
 	var nano: int = passives.get("nano", 0)
 	if nano > 0 and hp < max_hp:
-		hp = minf(max_hp, hp + 0.7 * nano * dt)
+		hp = minf(max_hp, hp + 0.5 * nano * dt)
 	elif nano > 0 and perks.has("regen_shield"):
 		var cap := oshield_cap()
 		if oshield < cap:
@@ -457,7 +457,7 @@ func _pick_kind() -> String:
 
 
 func _spawn(dt: float) -> void:
-	var cap := int(minf(40.0 + wave * 22.0, 170.0) * [0.75, 1.0, 1.15, 1.35][diff])
+	var cap := int(minf(48.0 + wave * 26.0, 190.0) * [0.75, 1.0, 1.15, 1.35][diff])
 	var rate := (0.9 + 0.55 * (wave - 1) + wave_time * 0.025) * float(DIFF[diff][4])
 	if boss != null:
 		rate *= 0.5
@@ -467,6 +467,8 @@ func _spawn(dt: float) -> void:
 		if enemies.size() < cap:
 			spawn_enemy(_pick_kind(), _spawn_point(false))
 	_spawn_crickets(dt)
+	_fly_nest(dt, cap)
+	_stink(dt)
 	# Af en toe een hele zwerm vliegen tegelijk
 	_burst_t -= dt
 	if _burst_t <= 0.0:
@@ -477,6 +479,54 @@ func _spawn(dt: float) -> void:
 			if enemies.size() < cap + 20:
 				spawn_enemy(k, c + Vector3(rng.randf_range(-2, 2), rng.randf_range(-1, 2), rng.randf_range(-2, 2)) * s)
 		hud.add_feed("A swarm is coming!")
+
+
+## Vliegennest (vanaf golf 3): een plek op de grond waar 5-10 seconden lang vliegen uit blijven komen.
+var _nest: Dictionary = {}
+var _nest_t := 30.0
+
+
+func _fly_nest(dt: float, cap: int) -> void:
+	if map == null or not force_kinds.is_empty() or wave < 3:
+		return
+	if _nest.is_empty():
+		_nest_t -= dt
+		if _nest_t <= 0.0:
+			_nest_t = rng.randf_range(30.0, 45.0) / float(DIFF[diff][4])
+			_nest = {p = ground_point(_spawn_point(false)), t = rng.randf_range(5.0, 10.0), acc = 0.0}
+			hud.add_feed("A fly nest burst open!")
+		return
+	_nest.t = float(_nest.t) - dt
+	_nest.acc = float(_nest.acc) + dt
+	var np: Vector3 = _nest.p
+	while float(_nest.acc) >= 0.28:
+		_nest.acc = float(_nest.acc) - 0.28
+		if enemies.size() < cap + 30:
+			spawn_enemy("fly", np + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.8, 1.6), rng.randf_range(-0.6, 0.6)) * s)
+		add_fx(np, 0.3 * s, 2.0 * s, 0.5, Color(0.55, 0.45, 0.2, 0.5))
+	if float(_nest.t) <= 0.0:
+		_nest = {}
+
+
+## Stinkvlieg-baas: groene stankwolk om hem heen die je pijn doet zolang je erin hangt.
+var _stink_t := 0.0
+
+
+func _stink(dt: float) -> void:
+	if boss == null or not is_instance_valid(boss) or boss.hp <= 0.0 or not ("stink" in boss.traits):
+		return
+	_stink_t -= dt
+	if _stink_t > 0.0:
+		return
+	_stink_t = 0.5
+	var r := boss.radius + 5.0 * s
+	add_fx(boss.position, r * 0.4, r, 0.6, Color(0.5, 0.75, 0.2, 0.35))
+	for k in 5:
+		var a := rng.randf() * TAU
+		debris.append({p = boss.position + Vector3(cos(a), rng.randf_range(-0.3, 0.5), sin(a)) * r * rng.randf(), v = Vector3(0, 0.6, 0) * s,
+			t = 1.0, life = 1.0, col = Color(0.55, 0.7, 0.25), sz = 0.25 * s, g = 0.0})
+	if dpos.distance_to(boss.position) < r:
+		hurt(5.0 * float(DIFF[diff][2]), "stink cloud", dpos - boss.position)
 
 
 ## Krekels op grassprieten (vanaf golf 2): een paar tegelijk, meer naarmate de golven stijgen.
@@ -556,7 +606,7 @@ func _spawn_point(force_air: bool) -> Vector3:
 
 func spawn_enemy(k: String, p: Vector3) -> SwarmEnemy:
 	var e := SwarmEnemy.new()
-	var hpm := (1.0 + 0.3 * (wave - 1)) * float(DIFF[diff][3])
+	var hpm := (1.0 + 0.42 * (wave - 1)) * float(DIFF[diff][3])
 	e.setup(k, s, hpm, float(DIFF[diff][1]), float(DIFF[diff][2]))
 	if e.air and p.y < 1.0 * s:
 		p.y = clampf(dpos.y + rng.randf_range(-4.0, 9.0) * s, 1.5 * s, dpos.y + 15.0 * s)
@@ -589,9 +639,19 @@ func _spawn_boss() -> void:
 	var cycle := (wave - 1) / (SwarmBosses.LIST.size() + SwarmBosses.LIST.size() / 9)
 	var p := dpos + Vector3(cam_fwd.x, 0, cam_fwd.z).normalized() * 34.0 * s
 	p.y = dpos.y + 4.0 * s
+	# Extra trucs: libellen schieten bliksem, knaagdieren dashen en stampen
+	var tr: Array = (v.traits as Array).duplicate()
+	if String(v.base) == "dragonfly" and not "lightning" in tr:
+		tr.append("lightning")
+	if bool(v.rodent):
+		for t: String in ["dash", "pulse", "meteor"]:
+			if not t in tr:
+				tr.append(t)
+	v.traits = tr
 	boss = spawn_enemy(String(v.base), p)
 	boss.make_boss(v)
-	boss.hp *= 1.0 + 0.6 * cycle
+	# Bazen gingen te snel dood: flink meer leven
+	boss.hp *= (1.0 + 0.6 * cycle) * [1.3, 1.8, 2.0, 2.0][diff]
 	boss.max_hp = boss.hp
 	var info := SwarmBosses.describe(v.traits)
 	if bool(v.rodent):
@@ -2110,14 +2170,8 @@ func _update_abilities(dt: float) -> void:
 		(_shield_mesh.material_override as StandardMaterial3D).albedo_color.a = 0.32 * blink
 		if shield_t <= 0.0:
 			hud.add_feed("Shield down")
-	elif oshield > 0.0:
-		_ensure_shield_mesh()
-		# Overcharge: een zacht groenblauw schildje zolang er lading is
-		_shield_mesh.visible = true
-		_shield_mesh.global_position = dpos
-		_shield_mesh.scale = Vector3.ONE * 0.7 * s
-		(_shield_mesh.material_override as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.75, 0.1 + 0.15 * oshield / maxf(oshield_cap(), 1.0))
 	elif _shield_mesh != null:
+		# Overcharge kleurt niet meer het hele beeld: de HUD toont een blauwe rand en een balk
 		_shield_mesh.visible = false
 	# Bliksemstorm: om de zoveel tijd een kettingbliksem in een willekeurige richting
 	if storm_t > 0.0:
