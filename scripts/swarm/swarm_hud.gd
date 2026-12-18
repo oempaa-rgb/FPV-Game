@@ -512,18 +512,60 @@ func _shield_corners(c: CanvasItem, sz: Vector2, g: SwarmGame) -> void:
 	var gw := sz.y * (0.16 + 0.08 * k + 0.03 * pulse)
 	_edge_glow(c, sz, Color(0.35, 0.75, 1.0, (0.28 + 0.22 * k) * fade), gw)
 	_edge_glow(c, sz, Color(0.6, 0.9, 1.0, (0.35 + 0.2 * pulse) * fade * (0.5 + 0.5 * k)), gw * 0.3)
-	# Dikke hoekhaken een flink stuk naar binnen
-	var col := Color(0.5, 0.9, 1.0, (0.6 + 0.3 * pulse) * fade)
-	var L := sz.y * (0.12 + 0.08 * k)
-	var w := 4.0 + 5.0 * k
-	var m := sz.y * 0.1
-	for cx: float in [0.0, 1.0]:
-		for cy: float in [0.0, 1.0]:
-			var p := Vector2(m if cx == 0.0 else sz.x - m, m if cy == 0.0 else sz.y - m)
-			var dx := 1.0 if cx == 0.0 else -1.0
-			var dy := 1.0 if cy == 0.0 else -1.0
-			c.draw_polyline(PackedVector2Array([p + Vector2(0, dy * L), p, p + Vector2(dx * L, 0)]), Color(col, col.a * 0.35), w * 2.6)
-			c.draw_polyline(PackedVector2Array([p + Vector2(0, dy * L), p, p + Vector2(dx * L, 0)]), col, w)
+	# Buitenaards: een rand van zeshoekige cellen die oplichten en flakkeren (een energieveld),
+	# met in elke hoek een draaiende driepuntige rune.
+	var hx := maxf(14.0, sz.y * 0.035)
+	var band := sz.y * (0.1 + 0.06 * k)
+	var dx := hx * 1.5
+	var dy := hx * sqrt(3.0)
+	var cols := int(sz.x / dx) + 2
+	var rows := int(sz.y / dy) + 2
+	for ci in cols:
+		for ri in rows:
+			var cx := ci * dx
+			var cy := ri * dy + (dy * 0.5 if ci % 2 == 1 else 0.0)
+			var edge := minf(minf(cx, sz.x - cx), minf(cy, sz.y - cy))
+			if edge > band:
+				continue
+			var depth := 1.0 - edge / band
+			# Golf die langs de rand loopt + willekeurig flakkeren per cel
+			var hsh := absf(sin(ci * 12.9898 + ri * 78.233) * 43758.5453)
+			hsh -= floorf(hsh)
+			var wave := 0.5 + 0.5 * sin(g.time * 3.0 - (cx + cy) * 0.012 + hsh * 2.0)
+			var al := depth * (0.25 + 0.55 * wave) * fade * (0.5 + 0.5 * k)
+			if hsh > 0.93 and fmod(g.time * 7.0 + hsh * 10.0, 1.0) < 0.3:
+				al = minf(1.0, al + 0.5)
+			if al < 0.04:
+				continue
+			var hp := PackedVector2Array()
+			for q in 7:
+				var an := q * TAU / 6.0
+				hp.append(Vector2(cx, cy) + Vector2(cos(an), sin(an)) * hx * 0.86)
+			c.draw_polyline(hp, Color(0.55, 0.92, 1.0, al), 1.5)
+			if hsh > 0.8:
+				c.draw_colored_polygon(hp, Color(0.4, 0.85, 1.0, al * 0.25))
+	# Hoekrunes: drie gebogen klauwen die langzaam draaien
+	var rr := sz.y * (0.07 + 0.03 * k)
+	var rc := Color(0.65, 0.95, 1.0, (0.7 + 0.3 * pulse) * fade)
+	var m := sz.y * 0.11
+	var ci2 := 0
+	for cxf: float in [0.0, 1.0]:
+		for cyf: float in [0.0, 1.0]:
+			var p := Vector2(m if cxf == 0.0 else sz.x - m, m if cyf == 0.0 else sz.y - m)
+			var rot := g.time * (0.8 if ci2 % 2 == 0 else -0.8) + ci2
+			ci2 += 1
+			c.draw_arc(p, rr * 0.35, 0, TAU, 20, Color(rc, rc.a * 0.6), 2.0)
+			for q in 3:
+				var an := rot + q * TAU / 3.0
+				var pts := PackedVector2Array()
+				for j in 8:
+					var tt := float(j) / 7.0
+					var a2 := an + tt * 1.1
+					pts.append(p + Vector2(cos(a2), sin(a2)) * lerpf(rr * 0.45, rr, tt))
+				c.draw_polyline(pts, Color(rc, rc.a * 0.35), 7.0)
+				c.draw_polyline(pts, rc, 2.5)
+				var tip := pts[pts.size() - 1]
+				c.draw_circle(tip, 3.0, rc)
 
 
 func _edge_glow(c: Control, sz: Vector2, col: Color, w: float) -> void:

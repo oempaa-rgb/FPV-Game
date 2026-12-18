@@ -166,6 +166,9 @@ var mm_disc: MultiMeshInstance3D
 var lightning: MeshInstance3D
 var _imesh: ImmediateMesh
 var blades: Array[MeshInstance3D] = []
+var wings: Array = []   # Prop Wash-vleugelklappen [{t, size, nodes}]
+var _wing_mesh: ArrayMesh
+var _blade_ring: MeshInstance3D
 # Sweep Laser: hoe lang de straal nog brandt, en een tikje-teller voor de schade
 var beam_t := 0.0
 ## Sweep Laser lock-on: vlak voor het vuren 0,6 s richten. Zit je vizier binnen ~10° van een vijand,
@@ -303,6 +306,7 @@ func _process(delta: float) -> void:
 	if map != null:
 		map.update(dpos)
 	_update_fx(delta)
+	_update_wings(delta)
 	_update_debris(delta)
 	_update_shake(delta)
 	_update_nums(delta)
@@ -1090,44 +1094,126 @@ func _weapons(dt: float) -> void:
 	if not weapons.has("blades"):
 		for b in blades:
 			b.visible = false
+		if _blade_ring != null and is_instance_valid(_blade_ring):
+			_blade_ring.visible = false
 	_update_magnet(dt)
 
 
 ## Prop Wash: een windstoot in een kegel naar voren. Schade en alles wordt weggeblazen.
+## Prop Wash: twee grote vleugels klappen rond je drone neer. Schade en terugduw RONDOM
+## (niet alleen vooruit), en elke klap geeft je een beetje schild (nooit meer dan 25).
 func _gust(st: Dictionary) -> void:
 	var reach := float(st.reach) * s
-	var cone := deg_to_rad(float(st.cone))
-	var dmg := float(st.dmg)
-	var hits := 0
+	var dmg := float(st.dmg) * _mult_dmg()
 	_gusts += 1
 	if perks.has("gust_boom") and _gusts % 3 == 0:
 		_hurricane(reach * 10.0, dmg * 2.0)
 		return
+	var u := up_at(dpos)
 	for e: SwarmEnemy in enemies.duplicate():
 		if not is_instance_valid(e) or e.hp <= 0.0:
 			continue
-		var to := e.position + up_at(e.position) * e.radius * 0.4 - cam_pos
+		var to := e.position + up_at(e.position) * e.radius * 0.4 - dpos
 		var d := to.length()
 		if d > reach + e.radius or d < 0.001:
 			continue
-		if to.normalized().angle_to(cam_fwd) > cone + atan2(e.radius, d):
-			continue
-		damage(e, dmg, cam_pos)
-		hits += 1
+		damage(e, dmg, dpos)
 		if is_instance_valid(e) and e.hp > 0.0 and not e.boss:
-			var push := cam_fwd * float(st.push) * s * (1.0 - 0.5 * d / reach)
+			var push := (to / d + u * 0.25).normalized() * float(st.push) * s * (1.0 - 0.5 * d / reach)
 			e.vel += push
 			e.position += push * 0.06
-	webs.blast(cam_pos + cam_fwd * reach * 0.5, reach * 0.5, dmg * 2.0)
-	# Windstrepen en ringen die naar voren uitwaaieren
-	for k in 3:
-		add_fx(cam_pos + cam_fwd * reach * (0.3 + k * 0.3), 0.1 * s, reach * tan(cone) * (0.3 + k * 0.3), 0.3 + k * 0.05, Color(0.8, 0.95, 1.0, 0.16 - k * 0.04))
-	for k in 18:
-		var dir := cam_fwd.rotated(Vector3.UP, rng.randf_range(-cone, cone)).rotated(drone.camera.global_basis.x, rng.randf_range(-cone, cone) * 0.6)
-		debris.append({p = cam_pos + cam_fwd * 0.4 * s, v = dir * reach * rng.randf_range(1.6, 2.6), t = 0.4, life = 0.4,
-			col = Color(0.9, 0.97, 1.0, 0.8), sz = 0.05 * s, g = 0.0})
-	_play2d("rustle", 0.6, -2.0)
-	_play2d("boom", 1.8, -12.0)
+	webs.blast(dpos, reach, dmg * 2.0)
+	# Schild erbij
+	var add := float(st.shield)
+	if shield_t <= 0.0:
+		shield_pool = 0.0
+		shield_t = 4.0
+		shield_max = 4.0
+	elif shield_t < 4.0:
+		shield_t = 4.0
+	shield_pool = minf(SHIELD_CAP, shield_pool + add)
+	# Beeld: vleugelklap + drukgolf langs de grond + stof dat rondom wegwaait
+	_spawn_wings(reach)
+	add_fx(dpos, 0.3 * s, reach * 1.05, 0.4, Color(0.8, 0.95, 1.0, 0.22))
+	add_fx(dpos - u * 0.2 * s, 0.2 * s, reach * 0.7, 0.3, Color(0.6, 0.9, 1.0, 0.3))
+	var fl := drone.global_basis.x
+	var ff := fl.cross(u).normalized()
+	fl = u.cross(ff).normalized()
+	for k in 36:
+		var an := TAU * k / 36.0 + rng.randf() * 0.15
+		var dir := (fl * cos(an) + ff * sin(an) + u * rng.randf_range(-0.1, 0.25)).normalized()
+		debris.append({p = dpos + dir * 0.4 * s, v = dir * reach * rng.randf_range(1.8, 2.8), t = 0.45, life = 0.45,
+			col = Color(0.9, 0.97, 1.0, 0.85), sz = 0.06 * s, g = 0.0})
+	_play2d("wingflap", rng.randf_range(0.9, 1.05), 0.0)
+
+
+## Twee doorschijnende vleugels die van boven naar beneden rond de drone meppen.
+func _spawn_wings(reach: float) -> void:
+	if _wing_mesh == null:
+		var am := ArrayMesh.new()
+		var outline := [Vector2(0.0, 0.06), Vector2(0.3, 0.26), Vector2(0.62, 0.34), Vector2(0.88, 0.28), Vector2(1.0, 0.12),
+			Vector2(0.96, -0.04), Vector2(0.78, -0.16), Vector2(0.55, -0.2), Vector2(0.32, -0.16), Vector2(0.12, -0.08), Vector2(0.0, -0.04)]
+		var v := PackedVector3Array()
+		var cols := PackedColorArray()
+		for i in outline.size() - 1:
+			var p0: Vector2 = outline[i]
+			var p1: Vector2 = outline[i + 1]
+			v.append_array([Vector3.ZERO, Vector3(p0.x, 0, -p0.y), Vector3(p1.x, 0, -p1.y)])
+			# Rand feller dan de wortel: ziet eruit als een vlies met een gloeiende rand
+			cols.append_array([Color(0.5, 0.85, 1.0, 0.05), Color(0.8, 0.97, 1.0, 0.5), Color(0.8, 0.97, 1.0, 0.5)])
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_COLOR] = cols
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.no_depth_test = false
+		am.surface_set_material(0, m)
+		_wing_mesh = am
+	var pair: Array[MeshInstance3D] = []
+	for k in 2:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _wing_mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		level.get_parent().add_child(mi)
+		pair.append(mi)
+	wings.append({t = 0.0, size = reach * 0.8, nodes = pair})
+
+
+func _update_wings(dt: float) -> void:
+	if wings.is_empty():
+		return
+	var u := up_at(dpos)
+	var fw := -drone.global_basis.z
+	fw = (fw - u * fw.dot(u)).normalized() if (fw - u * fw.dot(u)).length() > 0.05 else Vector3.FORWARD
+	var rt := fw.cross(u).normalized()
+	var keep: Array = []
+	for w: Dictionary in wings:
+		w.t = float(w.t) + dt
+		var t: float = w.t
+		var nodes: Array = w.nodes
+		if t > 0.5:
+			for n: MeshInstance3D in nodes:
+				n.queue_free()
+			continue
+		keep.append(w)
+		# Snelle mep: van 80° omhoog naar 35° omlaag in 0,22 s (ease-in), daarna uitfaden
+		var k := clampf(t / 0.22, 0.0, 1.0)
+		var ang := deg_to_rad(lerpf(80.0, -35.0, k * k))
+		var sz := float(w.size) * (1.0 + 0.15 * k)
+		var fade := 1.0 - clampf((t - 0.22) / 0.28, 0.0, 1.0)
+		var base := Basis(rt, u, -fw)
+		for i in 2:
+			var side := 1.0 if i == 0 else -1.0
+			var b := base * Basis(Vector3(0, 0, 1), ang * side) * Basis.from_scale(Vector3(side, 1, 1) * sz * maxf(fade, 0.01))
+			(nodes[i] as MeshInstance3D).global_transform = Transform3D(b, dpos + rt * side * 0.15 * s)
+			(nodes[i] as MeshInstance3D).transparency = 1.0 - fade
+	wings = keep
 
 
 ## Sweep Laser: de straal volgt je camera. Elk tikje schade aan alles op de lijn.
@@ -1447,37 +1533,84 @@ func _random_targets(n: int, reach: float) -> Array:
 
 func _blades(dt: float, st: Dictionary) -> void:
 	var n: int = st.count
+	var r := float(st.radius) * s
 	while blades.size() < n:
+		# Gloeiend propellerblad: lang, plat, met een fel randje
 		var mi := MeshInstance3D.new()
-		var bm := PrismMesh.new()
-		bm.size = Vector3(0.12, 0.5, 0.03) * s
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.75, 0.03, 0.16) * s
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color(0.9, 2.2, 0.8)
+		m.albedo_color = Color(1.2, 2.6, 0.9)
 		bm.material = m
 		mi.mesh = bm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Gloed-schijf om het blad (bewegingsonscherpte)
+		var gl := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.42 * s
+		cm.bottom_radius = 0.42 * s
+		cm.height = 0.01 * s
+		cm.radial_segments = 20
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		gm.albedo_color = Color(0.45, 1.0, 0.35, 0.28)
+		cm.material = gm
+		gl.mesh = cm
+		gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_child(gl)
 		level.get_parent().add_child(mi)
 		blades.append(mi)
+	# Baanring: dunne gloeiende cirkel waar de bladen draaien
+	if _blade_ring == null or not is_instance_valid(_blade_ring):
+		_blade_ring = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.rings = 48
+		tm.ring_segments = 6
+		var rm := StandardMaterial3D.new()
+		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		rm.albedo_color = Color(0.4, 1.0, 0.35, 0.22)
+		tm.material = rm
+		_blade_ring.mesh = tm
+		_blade_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		level.get_parent().add_child(_blade_ring)
+	var tor := _blade_ring.mesh as TorusMesh
+	tor.inner_radius = r - 0.03 * s
+	tor.outer_radius = r + 0.03 * s
+	_blade_ring.visible = true
 	_blade_ang += dt * float(st.spin)
-	var r := float(st.radius) * s
 	var dmg := float(st.dmg) * _mult_dmg()
+	var u := up_at(dpos)
+	var ax := u.cross(Vector3.FORWARD if absf(u.z) < 0.9 else Vector3.RIGHT).normalized()
+	var az := ax.cross(u)
+	_blade_ring.global_transform = Transform3D(Basis(ax, u, az), dpos - u * 0.2 * s)
 	for i in blades.size():
 		var b := blades[i]
 		b.visible = i < n
 		if i >= n:
 			continue
 		var a := _blade_ang + TAU * i / n
-		var u := up_at(dpos)
-		var ax := u.cross(Vector3.FORWARD if absf(u.z) < 0.9 else Vector3.RIGHT).normalized()
-		var az := ax.cross(u)
-		var p := dpos + ax * cos(a) * r + az * sin(a) * r + u * (-0.25 + sin(a * 2.0) * 0.12) * s
-		b.global_transform = Transform3D(Basis(ax, u, az) * Basis.from_euler(Vector3(PI * 0.5, -a, 0)), p)
-		webs.blast(p, 0.35 * s, dmg * dt * 20.0)
-		for e: SwarmEnemy in query(p, 0.4 * s):
-			if e.blade_cd <= 0.0 and e.position.distance_to(p) < e.radius + 0.35 * s:
-				e.blade_cd = 0.35
+		var p := dpos + ax * cos(a) * r + az * sin(a) * r + u * (-0.2 + sin(a * 2.0) * 0.1) * s
+		# Blad draait zelf ook snel rond (als een propeller)
+		b.global_transform = Transform3D(Basis(ax, u, az) * Basis(Vector3.UP, -a + _blade_ang * 6.0), p)
+		webs.blast(p, 0.5 * s, dmg * dt * 20.0)
+		for e: SwarmEnemy in query(p, 0.6 * s):
+			if e.blade_cd <= 0.0 and e.position.distance_to(p) < e.radius + 0.5 * s:
+				e.blade_cd = 0.22
 				damage(e, dmg, p)
+				# Rotormessen geven leven terug per treffer
+				if hp > 0.0 and hp < max_hp:
+					hp = minf(max_hp, hp + float(st.lifesteal))
+				# Vonken en een tikje terugduw
+				_spark(e.position + u * e.radius * 0.5, Color(0.6, 1.0, 0.4), 4)
+				if is_instance_valid(e) and e.hp > 0.0 and not e.boss:
+					var out := (e.position - dpos)
+					out = (out - u * out.dot(u)).normalized()
+					e.vel += out * 5.0 * s
 	for e in enemies:
 		e.blade_cd -= dt
 
@@ -3467,6 +3600,10 @@ func _render() -> void:
 			break
 		var k := clampf(float(d.t) / float(d.life), 0.0, 1.0)
 		var sz: float = d.sz
+		# Brokstukken vlak voor de camera kleiner maken, anders vullen ze je beeld als grote blokken
+		var cd := (d.p as Vector3).distance_to(cam_pos)
+		if cd < 3.0 * s:
+			sz *= maxf(0.1, cd / (3.0 * s))
 		mm.set_instance_transform(n, Transform3D(Basis.from_euler(Vector3(d.t * 9.0, d.t * 7.0, 0)) * Basis.from_scale(Vector3.ONE * sz * (0.4 + 0.6 * k)), d.p))
 		mm.set_instance_color(n, d.col)
 		n += 1

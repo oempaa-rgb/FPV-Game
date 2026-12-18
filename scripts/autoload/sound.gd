@@ -206,6 +206,7 @@ func _make_sfx() -> void:
 	_sfx["levelup"] = _wav(_tone([[523.3, 0.0, 0.12], [659.3, 0.08, 0.12], [784.0, 0.16, 0.12], [1046.5, 0.24, 0.5], [1318.5, 0.24, 0.5]], "pulse", 0.3, 0.003, 4.0))
 	_sfx["boss"] = _wav(_tone([[110.0, 0.0, 0.9], [116.5, 0.0, 0.9], [82.4, 0.5, 1.2]], "pulse", 0.35, 0.05, 1.2))
 	_sfx["launch"] = _wav(_whoosh(0.3))
+	_sfx["wingflap"] = _wav(_flap())
 	# Einde van een sessie: zachte synthwave-afsluiter (gehaald) of een rustige uitloop (game over/crash)
 	# Praatpiepje (8-bit) voor de dialogen in Starbreaker
 	_sfx["blip"] = _wav(_tone([[620.0, 0.0, 0.045]], "pulse", 0.22, 0.001, 30.0))
@@ -393,6 +394,31 @@ func _whoosh(dur: float) -> PackedFloat32Array:
 		lp += (_rng.randf_range(-1.0, 1.0) - lp) * cut
 		lp2 += (lp - lp2) * cut
 		buf[i] = lp2 * env * 1.6
+	return buf
+
+
+## Vleugelklap: twee zware "fwump"-slagen vlak na elkaar (linker en rechter vleugel),
+## gefilterde ruis met een lage dreun eronder.
+func _flap() -> PackedFloat32Array:
+	var dur := 0.55
+	var n := int(dur * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	for hit in 2:
+		var t0 := 0.02 + hit * 0.11
+		var lp := 0.0
+		var lp2 := 0.0
+		var ph := 0.0
+		for i in range(int(t0 * RATE), n):
+			var t := float(i) / RATE - t0
+			var env := exp(-t * 16.0) * minf(1.0, t * 300.0)
+			if env < 0.001:
+				break
+			var cut := 0.02 + 0.12 * exp(-t * 25.0)
+			lp += (_rng.randf_range(-1.0, 1.0) - lp) * cut
+			lp2 += (lp - lp2) * cut
+			ph += TAU * (95.0 - 40.0 * t) / RATE
+			buf[i] += (lp2 * 3.2 + sin(ph) * 0.55) * env * (1.0 if hit == 0 else 0.85)
 	return buf
 
 

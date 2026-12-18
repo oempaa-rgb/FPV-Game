@@ -20,7 +20,7 @@ const WEAPONS := {
 		info = "Homing missiles that pick their own target, even behind you.",
 		lv = ["", "+1 missile", "+50% damage", "more often", "+2 missiles"]},
 	"blades": {name = "Rotor Blades", color = Color(0.6, 1.0, 0.4), cap = 5,
-		info = "Glowing blades that spin around your drone. Fly right through the swarm!",
+		info = "Big glowing propeller blades that spin around your drone and knock bugs away. Every hit heals you a little. Fly right through the swarm!",
 		lv = ["", "+1 blade", "wider orbit", "+60% damage", "+2 blades, faster"]},
 	"tesla": {name = "Tesla Coil", color = Color(0.65, 0.55, 1.0), cap = 5,
 		info = "Locks onto bug clusters at the edge of your view (outside the middle circle). The lightning jumps through every locked target and arcs into all bugs close to them: up to 60 hits.",
@@ -32,8 +32,8 @@ const WEAPONS := {
 		info = "A shockwave around your drone that pushes everything away.",
 		lv = ["", "bigger", "+50% damage", "more often", "much bigger and stronger"]},
 	"gust": {name = "Prop Wash", color = Color(0.75, 0.95, 1.0), cap = 5,
-		info = "Your props blast a gust of wind forward: hurts and blows away everything in front of you.",
-		lv = ["", "longer reach", "+60% damage", "more often", "wider cone, double push"]},
+		info = "Two huge wings slap down around your drone: hurts and blows away everything around you, and every slap gives you a bit of shield (up to 25).",
+		lv = ["", "bigger reach, more shield", "+60% damage, more shield", "more often, more shield", "double push, most shield"]},
 	"beam": {name = "Sweep Laser", color = Color(1.0, 0.25, 0.35), cap = 5,
 		info = "Every few seconds a thick laser beam burns for a moment. Just before it fires it locks on: keep your crosshair close to a bug and the beam follows it.",
 		lv = ["", "burns longer, wider auto-aim", "+50% damage, wider auto-aim", "more often, wider auto-aim", "2 beams in a V, widest auto-aim"]},
@@ -130,8 +130,9 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 7.0 * (1.5 if lv >= 3 else 1.0),
 				interval = 3.2 * (0.7 if lv >= 4 else 1.0), radius = 1.8, speed = 22.0}
 		"blades":
-			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), radius = 1.5 * (1.4 if lv >= 3 else 1.0),
-				dmg = 3.0 * (1.6 if lv >= 4 else 1.0), spin = 4.5 * (1.4 if lv >= 5 else 1.0)}
+			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), radius = 1.8 * (1.4 if lv >= 3 else 1.0),
+				dmg = 7.0 * (1.6 if lv >= 4 else 1.0), spin = 5.0 * (1.4 if lv >= 5 else 1.0),
+				lifesteal = 0.4 + 0.1 * (lv - 1)}
 		"tesla":
 			return {locks = [2, 3, 3, 4, 5][lv - 1], dmg = 14.0 * (1.5 if lv >= 3 else 1.0),
 				interval = 4.0 * (0.75 if lv >= 4 else 1.0), reach = 45.0 * (1.2 if lv >= 5 else 1.0),
@@ -144,8 +145,9 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {radius = 7.0 * (1.3 if lv >= 2 else 1.0) * (1.4 if lv >= 5 else 1.0),
 				dmg = 10.0 * (1.5 if lv >= 3 else 1.0) * (1.5 if lv >= 5 else 1.0), interval = 4.5 * (0.7 if lv >= 4 else 1.0)}
 		"gust":
-			return {reach = 8.0 * (1.35 if lv >= 2 else 1.0), dmg = 6.0 * (1.6 if lv >= 3 else 1.0),
-				interval = 3.2 * (0.7 if lv >= 4 else 1.0), cone = 32.0 if lv >= 5 else 24.0, push = 14.0 * (2.0 if lv >= 5 else 1.0)}
+			return {reach = 6.0 * (1.35 if lv >= 2 else 1.0), dmg = 8.0 * (1.6 if lv >= 3 else 1.0),
+				interval = 3.2 * (0.7 if lv >= 4 else 1.0), push = 14.0 * (2.0 if lv >= 5 else 1.0),
+				shield = 5.0 + 1.0 * (lv - 1)}
 		"beam":
 			return {time = 1.2 * (1.6 if lv >= 2 else 1.0), dps = 32.0 * (1.5 if lv >= 3 else 1.0),
 				interval = 5.5 * (0.7 if lv >= 4 else 1.0), beams = 2 if lv >= 5 else 1, reach = 32.0 + 3.0 * (lv - 1), width = 0.35,
