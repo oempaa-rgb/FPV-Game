@@ -204,8 +204,6 @@ func _rates_row() -> Control:
 	for key in ["center", "max", "expo"]:
 		row.add_child(UI.label({"center": "Center °/s", "max": "Max °/s", "expo": "Expo"}[key], 16))
 		var sb := SpinBox.new()
-		# Alleen met de muis: de sticks (MenuNav) springen eroverheen
-		sb.get_line_edit().focus_mode = Control.FOCUS_CLICK
 		if key == "expo":
 			sb.min_value = 0.0
 			sb.max_value = 1.0

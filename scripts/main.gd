@@ -50,8 +50,6 @@ func _ready() -> void:
 		if a == "--drifttest":
 			_drift_test.call_deferred()
 			return
-		if a == "--navtest":
-			_nav_test.call_deferred()
 		if a == "--modeswitch":
 			_mode_switch_test.call_deferred()
 			return
@@ -1248,7 +1246,7 @@ func _swarm_zoo(dir: String) -> void:
 
 
 ## Zwerm-test: drone hangt stil en draait rond, upgrades worden automatisch gekozen.
-## --swarmtest=<map> [--swarmmap=station] [--gravtest] [--swarmtime=60] [--swarmdiff=1] [--swarmboss] [--swarmweap=smart,bombs,...] [--swarmpick] [--swarmkinds=jumper,weaver] [--swarmchest] [--swarmcrit]
+## --swarmtest=<map> [--swarmmap=station] [--gravtest] [--swarmtime=60] [--swarmdiff=1] [--swarmboss] [--swarmweap=smart,bombs,...] [--swarmpick] [--swarmkinds=jumper,weaver] [--swarmchest] [--swarmcrit] [--swarmperks=all]
 func _swarm_test(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var tree := get_tree()
@@ -1301,6 +1299,12 @@ func _swarm_test(dir: String) -> void:
 		if a.begins_with("--swarmweap="):
 			for w in a.trim_prefix("--swarmweap=").split(","):
 				g.weapons[w] = 5
+		# --swarmperks=web_cutter,gust_boom,...: perks aan voor deze test (alle = "all")
+		if a.begins_with("--swarmperks="):
+			var lst := a.trim_prefix("--swarmperks=")
+			for id: String in (SwarmPerks.PERKS.keys() if lst == "all" else Array(lst.split(","))):
+				g.perks[id] = true
+			g.passives["nano"] = 2
 	# --swarmabil: alle trick-abilities op lv 3; om de 5 s doet de test een trick (een strakke flip:
 	# de drone staat stil, dus hij vliegt "recht door"), plus één keer een dubbele flip die moet mislukken.
 	var abil := OS.get_cmdline_user_args().has("--swarmabil")
@@ -1378,6 +1382,8 @@ func _swarm_test(dir: String) -> void:
 			if g.boss != null:
 				print("    baas %s hp %.0f/%.0f trucs %s tells %d plassen %d zuur %.1f" % [g.boss.display_name(), g.boss.hp, g.boss.max_hp, g.boss.traits, g.tells.size(), g.pools.size(), g.acid_t])
 			print("t=%4.0f golf %d  hp %3.0f  lv %d  kills %d  vijanden %d  proj %d  orbs %d  fps %d  wapens %s" % [t, g.wave, g.hp, g.lvl, g.kills, g.enemies.size(), g.proj.size(), g.orbs.size(), Engine.get_frames_per_second(), g.weapons])
+			if not g.perks.is_empty():
+				print("      perks: vuur %d  overschild %.0f  windstoten %d  kills %s" % [g.fires.size(), g.oshield, g._gusts, g.kills_by])
 		if shots and t >= next_shot:
 			next_shot += float(_sb_arg("swarmshotevery", "8"))
 			await RenderingServer.frame_post_draw
@@ -1741,46 +1747,3 @@ func _sb_menu_test(dir: String) -> void:
 	print("SB menu: %d screenshots" % shots.size())
 	get_tree().quit()
 
-
-## --navtest: menu's besturen met een nep-zender (MenuNav). Linker stick kiest, rechter stick opent.
-func _nav_test() -> void:
-	var tree := get_tree()
-	MenuNav.force_source = Calibration.Source.TRANSMITTER
-	var sticks := {throttle = 0.5, yaw = 0.0, pitch = 0.0, roll = 0.0}
-	Calibration.override_sticks = sticks
-	show_menu()
-	var step := func(k: String, v: float) -> void:
-		sticks[k] = v
-		Calibration.override_sticks = sticks
-		await tree.create_timer(0.15).timeout
-		sticks[k] = 0.5 if k == "throttle" else 0.0
-		Calibration.override_sticks = sticks
-		await tree.create_timer(0.15).timeout
-	var where := func() -> String:
-		var f := get_viewport().gui_get_focus_owner()
-		return "%s | focus: %s" % [_current.get_class() if _current.get_script() == null else String(_current.get_script().get_global_name()),
-			(f as Button).text if f is Button else str(f)]
-	await tree.create_timer(1.0).timeout
-	await step.call("throttle", 0.0)  # eerste tik: focus pakken
-	print("nav start: ", where.call())
-	for i in 3:
-		await step.call("throttle", 0.0)
-		print("nav omlaag: ", where.call())
-	await step.call("throttle", 1.0)
-	print("nav omhoog: ", where.call())
-	await step.call("pitch", 1.0)
-	await tree.create_timer(0.5).timeout
-	print("nav open: ", where.call())
-	await step.call("pitch", -1.0)
-	await tree.create_timer(0.5).timeout
-	print("nav terug: ", where.call())
-	await step.call("yaw", 1.0)
-	print("nav rechts: ", where.call())
-	await step.call("yaw", -1.0)
-	print("nav links: ", where.call())
-	await step.call("yaw", -1.0)
-	print("nav links: ", where.call())
-	await step.call("throttle", 0.0)
-	await tree.create_timer(0.3).timeout
-	get_viewport().get_texture().get_image().save_png("user://nav_menu.png")
-	get_tree().quit()

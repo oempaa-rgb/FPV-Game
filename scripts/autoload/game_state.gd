@@ -67,6 +67,11 @@ var swarm_difficulty: int = 1
 var swarm_best: Dictionary = {}
 ## Ruimtestation-survival: beste run.
 var space_best: Dictionary = {}
+## Survival-perks (SwarmPerks): totalen over alle runs (kills per wapen-id, "_time" in seconden),
+## welke perks vrijgespeeld zijn en welke aan staan voor de volgende run.
+var perk_stats: Dictionary = {}
+var perks_unlocked: Array = []
+var perks_on: Array = []
 ## OSD-stijl in beeld: "betaflight", "minimal", "dji", "race".
 var osd_preset: String = "betaflight"
 ## Fisheye-lens zoals echte FPV-camera's: "off", "light" of "strong".
@@ -146,6 +151,9 @@ func new_game() -> void:
 	goals_reached = {}
 	lessons_done = {}
 	coach_done = {}
+	perk_stats = {}
+	perks_unlocked = []
+	perks_on = []
 	score_history = {}
 	spots_done = {}
 	race_times = {}
@@ -354,6 +362,9 @@ func save_game() -> void:
 	cfg.set_value("settings", "vol_motor", vol_motor)
 	cfg.set_value("player", "lessons_done", lessons_done)
 	cfg.set_value("player", "coach_done", coach_done)
+	cfg.set_value("player", "perk_stats", perk_stats)
+	cfg.set_value("player", "perks_unlocked", perks_unlocked)
+	cfg.set_value("player", "perks_on", perks_on)
 	cfg.set_value("player", "score_history", score_history)
 	cfg.set_value("player", "spots_done", spots_done)
 	cfg.set_value("player", "race_times", race_times)
@@ -392,6 +403,9 @@ func load_game() -> bool:
 	vol_motor = cfg.get_value("settings", "vol_motor", vol_motor)
 	lessons_done = cfg.get_value("player", "lessons_done", {})
 	coach_done = cfg.get_value("player", "coach_done", {})
+	perk_stats = cfg.get_value("player", "perk_stats", {})
+	perks_unlocked = cfg.get_value("player", "perks_unlocked", [])
+	perks_on = cfg.get_value("player", "perks_on", [])
 	score_history = cfg.get_value("player", "score_history", {})
 	spots_done = cfg.get_value("player", "spots_done", {})
 	race_times = cfg.get_value("player", "race_times", {})

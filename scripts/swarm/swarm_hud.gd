@@ -657,7 +657,6 @@ func _marker(c: Control, cam: Camera3D, p: Vector3, icon: String, col: Color, sh
 
 func _build_choices() -> void:
 	choice_root = Control.new()
-	choice_root.add_to_group("stick_ui")  # eigen stick-besturing; MenuNav doet dan niets
 	choice_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	choice_root.visible = false
 	add_child(choice_root)

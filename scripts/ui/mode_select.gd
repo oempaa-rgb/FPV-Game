@@ -16,13 +16,13 @@ var _hover := [0.0, 0.0]
 var _halves: Array[Control] = []
 var _hold := 0.0
 var _roll_latch := true
+var _thr_armed := false
 var _pitch_latch := true
 var _t := 0.0
 var _chosen := false
 
 
 func _ready() -> void:
-	add_to_group("stick_ui")  # eigen stick-besturing (MenuNav doet hier niets)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UI.theme()
 	var bg := ColorRect.new()
@@ -53,7 +53,7 @@ func _ready() -> void:
 				_sel = idx
 				Sound.play("click", 0.9 if idx == 0 else 1.1, -6.0))
 	# Middenlijn en uitleg onderaan
-	var hint := UI.label("Left stick ← → to choose  ·  push the right stick forward to start  ·  or click  ·  ← → + Enter", 15, UI.DIM)
+	var hint := UI.label("Roll ← → to choose, hold throttle or pitch forward to start  ·  or click  ·  ← → + Enter", 15, UI.DIM)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.position = Vector2(-400, -34)
@@ -141,10 +141,12 @@ func _process(delta: float) -> void:
 
 
 func _stick_input(delta: float) -> void:
-	# Zelfde als alle menu's (MenuNav): linker stick (yaw) kiest, rechter stick naar voren opent
 	var st := Calibration.get_sticks(delta)
-	var roll: float = st.get("yaw", 0.0)
+	var roll: float = st.get("roll", 0.0)
 	var pitch: float = st.get("pitch", 0.0)
+	var thr: float = st.get("throttle", 0.0)
+	if thr < 0.55:
+		_thr_armed = true
 	if absf(roll) > 0.6:
 		if not _roll_latch:
 			_roll_latch = true
@@ -157,7 +159,7 @@ func _stick_input(delta: float) -> void:
 		_roll_latch = false
 	if absf(pitch) < 0.3:
 		_pitch_latch = false
-	if pitch > 0.7 and not _pitch_latch:
+	if (absf(pitch) > 0.7 and not _pitch_latch) or (_thr_armed and thr > 0.85):
 		_hold += delta
 		if _hold > 0.6:
 			_choose(_sel)
@@ -226,8 +228,7 @@ static func tabs(active: int, on_other: Callable) -> Control:
 		var b := Button.new()
 		b.text = "FPV TRICK RUN" if i == 0 else "🚀 STARBREAKER"
 		b.custom_minimum_size = Vector2(220, 42)
-		# Het andere tabblad is met de sticks te kiezen (MenuNav)
-		b.focus_mode = Control.FOCUS_NONE if on else Control.FOCUS_ALL
+		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 17)
 		for st_name: String in ["normal", "hover", "pressed", "disabled"]:
 			var sb := StyleBoxFlat.new()

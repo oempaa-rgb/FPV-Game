@@ -53,6 +53,15 @@ var kills := 0
 ## Kills per wapen/ability: dmg_src is de bron van de schade die nu wordt uitgedeeld.
 var dmg_src := ""
 var kills_by := {}
+## Perks die aan staan voor deze run (SwarmPerks; alleen in Survival)
+var perks := {}
+var perks_new: Array = []
+var _perks_done := false
+var oshield := 0.0        # Overcharge: extra schild uit de reparatie bij volle HP
+var _shield_hits := 0     # Iron Bubble: hoeveel klappen het schild nog opvangt (0 = gewoon op tijd)
+var _gusts := 0           # Hurricane: elke 3e Prop Wash
+var fires: Array = []     # Scorched Earth: brandende plekken {p, t, tick}
+var _fire_drop := 0.0
 var _kills_save_t := 0.0
 var trick_boost := 0.0
 ## Zwevende schadegetallen: {p, up, val, crit, t, life, eid, side}
@@ -168,6 +177,10 @@ func setup(sess: FlightSession) -> void:
 	s = level.s
 	diff = clampi(GameState.swarm_difficulty, 0, 2)
 	rng.seed = int(Time.get_ticks_usec())
+	if sess.level_def.get("survival", false):
+		for id: String in GameState.perks_on:
+			if SwarmPerks.unlocked(id) and SwarmPerks.PERKS.has(id):
+				perks[id] = true
 
 
 func _ready() -> void:
@@ -222,6 +235,11 @@ func _ready() -> void:
 func _intro() -> void:
 	hud.add_feed("SWARM (%s): arm and fly!" % DIFF[diff][0])
 	hud.add_feed("Weapons fire on their own. Vacuum up the energy.")
+	if not perks.is_empty():
+		var names: PackedStringArray = []
+		for id: String in perks:
+			names.append(String(SwarmPerks.PERKS[id].name))
+		hud.add_feed("Perks: " + ", ".join(names))
 
 
 ## De drone is gearmd: het spel begint.
@@ -277,6 +295,12 @@ func _process(delta: float) -> void:
 	var nano: int = passives.get("nano", 0)
 	if nano > 0 and hp < max_hp:
 		hp = minf(max_hp, hp + 0.7 * nano * dt)
+	elif nano > 0 and perks.has("regen_shield"):
+		var cap := oshield_cap()
+		if oshield < cap:
+			oshield = minf(cap, oshield + 1.2 * nano * dt)
+			if oshield >= cap:
+				hud.add_feed("Overshield charged")
 	_spawn(dt)
 	for e: SwarmEnemy in enemies.duplicate():
 		e.update(dt, self)
@@ -294,15 +318,21 @@ func _process(delta: float) -> void:
 	_update_eproj(dt)
 	_update_tells(dt)
 	_update_pools(dt)
+	_update_fires(dt)
 	_contacts()
 	_update_orbs(dt)
 	_update_bolts(dt)
 	webs.update(dt)
 	loot.update(dt)
 	if webs.drone_check(dpos) and stuck <= 0.0:
-		stuck = 1.3
-		hurt(5.0, "spinnenweb")
-		hud.show_message("STUCK IN THE WEB!", Color(0.9, 0.9, 1.0), 1.2)
+		if perks.has("web_cutter") and (weapons.has("disc") or weapons.has("blades")):
+			# Web Cutter: de schijf/rotorbladen snijden je meteen los
+			hud.show_message("WEB CUT!", Color(0.6, 1.0, 0.4), 0.8)
+			_spark(dpos, Color(0.9, 1.0, 0.8), 10)
+		else:
+			stuck = 1.3
+			hurt(5.0, "spinnenweb")
+			hud.show_message("STUCK IN THE WEB!", Color(0.9, 0.9, 1.0), 1.2)
 	if stuck > 0.0:
 		stuck -= dt
 		# Kleverig: de drone wordt flink afgeremd en hangt even in de draden
@@ -638,6 +668,10 @@ func _gust(st: Dictionary) -> void:
 	var cone := deg_to_rad(float(st.cone))
 	var dmg := float(st.dmg)
 	var hits := 0
+	_gusts += 1
+	if perks.has("gust_boom") and _gusts % 3 == 0:
+		_hurricane(reach * 10.0, dmg * 2.0)
+		return
 	for e: SwarmEnemy in enemies.duplicate():
 		if not is_instance_valid(e) or e.hp <= 0.0:
 			continue
@@ -703,6 +737,11 @@ func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 			if cp.distance_to(c) < e.radius + w:
 				damage(e, float(st.dps) * 0.12, cp)
 		webs.hit_segment(origin, end, float(st.dps) * 0.5)
+		if perks.has("burning_beam") and alt(end) < 0.8 * s:
+			_fire_drop -= 0.12
+			if _fire_drop <= 0.0:
+				_fire_drop = 0.24
+				add_fire(end)
 	if beam_t <= 0.0:
 		beam_t = 0.0
 
@@ -724,6 +763,12 @@ func _wingmen(dt: float, st: Dictionary) -> void:
 			continue
 		var a := _wing_ang + TAU * i / maxf(n, 1)
 		var want := dpos - back * (1.8 + 0.3 * sin(a)) * s + u * (0.45 + 0.1 * sin(a * 2.0)) * s + side * cos(a) * 1.1 * s
+		# Monster Hunter: vliegt zelf naar een spin of baas toe en cirkelt eromheen
+		if perks.has("wingman_hunter"):
+			var prey := _hunter_target(dpos, float(st.reach) * s * 2.0)
+			if prey != null and _is_scary(prey):
+				var ring := prey.radius + 2.5 * s
+				want = prey.position + u * (prey.radius + 1.0 * s) + (side * cos(a * 1.7) + back * sin(a * 1.7)) * ring
 		w.global_position = w.global_position.lerp(want, 1.0 - exp(-dt * 6.0)) if w.global_position.distance_to(want) < 8.0 * s else want
 		w.rotate_object_local(Vector3.UP, dt * 2.0)
 		# Propjes draaien
@@ -735,11 +780,14 @@ func _wingmen(dt: float, st: Dictionary) -> void:
 			continue
 		var tg: SwarmEnemy = null
 		var bd := float(st.reach) * s
-		for e: SwarmEnemy in query(w.global_position, bd):
-			var d := e.position.distance_to(w.global_position)
-			if d < bd and e.hp > 0.0:
-				bd = d
-				tg = e
+		if perks.has("wingman_hunter"):
+			tg = _hunter_target(w.global_position, bd * 2.0)
+		if tg == null:
+			for e: SwarmEnemy in query(w.global_position, bd):
+				var d := e.position.distance_to(w.global_position)
+				if d < bd and e.hp > 0.0:
+					bd = d
+					tg = e
 		if tg == null:
 			_wing_cd[i] = 0.2
 			continue
@@ -938,16 +986,18 @@ func _magnet_grab(_origin: Vector3, st: Dictionary) -> void:
 		busy.append(m.a)
 		busy.append(m.b)
 	var reach := float(st.reach) * s
+	var big := 2.0 if perks.has("big_magnet") else 1.0
+	reach *= big
 	for k in int(st.pairs):
 		var a := _magnet_pick(busy, dpos, reach, null)
 		if a == null:
 			return
 		busy.append(a)
-		var b := _magnet_pick(busy, a.position, 40.0 * s, a)
+		var b := _magnet_pick(busy, a.position, 40.0 * s * big, a)
 		if b == null:
 			return
 		busy.append(b)
-		magnet_pairs.append({a = a, b = b, t = 0.0, dmg = float(st.dmg), r = float(st.radius) * s, pull = float(st.pull) * s})
+		magnet_pairs.append({a = a, b = b, t = 0.0, dmg = float(st.dmg), r = float(st.radius) * s * big, pull = float(st.pull) * s * (1.5 if big > 1.0 else 1.0)})
 		_play2d("zap", 0.55, -6.0)
 
 
@@ -1128,20 +1178,40 @@ func _update_proj(dt: float) -> void:
 			if _update_disc(p, dt):
 				keep.append(p)
 			continue
+		if kind == "bomb" and p.has("fuse"):
+			# Bait Bombs: ligt even op de grond en trekt grondbeestjes aan
+			p.fuse = float(p.fuse) - dt
+			_lure(p.p, 11.0 * s, dt)
+			if rng.randf() < 0.4:
+				_spark(p.p + up_at(p.p) * 0.2 * s, Color(1.0, 0.5, 0.15), 1)
+			if float(p.fuse) <= 0.0:
+				explode(p.p, float(p.blast) * 1.35, float(p.dmg))
+			else:
+				keep.append(p)
+			continue
 		if kind == "bomb":
 			p.v = (p.v as Vector3) + grav_dir(p.p) * 9.0 * s * dt
 		elif kind == "missile":
 			var raw: Variant = p.target
 			var tg: SwarmEnemy = null
+			var seek := perks.has("heat_seekers")
 			if raw != null and is_instance_valid(raw) and (raw as SwarmEnemy).is_inside_tree() and (raw as SwarmEnemy).hp > 0.0:
 				tg = raw
 			else:
-				var nt := _random_targets(1, 40.0 * s)
-				tg = nt[0] if not nt.is_empty() else null
+				if seek:
+					tg = _biggest_target(dpos, 50.0 * s)
+				else:
+					var nt := _random_targets(1, 40.0 * s)
+					tg = nt[0] if not nt.is_empty() else null
 				p.target = tg
 			if tg != null:
-				var want: Vector3 = (tg.position + Vector3(0, tg.radius * 0.4, 0) - p.p).normalized() * float(p.sp)
-				p.v = (p.v as Vector3).lerp(want, 1.0 - exp(-dt * 5.0))
+				var aim: Vector3 = tg.position + Vector3(0, tg.radius * 0.4, 0)
+				var want: Vector3 = (aim - p.p).normalized() * float(p.sp) * (1.3 if seek else 1.0)
+				p.v = (p.v as Vector3).lerp(want, 1.0 - exp(-dt * (14.0 if seek else 5.0)))
+				# Heat Seekers: ontploffen zodra ze dichtbij genoeg zijn (missen niet meer)
+				if seek and (p.p as Vector3).distance_to(aim) < tg.radius + float(p.blast) * 0.4:
+					explode(p.p, float(p.blast), float(p.dmg))
+					continue
 			if rng.randf() < 0.5:
 				debris.append({p = p.p, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.5 * s,
 					t = 0.35, life = 0.35, col = Color(1.0, 0.7, 0.3), sz = 0.12 * s, g = 0.0})
@@ -1149,6 +1219,12 @@ func _update_proj(dt: float) -> void:
 		p.p = old + (p.v as Vector3) * dt
 		var alive: bool = p.life > 0.0
 		# Grond
+		if alive and alt(p.p) <= 0.05 * s and kind == "bomb" and perks.has("bomb_lure"):
+			p.fuse = 1.3
+			p.v = Vector3.ZERO
+			p.p = keep_above(p.p, 0.1 * s)
+			keep.append(p)
+			continue
 		if alive and alt(p.p) <= 0.05 * s:
 			alive = false
 			if kind == "bomb" or kind == "missile":
@@ -1248,6 +1324,13 @@ func _update_disc(p: Dictionary, dt: float) -> bool:
 	p.p = old + (p.v as Vector3) * dt
 	if alt(p.p) < 0.15 * s:
 		p.p = keep_above(p.p, 0.15 * s)
+	# Harvester: energiebolletjes die de schijf raakt, gaan mee terug naar jou
+	if perks.has("disc_harvest"):
+		var grab := float(p.hr) + 0.9 * s
+		for o: Dictionary in orbs:
+			if (o.p as Vector3).distance_to(p.p) < grab:
+				o.p = p.p
+				o.v = p.v
 	# Vonkjes in een cirkeltje: de schijf draait
 	if rng.randf() < 0.5:
 		var sp := Vector3(cos(p.age * 30.0), 0.0, sin(p.age * 30.0)) * float(p.r)
@@ -1668,7 +1751,24 @@ func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void
 		inv = 0.3
 		add_fx(dpos, 0.3 * s, 1.2 * s, 0.2, Color(0.4, 0.85, 1.0, 0.9))
 		Sound.play("hit", 1.8, -6.0)
+		if _shield_hits > 0:
+			_shield_hits -= 1
+			if _shield_hits == 0:
+				shield_t = 0.0
+				hud.add_feed("Iron Bubble broken")
+			else:
+				hud.add_feed("Iron Bubble: %d hit%s left" % [_shield_hits, "" if _shield_hits == 1 else "s"])
 		return
+	if oshield > 0.0:
+		# Overcharge-schild vangt eerst op
+		var took := minf(oshield, amount)
+		oshield -= took
+		amount -= took
+		add_fx(dpos, 0.3 * s, 1.0 * s, 0.2, Color(0.4, 1.0, 0.8, 0.8))
+		if amount <= 0.0:
+			inv = 0.3
+			Sound.play("hit", 1.6, -8.0)
+			return
 	hp -= amount
 	dmg_taken += amount
 	inv = 0.55
@@ -1781,29 +1881,24 @@ func _update_abilities(dt: float) -> void:
 			_ab_pending = {}
 	# Schild
 	if shield_t > 0.0:
-		shield_t -= dt
-		if _shield_mesh == null:
-			_shield_mesh = MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 0.5
-			sm.height = 1.0
-			_shield_mesh.mesh = sm
-			var m := StandardMaterial3D.new()
-			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-			m.albedo_color = Color(0.25, 0.65, 1.0, 0.35)
-			_shield_mesh.material_override = m
-			_shield_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			level.get_parent().add_child(_shield_mesh)
+		if _shield_hits == 0:
+			shield_t -= dt
+		_ensure_shield_mesh()
 		_shield_mesh.visible = true
 		var blink := 1.0 if shield_t > 1.2 else (0.5 + 0.5 * sin(time * 30.0))
+		(_shield_mesh.material_override as StandardMaterial3D).albedo_color = Color(0.25, 0.65, 1.0, 0.35)
 		_shield_mesh.global_position = dpos
 		_shield_mesh.scale = Vector3.ONE * 0.75 * s * (1.0 + 0.04 * sin(time * 9.0))
 		(_shield_mesh.material_override as StandardMaterial3D).albedo_color.a = 0.32 * blink
 		if shield_t <= 0.0:
 			hud.add_feed("Shield down")
+	elif oshield > 0.0:
+		_ensure_shield_mesh()
+		# Overcharge: een zacht groenblauw schildje zolang er lading is
+		_shield_mesh.visible = true
+		_shield_mesh.global_position = dpos
+		_shield_mesh.scale = Vector3.ONE * 0.7 * s
+		(_shield_mesh.material_override as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.75, 0.1 + 0.15 * oshield / maxf(oshield_cap(), 1.0))
 	elif _shield_mesh != null:
 		_shield_mesh.visible = false
 	# Bliksemstorm: om de zoveel tijd een kettingbliksem in een willekeurige richting
@@ -1936,6 +2031,12 @@ func _fire_ability(id: String) -> void:
 					col = [Color(1.0, 0.95, 0.6), Color(1.0, 0.85, 0.3), Color(1.0, 0.45, 0.1), Color(0.3, 0.25, 0.2)][k % 4], sz = rng.randf_range(0.1, 0.24) * s, g = 0.0})
 			Sound.play("boom_big", 1.0, -2.0)
 			Sound.play("boom", 0.6, -4.0)
+			if perks.has("flip_combo"):
+				# Blast Shield: na de explosie meteen een schild
+				if _shield_hits == 0 and shield_t < 3.0:
+					shield_t = 3.0
+					shield_max = 3.0
+				add_fx(dpos, 0.2 * s, 1.6 * s, 0.3, Color(0.4, 0.8, 1.0, 0.9))
 		"spin_storm":
 			storm_t = float(st.time)
 			_storm_tick = 0.0
@@ -1943,6 +2044,11 @@ func _fire_ability(id: String) -> void:
 		"flip_shield":
 			shield_t = float(st.time)
 			shield_max = shield_t
+			if perks.has("lasting_shield"):
+				# Iron Bubble: blijft staan tot hij 3 klappen heeft opgevangen
+				shield_t = 9999.0
+				shield_max = 9999.0
+				_shield_hits = 3
 			add_fx(dpos, 0.2 * s, 1.6 * s, 0.3, Color(0.4, 0.8, 1.0, 0.9))
 			Sound.play("levelup", 1.5, -4.0)
 
@@ -2146,12 +2252,16 @@ func _apply_choice(c: Dictionary) -> void:
 ## Uitslag voor het resultatenscherm (ook als je tussentijds stopt met Esc).
 func make_result() -> Dictionary:
 	save_kill_log(true)
+	# Survival: kills en tijd tellen mee voor de perks (één keer per run)
+	if not _perks_done and session.level_def.get("survival", false):
+		_perks_done = true
+		perks_new = SwarmPerks.commit_run(kills_by, time)
 	return {"survival": true, "wave": wave, "kills": kills, "crits": crits, "survived": time, "lvl": lvl,
 		"difficulty": DIFF[diff][0], "swarm_record": false, "coins": loot.collected,
 		"coin_credits": loot.collected * SwarmLoot.COIN_CREDITS,
 		"chests": chests_opened, "dmg_taken": dmg_taken, "tricks": tricks_done,
 		"abilities_fired": abilities_fired, "bosses": bosses_killed, "best_combo": combo.best_combo,
-		"kills_by": kills_by.duplicate()}
+		"kills_by": kills_by.duplicate(), "perks_new": perks_new.duplicate()}
 
 
 ## Schrijft de kills per wapen naar user://last_survival.txt (elke 10 s en aan het eind),
@@ -2210,6 +2320,129 @@ func _game_over() -> void:
 	session.extra_result.swarm_record = rec
 	await get_tree().create_timer(2.5).timeout
 	session.finish_now()
+
+
+# ================================================================== perks (SwarmPerks)
+
+## Schildbol om de drone (Flip Shield, Overcharge).
+func _ensure_shield_mesh() -> void:
+	if _shield_mesh == null:
+		_shield_mesh = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.5
+		sm.height = 1.0
+		_shield_mesh.mesh = sm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.albedo_color = Color(0.25, 0.65, 1.0, 0.35)
+		_shield_mesh.material_override = m
+		_shield_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		level.get_parent().add_child(_shield_mesh)
+
+
+## Overcharge: hoeveel extra schild de reparatie mag opbouwen.
+func oshield_cap() -> float:
+	return 20.0 + 8.0 * int(passives.get("nano", 0))
+
+
+## Hurricane: een enorme schokgolf rondom je (elke 3e Prop Wash).
+func _hurricane(r: float, dmg: float) -> void:
+	r = minf(r, 90.0 * s)
+	shockwave_player(r, dmg)
+	for k in 4:
+		_blast_rings.append({d = 0.05 + k * 0.12, r = r * (0.4 + k * 0.2), life = 0.7, col = Color(0.8, 0.95, 1.0, 0.45 - k * 0.08)})
+	add_fx(dpos, 0.3 * s, r * 0.25, 0.4, Color(0.9, 0.98, 1.0, 0.7))
+	add_shake(0.7)
+	for k in 60:
+		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.2, 0.6), rng.randf_range(-1, 1)).normalized()
+		debris.append({p = dpos, v = dir * rng.randf_range(20.0, 45.0) * s, t = 0.8, life = 0.8,
+			col = Color(0.85, 0.97, 1.0, 0.9), sz = 0.08 * s, g = 0.0})
+	hud.add_feed("HURRICANE!")
+	_play2d("boom", 0.7, -2.0)
+	_play2d("rustle", 0.4, 0.0)
+
+
+## Scorched Earth: brandende plek op de grond.
+func add_fire(p: Vector3) -> void:
+	if fires.size() >= 28:
+		fires.pop_front()
+	fires.append({p = ground_point(p), t = 3.0, tick = 0.0})
+
+
+func _update_fires(dt: float) -> void:
+	if fires.is_empty():
+		return
+	var keep: Array = []
+	var prev_src := dmg_src
+	dmg_src = "beam"
+	for f: Dictionary in fires:
+		f.t = float(f.t) - dt
+		if float(f.t) <= 0.0:
+			continue
+		var fp: Vector3 = f.p
+		var u := up_at(fp)
+		# Vlammetjes
+		if rng.randf() < dt * 14.0:
+			var off := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.7 * s
+			debris.append({p = fp + off, v = u * rng.randf_range(1.5, 3.0) * s, t = 0.45, life = 0.45,
+				col = [Color(1.0, 0.85, 0.3), Color(1.0, 0.45, 0.1), Color(0.9, 0.2, 0.05)][rng.randi() % 3], sz = 0.09 * s, g = -1.0})
+		f.tick = float(f.tick) - dt
+		if float(f.tick) <= 0.0:
+			f.tick = 0.4
+			for e: SwarmEnemy in query(fp, 1.6 * s):
+				if e.hp > 0.0 and not e.air and e.position.distance_to(fp) < e.radius + 1.1 * s:
+					damage(e, 5.0 * _mult_dmg(), fp)
+		keep.append(f)
+	fires = keep
+	dmg_src = prev_src
+
+
+func _is_scary(e: SwarmEnemy) -> bool:
+	return e.boss or e.kind in ["jumper", "weaver", "mite"]
+
+
+## Monster Hunter: eerst bazen, dan spinnen, anders de dichtstbijzijnde.
+func _hunter_target(from: Vector3, reach: float) -> SwarmEnemy:
+	var best: SwarmEnemy = null
+	var best_score := INF
+	for e in enemies:
+		if e.hp <= 0.0 or e.shielded:
+			continue
+		var d := e.position.distance_to(from)
+		if d > reach:
+			continue
+		var score := d * (0.2 if e.boss else (0.4 if _is_scary(e) else 1.0))
+		if score < best_score:
+			best_score = score
+			best = e
+	return best
+
+
+## Heat Seekers: de vijand met de meeste HP in de buurt.
+func _biggest_target(from: Vector3, reach: float) -> SwarmEnemy:
+	var best: SwarmEnemy = null
+	var most := -1.0
+	for e in enemies:
+		if e.hp <= 0.0 or e.shielded or e.position.distance_to(from) > reach:
+			continue
+		if e.hp > most:
+			most = e.hp
+			best = e
+	return best
+
+
+## Bait Bombs: grondbeestjes in de buurt naar de bom toe trekken.
+func _lure(p: Vector3, r: float, dt: float) -> void:
+	for e: SwarmEnemy in query(p, r):
+		if e.hp <= 0.0 or e.air or e.boss:
+			continue
+		var to := p - e.position
+		var d := to.length()
+		if d < r and d > 0.3 * s:
+			e.position += to / d * minf(d - 0.3 * s, 5.0 * s * dt)
 
 
 # ================================================================== grid + scheiden

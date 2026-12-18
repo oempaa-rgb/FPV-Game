@@ -46,9 +46,23 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 
 **Pixel-OSD.** Ook de tekst in de lucht (OSD, meldingen) gebruikt het pixel-lettertype.
 
-**Menu's met de zender besturen.** Elk menu werkt ook met de sticks (zender of gamepad): **linker stick** kiest (yaw links/rechts, gas omhoog/omlaag: zet het gas eerst in het midden, dan is elke tik één stap), **rechter stick naar voren** opent de gekozen knop en **naar achteren** gaat terug (in het pauzemenu: verder vliegen). De gekozen knop krijgt een knipperende gele rand; rechtsonder staat een geheugensteuntje. Op het startscherm kies je met de linker stick tussen Trick Run en Starbreaker en start je met de rechter stick naar voren. Tijdens het vliegen doen de sticks gewoon de drone.
-
 **Survival** is een eigen spelmodus in het hoofdmenu (*SURVIVAL · swarm, star fortress*), los van vrij vliegen: kies de map en de moeilijkheid. Na een run of als je stopt kom je terug in het Survival-scherm.
+
+**Perks (survival).** Door survival te spelen speel je **perks** vrij: kills per wapen (en speeltijd) tellen op over al je runs. In het Survival-scherm staan ze onder *PERKS*; zet er **maximaal 3** aan, dan gelden ze bij je volgende run (Zwerm en Sterrenfort).
+
+| Perk | Wat het doet | Vrijspelen |
+|---|---|---|
+| Web Cutter | Boemerang/rotorbladen snijden je los uit webben | 300 kills met boemerang + rotorbladen |
+| Harvester | Energiebolletjes rijden mee met de boemerang naar jou | 400 kills met de boemerang |
+| Heat Seekers | Raketten zoeken het grootste doel, sneller en scherper draaiend | 300 kills met raketten |
+| Bait Bombs | Bommen op de grond lokken grondvijanden en ontploffen groter | 300 kills met bommen |
+| Overcharge | Bij vol pantser bouwen nanobots een extra schild op | 20 minuten survival spelen |
+| Blast Shield | Front flip geeft ontploffing én 3 s schild | 100 kills met de Flip Blast |
+| Iron Bubble | Flip-schild blijft staan tot het 3 klappen heeft gevangen | golf 10 halen |
+| Scorched Earth | De laserstraal zet de grond in brand | 300 kills met de laser |
+| Monster Hunter | Wingman-drone jaagt op spinnen, enge vijanden en bazen, verder weg | 300 kills met de wingman |
+| Hurricane | Elke 3e windstoot is een enorme schokgolf (10× bereik) | 300 kills met de windstoot |
+| Mega Magnet | Magneet 2× zo groot en trekt harder | 200 kills met de magneet |
 
 **Instellingen** (knop in het hoofdmenu): camerahoek (uptilt, -10° t/m 60°, of automatisch volgens het camera-onderdeel) met een tekening van wat de hoek doet, volumes (totaal, muziek, effecten, motoren), rates (Betaflight "Actual": center, max, expo) en pixelgrootte.
 
@@ -302,7 +316,6 @@ scripts/
   parts/                    DronePart, PartsCatalog (alle onderdelen), DroneBuild (stats)
   drone/drone.gd            acro flight model, motoren, batterij, crashdetectie
   drone/drone_model.gd      3D-model van de drone, opgebouwd uit de onderdelen
-  autoload/menu_nav.gd      menu's besturen met de sticks (linker stick kiest, rechter stick opent/terug)
   autoload/sound.gd         alle geluidseffecten (procedureel) + muziekkeuze per plek
   assets/music/             de 8-bit muzieknummers (ogg)
   audio/motor_sound.gd      live motorgeluid
@@ -324,7 +337,7 @@ scripts/
   audio/speech.gd           voorzichtige laag rond de Windows-voorleesstem
   swarm/                    Zwerm-survival: SwarmGame (golven, wapens), SwarmEnemy (insect-AI + looppas),
                             SwarmUpgrades, SwarmHUD, SwarmIcons (pictogrammen), SwarmMeshes,
-                            SwarmWebs (spinnenwebben), SwarmLoot (kisten, munten, larven),
+                            SwarmWebs (spinnenwebben), SwarmLoot (kisten, munten, larven), SwarmPerks (perks),
                             SwarmMap (eindeloze micro-wereld)
   space/                    Sterrenfort: SpaceGame (bol-survival, bouwt op SwarmGame), SpaceEnemy
                             (koepels, jagers, bommenwerpers, bazen), SpaceMeshes, SpaceMap (de bol),

@@ -8,6 +8,89 @@ signal back
 
 ## true = het Survival-scherm (alleen de survival-maps), false = vrij vliegen (de rest)
 var survival_only := false
+var _perks_box: VBoxContainer
+
+
+## Perks: vrijgespeeld door survival te spelen; zet er maximaal SwarmPerks.MAX_ON aan voor je volgende run.
+func _build_perks(focus_id := "") -> void:
+	for c in _perks_box.get_children():
+		c.queue_free()
+	var head := UI.hbox(14)
+	head.add_child(UI.neon_label("PERKS", 30, UI.YELLOW))
+	var n_un := 0
+	for id: String in SwarmPerks.PERKS:
+		if SwarmPerks.unlocked(id):
+			n_un += 1
+	head.add_child(UI.label("%d / %d unlocked  ·  %d / %d active  ·  unlock perks by playing survival, then switch on up to %d for your next run" % [
+		n_un, SwarmPerks.PERKS.size(), GameState.perks_on.size(), SwarmPerks.MAX_ON, SwarmPerks.MAX_ON], 14, UI.DIM))
+	_perks_box.add_child(head)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	_perks_box.add_child(grid)
+	var focus_btn: Button = null
+	for id: String in SwarmPerks.PERKS:
+		var b := _perk_card(id)
+		grid.add_child(b)
+		if id == focus_id:
+			focus_btn = b
+	if focus_btn != null:
+		focus_btn.grab_focus.call_deferred()
+
+
+func _perk_card(id: String) -> Button:
+	var d: Dictionary = SwarmPerks.PERKS[id]
+	var col: Color = d.color
+	var un := SwarmPerks.unlocked(id)
+	var on := SwarmPerks.is_on(id)
+	var b := Button.new()
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 118)
+	b.disabled = not un
+	for st_name: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.95) if on else Color(0.05, 0.055, 0.08, 0.95)
+		sb.border_color = col if (on or st_name == "hover") else Color(col, 0.35 if un else 0.15)
+		sb.set_border_width_all(3 if on else 1)
+		sb.border_width_left = 6 if on else 3
+		sb.set_corner_radius_all(0)
+		if st_name == "focus":
+			sb.bg_color = Color(0, 0, 0, 0)
+			sb.border_color = Color(UI.BLUE, 0.8)
+		b.add_theme_stylebox_override(st_name, sb)
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.offset_left = 14
+	vb.offset_right = -10
+	vb.offset_top = 8
+	vb.offset_bottom = -6
+	vb.add_theme_constant_override("separation", 3)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(vb)
+	var top := UI.hbox(8)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nm := UI.label(("✓ " if on else ("" if un else "🔒 ")) + String(d.name), 18, col if un else UI.DIM)
+	top.add_child(nm)
+	var fill := Control.new()
+	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(fill)
+	top.add_child(UI.label("ON" if on else ("OFF" if un else ""), 14, UI.GOOD if on else UI.DIM))
+	vb.add_child(top)
+	vb.add_child(UI.label(String(d.weapon), 12, UI.DIM))
+	var info := UI.label(String(d.info) if un else SwarmPerks.goal_text(id), 13, UI.TEXT if un else UI.DIM)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(info)
+	for c in vb.find_children("*", "Control", true, false):
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.tooltip_text = String(d.info) + ("" if un else "\n" + SwarmPerks.goal_text(id))
+	b.pressed.connect(func() -> void:
+		if not SwarmPerks.toggle(id):
+			Sound.play("click", 0.6, -4.0)
+			return
+		Sound.play("click", 1.2 if SwarmPerks.is_on(id) else 0.9)
+		_build_perks(id))
+	return b
 
 
 func _ready() -> void:
@@ -50,12 +133,23 @@ func _ready() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 18)
+	scroll.add_child(content)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 18)
-	scroll.add_child(grid)
+	content.add_child(grid)
+	if survival_only:
+		# Records van vroeger kunnen perks al vrijspelen (bv. golf 10 gehaald)
+		SwarmPerks.commit_run({}, 0.0)
+		_perks_box = VBoxContainer.new()
+		_perks_box.add_theme_constant_override("separation", 10)
+		content.add_child(_perks_box)
+		_build_perks()
 	for m in LevelDefs.FREE_MAPS:
 		if bool(m.get("survival", false)) == survival_only:
 			grid.add_child(_card(m))

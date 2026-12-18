@@ -88,6 +88,9 @@ func _ready() -> void:
 			left.add_child(grid)
 		if result.get("swarm_record", false):
 			left.add_child(_badge("★ NEW RECORD", UI.YELLOW))
+		for pid: String in result.get("perks_new", []):
+			if SwarmPerks.PERKS.has(pid):
+				left.add_child(_badge("✦ PERK UNLOCKED: " + String(SwarmPerks.PERKS[pid].name).to_upper(), SwarmPerks.PERKS[pid].color))
 	elif not free:
 		# Sterren: doel gehaald, onder par, zonder crash
 		var stars := [reached, float(result.time) <= float(level.get("par", 0.0)) and finished, int(result.crashes) == 0 and finished]
@@ -139,7 +142,6 @@ func _ready() -> void:
 	gar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(gar)
 	var men := UI.button("MENU", func() -> void: back_to_menu.emit(), 18)
-	men.set_meta("nav_back", true)  # rechter stick naar achteren = deze knop
 	men.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(men)
 	left.add_child(row)
@@ -180,7 +182,7 @@ func _ready() -> void:
 
 
 ## Badges na een survival-run: brons, zilver of goud per prestatie (zelfde medailles als bij
-## Starbreaker). Muis erover of roll (rechter stick opzij) met de sticks: onderaan staat wat hij betekent en
+## Starbreaker). Muis erover of roll/pitch met de sticks: onderaan staat wat hij betekent en
 ## hoeveel je nog nodig hebt voor de volgende rang.
 func _survival_badges(right: Control) -> void:
 	var r := result

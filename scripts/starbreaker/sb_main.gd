@@ -458,7 +458,7 @@ func show_mission_result(r: Dictionary) -> void:
 
 
 ## Badges rechts naast de uitslag: brons, zilver of goud per prestatie, met een tekeningetje.
-## Met de muis of de sticks (roll links/rechts) kies je een badge; onderaan
+## Met de muis of de sticks (roll links/rechts, pitch omhoog/omlaag) kies je een badge; onderaan
 ## staat dan wat hij betekent en hoeveel je nog nodig hebt voor de volgende rang.
 func _badges(root: Control, r: Dictionary, col: Color) -> void:
 	var ok := bool(r.get("success", false))
@@ -548,7 +548,7 @@ func _badges(root: Control, r: Dictionary, col: Color) -> void:
 		vb.mouse_entered.connect(func() -> void: _badge_pick(idx, medals, texts, info))
 	got_l.text = "%d / %d earned  ·  hover or roll to inspect" % [got, defs.size()]
 	_badge_pick(0, medals, texts, info)
-	# Sticks: roll (rechter stick opzij) = vorige/volgende badge
+	# Sticks: roll = links/rechts, pitch = rij omhoog/omlaag
 	var nav := BadgeNav.new()
 	nav.count = medals.size()
 	nav.on_move = func(i: int) -> void: _badge_pick(i, medals, texts, info)
@@ -947,6 +947,7 @@ class BadgeNav:
 	func _process(d: float) -> void:
 		var st := Calibration.get_sticks(d)
 		var roll: float = st.get("roll", 0.0)
+		var pitch: float = st.get("pitch", 0.0)
 		var n := _i
 		if absf(roll) > 0.6:
 			if not _roll_latch:
@@ -954,7 +955,12 @@ class BadgeNav:
 				n = (_i + (1 if roll > 0.0 else -1) + count) % count
 		elif absf(roll) < 0.3:
 			_roll_latch = false
-		# (pitch is voor MenuNav: naar voren = kiezen, naar achteren = terug)
+		if absf(pitch) > 0.6:
+			if not _pitch_latch:
+				_pitch_latch = true
+				n = (_i + 4) % count
+		elif absf(pitch) < 0.3:
+			_pitch_latch = false
 		if n != _i:
 			_i = n
 			Sound.play("click", 1.2, -6.0)
