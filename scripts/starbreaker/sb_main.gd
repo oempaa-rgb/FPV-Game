@@ -135,8 +135,10 @@ func show_title(play_intro := true) -> void:
 	var cast := CastStrip.new()
 	cast.anchor_left = 0.42
 	cast.anchor_right = 0.96
-	cast.anchor_top = 0.03
-	cast.anchor_bottom = 0.27
+	# Onder de tabbladen [FPV TRICK RUN | STARBREAKER] (44 px hoog), met wat lucht ertussen
+	cast.anchor_top = 0.0
+	cast.anchor_bottom = 0.29
+	cast.offset_top = 64
 	root.add_child(cast)
 	if play_intro and not SBSave.seen_intro:
 		_voice.say(SBStory.INTRO)

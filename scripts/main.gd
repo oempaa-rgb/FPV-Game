@@ -1479,6 +1479,26 @@ func _sb_menu_test(dir: String) -> void:
 					l.position = b.position + Vector2(0, 240)
 					root.add_child(l)
 			],
+		# Ontwerpen voor pixel-art koppen: per rij een andere stijl (0 = huidige gladde 3D)
+		["pixel_designs", func() -> void:
+			var root := m._screen(Color("3fd7ff"), false)
+			var keys := ["thomas", "reyes", "brannock", "kit", "vorn"]
+			var styles := [["NU (3D)", 0, 5.0, false], ["A: fijn 72 px", 72, 5.0, false], ["B: grof 48 px", 48, 3.0, false], ["C: 60 px + dither", 60, 4.0, true]]
+			for row in styles.size():
+				var l := UI.label(String(styles[row][0]), 20, Color.WHITE)
+				l.position = Vector2(24, 95 + row * 210)
+				root.add_child(l)
+				for i in keys.size():
+					var b := SBBust.new()
+					b.who = keys[i]
+					b.pixel_res = int(styles[row][1])
+					b.pixel_levels = float(styles[row][2])
+					b.pixel_dither = bool(styles[row][3])
+					b.talk = i == 1
+					b.position = Vector2(250 + i * 205, 20 + row * 210)
+					b.size = Vector2(195, 195)
+					root.add_child(b)
+			],
 		["title", func() -> void: m.show_title()],
 		["training", func() -> void: m.show_training()],
 		["missions_locked", func() -> void: m.show_title(false)],
@@ -1493,6 +1513,10 @@ func _sb_menu_test(dir: String) -> void:
 			chests = 3, coins = 72, tricks = 18, dmg_taken = 20.0, crits = 6, bosses = 1, lvl = 5})],
 		["result_fail", func() -> void: m.show_mission_result({sb = "mission", mission = "m4", success = false, sb_time = 211.0, kills = 40, score = 30100})],
 	]
+	# --sbonly=naam: alleen dat ene scherm
+	var only := _sb_arg("sbonly", "")
+	if only != "":
+		shots = shots.filter(func(x: Array) -> bool: return String(x[0]) == only)
 	for sh: Array in shots:
 		(sh[1] as Callable).call()
 		for i in 40:

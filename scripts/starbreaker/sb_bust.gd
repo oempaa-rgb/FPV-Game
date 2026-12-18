@@ -22,6 +22,13 @@ var talk := false
 var pop := 0.0
 ## Achtergrond en lijst in de kleur van het personage.
 var frame := true
+## Pixel-art: de 3D-kop wordt op zo veel pixels breed getekend en daarna scherp vergroot,
+## met minder helderheidsstappen (levels) en een donkere pixelrand. 0 = gewone, gladde 3D.
+var pixel_res := 72
+var pixel_levels := 5.0
+var pixel_dither := false
+
+var _pix_box: SubViewportContainer
 
 var _vp: SubViewport
 var _holder: Node3D
@@ -65,6 +72,38 @@ void fragment() {
 }
 """
 
+## Pixel-look over de kleine render: kleuren afronden (eventueel met dither) en een rand van
+## 1 pixel om het silhouet.
+const PIXEL_SH := """
+shader_type canvas_item;
+uniform float levels = 5.0;
+uniform bool dither = false;
+uniform vec4 outline : source_color = vec4(0.03, 0.025, 0.05, 1.0);
+void fragment() {
+	vec2 px = TEXTURE_PIXEL_SIZE;
+	vec4 c = texture(TEXTURE, UV);
+	if (c.a < 0.5) {
+		float a = max(max(texture(TEXTURE, UV + vec2(px.x, 0.0)).a, texture(TEXTURE, UV - vec2(px.x, 0.0)).a),
+			max(texture(TEXTURE, UV + vec2(0.0, px.y)).a, texture(TEXTURE, UV - vec2(0.0, px.y)).a));
+		COLOR = a > 0.5 ? outline : vec4(0.0);
+	} else {
+		float d = 0.0;
+		if (dither) {
+			ivec2 p = ivec2(floor(UV / px));
+			d = (float((p.x + p.y) % 2) - 0.5) * 0.6;
+		}
+		// Alleen de helderheid in stappen (zoals toon-shading), de kleur zelf blijft gelijk
+		float mx = max(c.r, max(c.g, c.b));
+		float v = clamp(floor(mx * levels + 0.5 + d) / levels, 0.12, 1.0);
+		vec3 col = c.rgb / max(mx, 0.001) * v;
+		// Iets voller van kleur, zoals oude spelpaletten
+		float g = dot(col, vec3(0.3, 0.59, 0.11));
+		col = mix(vec3(g), col, 1.2);
+		COLOR = vec4(clamp(col, 0.0, 1.0), 1.0);
+	}
+}
+"""
+
 ## Dunne zwarte inktrand om elke vorm (omgekeerde schil), als knipoog naar de pentekeningen.
 const LINE_SH := """
 shader_type spatial;
@@ -76,6 +115,9 @@ const INK := Color(0.05, 0.045, 0.06)
 
 static var _shader: Shader
 static var _line_mat: ShaderMaterial
+## Pixel-koppen: dikkere inktlijnen, anders verdwijnen ogen en mond in de grove pixels.
+static var _line_thick: ShaderMaterial
+static var _pix_mats: Dictionary = {}
 static var _mats: Dictionary = {}
 
 
@@ -94,8 +136,20 @@ func _ready() -> void:
 	_vp = SubViewport.new()
 	_vp.own_world_3d = true
 	_vp.transparent_bg = true
-	_vp.msaa_3d = Viewport.MSAA_4X
+	_vp.msaa_3d = Viewport.MSAA_4X if pixel_res <= 0 else Viewport.MSAA_DISABLED
 	box.add_child(_vp)
+	_pix_box = box
+	if pixel_res > 0:
+		box.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var sm := ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = PIXEL_SH
+		sm.shader = sh
+		sm.set_shader_parameter("levels", pixel_levels)
+		sm.set_shader_parameter("dither", pixel_dither)
+		box.material = sm
+		resized.connect(_pixel_fit)
+		_pixel_fit()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -119,6 +173,12 @@ func _ready() -> void:
 	_vp.add_child(rim)
 	_holder = Node3D.new()
 	_vp.add_child(_holder)
+
+
+## Zo veel krimpen dat de render ongeveer pixel_res pixels breed is.
+func _pixel_fit() -> void:
+	if _pix_box and pixel_res > 0 and size.x > 0.0:
+		_pix_box.stretch_shrink = maxi(1, int(round((size.x - 6.0) / float(pixel_res))))
 
 
 func _process(d: float) -> void:
@@ -179,6 +239,9 @@ func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	draw_rect(r, Color(0.03, 0.04, 0.08, 0.95))
 	var ctr := size * Vector2(0.5, 0.4)
+	if pixel_res > 0:
+		_draw_pixel_bg(col, ctr)
+		return
 	for i in 6:
 		draw_circle(ctr, size.x * (0.5 - i * 0.07), Color(col, 0.05 + i * 0.015))
 	# Een paar horizontale lijnen (gang van het schip) achter het personage
@@ -186,6 +249,33 @@ func _draw() -> void:
 		var y := size.y * (0.12 + i * 0.09)
 		draw_line(Vector2(0, y), Vector2(size.x, y), Color(col, 0.06), 2.0)
 	draw_rect(r, col, false, 3.0)
+
+
+## Pixel-versie van de achtergrond: blokjes in ringen rond het hoofd, gestreepte gang en een
+## lijst van hele pixels.
+func _draw_pixel_bg(col: Color, ctr: Vector2) -> void:
+	var cell := maxf(2.0, round((size.x - 6.0) / float(pixel_res)))
+	var n := int(ceil(size.x / cell))
+	var m := int(ceil(size.y / cell))
+	for yi in m:
+		for xi in n:
+			var p := Vector2(xi + 0.5, yi + 0.5) * cell
+			var ring := floorf(p.distance_to(ctr) / (size.x * 0.07))
+			var a := 0.0
+			if ring < 7.0:
+				a = 0.16 - ring * 0.02
+			if yi % 9 == 3:
+				a += 0.05
+			if a > 0.005:
+				draw_rect(Rect2(Vector2(xi, yi) * cell, Vector2(cell, cell)), Color(col, a))
+	var w := cell
+	draw_rect(Rect2(0, 0, size.x, w), col)
+	draw_rect(Rect2(0, size.y - w, size.x, w), col)
+	draw_rect(Rect2(0, 0, w, size.y), col)
+	draw_rect(Rect2(size.x - w, 0, w, size.y), col)
+	# Hoekjes een pixel ingesprongen, zoals bij oude spelkaders
+	for c: Vector2 in [Vector2.ZERO, Vector2(size.x - w, 0), Vector2(0, size.y - w), Vector2(size.x - w, size.y - w)]:
+		draw_rect(Rect2(c, Vector2(w, w)), Color(0.03, 0.04, 0.08))
 
 
 # ------------------------------------------------------------------ bouwstenen (low-poly)
@@ -443,6 +533,32 @@ func _build() -> void:
 	_rebuild = false
 	if not _holder:
 		return
+	_build_parts()
+	if pixel_res > 0:
+		_thicken(_holder)
+
+
+## Elke vorm met een inktrand krijgt in de pixel-versie een dikkere rand.
+func _thicken(n: Node) -> void:
+	if not _line_thick:
+		_line_thick = ShaderMaterial.new()
+		var ls := Shader.new()
+		ls.code = LINE_SH.replace("0.014", "0.034")
+		_line_thick.shader = ls
+	for c in n.get_children():
+		if c is MeshInstance3D:
+			var mi := c as MeshInstance3D
+			var m := mi.material_override as ShaderMaterial
+			if m != null and m.next_pass == _line_mat:
+				if not _pix_mats.has(m):
+					var dm := m.duplicate() as ShaderMaterial
+					dm.next_pass = _line_thick
+					_pix_mats[m] = dm
+				mi.material_override = _pix_mats[m]
+		_thicken(c)
+
+
+func _build_parts() -> void:
 	for ch in _holder.get_children():
 		ch.queue_free()
 	_eyes.clear()
