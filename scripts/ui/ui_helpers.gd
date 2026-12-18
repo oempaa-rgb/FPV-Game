@@ -12,6 +12,48 @@ const YELLOW := Color("ffd23f")
 const PANEL_BG := Color(0.05, 0.055, 0.08, 0.88)
 
 static var _theme: Theme
+static var _pixel: Font
+
+
+## Pixel-lettertype (Pixelify Sans, OFL-licentie): scherp, zonder anti-aliasing. Tekens die
+## er niet in zitten (pijltjes, sterren, emoji) komen uit het systeemlettertype.
+static func pixel_font() -> Font:
+	if _pixel != null:
+		return _pixel
+	var ff := load("res://assets/fonts/PixelifySans.ttf") as FontFile
+	if ff == null:
+		_pixel = ThemeDB.fallback_font
+		return _pixel
+	ff = ff.duplicate() as FontFile
+	ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	ff.hinting = TextServer.HINTING_NONE
+	ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	ff.fallbacks = [SystemFont.new()]
+	var fv := FontVariation.new()
+	fv.base_font = ff
+	fv.variation_opentype = {"wght": 500}
+	_pixel = fv
+	return _pixel
+
+
+## Pixel-art: tekent `inner` op een kleiner doek (1/shrink) en schaalt dat op zonder
+## vervaging, zodat je grove, scherpe pixels ziet.
+static func pixelate(inner: Control, shrink: int = 3) -> SubViewportContainer:
+	var c := SubViewportContainer.new()
+	c.stretch = true
+	c.stretch_shrink = shrink
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var vp := SubViewport.new()
+	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	vp.snap_2d_vertices_to_pixel = true
+	vp.snap_2d_transforms_to_pixel = true
+	vp.gui_disable_input = true
+	c.add_child(vp)
+	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vp.add_child(inner)
+	return c
 
 
 ## Gedeelde stijl: donkere panelen, knoppen met neonrand die oplichten bij hover.
@@ -19,6 +61,7 @@ static func theme() -> Theme:
 	if _theme != null:
 		return _theme
 	var t := Theme.new()
+	t.default_font = pixel_font()
 	t.default_font_size = 18
 	var normal := _sb(Color(0.08, 0.085, 0.12), Color(0.2, 0.22, 0.3), 2)
 	var hover := _sb(Color(0.12, 0.1, 0.12), ACCENT, 2)
@@ -38,7 +81,7 @@ static func theme() -> Theme:
 		t.set_color("font_hover_color", type, Color.WHITE)
 		t.set_color("font_disabled_color", type, Color(0.4, 0.42, 0.5))
 	var panel := _sb(PANEL_BG, Color(0.18, 0.2, 0.3), 1)
-	panel.set_corner_radius_all(10)
+	panel.set_corner_radius_all(0)
 	panel.set_content_margin_all(22)
 	t.set_stylebox("panel", "PanelContainer", panel)
 	t.set_color("font_color", "Label", TEXT)
@@ -53,7 +96,7 @@ static func _sb(bg: Color, border: Color, width: int) -> StyleBoxFlat:
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(width)
-	sb.set_corner_radius_all(6)
+	sb.set_corner_radius_all(0)
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
 	sb.content_margin_top = 6
@@ -111,7 +154,7 @@ static func stat_bar(name: String, value_text: String, frac: float, color: Color
 	b.custom_minimum_size = Vector2(0, 8)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = color
-	fill.set_corner_radius_all(3)
+	fill.set_corner_radius_all(0)
 	b.add_theme_stylebox_override("fill", fill)
 	vb.add_child(b)
 	return vb
@@ -152,7 +195,7 @@ static func screen(parent: Control, min_width: float = 640.0) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("22252d")
-	sb.set_corner_radius_all(12)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(28)
 	panel.add_theme_stylebox_override("panel", sb)
 	panel.custom_minimum_size = Vector2(min_width, 0)

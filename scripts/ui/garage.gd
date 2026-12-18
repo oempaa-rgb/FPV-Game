@@ -191,7 +191,7 @@ func _shop_card(p: DronePart) -> Control:
 	sb.bg_color = Color(0.07, 0.075, 0.1, 0.9)
 	sb.border_color = Color(0.2, 0.22, 0.3) if not locked else Color(0.12, 0.12, 0.15)
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(6)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(8)
 	pc.add_theme_stylebox_override("panel", sb)
 	var row := UI.hbox(10)

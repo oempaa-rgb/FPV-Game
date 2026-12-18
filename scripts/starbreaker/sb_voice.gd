@@ -41,7 +41,7 @@ func _ready() -> void:
 	sb.bg_color = Color(0.02, 0.03, 0.06, 0.82)
 	sb.border_color = Color(1, 1, 1)
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(12)
 	_panel.add_theme_stylebox_override("panel", sb)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE

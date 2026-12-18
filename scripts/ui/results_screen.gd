@@ -165,7 +165,7 @@ func _badge(text: String, col: Color) -> Control:
 	sb.bg_color = Color(col, 0.18)
 	sb.border_color = col
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(6)
 	pc.add_theme_stylebox_override("panel", sb)
 	pc.add_child(UI.label(text, 17, col))

@@ -177,7 +177,7 @@ func _spawn(dt: float) -> void:
 		return
 	var hostile := 0
 	for e in enemies:
-		if not e.objective and e != boss and not e.kind == "turret":
+		if not e.objective and e != boss and not e.kind == "turret" and not e is SBTarget:
 			hostile += 1
 	var lvl := int(mission.level)
 	var cap := 5 + mini(lvl, 5) + (2 if gate_phase else 0)
@@ -216,7 +216,7 @@ func _squadron(n: int) -> Array:
 
 ## Missiedoelen en scheepsonderdelen blijven waar ze zijn.
 func _relocate(e: SwarmEnemy) -> void:
-	if e.objective:
+	if e.objective or e is SBTarget:
 		return
 	super._relocate(e)
 
@@ -377,7 +377,7 @@ func _add_ship(k: String, ax: Vector3, a0: float, altitude: float, sp: float) ->
 		var t := p[0] as SBTarget
 		level.get_parent().add_child(t)
 		enemies.append(t)
-		if k == "freighter":
+		if k == "freighter" and t.objective:
 			objectives.append(t)
 	sh.step(0.0)
 	return sh
@@ -549,7 +549,7 @@ func fight_hold() -> bool:
 	if not bool(phase.get("fight_pause", false)):
 		return false
 	for e in enemies:
-		if is_instance_valid(e) and not e.objective and e.hp > 0.0 and e.position.distance_to(dpos) < 90.0 * s:
+		if is_instance_valid(e) and not e.objective and not e is SBTarget and e.hp > 0.0 and e.position.distance_to(dpos) < 90.0 * s:
 			return true
 	return false
 
@@ -560,7 +560,7 @@ func _update_ships(dt: float) -> void:
 			ships.erase(sh)
 			continue
 		sh.step(dt)
-		if not sh.dead and sh.kind == "freighter" and sh.alive_parts().is_empty():
+		if not sh.dead and sh.kind == "freighter" and sh.alive_goals().is_empty():
 			_ship_down(sh)
 		elif not sh.dead and sh.kind == "dreadnought" and sh.alive_parts().is_empty():
 			_ship_down(sh)
@@ -568,6 +568,9 @@ func _update_ships(dt: float) -> void:
 
 func _ship_down(sh: SBShip) -> void:
 	sh.dead = true
+	# Wat er nog op zit (vries-turret) gaat mee de lucht in
+	for pa: Array in sh.alive_parts():
+		_kill(pa[0])
 	var p := sh.global_position
 	var big := sh.kind == "dreadnought"
 	for k in (14 if big else 6):

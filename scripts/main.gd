@@ -1301,6 +1301,7 @@ func _sb_mission_test(dir: String) -> void:
 	var climb := 0.0
 	var in_wall := 0
 	var checks := 0
+	var frost_shots := 0
 	while t < dur and not session.is_queued_for_deletion() and is_instance_valid(g):
 		await get_tree().process_frame
 		if not is_instance_valid(g):
@@ -1319,6 +1320,15 @@ func _sb_mission_test(dir: String) -> void:
 			continue
 		var dt := get_process_delta_time()
 		t += dt
+		# --sbfreeze: na 4 s een ijsbol in je gezicht (test van het ijs-effect)
+		if OS.get_cmdline_user_args().has("--sbfreeze") and t > 4.0 and frost_shots == 0 and g.frozen <= 0.0:
+			g.freeze(2.4, g.dpos + Vector3.UP)
+		# Bevroren door een vries-turret: één screenshot van het ijs
+		if g.frozen > 1.7 and frost_shots < 1:
+			frost_shots += 1
+			print("t=%5.1f BEVROREN door ijsbol" % t)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/frozen.png" % dir)
 		if not g.success and not g.failed and not mortal:
 			g.inv = 1.0
 		if g.phase_i != last_phase:

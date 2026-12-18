@@ -79,6 +79,11 @@ func step(dt: float) -> void:
 			g.play_at("launch", global_position, 0.4, 6.0)
 
 
+## Alleen de onderdelen die meetellen (de vries-turret op een vrachtschip niet).
+func alive_goals() -> Array:
+	return alive_parts().filter(func(p: Array) -> bool: return (p[0] as SBTarget).objective)
+
+
 func alive_parts() -> Array:
 	return parts.filter(func(p: Array) -> bool: return is_instance_valid(p[0]) and (p[0] as SBTarget).hp > 0.0)
 
@@ -158,6 +163,9 @@ func _build_freighter() -> void:
 	var hpm := 1.0 + 0.25 * (g.wave - 1) if g != null else 1.0
 	add_part("engine", Vector3(-2.6, -0.5, 13.0), Vector3.ZERO, hpm)
 	add_part("engine", Vector3(2.6, -0.5, 13.0), Vector3.ZERO, hpm)
+	# Vries-turret tussen de containers: geen doel, wel lastig
+	var fz := add_part("freezer", Vector3(0, 4.25, 2.5), Vector3.ZERO, hpm)
+	fz.objective = false
 
 
 ## Het vlaggenschip: wigvormig, met een hoge brug achterop.

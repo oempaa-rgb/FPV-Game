@@ -63,7 +63,7 @@ func _card(m: Dictionary) -> Control:
 	sb.border_width_top = 1
 	sb.border_width_bottom = 1
 	sb.border_width_right = 1
-	sb.set_corner_radius_all(8)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(16)
 	pc.add_theme_stylebox_override("panel", sb)
 	var vb := VBoxContainer.new()

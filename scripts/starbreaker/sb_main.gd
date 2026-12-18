@@ -46,8 +46,7 @@ func _screen(accent: Color, fort := true, voice_x := 0.5) -> Control:
 	var bg := Backdrop.new()
 	bg.accent = accent
 	bg.show_fort = fort
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(bg)
+	root.add_child(UI.pixelate(bg))
 	_swap(root)
 	_voice = SBVoice.new()
 	_voice.big = true
@@ -64,7 +63,7 @@ func _panel(parent: Control, left: float, top: float, right: float, bottom: floa
 	sb.bg_color = Color(0.02, 0.03, 0.06, 0.78)
 	sb.border_color = Color(col, 0.7)
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(20)
 	sb.shadow_color = Color(col, 0.18)
 	sb.shadow_size = 16
@@ -203,7 +202,7 @@ func _course_card(i: int) -> Control:
 	sb.border_color = Color(col, 0.8 if open else 0.25)
 	sb.set_border_width_all(2)
 	sb.border_width_top = 6
-	sb.set_corner_radius_all(10)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(16)
 	p.add_theme_stylebox_override("panel", sb)
 	var vb := VBoxContainer.new()
@@ -446,54 +445,109 @@ func show_mission_result(r: Dictionary) -> void:
 
 
 ## Badges rechts naast de uitslag: brons, zilver of goud per prestatie, met een tekeningetje.
+## Met de muis of de sticks (roll links/rechts, pitch omhoog/omlaag) kies je een badge; onderaan
+## staat dan wat hij betekent en hoeveel je nog nodig hebt voor de volgende rang.
 func _badges(root: Control, r: Dictionary, col: Color) -> void:
 	var ok := bool(r.get("success", false))
 	var dmg := float(r.get("dmg_taken", 999.0))
-	var list := [
-		["kills", "ACE PILOT", "%d kills" % int(r.get("kills", 0)), _tier(int(r.get("kills", 0)), [10, 25, 50])],
-		["chest", "TREASURE HUNTER", "%d chests" % int(r.get("chests", 0)), _tier(int(r.get("chests", 0)), [1, 2, 4])],
-		["coin", "SCAVENGER", "%d coins" % int(r.get("coins", 0)), _tier(int(r.get("coins", 0)), [20, 60, 120])],
-		["trick", "SHOWBOAT", "%d tricks" % int(r.get("tricks", 0)), _tier(int(r.get("tricks", 0)), [5, 15, 30])],
-		["armor", "IRON HULL", "%d damage" % int(dmg), (3 if dmg <= 0.0 else (2 if dmg <= 25.0 else (1 if dmg <= 60.0 else 0))) if ok else 0],
-		["crit", "SHARPSHOOTER", "%d crits" % int(r.get("crits", 0)), _tier(int(r.get("crits", 0)), [5, 15, 40])],
-		["boss", "GIANT SLAYER", "%d bosses" % int(r.get("bosses", 0)), _tier(int(r.get("bosses", 0)), [1, 2, 3])],
-		["power", "OVERCLOCKED", "level %d" % int(r.get("lvl", 1)), _tier(int(r.get("lvl", 1)), [3, 6, 9])],
+	# icoon, naam, waarde, eenheid, rangen (brons/zilver/goud), uitleg, minder = beter
+	var defs := [
+		["kills", "ACE PILOT", int(r.get("kills", 0)), "kills", [10, 25, 50], "Destroy enemies during the mission.", false],
+		["chest", "TREASURE HUNTER", int(r.get("chests", 0)), "chests", [1, 2, 4], "Open supply pods (fly into them or shoot them).", false],
+		["coin", "SCAVENGER", int(r.get("coins", 0)), "coins", [20, 60, 120], "Collect coins from supply pods.", false],
+		["trick", "SHOWBOAT", int(r.get("tricks", 0)), "tricks", [5, 15, 30], "Do tricks while you fight: flips, rolls, spins.", false],
+		["armor", "IRON HULL", int(dmg), "damage", [60, 25, 0], "Finish the mission while taking as little damage as possible.", true],
+		["crit", "SHARPSHOOTER", int(r.get("crits", 0)), "crits", [5, 15, 40], "Land critical hits (the big gold numbers).", false],
+		["boss", "GIANT SLAYER", int(r.get("bosses", 0)), "bosses", [1, 2, 3], "Defeat bosses.", false],
+		["power", "OVERCLOCKED", int(r.get("lvl", 1)), "level", [3, 6, 9], "Level up your interceptor by collecting energy.", false],
 	]
 	var p := _panel(root, 0.53, 0.08, 0.96, 0.7, col)
 	var head := UI.hbox(12)
 	head.add_child(UI.neon_label("BADGES", 30, Color("ffd23f")))
-	var got := 0
-	for b: Array in list:
-		if int(b[3]) > 0:
-			got += 1
-	head.add_child(UI.label("%d / %d earned" % [got, list.size()], 16, UI.DIM))
+	var got_l := UI.label("", 16, UI.DIM)
+	head.add_child(got_l)
 	p.add_child(head)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 12)
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("v_separation", 8)
 	p.add_child(grid)
+	var info := RichTextLabel.new()
+	info.bbcode_enabled = true
+	info.fit_content = true
+	info.scroll_active = false
+	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	info.add_theme_font_size_override("normal_font_size", 15)
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(info)
+	var medals: Array[Badge] = []
+	var texts: Array[String] = []
 	var delay := 0.35
-	for b: Array in list:
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var got := 0
+	for b: Array in defs:
+		var v: int = b[2]
+		var steps: Array = b[4]
+		var lower: bool = b[6]
+		var tier := 0
+		for k in steps.size():
+			if (v <= int(steps[k]) if lower else v >= int(steps[k])):
+				tier = k + 1
+		if lower and not ok:
+			tier = 0
+		if tier > 0:
+			got += 1
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 0)
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.mouse_filter = Control.MOUSE_FILTER_STOP
 		var m := Badge.new()
 		m.icon = String(b[0])
-		m.tier = int(b[3])
-		m.custom_minimum_size = Vector2(0, 92)
+		m.tier = tier
+		m.custom_minimum_size = Vector2(0, 84)
 		m.delay = delay
-		if m.tier > 0:
+		if tier > 0:
 			delay += 0.18
-		v.add_child(m)
-		var t := UI.label(String(b[1]), 13, Badge.TIER_COL[m.tier] if m.tier > 0 else UI.DIM)
+		vb.add_child(m)
+		var t := UI.label(String(b[1]), 13, Badge.TIER_COL[tier] if tier > 0 else UI.DIM)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(t)
-		var val := UI.label(String(b[2]) if m.tier > 0 or int(b[3]) == 0 else "", 12, UI.TEXT if m.tier > 0 else Color(UI.DIM, 0.6))
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(t)
+		var val := UI.label("%d %s" % [v, b[3]], 12, UI.TEXT if tier > 0 else Color(UI.DIM, 0.7))
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(val)
-		grid.add_child(v)
+		val.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(val)
+		grid.add_child(vb)
+		medals.append(m)
+		# Uitleg + wat je nog moet doen voor de volgende rang
+		var names := ["BRONZE", "SILVER", "GOLD"]
+		var cols := ["d08a4a", "d9e4ee", "ffd23f"]
+		var rank := "[color=#%s]%s[/color]" % [cols[tier - 1], names[tier - 1]] if tier > 0 else "[color=#8890a0]not earned[/color]"
+		var nxt := ""
+		if tier >= 3:
+			nxt = "[color=#ffd23f]Maxed out. Gold![/color]"
+		elif lower:
+			nxt = "Next: [color=#%s]%s[/color] at %d damage or less%s." % [cols[tier], names[tier], int(steps[tier]), "" if ok else " (and complete the mission)"]
+		else:
+			nxt = "Next: [color=#%s]%s[/color] at %d %s ([b]%d more[/b])." % [cols[tier], names[tier], int(steps[tier]), b[3], int(steps[tier]) - v]
+		var ranks := "Bronze %d · Silver %d · Gold %d" % [steps[0], steps[1], steps[2]]
+		texts.append("[b]%s[/b]  %s\n%s\n%s\n[color=#8890a0]%s %s[/color]" % [b[1], rank, b[5], nxt, ranks, b[3] if not lower else "damage or less"])
+		var idx := texts.size() - 1
+		vb.mouse_entered.connect(func() -> void: _badge_pick(idx, medals, texts, info))
+	got_l.text = "%d / %d earned  ·  hover or roll to inspect" % [got, defs.size()]
+	_badge_pick(0, medals, texts, info)
+	# Sticks: roll = links/rechts, pitch = rij omhoog/omlaag
+	var nav := BadgeNav.new()
+	nav.count = medals.size()
+	nav.on_move = func(i: int) -> void: _badge_pick(i, medals, texts, info)
+	root.add_child(nav)
+
+
+func _badge_pick(i: int, medals: Array[Badge], texts: Array[String], info: RichTextLabel) -> void:
+	if not is_instance_valid(info):
+		return
+	for k in medals.size():
+		medals[k].selected = k == i
+	info.text = texts[i]
 
 
 func _tier(v: int, steps: Array) -> int:
@@ -776,6 +830,7 @@ class Badge:
 	var icon := ""
 	var tier := 0
 	var delay := 0.0
+	var selected := false
 	var _t := 0.0
 	var _pop := 0.0
 	var _played := false
@@ -806,6 +861,8 @@ class Badge:
 		_draw_medal(c, R * k, col, 1.0 if tier > 0 else 0.35)
 
 	func _draw_medal(c: Vector2, R: float, col: Color, a: float) -> void:
+		if selected:
+			draw_arc(c, R * 1.42, 0, TAU, 40, Color(1, 1, 1, 0.55 + 0.3 * sin(_t * 5.0)), 2.0)
 		# Lint
 		var rib := Color(col.darkened(0.35), a)
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-R * 0.55, R * 0.4), c + Vector2(-R * 0.1, R * 0.55),
@@ -860,3 +917,36 @@ class Badge:
 				draw_circle(c + Vector2(0, -r * 0.8), r * 0.14, col)
 			_:
 				SwarmIcons.draw(self, icon, c, r, col)
+
+
+## Badges doorlopen met de sticks.
+class BadgeNav:
+	extends Node
+	var count := 8
+	var on_move: Callable
+	var _i := 0
+	var _roll_latch := true
+	var _pitch_latch := true
+
+	func _process(d: float) -> void:
+		var st := Calibration.get_sticks(d)
+		var roll: float = st.get("roll", 0.0)
+		var pitch: float = st.get("pitch", 0.0)
+		var n := _i
+		if absf(roll) > 0.6:
+			if not _roll_latch:
+				_roll_latch = true
+				n = (_i + (1 if roll > 0.0 else -1) + count) % count
+		elif absf(roll) < 0.3:
+			_roll_latch = false
+		if absf(pitch) > 0.6:
+			if not _pitch_latch:
+				_pitch_latch = true
+				n = (_i + 4) % count
+		elif absf(pitch) < 0.3:
+			_pitch_latch = false
+		if n != _i:
+			_i = n
+			Sound.play("click", 1.2, -6.0)
+			if on_move.is_valid():
+				on_move.call(_i)

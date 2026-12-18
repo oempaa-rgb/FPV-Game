@@ -144,7 +144,11 @@ Een **losse game** in hetzelfde project, met een eigen titelscherm en eigen scè
 5. **Iron Admiral:** het vlaggenschip *Iron Verdict*: eerst de 4 geschutsbatterijen en 2 motoren, dan ligt de brug open. Het schip lanceert zelf jagers.
 6. **Starbreaker:** 3 koelventielen in de geul, dan **Vorn's Last Ace** (eindbaas), dan de reactor in de krater, en dan **klimmen naar 70 m** voordat het station ontploft.
 
-**Badges.** Na een missie krijg je naast de uitslag 8 medailles in brons, zilver of goud, elk met een tekeningetje: Ace Pilot (kills), Treasure Hunter (kisten), Scavenger (munten), Showboat (tricks), Iron Hull (weinig schade), Sharpshooter (critical hits), Giant Slayer (bazen) en Overclocked (drone-level).
+**Badges.** Na een missie krijg je naast de uitslag 8 medailles in brons, zilver of goud, elk met een tekeningetje: Ace Pilot (kills), Treasure Hunter (kisten), Scavenger (munten), Showboat (tricks), Iron Hull (weinig schade), Sharpshooter (critical hits), Giant Slayer (bazen) en Overclocked (drone-level). Ga met je muis op een badge staan, of blader er met je sticks doorheen (roll = links/rechts, pitch = rij omhoog/omlaag), en je ziet wat hij betekent, je stand en hoeveel je nog nodig hebt voor de volgende rang.
+
+**Pixel-art.** Het startscherm (racebaan en Sterrenfort) en de achtergrond van de Starbreaker-menu's worden op een klein doek getekend en zonder vervaging opgeschaald: grove, scherpe pixels. Alle menu's gebruiken het pixel-lettertype *Pixelify Sans* (open OFL-licentie, `assets/fonts/`) en hebben vierkante hoeken.
+
+**Vries-turrets.** Elk vrachtschip in missie 3 heeft een vries-turret tussen de containers. Die laadt zichtbaar op (het ijskristal gloeit blauw) en schiet dan een trage ijsbol die je een beetje volgt. Raakt hij je, dan ben je ruim 2 seconden **bevroren**: je drone wordt flink afgeremd en er groeit pixel-ijs over de randen van je beeld. De turret telt niet als missiedoel; je mag hem kapotschieten, en hij gaat mee als het vrachtschip ontploft.
 
 **Eindbazen en koepels.** Elke missie heeft een eigen eindbaas (Gunship en Black Fighter, Shadow Ace, Escort Carrier, Crater Warden, de Iron Verdict, Vorn's Last Ace). Tijdens een eindbaas loopt er geen tijdsdruk. In elke missie duiken er ook **geschutskoepels** op uit de romp (meer in latere missies).
 

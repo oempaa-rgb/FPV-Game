@@ -184,6 +184,8 @@ func draw_overlay(c: Control) -> void:
 		_draw_web(c, sz)
 	else:
 		_web_cells.clear()
+	if g.frozen > 0.0:
+		_draw_frost(c, sz)
 	# Kisten en rupsen: markering boven de kist, of een pijltje aan de rand
 	for ct: Array in g.loot.chest_targets():
 		_marker(c, cam, ct[0] as Vector3, "chest", Color(1.0, 0.4, 1.0) if bool(ct[1]) else Color(1.0, 0.8, 0.3), true, font, sz)
@@ -259,6 +261,51 @@ func draw_overlay(c: Control) -> void:
 		if e.boss:
 			c.draw_string(font, edge + Vector2(-20, 26), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 		shown += 1
+
+
+## Ijs aan de randen van het beeld, in grove pixels: groeit snel aan en smelt weer weg.
+const FREEZE_TOTAL := 2.4
+const FREEZE_GROW := 0.8
+var _frost_cells: Array = []  # [Rect2, drempel 0..1, kleur-index]
+var _frost_sz := Vector2.ZERO
+
+
+func _draw_frost(c: Control, sz: Vector2) -> void:
+	var g := game
+	if _frost_sz != sz:
+		_frost_sz = sz
+		_frost_cells.clear()
+		var px := maxf(6.0, roundf(sz.y / 90.0))
+		var nx := int(sz.x / px) + 1
+		var ny := int(sz.y / px) + 1
+		for y in ny:
+			for x in nx:
+				var ex := minf(float(x), float(nx - 1 - x)) / float(nx)
+				var ey := minf(float(y), float(ny - 1 - y)) / float(ny)
+				var d := minf(ex * 1.6, ey * 2.2)
+				if d > 0.32:
+					continue
+				var h := absf(sin(x * 12.9898 + y * 78.233) * 43758.5453)
+				h -= floorf(h)
+				# Grillige maar samenhangende ijsrand: trage golven plus een beetje ruis
+				var n := 0.5 + 0.5 * sin(x * 0.33 + sin(y * 0.21) * 2.0) * cos(y * 0.27 + x * 0.05)
+				var th := d * 3.0 - n * 0.4 - h * 0.06
+				_frost_cells.append([Rect2(x * px, y * px, px, px), th, int(h * 7.0) % 3])
+	var k := clampf(g.frozen / FREEZE_GROW, 0.0, 1.0)
+	var grow := minf(1.0, (FREEZE_TOTAL - g.frozen) / 0.25) if g.frozen > FREEZE_TOTAL - 0.25 else 1.0
+	var lim := 0.95 * minf(k, grow)
+	for cell: Array in _frost_cells:
+		var th: float = cell[1]
+		if th < lim:
+			var depth := lim - th
+			var col := Color(0.62, 0.86, 1.0, 0.5)
+			if depth < 0.05:
+				col = Color(1, 1, 1, 0.95)
+			elif depth < 0.14:
+				col = Color(0.82, 0.95, 1.0, 0.8)
+			elif int(cell[2]) == 0:
+				col = Color(0.72, 0.9, 1.0, 0.6)
+			c.draw_rect(cell[0], col)
 
 
 ## Pixel-art spinnenweb: een nieuw web (willekeurige plek, spaken, doorhangende ringen) wordt
@@ -734,7 +781,7 @@ func _style_cards() -> void:
 		sb.bg_color = Color(col.r * 0.12, col.g * 0.12, col.b * 0.12, 0.95)
 		sb.border_color = col if i == _sel else col.darkened(0.6)
 		sb.set_border_width_all(4 if i == _sel else 1)
-		sb.set_corner_radius_all(10)
+		sb.set_corner_radius_all(0)
 		sb.set_content_margin_all(18)
 		if i == _sel and _hold > 0.0:
 			sb.bg_color = sb.bg_color.lerp(col * 0.5, _hold / 0.6)

@@ -39,14 +39,11 @@ func _ready() -> void:
 		add_child(half)
 		_halves.append(half)
 		if i == 0:
-			var art := TrackArt.new()
-			art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			half.add_child(art)
+			half.add_child(UI.pixelate(TrackArt.new()))
 		else:
 			var sb := SBMain.Backdrop.new()
 			sb.accent = SB_COL
-			sb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			half.add_child(sb)
+			half.add_child(UI.pixelate(sb))
 		_logo(half, i)
 		var idx := i
 		half.gui_input.connect(func(ev: InputEvent) -> void:
@@ -218,8 +215,8 @@ static func tabs(active: int, on_other: Callable) -> Control:
 			sb.border_width_right = 2
 			sb.border_width_bottom = 3 if on else 2
 			sb.border_width_top = 0
-			sb.corner_radius_bottom_left = 12 if i == 0 else 0
-			sb.corner_radius_bottom_right = 12 if i == 1 else 0
+			sb.corner_radius_bottom_left = 0 if i == 0 else 0
+			sb.corner_radius_bottom_right = 0 if i == 1 else 0
 			if on:
 				sb.shadow_color = Color(col, 0.35)
 				sb.shadow_size = 10

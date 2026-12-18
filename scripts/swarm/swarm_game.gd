@@ -129,6 +129,9 @@ var webs: SwarmWebs
 var loot: SwarmLoot
 ## Hoe lang de drone nog vastzit in een web
 var stuck := 0.0
+## Bevroren door een ijsbol (vries-turret): drone trager, ijs op het scherm.
+var frozen := 0.0
+const FREEZE_MAX := 2.4
 # Eindbaas-trucs: waarschuwingen (cirkels/strepen die vollopen), zuurplassen, zuur op je drone
 var tells: Array = []
 var pools: Array = []
@@ -281,6 +284,11 @@ func _process(delta: float) -> void:
 		# Kleverig: de drone wordt flink afgeremd en hangt even in de draden
 		drone.linear_velocity = drone.linear_velocity * exp(-dt * 7.0)
 		drone.angular_velocity = drone.angular_velocity * exp(-dt * 4.0)
+	if frozen > 0.0:
+		frozen -= dt
+		# Bevroren: alles stroef, maar je kunt nog net bijsturen
+		drone.linear_velocity = drone.linear_velocity * exp(-dt * 3.2)
+		drone.angular_velocity = drone.angular_velocity * exp(-dt * 6.0)
 	if wave_time >= WAVE_LEN and not boss_spawned:
 		_spawn_boss()
 	muzzle.light_energy = maxf(0.0, muzzle.light_energy - dt * 30.0)
@@ -1295,6 +1303,18 @@ func _boss_dead(e: SwarmEnemy) -> void:
 	wave += 1
 	wave_time = 0.0
 	boss_spawned = false
+
+
+func freeze(t: float, from: Vector3) -> void:
+	if over:
+		return
+	var fresh := frozen <= 0.0
+	frozen = maxf(frozen, t)
+	hurt(4.0, "ijsbol", (dpos - from).normalized())
+	add_shake(0.35)
+	if fresh:
+		hud.show_message("FROZEN!", Color(0.6, 0.95, 1.0), 1.2)
+		Sound.play("hit", 0.5, -2.0)
 
 
 func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void:

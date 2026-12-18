@@ -17,12 +17,13 @@ const T := {
 	"engine": [1.9, 80.0, 10, 1500, 0.0],
 	"engine_big": [2.8, 160.0, 15, 2500, 0.0],
 	"battery": [1.8, 110.0, 10, 1500, 0.0],
+	"freezer": [1.7, 90.0, 10, 1500, 0.0],
 	"bridge": [4.2, 520.0, 40, 8000, 0.0],
 	"satellite": [3.6, 140.0, 10, 2000, 0.0],
 }
 const TNAMES := {"relay": "SENSOR RELAY", "shieldgen": "SHIELD GENERATOR", "pylon": "CAPACITOR PYLON",
 	"core": "SUPERLASER CORE", "vent": "COOLING VENT", "reactor": "REACTOR", "engine": "ENGINE",
-	"engine_big": "ENGINE", "battery": "GUN BATTERY", "bridge": "BRIDGE", "satellite": "SENSOR SATELLITE"}
+	"engine_big": "ENGINE", "battery": "GUN BATTERY", "freezer": "FREEZE TURRET", "bridge": "BRIDGE", "satellite": "SENSOR SATELLITE"}
 
 const SOLAR_SH := "shader_type spatial;
 render_mode specular_schlick_ggx;
@@ -86,6 +87,7 @@ func setup_target(k: String, scale_s: float, hp_mult: float) -> void:
 		"engine": _build_engine(1.6)
 		"engine_big": _build_engine(2.6)
 		"battery": _build_battery()
+		"freezer": _build_freezer()
 		"bridge": _build_bridge()
 		"satellite": _build_satellite()
 
@@ -129,6 +131,8 @@ func update(dt: float, g: SwarmGame) -> void:
 		shield_mi.visible = bubble_r > 0.0 or shielded
 	if kind == "battery":
 		_battery(dt, g)
+	elif kind == "freezer":
+		_freezer(dt, g)
 	if flash > 0.0:
 		flash -= dt
 		var fm: Material = SwarmMeshes.flash_mat() if flash > 0.0 else null
@@ -161,6 +165,77 @@ func _battery(dt: float, g: SwarmGame) -> void:
 		g.enemy_laser(muzzle + side, d * sp, dmg, Color(1.0, 0.35, 0.2))
 		g.enemy_laser(muzzle - side, d * sp, dmg, Color(1.0, 0.35, 0.2))
 		g.play_at("zap", muzzle, 0.6, -4.0)
+
+
+## Vries-turret op een vrachtschip: laadt zichtbaar op (blauwe gloed), schiet dan een trage
+## ijsbol. Raakt die je drone, dan bevriest hij even (afgeremd, ijs op het scherm).
+var _ice: Array = []  # [MeshInstance3D, snelheid, levensduur]
+var _charge := 0.0
+var _charge_mat: StandardMaterial3D
+
+
+func _freezer(dt: float, g: SwarmGame) -> void:
+	if head == null:
+		return
+	var to := g.dpos - position
+	var dist := to.length()
+	var b := global_basis.orthonormalized()
+	var local := b.inverse() * to
+	var yaw := atan2(-local.x, -local.z)
+	var pitch := atan2(local.y, Vector2(local.x, local.z).length())
+	head.rotation = Vector3(clampf(pitch, -0.3, 1.3), lerp_angle(head.rotation.y, yaw, 1.0 - exp(-dt * 2.5)), 0)
+	if _charge > 0.0:
+		_charge -= dt
+		if _charge_mat != null:
+			_charge_mat.emission_energy_multiplier = 1.0 + 7.0 * (1.0 - _charge / 0.8) * (0.7 + 0.3 * sin(anim * 40.0))
+		if _charge <= 0.0:
+			_fire_ice(dist, g)
+	elif dist < 75.0 * s and local.y > -0.5 * s and _fire_cd <= 0.0:
+		_charge = 0.8
+		g.play_at("blip", position, 0.5, -4.0)
+	elif _charge_mat != null:
+		_charge_mat.emission_energy_multiplier = 1.0
+	for o: Array in _ice.duplicate():
+		var mi := o[0] as MeshInstance3D
+		o[2] = float(o[2]) - dt
+		# Licht zoekend: buigt een beetje naar de drone
+		var v: Vector3 = o[1]
+		var want := (g.dpos - mi.global_position).normalized() * v.length()
+		v = v.lerp(want, 1.0 - exp(-dt * 0.6))
+		o[1] = v
+		var p0 := mi.global_position
+		mi.global_position += v * dt
+		mi.rotate_y(dt * 5.0)
+		# Over het hele stukje van deze frame kijken (geen doorschieten bij lage fps)
+		var hit_p := Geometry3D.get_closest_point_to_segment(g.dpos, p0, mi.global_position)
+		if hit_p.distance_to(g.dpos) < 1.7 * s:
+			g.freeze(2.4, mi.global_position)
+			g.add_fx(mi.global_position, 0.4 * s, 3.0 * s, 0.35, Color(0.6, 0.95, 1.0, 0.9))
+			mi.queue_free()
+			_ice.erase(o)
+		elif float(o[2]) <= 0.0:
+			mi.queue_free()
+			_ice.erase(o)
+
+
+func _fire_ice(dist: float, g: SwarmGame) -> void:
+	_fire_cd = randf_range(3.5, 5.0)
+	var muzzle := head.global_position - head.global_basis.z.normalized() * 1.8 * s
+	var sp := 19.0 * s
+	var aim := g.dpos + g.dvel * (dist / sp) * 0.6
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.55 * s
+	sm.height = 1.1 * s
+	sm.radial_segments = 6
+	sm.rings = 3
+	mi.mesh = sm
+	mi.material_override = _glow(Color(0.55, 0.95, 1.0), 4.0)
+	mi.top_level = true
+	add_child(mi)
+	mi.global_position = muzzle
+	_ice.append([mi, (aim - muzzle).normalized() * sp, 4.5])
+	g.play_at("zap", muzzle, 0.35, -2.0)
 
 
 # ================================================================== modellen
@@ -458,6 +533,20 @@ func _build_battery() -> void:
 	for sx: float in [-1.0, 1.0]:
 		_add(_cyl(0.16, 0.2, 2.6), _metal(0.15), Vector3(sx * 0.35, 0.1, -2.0), Vector3(90, 0, 0), head)
 	_blink(Color(1.0, 0.3, 0.2), 4.0, Vector3(0, 0.6, 0.6), 0.18, head)
+	visual.position = Vector3.ZERO
+
+
+func _build_freezer() -> void:
+	_add(_cyl(1.2, 1.5, 0.7, 8), _metal(0.3, Color(0.8, 0.9, 1.0)), Vector3(0, -0.5, 0))
+	head = MeshInstance3D.new()
+	head.position = Vector3(0, 0.3, 0) * s
+	visual.add_child(head)
+	_add(_boxm(1.8, 1.0, 1.8), _metal(0.55, Color(0.8, 0.9, 1.0)), Vector3.ZERO, Vector3.ZERO, head)
+	# IJskristal bovenop: gloeit op als hij laadt
+	_charge_mat = _glow(Color(0.45, 0.9, 1.0), 1.0)
+	_add(_sphm(0.75), _charge_mat, Vector3(0, 0.75, 0.2), Vector3.ZERO, head)
+	_add(_cyl(0.32, 0.42, 2.4, 6), _metal(0.2), Vector3(0, 0.1, -1.6), Vector3(90, 0, 0), head)
+	_add(_torm(0.45, 0.1), _glow(Color(0.45, 0.9, 1.0), 2.5), Vector3(0, 0.1, -2.8), Vector3(90, 0, 0), head)
 	visual.position = Vector3.ZERO
 
 

@@ -140,7 +140,7 @@ func show_lesson(title: String, steps: Array, reps: int) -> void:
 	sb.bg_color = Color(0.03, 0.035, 0.06, 0.72)
 	sb.border_color = Color(UI.ACCENT, 0.7)
 	sb.border_width_left = 4
-	sb.set_corner_radius_all(6)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(14)
 	_lesson_panel.add_theme_stylebox_override("panel", sb)
 	_place(_lesson_panel, Control.PRESET_TOP_RIGHT, Vector2(-430, 24), Vector2(400, 0))

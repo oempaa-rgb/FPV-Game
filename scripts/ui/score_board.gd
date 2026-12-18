@@ -71,7 +71,7 @@ func _card(l: Dictionary) -> Control:
 	var free: bool = l.get("free", false)
 	sb.border_color = Color("c25bff") if free else (UI.GOOD if GameState.goals_reached.has(l.id) else Color(UI.BLUE, 0.5))
 	sb.border_width_left = 4
-	sb.set_corner_radius_all(6)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(12)
 	pc.add_theme_stylebox_override("panel", sb)
 	var vb := VBoxContainer.new()

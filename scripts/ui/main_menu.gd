@@ -157,7 +157,7 @@ func _rates_panel() -> Control:
 	sb.bg_color = Color(0.03, 0.035, 0.05, 0.82)
 	sb.border_color = Color(UI.BLUE, 0.5)
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(8)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(8)
 	pc.add_theme_stylebox_override("panel", sb)
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -189,7 +189,7 @@ func _rates_panel() -> Control:
 		tag.custom_minimum_size = Vector2(58, 0)
 		var tsb := StyleBoxFlat.new()
 		tsb.bg_color = cols[axis]
-		tsb.set_corner_radius_all(4)
+		tsb.set_corner_radius_all(0)
 		tag.add_theme_stylebox_override("normal", tsb)
 		grid.add_child(tag)
 		for key: String in ["center", "max", "expo"]:
@@ -243,7 +243,7 @@ func _info_card(build: DroneBuild) -> Control:
 	sb.bg_color = Color(0.1, 0.07, 0.05, 0.7)
 	sb.border_color = Color(UI.ACCENT, 0.6)
 	sb.border_width_left = 4
-	sb.set_corner_radius_all(6)
+	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(12)
 	pc.add_theme_stylebox_override("panel", sb)
 	var vb := VBoxContainer.new()
