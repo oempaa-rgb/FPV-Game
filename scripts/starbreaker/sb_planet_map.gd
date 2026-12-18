@@ -36,6 +36,8 @@ const POINTS := {
 	"ridge": Vector3(95, -45, 14),
 	"halo_w": Vector3(165, -175, 14),
 	"halo_n": Vector3(250, -265, 16),
+	"cave_mouth": Vector3(60, -132, 4),
+	"cave_core": Vector3(60, -165, 0),
 }
 
 var N := 0
@@ -845,6 +847,8 @@ func _add_shape(cs: CollisionShape3D) -> void:
 
 ## Plekken voor missies (x, z in meters, met hoogte boven het terrein).
 func point(k: String) -> Vector3:
+	if k == "cave_core" and spots.has(k):
+		return spots[k]
 	if POINTS.has(k):
 		var p: Vector3 = POINTS[k]
 		return above(p.x, p.z, p.y)

@@ -991,8 +991,13 @@ class TargetHolo:
 					spots.append(to.call(sp2.x, sp2.y))
 				"recon":
 					for kk: String in ph.points:
-						var pp2: Vector3 = SBPlanetMap.POINTS[kk]
-						spots.append(to.call(pp2.x, pp2.z))
+						if SBPlanetMap.POINTS.has(kk):
+							var pp2: Vector3 = SBPlanetMap.POINTS[kk]
+							spots.append(to.call(pp2.x, pp2.z))
+				"sabotage":
+					if SBPlanetMap.POINTS.has(String(ph.point)):
+						var pp3: Vector3 = SBPlanetMap.POINTS[String(ph.point)]
+						spots.append(to.call(pp3.x, pp3.z))
 		var lzp: Vector2 = SBPlanetMap.SITES.lz[0]
 		var prev: Vector2 = to.call(lzp.x, lzp.y)
 		for i in spots.size():
