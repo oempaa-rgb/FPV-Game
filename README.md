@@ -63,6 +63,7 @@ De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV
 | Monster Hunter | Wingman-drone jaagt op spinnen, enge vijanden en bazen, verder weg | 300 kills met de wingman |
 | Hurricane | Elke 3e windstoot is een enorme schokgolf (10× bereik) | 300 kills met de windstoot |
 | Mega Magnet | Magneet 2× zo groot en trekt harder | 200 kills met de magneet |
+| Medic Wing | Bij weinig pantser haalt een wingman een larve op en brengt hem naar je (+20) | 150 kills met de wingman |
 
 **Instellingen** (knop in het hoofdmenu): camerahoek (uptilt, -10° t/m 60°, of automatisch volgens het camera-onderdeel) met een tekening van wat de hoek doet, volumes (totaal, muziek, effecten, motoren), rates (Betaflight "Actual": center, max, expo) en pixelgrootte.
 
@@ -157,6 +158,9 @@ Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-
   - **Throttle punch** (geen upgrade, altijd beschikbaar): hard gas (>80%), gas los (<25%) en meteen weer hard gas, elke stap binnen 0,6 s, geeft een korte speed boost waarmee je door vijanden ramt (cooldown 2,5 s).
   - **Vacuum** (geen upgrade, altijd beschikbaar): een **Barrel Roll** (of gewone Roll) zuigt 2 seconden lang álle energie op de map naar je toe.
   - **Flip Shield** (backflip): een schild dat 4 tot 8 seconden alle schade tegenhoudt.
+- **Uitrusting-vakjes:** bij een level-up zie je bovenaan je vakjes: 5 voor wapens, 4 voor onderdelen en 2 voor tricks. Onder elk vakje hangen flapjes, één per level. De kaart die je kiest laat knipperend zien in welk vakje hij komt en welk flapje erbij komt.
+- **Raketkrekels** (vanaf golf 2) hangen verticaal tegen een grasspriet en vuren raketten af. Die ontploffen in de lucht als ze dichtbij komen: de klap duwt je weg en doet schade. Ontwijk ze of schiet de krekel van zijn spriet.
+- **Elke 10e baas is een reuzenknaagdier** (rat, muis, eekhoorn, pestrat, eekhoornkoning). Zijn neus gloeit roze: dat is de **zwakke plek** (*WEAK SPOT ×2*), daar doe je dubbele schade. Af en toe gaat hij op zijn achterpoten staan om te snuffelen (neus hoog, goed te raken) en stampt dan neer met een schokgolf. Er wordt geen insect-baas overgeslagen: die schuiven gewoon een golf op.
 - Je **pantser** staat onderaan; botsen kost ook pantser. Rode pijltjes aan de rand laten zien waar insecten vlakbij zijn. Kies de moeilijkheid (Makkelijk / Normaal / Zwaar) op de kaart in het Survival-scherm. Je record wordt bewaard.
 - **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map>` (opties `--swarmtime=60`, `--swarmdiff=0..2`, `--swarmboss`, `--swarmweap=smart,bombs`, `--swarmpick` voor screenshots van het upgrade-scherm, `--swarmkinds=jumper,weaver` voor alleen die beestjes, `--swarmchest` voor meteen een kist, `--swarmabil` om alle trick-abilities te testen, `--swarmbossid=1..50` voor meteen die eindbaas, `--swarmweb` voor het pixel-web). Close-ups van de beestjes, webben, kisten en larven: `godot --path . -- --swarmzoo=<map>`.
 

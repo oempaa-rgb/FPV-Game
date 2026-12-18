@@ -19,6 +19,11 @@ class_name SwarmBosses
 ##   orbit     drie gloeiende bollen draaien om hem heen
 ##   web       schiet webben
 ##   lightning een blauwe streep naar je toe, en dan een bliksemstraal
+##   acorns    (eekhoorn) gooit eikels uit de lucht, net als meteor
+##
+## Elke 10e baas (golf 10, 20, 30 ...) is een reusachtig knaagdier uit RODENTS: rat, muis of
+## eekhoorn. Die heeft een gloeiende zwakke plek op zijn neus: daar doe je dubbele schade.
+## Hij gaat af en toe op zijn achterpoten staan (neus hoog) en stampt dan neer.
 
 ## naam, basisbeest, kleur (of null), grootte ×, leven ×, snelheid ×, trucs, jongen
 const LIST := [
@@ -74,11 +79,35 @@ const LIST := [
 	["HIVE GOD", "titan", Color(1.0, 0.9, 0.35), 1.3, 2.4, 1.0, ["pulse", "acid", "nova", "frenzy", "dash"], ""],
 ]
 
+## Knaagdier-bazen (elke 10e golf), zelfde opbouw als LIST.
+const RODENTS := [
+	["GIANT RAT", "rat", null, 9.0, 3.0, 1.0, ["dash", "brood"], "ant"],
+	["GIANT MOUSE", "mouse", null, 8.0, 2.6, 1.0, ["dash", "frenzy"], ""],
+	["GIANT SQUIRREL", "squirrel", null, 9.0, 3.0, 1.0, ["acorns", "dash"], ""],
+	["PLAGUE RAT", "rat", Color(0.55, 0.75, 0.35), 10.0, 3.4, 1.0, ["acid", "brood", "dash"], "acidspitter"],
+	["SQUIRREL KING", "squirrel", Color(0.25, 0.22, 0.24), 10.5, 3.8, 1.05, ["acorns", "dash", "frenzy", "shield"], ""],
+]
+
+
+## Welke baas er op golf w komt: elke 10e een knaagdier, anders de volgende uit LIST
+## (zo wordt er geen insect-baas overgeslagen).
+static func for_wave(w: int) -> Dictionary:
+	if w % 10 == 0:
+		var r: Array = RODENTS[(w / 10 - 1) % RODENTS.size()]
+		return {name = r[0], base = r[1], tint = r[2], size = r[3], hp = r[4], spd = r[5], traits = r[6], minion = r[7],
+			num = w / 10, rodent = true}
+	var i := w - 1 - w / 10
+	var v := get_variant(i)
+	v["num"] = i % LIST.size() + 1
+	v["rodent"] = false
+	return v
+
+
 ## Kleur van de waarschuwingscirkel/-streep per truc.
 const TELL_COL := {
 	"pulse": Color(1.0, 0.35, 0.1), "acid": Color(0.45, 1.0, 0.2), "dash": Color(1.0, 0.2, 0.2),
 	"nova": Color(1.0, 0.85, 0.3), "mines": Color(1.0, 0.5, 0.1), "teleport": Color(0.75, 0.35, 1.0),
-	"meteor": Color(1.0, 0.6, 0.2), "lightning": Color(0.4, 0.8, 1.0), "jump": Color(1.0, 0.3, 0.3),
+	"meteor": Color(1.0, 0.6, 0.2), "acorns": Color(1.0, 0.6, 0.2), "lightning": Color(0.4, 0.8, 1.0), "jump": Color(1.0, 0.3, 0.3),
 }
 
 
@@ -91,7 +120,7 @@ static func get_variant(i: int) -> Dictionary:
 static func describe(traits: Array) -> String:
 	var words := {"pulse": "explodes", "acid": "acid", "dash": "dashes", "brood": "spawns young", "nova": "bullet ring",
 		"mines": "mines", "teleport": "teleports", "shield": "shields", "regen": "regenerates", "frenzy": "enrages",
-		"split": "splits", "meteor": "meteors", "orbit": "orbs", "web": "webs", "lightning": "lightning"}
+		"split": "splits", "meteor": "meteors", "acorns": "throws acorns", "orbit": "orbs", "web": "webs", "lightning": "lightning"}
 	var out: Array = []
 	for t: String in traits:
 		out.append(words.get(t, t))

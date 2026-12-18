@@ -611,7 +611,8 @@ func _on_finished() -> void:
 	combo.add_bonus(time_bonus + clean_bonus)
 	if batt_dead:
 		combo.score = 0
-	if not race_mode and swarm == null:
+	# Survival en de Starbreaker-simulator hebben een eigen eindpaneel: geen tekst eroverheen
+	if not race_mode and swarm == null and sb_training == null:
 		hud.show_message("SESSION DONE" if free_mode else ("TIME'S UP!" if level_def.has("time_limit") else "FINISH!"), UI.GOOD, 0.0)
 	drone.input_enabled = false
 	var result := {

@@ -382,6 +382,20 @@ func _update_cats(dt: float) -> void:
 	cats = keep
 
 
+## Dichtstbijzijnde larve bij p binnen r (leeg als er geen is), voor Medic Wing.
+func nearest_cat(p: Vector3, r: float) -> Dictionary:
+	var best: Dictionary = {}
+	var bd := r
+	for c: Dictionary in cats:
+		if not is_instance_valid(c.node) or (c.node as Node).is_queued_for_deletion():
+			continue
+		var d := (c.node as Node3D).position.distance_to(p)
+		if d < bd:
+			bd = d
+			best = c
+	return best
+
+
 ## Rupsen-posities voor de HUD (klein groen pijltje).
 func cat_targets() -> Array:
 	var out: Array = []

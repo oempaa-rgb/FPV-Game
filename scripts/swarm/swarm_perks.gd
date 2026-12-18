@@ -43,6 +43,9 @@ const PERKS := {
 	"big_magnet": {name = "Mega Magnet", weapon = "Magnet Clamp", color = Color(0.35, 0.75, 1.0),
 		info = "Magnet Clamp is twice as big: grabs from twice as far, pulls harder and the crash blast is twice as big.",
 		unlock = {src = ["tractor"], kills = 200}},
+	"larva_medic": {name = "Medic Wing", weapon = "Wingman Drone", color = Color(0.4, 1.0, 0.35),
+		info = "When your HP is low, a wingman flies off to the nearest larva, picks it up and brings it to you (+20 HP).",
+		unlock = {src = ["wingman"], kills = 150}},
 }
 
 

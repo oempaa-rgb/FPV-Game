@@ -226,6 +226,20 @@ static func parts(kind: String) -> Dictionary:
 			d = _jumper()
 		"weaver":
 			d = _weaver()
+		"cricket":
+			d = _cricket()
+		"rat":
+			d = _rodent({fur = Color(0.32, 0.28, 0.27), belly = Color(0.5, 0.45, 0.42), skin = Color(0.85, 0.5, 0.55), tail = "rat", ear = 0.11})
+		"mouse":
+			d = _rodent({fur = Color(0.55, 0.47, 0.38), belly = Color(0.85, 0.8, 0.72), skin = Color(0.95, 0.6, 0.62), tail = "rat", ear = 0.16})
+		"squirrel":
+			d = _rodent({fur = Color(0.62, 0.3, 0.12), belly = Color(0.92, 0.85, 0.75), skin = Color(0.35, 0.22, 0.18), tail = "bushy", ear = 0.1})
+		"weakspot":
+			# Gloeiende ring om de neus: hier doe je dubbele schade
+			Builder.glow_override = Color(0, 0, 0, 0)
+			var wb := Builder.new()
+			wb.add("sphere", T(Vector3.ZERO, Vector3.ONE * 0.085), Color(1.0, 0.3, 0.7), true, 2.2)
+			d = {body = wb.mesh()}
 	Builder.glow_override = Color(0, 0, 0, 0)
 	_cache[kind] = d
 	return d
@@ -472,6 +486,93 @@ static func _jumper() -> Dictionary:
 		b.add("lowsphere", T(Vector3(sx * 0.12, y + 0.02, -0.39), Vector3.ONE * 0.05), wht)
 	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist,
 		legs = _leg_set(y, 0.1, [-0.2, -0.12, -0.04, 0.04], [-0.48, -0.2, 0.12, 0.4], 0.5, 0.2, 0.042, c1, wht, wht)}
+
+
+## Krekel: lang groen-bruin lijf, grote springpoten achter, lange sprieten en een gloeiende
+## raketbuis op de rug (alien-krekel die vanaf een grasspriet raketten afvuurt).
+static func _cricket() -> Dictionary:
+	var b := Builder.new()
+	var c1 := Color(0.22, 0.3, 0.1)
+	var c2 := Color(0.1, 0.13, 0.05)
+	var g := Color(1.0, 0.5, 0.1)
+	var y := 0.22
+	# Achterlijf, borststuk, kop
+	b.add("sphere", T(Vector3(0, y + 0.02, 0.22), Vector3(0.3, 0.26, 0.55)), c1)
+	for k in 4:
+		b.add("sphere", T(Vector3(0, y + 0.02, 0.06 + k * 0.1), Vector3(0.31, 0.04, 0.05)), c2)
+	b.add("sphere", T(Vector3(0, y + 0.06, -0.1), Vector3(0.28, 0.26, 0.28)), c1)
+	b.add("sphere", T(Vector3(0, y + 0.05, -0.3), Vector3(0.24, 0.27, 0.22)), c1)
+	# Vleugels plat op de rug
+	for sx: float in [-1.0, 1.0]:
+		b.add("sphere", T(Vector3(sx * 0.06, y + 0.15, 0.2), Vector3(0.14, 0.04, 0.6)), c2)
+		# Ogen
+		b.add("sphere", T(Vector3(sx * 0.1, y + 0.12, -0.35), Vector3(0.07, 0.08, 0.07)), g, true, 4.0)
+		# Lange sprieten naar achteren gebogen
+		var a0 := Vector3(sx * 0.05, y + 0.16, -0.4)
+		var a1 := Vector3(sx * 0.18, y + 0.42, -0.62)
+		var a2 := Vector3(sx * 0.32, y + 0.55, -0.4)
+		b.seg(a0, a1, 0.014, c2)
+		b.seg(a1, a2, 0.01, c2)
+		# Grote springpoten: dij schuin omhoog naar achteren, scheen terug naar voren
+		var hip := Vector3(sx * 0.15, y, 0.05)
+		var knee := Vector3(sx * 0.24, y + 0.32, 0.45)
+		var foot := Vector3(sx * 0.26, 0.0, 0.25)
+		b.add("sphere", T((hip + knee) * 0.5, Vector3(0.09, 0.09, 0.46), Vector3(-36, 0, 0)), c1)
+		b.seg(knee, foot, 0.035, c2)
+		b.add("lowsphere", T(knee, Vector3.ONE * 0.07), c2)
+	# Raketbuis op de rug met een gloeiende mond
+	b.add("cyl", T(Vector3(0, y + 0.24, 0.02), Vector3(0.11, 0.36, 0.11), Vector3(-80, 0, 0)), Color(0.35, 0.35, 0.38))
+	b.add("cyl", T(Vector3(0, y + 0.27, -0.16), Vector3(0.08, 0.02, 0.08), Vector3(-80, 0, 0)), g, true, 5.0)
+	return {body = b.mesh(), legs = _leg_set(y, 0.08, [-0.28, -0.12], [-0.42, -0.15], 0.3, 0.12, 0.025, c2, c2)}
+
+
+## Knaagdier-eindbaas (rat, muis, eekhoorn): groot vachtlijf, kop met snuit en een roze neus
+## (de zwakke plek), oren, snorharen, vier pootjes en een staart.
+## nose = waar de neus zit (modelruimte), zodat het spel daar de zwakke plek kan neerzetten.
+static func _rodent(p: Dictionary) -> Dictionary:
+	var b := Builder.new()
+	var fur: Color = p.fur
+	var belly: Color = p.belly
+	var skin: Color = p.skin
+	var y := 0.24
+	b.add("sphere", T(Vector3(0, y + 0.05, 0.1), Vector3(0.5, 0.42, 0.85)), fur)
+	b.add("sphere", T(Vector3(0, y - 0.04, 0.05), Vector3(0.42, 0.3, 0.7)), belly)
+	b.add("sphere", T(Vector3(0, y + 0.12, 0.3), Vector3(0.48, 0.42, 0.5)), fur)
+	# Kop en snuit
+	b.add("sphere", T(Vector3(0, y + 0.1, -0.38), Vector3(0.34, 0.3, 0.36)), fur)
+	b.add("sphere", T(Vector3(0, y + 0.06, -0.55), Vector3(0.2, 0.17, 0.26)), fur)
+	b.add("sphere", T(Vector3(0, y + 0.0, -0.56), Vector3(0.15, 0.08, 0.18)), belly)
+	var nose := Vector3(0, y + 0.07, -0.68)
+	b.add("sphere", T(nose, Vector3(0.07, 0.06, 0.06)), skin.lerp(Color(1.0, 0.45, 0.55), 0.5))
+	# Tanden
+	for sx: float in [-1.0, 1.0]:
+		b.add("box", T(Vector3(sx * 0.018, y - 0.04, -0.64), Vector3(0.03, 0.06, 0.015)), Color(0.95, 0.85, 0.5))
+	for sx: float in [-1.0, 1.0]:
+		# Gloeiende alien-ogen
+		b.add("sphere", T(Vector3(sx * 0.11, y + 0.17, -0.5), Vector3(0.07, 0.07, 0.06)), Color(1.0, 0.2, 0.1), true, 5.0)
+		# Oren
+		var er: float = p.ear
+		b.add("sphere", T(Vector3(sx * 0.15, y + 0.3, -0.3), Vector3(er * 1.5, er * 1.6, er * 0.35), Vector3(0, sx * 20, sx * -25)), fur)
+		b.add("sphere", T(Vector3(sx * 0.15, y + 0.3, -0.31), Vector3(er * 1.1, er * 1.2, er * 0.3), Vector3(0, sx * 20, sx * -25)), skin)
+		# Snorharen
+		for k in 3:
+			var w0 := Vector3(sx * 0.07, y + 0.05, -0.62)
+			b.seg(w0, w0 + Vector3(sx * 0.3, (k - 1) * 0.06, 0.04 + k * 0.03), 0.006, Color(0.9, 0.9, 0.85))
+	# Staart
+	if String(p.tail) == "bushy":
+		for k in 7:
+			var t := k / 6.0
+			var c := Vector3(0, y + 0.15 + sin(t * 2.6) * 0.75, 0.55 + sin(t * 1.6) * 0.3 - t * t * 0.25)
+			b.add("sphere", T(c, Vector3.ONE * (0.26 + sin(t * PI) * 0.14)), fur.lightened(0.1 * (k % 2)))
+	else:
+		var prev := Vector3(0, y + 0.02, 0.5)
+		for k in 8:
+			var nxt := prev + Vector3(sin(k * 0.8) * 0.06, -0.02 if k < 3 else 0.0, 0.14)
+			b.seg(prev, nxt, 0.045 - k * 0.004, skin)
+			prev = nxt
+	var d := {body = b.mesh(), legs = _leg_set(y, 0.17, [-0.25, 0.3], [-0.3, 0.34], 0.07, -0.09, 0.075, fur, skin)}
+	d["nose"] = nose
+	return d
 
 
 ## Webspin: dikke ronde wielwebspin op hoge, dunne gestreepte poten, met een gloeiend kruis.

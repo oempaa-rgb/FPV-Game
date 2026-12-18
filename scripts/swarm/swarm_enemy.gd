@@ -25,10 +25,20 @@ const STATS := {
 	"queen": [3.2, 1.5, 3.2, 260.0, 22.0, 40, 3000, false],
 	"mother": [2.8, 1.35, 4.6, 320.0, 22.0, 50, 4000, true],
 	"titan": [4.4, 2.1, 2.2, 520.0, 28.0, 70, 6000, false],
+	# Krekel: zit op een grasspriet en vuurt raketten die in de lucht ontploffen
+	"cricket": [0.8, 0.4, 0.0, 8.0, 6.0, 3, 45, false],
+	# Knaagdieren (elke 10e eindbaas): reusachtig, met een zwakke plek op de neus
+	"rat": [1.0, 0.42, 3.6, 900.0, 26.0, 90, 8000, false],
+	"mouse": [1.0, 0.42, 4.4, 800.0, 22.0, 90, 8000, false],
+	"squirrel": [1.0, 0.42, 3.8, 950.0, 26.0, 90, 8000, false],
+	# De zwakke plek zelf: volgt de neus, schade gaat ×2 naar het knaagdier
+	"weakspot": [1.0, 0.1, 0.0, 1.0, 10.0, 0, 0, false],
 }
-const NAMES := {"queen": "QUEEN ANT", "mother": "MOTHER WASP", "titan": "HIVE TITAN"}
+const NAMES := {"queen": "QUEEN ANT", "mother": "MOTHER WASP", "titan": "HIVE TITAN",
+	"rat": "GIANT RAT", "mouse": "GIANT MOUSE", "squirrel": "GIANT SQUIRREL", "weakspot": "WEAK SPOT"}
 const DUTCH := {"ant": "ant", "spitter": "spitter beetle", "fly": "fly", "wasp": "wasp", "dragonfly": "dragonfly",
-	"jumper": "jumping spider", "weaver": "web spider", "mite": "frost mite", "acidspitter": "acid spitter"}
+	"jumper": "jumping spider", "weaver": "web spider", "mite": "frost mite", "acidspitter": "acid spitter",
+	"cricket": "rocket cricket"}
 ## Varianten gebruiken het model van een bestaande soort, met een eigen kleur
 const MESH_OF := {"mite": "jumper", "acidspitter": "spitter"}
 const TINT_OF := {"mite": Color(0.55, 0.85, 1.0), "acidspitter": Color(0.55, 1.0, 0.2)}
@@ -36,7 +46,9 @@ const TINT_OF := {"mite": Color(0.55, 0.85, 1.0), "acidspitter": Color(0.55, 1.0
 const GAIT := {
 	"ant": [17.0, 0.42, 0.45], "queen": [8.0, 0.35, 0.4], "spitter": [10.0, 0.32, 0.35], "titan": [6.0, 0.3, 0.3],
 	"jumper": [15.0, 0.3, 0.4], "weaver": [7.0, 0.22, 0.3], "mite": [20.0, 0.4, 0.45], "acidspitter": [10.0, 0.32, 0.35],
+	"rat": [9.0, 0.5, 0.4], "mouse": [12.0, 0.5, 0.4], "squirrel": [9.0, 0.55, 0.45],
 }
+const RODENTS := ["rat", "mouse", "squirrel"]
 const G := 9.0
 
 var kind: String
@@ -96,6 +108,18 @@ var _since_hit := 0.0
 var _frenzy := false
 var _tint_mat: StandardMaterial3D
 
+# ---- knaagdier-baas en zwakke plek
+## Waar de neus zit in modelruimte (INF = geen neus).
+var nose_local := Vector3.INF
+## De zwakke plek die bij dit beest hoort (alleen bij knaagdieren).
+var weak: SwarmEnemy
+## Bij een zwakke plek: het beest waar hij bij hoort.
+var weak_of: SwarmEnemy
+## Krekel: plek op de grasspriet waar hij zit, de kant van het blad (n) en omhoog langs het blad (t).
+var perch := Vector3.INF
+var perch_n := Vector3.ZERO
+var perch_t := Vector3.UP
+
 
 func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mult: float) -> void:
 	kind = k
@@ -148,6 +172,17 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 			wings.append(piv)
 	if TINT_OF.has(k):
 		_tint(TINT_OF[k])
+	if p.has("nose"):
+		nose_local = p.nose
+	if k == "cricket" or k == "weakspot":
+		anchored = true
+	if k == "weakspot":
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Wereldpositie van de neus (knaagdier).
+func nose_world() -> Vector3:
+	return transform * (nose_local + body.position)
 
 
 func display_name() -> String:
@@ -158,6 +193,9 @@ func display_name() -> String:
 
 ## AI + animatie. g = het spel (voor drone-positie, schieten, kinderen spawnen).
 func update(dt: float, g: SwarmGame) -> void:
+	if weak_of != null:
+		_follow_nose(dt)
+		return
 	if slow_t > 0.0:
 		slow_t -= dt
 		dt *= 0.35
@@ -224,6 +262,82 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 			_jumper(dt, g, dp, flat, fdist)
 		"weaver":
 			_weaver(dt, g, dp, flat, fdist)
+		"cricket":
+			_cricket(dt, g, dp, to, dist)
+		"rat", "mouse", "squirrel":
+			_rodent(dt, g, dp, flat, fdist)
+
+
+## Zwakke plek: plakt op de neus van zijn beest en pulseert zachtjes.
+func _follow_nose(dt: float) -> void:
+	anim += dt
+	if not is_instance_valid(weak_of):
+		return
+	var nw := weak_of.nose_world()
+	position = nw - Vector3(0, radius * 0.5, 0)
+	transform.basis = weak_of.transform.basis.orthonormalized() * Basis.from_scale(Vector3.ONE * size * s * (1.0 + 0.18 * sin(anim * 6.0)))
+	if flash > 0.0:
+		flash -= dt
+
+
+## Krekel: zit stil op zijn spriet, draait mee met de drone en vuurt om de paar seconden een
+## raket. Vlak voor het schieten tjirpt hij en trilt hij (aankondiging).
+## state 0 zitten, 1 aanleggen
+func _cricket(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> void:
+	vel = Vector3.ZERO
+	if perch != Vector3.INF:
+		position = perch + perch_n * 0.03 * s
+	dir = to / maxf(dist, 0.001)
+	if state == 0:
+		if timer <= 0.0 and dist < 48.0 * s and dist > 4.0 * s:
+			state = 1
+			timer2 = 0.7
+			flash = 0.12
+			g.play_at("zap", position, 2.2, -6.0)
+	else:
+		position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.03 * s
+		if timer2 <= 0.0:
+			state = 0
+			timer = randf_range(4.5, 6.5)
+			# De raketbuis zit op zijn rug: die wijst van het blad af
+			var back := perch_n if perch_n != Vector3.ZERO else Vector3.UP
+			var mouth := position + back * 0.55 * size * s + dir * 0.2 * size * s
+			g.cricket_rocket(mouth, dir, dmg)
+
+
+## Reuzenknaagdier: rent op je af en blijft dichtbij. Om de zoveel tijd gaat hij op zijn
+## achterpoten staan om te snuffelen (neus hoog = je kunt de zwakke plek goed raken) en
+## stampt dan neer met een schokgolf (rode cirkel kondigt het aan).
+## state 0 rennen, 1 opstaan/snuffelen
+func _rodent(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) -> void:
+	var d := flat / maxf(fdist, 0.001)
+	if state == 0:
+		var pref := 9.0 * s * size / 9.0
+		var want := Vector3.ZERO
+		if fdist > pref:
+			want = d * speed
+		else:
+			want = Vector3(-d.z, 0, d.x) * speed * 0.5 * signf(sin(seed_f + anim * 0.25))
+		vel = vel.lerp(want, 1.0 - exp(-dt * 3.0))
+		vel.y = 0.0
+		position += vel * dt
+		position.y = 0.0
+		if timer2 <= 0.0 and fdist < 30.0 * s:
+			state = 1
+			timer = 2.4
+			dir = d
+			var r := radius * 2.4
+			g.warn_circle(position, r, 2.4, SwarmBosses.TELL_COL.pulse, func() -> void: g.boss_blast(position, r, dmg * 0.7), self)
+			g.play_at("boss", position, 1.6, -4.0)
+			g.hud.add_feed("%s rears up: hit its nose!" % display_name())
+	else:
+		vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-dt * 6.0))
+		dir = d
+		if timer <= 0.0:
+			state = 0
+			timer2 = randf_range(7.0, 10.0)
+	# Op de achterpoten: lijf kantelt, voorkant omhoog
+	position.y = maxf(0.0, sin(_pitch)) * 0.45 * size * s
 
 
 func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) -> void:
@@ -466,8 +580,16 @@ func _weaver(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) 
 
 
 func _orient(dt: float) -> void:
+	if kind == "cricket" and perch_n != Vector3.ZERO:
+		# Hangt verticaal tegen de spriet: buik tegen het blad, kop omhoog langs de spriet
+		var yax := perch_n
+		var zax := -(perch_t - yax * perch_t.dot(yax)).normalized()
+		var xax := yax.cross(zax).normalized()
+		transform.basis = Basis(xax, yax, zax) * Basis.from_scale(Vector3.ONE * size * s)
+		return
 	var v := vel
-	if (kind == "wasp" and state == 1) or (kind == "jumper" and state == 2) or (kind == "weaver" and state == 1):
+	if (kind == "wasp" and state == 1) or (kind == "jumper" and state == 2) or (kind == "weaver" and state == 1) \
+			or kind == "cricket" or (kind in RODENTS and state == 1):
 		v = dir
 	var hl := Vector2(v.x, v.z).length()
 	if hl > 0.02 * s:
@@ -478,6 +600,8 @@ func _orient(dt: float) -> void:
 		target_pitch = clampf(atan2(v.y, maxf(hl, 0.001)), -0.7, 0.7)
 	elif kind == "weaver" and state == 1:
 		target_pitch = 0.35
+	elif kind in RODENTS and state == 1:
+		target_pitch = 0.6
 	_pitch = lerpf(_pitch, target_pitch, 1.0 - exp(-dt * 6.0))
 	transform.basis = Basis.from_euler(Vector3(_pitch, _yaw, 0)) * Basis.from_scale(Vector3.ONE * size * s)
 
@@ -650,7 +774,7 @@ func _tick_traits(dt: float, g: SwarmGame) -> void:
 			continue
 		_fire_trait(t, g)
 		_tt[t] = float({"pulse": 7.0, "acid": 4.5, "dash": 6.0, "brood": 9.0, "nova": 5.5, "mines": 7.0, "teleport": 9.0,
-			"shield": 12.0, "meteor": 8.0, "web": 6.0, "lightning": 6.5}.get(t, 999.0)) * mult
+			"shield": 12.0, "meteor": 8.0, "acorns": 6.0, "web": 6.0, "lightning": 6.5}.get(t, 999.0)) * mult
 
 
 func _fire_trait(t: String, g: SwarmGame) -> void:
@@ -724,7 +848,7 @@ func _fire_trait(t: String, g: SwarmGame) -> void:
 				_shield_node.position = Vector3(0, 0.45, 0)
 				add_child(_shield_node)
 			g.play_at("levelup", position, 0.7)
-		"meteor":
+		"meteor", "acorns":
 			for i in 4:
 				var p := g.ground_point(dp + g.dvel * 0.8) if i == 0 else g.ground_point(dp) + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * randf_range(3.0, 8.0) * s
 				g.warn_circle(p, 2.6 * s, 1.4 + i * 0.2, col, g.boss_meteor.bind(p, 2.6 * s, dmg * 0.8))

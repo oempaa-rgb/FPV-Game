@@ -35,6 +35,8 @@ func _ready() -> void:
 			_space_zoo.call_deferred(a.trim_prefix("--spacezoo="))
 		if a.begins_with("--swarmzoo="):
 			_swarm_zoo.call_deferred(a.trim_prefix("--swarmzoo="))
+		if a.begins_with("--swarmbeasts="):
+			_swarm_beasts.call_deferred(a.trim_prefix("--swarmbeasts="))
 		if a.begins_with("--sbtrain="):
 			_sb_train_test.call_deferred(a.trim_prefix("--sbtrain="))
 			return
@@ -1101,6 +1103,75 @@ func _space_zoo(dir: String) -> void:
 	tree.quit()
 
 
+## --swarmbeasts=<map>: plaatjes van de krekel en de drie reuzenknaagdieren (met zwakke plek).
+func _swarm_beasts(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var tree := get_tree()
+	start_level("swarm")
+	var session := _current as FlightSession
+	var g := session.swarm
+	var s := session.level.s
+	var dr := session.drone
+	dr.freeze = true
+	dr.armed = true
+	g.over = true
+	var O := Vector3(40, 0, 40) * s
+	var cam_at := func(pos: Vector3, look: Vector3) -> void:
+		var xf := Transform3D(Basis.IDENTITY, pos).looking_at(look, Vector3.UP)
+		var tilt := deg_to_rad(float(dr.camera.rotation_degrees.x))
+		dr.global_transform = Transform3D(xf.basis * Basis(Vector3.RIGHT, -tilt), pos)
+	await tree.create_timer(1.0).timeout
+	var shots := [["cricket", 0], ["rat", 10], ["mouse", 20], ["squirrel", 30], ["rat_rear", 10]]
+	for sh: Array in shots:
+		var k := String(sh[0])
+		var e: SwarmEnemy
+		if k == "cricket":
+			var pd := g.map.perch_near(O, 0.0, 300.0 * s, g.rng, [])
+			e = g.spawn_enemy("cricket", pd.p)
+			e.perch = pd.p
+			e.perch_n = pd.n
+			e.perch_t = pd.t
+			var side := (pd.n as Vector3).cross(pd.t as Vector3).normalized()
+			var eye: Vector3 = pd.p + (pd.n as Vector3) * 2.2 * s + side * 1.0 * s + Vector3(0, 0.3, 0) * s
+			cam_at.call(eye, pd.p)
+			O = Vector3(pd.p.x, 0, pd.p.z + 14 * s)
+		else:
+			var v := SwarmBosses.for_wave(int(sh[1]))
+			e = g.spawn_enemy(String(v.base), O + Vector3(0, 0, -14) * s)
+			e.make_boss(v)
+			g._add_weakspot(e)
+			cam_at.call(O + Vector3(9, 4.5, 2) * s, O + Vector3(0, 2.5, -14) * s)
+			g.dpos = O + Vector3(40, 1.0, -14) * s
+			if k == "rat_rear":
+				e.state = 1
+				e.timer = 9.0
+				e.timer2 = 9.0
+				e.dir = Vector3(0.6, 0, 0.8).normalized()
+			else:
+				e.timer2 = 99.0
+		g.cam_pos = dr.camera.global_position
+		var t := 0.0
+		while t < 1.4:
+			await tree.process_frame
+			var dt := get_process_delta_time()
+			t += dt
+			e.update(dt, g)
+			if e.weak != null:
+				e.weak.update(dt, g)
+			if k != "cricket":
+				e.position = Vector3(O.x, e.position.y, O.z - 14 * s)
+			else:
+				g.dpos = dr.global_position
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, k])
+		if e.weak != null:
+			g.enemies.erase(e.weak)
+			e.weak.queue_free()
+		g.enemies.erase(e)
+		e.queue_free()
+	tree.quit()
+
+
 func _swarm_zoo(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var tree := get_tree()
@@ -1294,6 +1365,10 @@ func _swarm_test(dir: String) -> void:
 				g.force_kinds[k] = 1.0
 		if a == "--swarmcrit":
 			g.passives["crit"] = 5
+		# --swarmmedic: weinig HP en een larve op 25 m, om Medic Wing te testen
+		if a == "--swarmmedic":
+			g.hp = g.max_hp * 0.3
+			g.loot._spawn_cat(g.dpos + Vector3(18, 0, -14) * g.s)
 		if a == "--swarmchest":
 			g.loot._next_chest = 2.0
 		if a.begins_with("--swarmweap="):
@@ -1384,6 +1459,13 @@ func _swarm_test(dir: String) -> void:
 			print("t=%4.0f golf %d  hp %3.0f  lv %d  kills %d  vijanden %d  proj %d  orbs %d  fps %d  wapens %s" % [t, g.wave, g.hp, g.lvl, g.kills, g.enemies.size(), g.proj.size(), g.orbs.size(), Engine.get_frames_per_second(), g.weapons])
 			if not g.perks.is_empty():
 				print("      perks: vuur %d  overschild %.0f  windstoten %d  kills %s" % [g.fires.size(), g.oshield, g._gusts, g.kills_by])
+				var ncr := 0
+				for e in g.enemies:
+					if e.kind == "cricket":
+						ncr += 1
+				print("      krekels %d  raketten %d  zitplekken %d  larven %d  ophalen %s  neus-treffers %d" % [ncr,
+					g.eproj.filter(func(p: Dictionary) -> bool: return String(p.get("kind", "")) == "rocket").size(),
+					g.map.perches.size() if g.map != null else 0, g.loot.cats.size(), not g._fetch.is_empty(), g.weak_hits])
 		if shots and t >= next_shot:
 			next_shot += float(_sb_arg("swarmshotevery", "8"))
 			await RenderingServer.frame_post_draw

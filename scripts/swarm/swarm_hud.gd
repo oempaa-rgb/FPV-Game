@@ -13,6 +13,7 @@ var weap_label: Label
 var boss_label: Label
 var choice_root: Control
 var cards: Array[PanelContainer] = []
+var slot_bar: SlotBar
 var _choices: Array = []
 var _sel := 0
 var _hold := 0.0
@@ -90,6 +91,7 @@ func _process(delta: float) -> void:
 	boss_label.text = g.boss.display_name() if g.boss != null else ""
 	if choice_root.visible:
 		_choice_input(delta)
+		slot_bar.queue_redraw()
 	overlay.queue_redraw()
 
 
@@ -192,6 +194,19 @@ func draw_overlay(c: Control) -> void:
 	for cp: Vector3 in g.loot.cat_targets():
 		if cp.distance_to(g.dpos) < 30.0 * g.s:
 			_marker(c, cam, cp, "caterpillar", Color(0.5, 1.0, 0.35), false, font, sz)
+	# Zwakke plek van een reuzenknaagdier: roze ring om de neus
+	if g.boss != null and is_instance_valid(g.boss) and g.boss.weak != null and is_instance_valid(g.boss.weak):
+		var wp := g.boss.weak.position + Vector3(0, g.boss.weak.radius * 0.5, 0)
+		if not cam.is_position_behind(wp):
+			var sp := _to_screen(cam, wp)
+			if sp.x > 0 and sp.y > 0 and sp.x < sz.x and sp.y < sz.y:
+				var rr := clampf(900.0 * g.boss.weak.radius / maxf(wp.distance_to(cam.global_position), 0.1), 10.0, 60.0)
+				var pk := Color(1.0, 0.3, 0.8, 0.75 + 0.25 * sin(g.time * 8.0))
+				c.draw_arc(sp, rr + 4.0 * sin(g.time * 6.0), 0, TAU, 32, pk, 2.5)
+				var wt := "WEAK SPOT ×2"
+				var tw := font.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+				c.draw_string_outline(font, sp + Vector2(-tw * 0.5, -rr - 10), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.85))
+				c.draw_string(font, sp + Vector2(-tw * 0.5, -rr - 10), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, pk)
 	# Richtkruis + richtvierkant van de Pulslaser: alles binnen het vierkant wordt automatisch geraakt
 	var space := g is SpaceGame
 	var cc := Color(0.4, 0.95, 1.0, 0.9) if not space else Color(1.0, 0.62, 0.2, 0.95)
@@ -229,7 +244,7 @@ func draw_overlay(c: Control) -> void:
 	var near: Array = []
 	for e in g.enemies:
 		var d := e.position.distance_to(g.dpos)
-		if e.objective:
+		if e.objective or e.weak_of != null:
 			continue
 		if d < warn_r or e.boss:
 			near.append([d, e])
@@ -666,13 +681,20 @@ func _build_choices() -> void:
 	choice_root.add_child(dim)
 	var vb := VBoxContainer.new()
 	vb.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	vb.position = Vector2(-560, -200)
+	vb.position = Vector2(-560, -270)
 	vb.custom_minimum_size = Vector2(1120, 0)
 	vb.add_theme_constant_override("separation", 18)
 	choice_root.add_child(vb)
 	var title := UI.neon_label("LEVEL UP!  Choose an upgrade", 40, Color(0.4, 1.0, 0.85))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
+	# Je uitrusting als vakjes: 5 wapens, 4 onderdelen, 2 tricks. Elk vakje heeft flapjes eronder
+	# (één per level); de gekozen kaart licht zijn vakje en het nieuwe flapje alvast op.
+	slot_bar = SlotBar.new()
+	slot_bar.hud = self
+	slot_bar.custom_minimum_size = Vector2(1120, 128)
+	slot_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(slot_bar)
 	var row := UI.hbox(20)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(row)
@@ -862,3 +884,105 @@ func _pick(i: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	Sound.play("ding")
 	game.apply_choice(_choices[i])
+
+
+## Uitrusting als vakjes in het level-up scherm. Per groep (wapens, onderdelen, tricks) een rij
+## vakjes met het pictogram, en daaronder flapjes: één per level, gevuld tot het huidige level.
+## De kaart die je nu kiest laat zien waar hij terechtkomt (knipperend vakje of flapje).
+class SlotBar:
+	extends Control
+	var hud: SwarmHUD
+
+	func _draw() -> void:
+		var g := hud.game
+		if g == null:
+			return
+		var font := ThemeDB.fallback_font
+		var sel: Dictionary = hud._choices[hud._sel] if hud._sel < hud._choices.size() else {}
+		var blink := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.009)
+		var groups := [
+			["WEAPONS", "weapon", g.weapons, SwarmUpgrades.MAX_WEAPONS, 66.0],
+			["GEAR", "passive", g.passives, SwarmUpgrades.MAX_PASSIVES, 52.0],
+			["TRICKS", "ability", g.abilities, SwarmUpgrades.MAX_ABILITIES, 52.0],
+		]
+		var gap := 10.0
+		var group_gap := 44.0
+		var total := 0.0
+		for gr: Array in groups:
+			total += int(gr[3]) * (float(gr[4]) + gap) - gap
+		total += group_gap * (groups.size() - 1)
+		var x := (size.x - total) * 0.5
+		for gr: Array in groups:
+			var kind: String = gr[1]
+			var have: Dictionary = gr[2]
+			var n: int = gr[3]
+			var box: float = gr[4]
+			var ids: Array = have.keys()
+			var label := "%s  %d/%d" % [gr[0], ids.size(), n]
+			draw_string(font, Vector2(x, 12), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.DIM)
+			for i in n:
+				var r := Rect2(x + i * (box + gap), 20, box, box)
+				var id: String = String(ids[i]) if i < ids.size() else ""
+				var lv := int(have[id]) if id != "" else 0
+				var cap := 5
+				var col := Color(0.6, 0.85, 1.0)
+				# Komt de gekozen kaart hier terecht?
+				var target := false
+				if String(sel.get("kind", "")) == kind:
+					if id == String(sel.id):
+						target = true
+					elif id == "" and i == ids.size() and not have.has(String(sel.id)):
+						target = true
+						id = String(sel.id)
+				if id != "":
+					cap = _cap(kind, id)
+					col = _col(kind, id)
+				var bg := Color(col.r * 0.15, col.g * 0.15, col.b * 0.15, 0.95) if lv > 0 else Color(0.05, 0.06, 0.08, 0.85)
+				draw_rect(r, bg)
+				var bc := col if lv > 0 else Color(1, 1, 1, 0.18)
+				if target:
+					bc = col.lerp(Color.WHITE, blink * 0.6)
+					draw_rect(r.grow(4.0), Color(col, 0.25 + 0.2 * blink), false, 3.0)
+				draw_rect(r, bc, false, 2.0)
+				if id != "":
+					var ic := col if lv > 0 else Color(col, 0.35 + 0.5 * blink)
+					SwarmIcons.draw(self, id, r.get_center(), box * 0.3, ic)
+				else:
+					draw_string(font, r.get_center() + Vector2(-4, 5), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.2))
+				# Flapjes: één per level, als labeltjes die onder het vakje hangen
+				var fw := (box - 4.0) / float(cap)
+				for k in cap:
+					# Elk flapje is een lintje met een inkeping onderaan; hogere levels hangen iets langer
+					var fx0 := r.position.x + 2.0 + k * fw + 1.0
+					var fh := 14.0 + k * 2.0
+					var fy := r.end.y + 2.0 + (sin(Time.get_ticks_msec() * 0.004 + k) * 1.5 if target and k == lv else 0.0)
+					var fwid := fw - 2.0
+					var filled := k < lv
+					var next := target and k == lv
+					var fc := col if filled else Color(1, 1, 1, 0.1)
+					if next:
+						fc = Color(col.lerp(Color.WHITE, 0.3), 0.35 + 0.65 * blink)
+					var notch := minf(5.0, fwid * 0.45)
+					draw_colored_polygon(PackedVector2Array([Vector2(fx0, fy), Vector2(fx0 + fwid, fy), Vector2(fx0 + fwid, fy + fh),
+						Vector2(fx0 + fwid * 0.5, fy + fh - notch), Vector2(fx0, fy + fh)]), fc)
+					if filled or next:
+						draw_rect(Rect2(fx0, fy, fwid, 2.0), fc.lightened(0.4))
+				if lv >= cap and lv > 0:
+					draw_string(font, Vector2(r.position.x, r.end.y + 38), "MAX", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+			x += n * (box + gap) - gap + group_gap
+
+	func _cap(kind: String, id: String) -> int:
+		match kind:
+			"weapon":
+				return int(SwarmUpgrades.WEAPONS[id].cap)
+			"passive":
+				return int(SwarmUpgrades.PASSIVES[id].cap)
+		return int(SwarmUpgrades.ABILITIES[id].cap)
+
+	func _col(kind: String, id: String) -> Color:
+		match kind:
+			"weapon":
+				return SwarmUpgrades.WEAPONS[id].color
+			"ability":
+				return SwarmUpgrades.ABILITIES[id].color
+		return Color(0.6, 0.85, 1.0)

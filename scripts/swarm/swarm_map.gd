@@ -14,6 +14,8 @@ var _queue: Array[Vector2i] = []
 var _center := Vector2i(999999, 999999)
 var _smats := {}
 var _meshes := {}
+## Zitplekken voor krekels: halverwege een grasspriet (wereldpositie), per blok.
+var perches := {}  # Vector2i -> Array[Vector3]
 
 
 func build_map() -> void:
@@ -69,6 +71,7 @@ func update(p: Vector3) -> void:
 			if absi(k.x - c.x) > R + 1 or absi(k.y - c.y) > R + 1:
 				(chunks[k] as Node3D).queue_free()
 				chunks.erase(k)
+				perches.erase(k)
 		_queue.clear()
 		var want: Array[Vector2i] = []
 		for dx in range(-R, R + 1):
@@ -136,7 +139,7 @@ func _build_chunk(k: Vector2i) -> void:
 		var p: Vector3 = free_spot.call(4.0)
 		if p == Vector3.INF:
 			continue
-		_grass_tuft(root, body, p, r)
+		_grass_tuft(root, body, p, r, k)
 	# Klaverblad (een platform om onder door te vliegen of op te landen)
 	if r.randf() < 0.3:
 		var p: Vector3 = free_spot.call(5.0)
@@ -182,7 +185,7 @@ func _build_chunk(k: Vector2i) -> void:
 	root.add_child(mmi)
 
 
-func _grass_tuft(root: Node3D, body: StaticBody3D, p: Vector3, r: RandomNumberGenerator) -> void:
+func _grass_tuft(root: Node3D, body: StaticBody3D, p: Vector3, r: RandomNumberGenerator, ck: Vector2i) -> void:
 	var n := r.randi_range(4, 9)
 	var base_h := r.randf_range(14.0, 34.0)
 	for i in n:
@@ -192,12 +195,25 @@ func _grass_tuft(root: Node3D, body: StaticBody3D, p: Vector3, r: RandomNumberGe
 		var w := r.randf_range(0.7, 1.3)
 		var yaw := r.randf() * TAU
 		var mi := MeshInstance3D.new()
-		mi.mesh = _blade(r.randi_range(0, 2))
+		var bv := r.randi_range(0, 2)
+		mi.mesh = _blade(bv)
 		mi.position = (p + off) * s
 		mi.rotation = Vector3(0, yaw, 0)
 		mi.scale = Vector3(w, h, h) * s
 		mi.visibility_range_end = 300.0 * s
 		root.add_child(mi)
+		# Een zitplek voor een krekel op ongeveer 60% van de hoogte: een punt óp het blad, met de
+		# richting van het blad (omhoog langs de spriet) en de kant waar hij tegenaan hangt.
+		if i < 3:
+			var t := r.randf_range(0.5, 0.68)
+			var yb := Basis(Vector3.UP, yaw)
+			var bk := 1.0 + bv * 0.3
+			var loc := yb * Vector3(0, t * h, _bend(t) * bk * h)
+			var tan := (yb * Vector3(0, 1.0, 0.7 * t * bk)).normalized()
+			var nrm := (yb * Vector3(0, -0.7 * t * bk, 1.0)).normalized() * (1.0 if i % 2 == 0 else -1.0)
+			if not perches.has(ck):
+				perches[ck] = []
+			(perches[ck] as Array).append({p = root.position + (p + off) * s + loc * s, n = nrm, t = tan})
 		# Botsing: twee schuine plankjes langs de onderste en middelste stukken van de spriet
 		for seg in 2:
 			var t0 := seg * 0.33
@@ -547,3 +563,25 @@ func _seed_mat() -> StandardMaterial3D:
 		m.emission_energy_multiplier = 0.4
 		_smats["seed"] = m
 	return _smats["seed"]
+
+
+## Een vrije zitplek op een grasspriet tussen rmin en rmax van p: {p, n (weg van het blad),
+## t (omhoog langs het blad)}, of leeg als er geen is.
+func perch_near(p: Vector3, rmin: float, rmax: float, rng: RandomNumberGenerator, taken: Array) -> Dictionary:
+	var opts: Array = []
+	for k: Vector2i in perches:
+		for pd: Dictionary in perches[k]:
+			var q: Vector3 = pd.p
+			var d := Vector2(q.x - p.x, q.z - p.z).length()
+			if d < rmin or d > rmax:
+				continue
+			var free := true
+			for t: Vector3 in taken:
+				if t.distance_squared_to(q) < 1.0 * s * s:
+					free = false
+					break
+			if free:
+				opts.append(pd)
+	if opts.is_empty():
+		return {}
+	return opts[rng.randi() % opts.size()]

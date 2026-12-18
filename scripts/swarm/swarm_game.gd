@@ -129,6 +129,13 @@ const CELL := 4.0
 var rng := RandomNumberGenerator.new()
 var _spawn_acc := 0.0
 var _burst_t := 15.0
+## Krekels: timer tot de volgende, en treffers op zwakke plekken (voor schade-dubbeltelling).
+var _cricket_t := 8.0
+var _weak_frame := {}  # bron -> frame waarin de neus geraakt werd
+var _host_frame := {}  # bron -> frame waarin het lijf zelf geraakt werd
+var weak_hits := 0
+## Medic Wing: de larve die nu opgehaald wordt.
+var _fetch: Dictionary = {}
 var _pickup_snd := 0.0
 var _shoot_snd := 0.0
 var _blade_ang := 0.0
@@ -304,7 +311,7 @@ func _process(delta: float) -> void:
 	_spawn(dt)
 	for e: SwarmEnemy in enemies.duplicate():
 		e.update(dt, self)
-		if e.position.distance_to(dpos) > 110.0 * s and not e.boss:
+		if e.position.distance_to(dpos) > (110.0 if e.kind != "cricket" else 75.0) * s and not e.boss:
 			_relocate(e)
 	_rebuild_grid()
 	_separate(dt)
@@ -457,6 +464,7 @@ func _spawn(dt: float) -> void:
 		_spawn_acc -= 1.0
 		if enemies.size() < cap:
 			spawn_enemy(_pick_kind(), _spawn_point(false))
+	_spawn_crickets(dt)
 	# Af en toe een hele zwerm vliegen tegelijk
 	_burst_t -= dt
 	if _burst_t <= 0.0:
@@ -467,6 +475,71 @@ func _spawn(dt: float) -> void:
 			if enemies.size() < cap + 20:
 				spawn_enemy(k, c + Vector3(rng.randf_range(-2, 2), rng.randf_range(-1, 2), rng.randf_range(-2, 2)) * s)
 		hud.add_feed("A swarm is coming!")
+
+
+## Krekels op grassprieten (vanaf golf 2): een paar tegelijk, meer naarmate de golven stijgen.
+func _spawn_crickets(dt: float) -> void:
+	if map == null or not force_kinds.is_empty() or wave < 2:
+		return
+	_cricket_t -= dt
+	if _cricket_t > 0.0:
+		return
+	_cricket_t = rng.randf_range(5.0, 8.0) / float(DIFF[diff][4])
+	var want := mini(1 + wave / 2, [3, 5, 7][diff])
+	var taken: Array = []
+	for e in enemies:
+		if e.kind == "cricket":
+			taken.append(e.perch)
+	if taken.size() >= want:
+		return
+	spawn_cricket()
+
+
+## Eén krekel op een vrije grasspriet voor je uit (of ergens rond je).
+func spawn_cricket() -> SwarmEnemy:
+	var taken: Array = []
+	for e in enemies:
+		if e.kind == "cricket":
+			taken.append(e.perch)
+	var ahead := dpos + Vector3(cam_fwd.x, 0, cam_fwd.z).normalized() * 25.0 * s
+	var pd := map.perch_near(ahead, 0.0, 30.0 * s, rng, taken)
+	if pd.is_empty():
+		pd = map.perch_near(dpos, 18.0 * s, 55.0 * s, rng, taken)
+	if pd.is_empty():
+		return null
+	var e := spawn_enemy("cricket", pd.p)
+	e.perch = pd.p
+	e.perch_n = pd.n
+	e.perch_t = pd.t
+	e.position = e.perch + e.perch_n * 0.03 * s
+	e.timer = rng.randf_range(2.5, 4.0)
+	return e
+
+
+## Krekelraket: vliegt redelijk recht (stuurt een beetje bij) en ontploft in de lucht zodra hij
+## dichtbij is of zijn lont op is. De knal duwt je weg en doet schade.
+func cricket_rocket(from: Vector3, d: Vector3, dmg: float) -> void:
+	var v := (d + Vector3(0, 0.12, 0)).normalized() * 15.0 * s
+	eproj.append({p = from, v = v, dmg = dmg, life = 3.2, r = 0.2 * s, col = Color(1.0, 0.55, 0.15), g = 0.0, kind = "rocket"})
+	play_at("launch", from, 1.5, -2.0)
+
+
+func _rocket_burst(p: Vector3, dmg: float) -> void:
+	var r := 3.4 * s
+	add_fx(p, 0.3 * s, r, 0.35, Color(1.0, 0.55, 0.15, 0.85))
+	add_fx(p, 0.1 * s, r * 0.6, 0.2, Color(1.0, 0.95, 0.6, 0.9))
+	for k in 8:
+		debris.append({p = p, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 6.0 * s,
+			t = 0.4, life = 0.4, col = Color(1.0, 0.6, 0.2), sz = 0.07 * s, g = 0.0})
+	play_at("boom", p, 1.3, -2.0)
+	var d := dpos.distance_to(p)
+	if d < r:
+		var k := 1.0 - d / r
+		var away := (dpos - p).normalized() if d > 0.01 else Vector3.UP
+		# De klap duwt je altijd weg, ook als een schild de schade opvangt
+		drone.apply_central_impulse(away * drone.mass * (2.0 + 4.0 * k) * s)
+		add_shake(0.5 * k + 0.2)
+		hurt(dmg * (0.5 + 0.5 * k), "cricket rocket", away)
 
 
 func _spawn_point(force_air: bool) -> Vector3:
@@ -494,6 +567,11 @@ func spawn_enemy(k: String, p: Vector3) -> SwarmEnemy:
 
 
 func _relocate(e: SwarmEnemy) -> void:
+	if e.kind == "cricket":
+		# Krekel te ver weg: hij verdwijnt (er komt vanzelf een nieuwe op een spriet in de buurt)
+		enemies.erase(e)
+		e.queue_free()
+		return
 	var p := _spawn_point(e.air)
 	if not e.air:
 		p.y = 0.0
@@ -504,8 +582,9 @@ func _relocate(e: SwarmEnemy) -> void:
 func _spawn_boss() -> void:
 	boss_spawned = true
 	# 50 eindbazen na elkaar (SwarmBosses); daarna opnieuw, maar taaier
-	var v := SwarmBosses.get_variant(wave - 1)
-	var cycle := (wave - 1) / SwarmBosses.LIST.size()
+	# Elke 10e golf een reuzenknaagdier, anders de volgende insect-baas
+	var v := SwarmBosses.for_wave(wave)
+	var cycle := (wave - 1) / (SwarmBosses.LIST.size() + SwarmBosses.LIST.size() / 9)
 	var p := dpos + Vector3(cam_fwd.x, 0, cam_fwd.z).normalized() * 34.0 * s
 	p.y = dpos.y + 4.0 * s
 	boss = spawn_enemy(String(v.base), p)
@@ -513,8 +592,34 @@ func _spawn_boss() -> void:
 	boss.hp *= 1.0 + 0.6 * cycle
 	boss.max_hp = boss.hp
 	var info := SwarmBosses.describe(v.traits)
-	hud.show_message("⚠  BOSS %d: %s  ⚠%s" % [(wave - 1) % SwarmBosses.LIST.size() + 1, boss.display_name(), ("\n" + info) if info != "" else ""], Color(1.0, 0.3, 0.3), 3.5)
+	if bool(v.rodent):
+		boss.timer2 = 6.0
+		_add_weakspot(boss)
+		info = "WEAK SPOT: hit the glowing nose for 2× damage" + ((" · " + info) if info != "" else "")
+		hud.show_message("⚠  GIANT BOSS: %s  ⚠\n%s" % [boss.display_name(), info], Color(1.0, 0.45, 0.2), 4.0)
+	else:
+		hud.show_message("⚠  BOSS %d: %s  ⚠%s" % [int(v.num), boss.display_name(), ("\n" + info) if info != "" else ""], Color(1.0, 0.3, 0.3), 3.5)
 	Sound.play("boss")
+
+
+## Zwakke plek op de neus van een knaagdier: een eigen (onzichtbaar-groot) doelwit dat de neus
+## volgt. Wapens kunnen erop richten; schade erop gaat dubbel naar het knaagdier.
+func _add_weakspot(host: SwarmEnemy) -> void:
+	if host.nose_local == Vector3.INF:
+		return
+	var w := SwarmEnemy.new()
+	w.setup("weakspot", s, 1.0, 1.0, float(DIFF[diff][2]))
+	w.size = host.size
+	w.radius = 0.11 * host.size * s
+	w.hp = 1.0
+	w.max_hp = 1.0
+	w.boss = true
+	w.dmg = host.dmg * 0.5
+	w.weak_of = host
+	w.position = host.nose_world()
+	level.get_parent().add_child(w)
+	enemies.append(w)
+	host.weak = w
 
 
 # ================================================================== wapens
@@ -769,7 +874,14 @@ func _wingmen(dt: float, st: Dictionary) -> void:
 			if prey != null and _is_scary(prey):
 				var ring := prey.radius + 2.5 * s
 				want = prey.position + u * (prey.radius + 1.0 * s) + (side * cos(a * 1.7) + back * sin(a * 1.7)) * ring
-		w.global_position = w.global_position.lerp(want, 1.0 - exp(-dt * 6.0)) if w.global_position.distance_to(want) < 8.0 * s else want
+		# Medic Wing: bij weinig HP haalt de eerste wingman een larve op en brengt hem naar je toe
+		var fetching := false
+		if i == 0 and perks.has("larva_medic"):
+			fetching = _medic_fetch(w, dt, u)
+		if fetching:
+			pass
+		else:
+			w.global_position = w.global_position.lerp(want, 1.0 - exp(-dt * 6.0)) if w.global_position.distance_to(want) < 8.0 * s else want
 		w.rotate_object_local(Vector3.UP, dt * 2.0)
 		# Propjes draaien
 		for prop in w.get_children():
@@ -798,6 +910,31 @@ func _wingmen(dt: float, st: Dictionary) -> void:
 		if _shoot_snd <= 0.0:
 			_shoot_snd = 0.09
 			_play2d("shoot", 1.5, -16.0)
+
+
+## Medic Wing: true zolang deze wingman bezig is met een larve ophalen of afleveren.
+func _medic_fetch(w: Node3D, dt: float, u: Vector3) -> bool:
+	if _fetch.is_empty() or not (_fetch in loot.cats) or not is_instance_valid(_fetch.node):
+		_fetch = {}
+		if hp > max_hp * 0.4:
+			return false
+		_fetch = loot.nearest_cat(dpos, 70.0 * s)
+		if _fetch.is_empty():
+			return false
+		hud.add_feed("Medic Wing: fetching a larva")
+	var node := _fetch.node as Node3D
+	var fly := 22.0 * s
+	if not bool(_fetch.get("carried", false)):
+		var tgt := node.position + u * 0.5 * s
+		w.global_position = w.global_position.move_toward(tgt, fly * dt)
+		if w.global_position.distance_to(tgt) < 0.6 * s:
+			_fetch["carried"] = true
+			play_at("ding", node.position, 1.3, -6.0)
+	else:
+		# Met de larve eronder terug naar de drone (oppakken gaat vanzelf als hij dichtbij is)
+		w.global_position = w.global_position.move_toward(dpos + u * 0.25 * s, fly * 1.2 * dt)
+		node.position = w.global_position - u * 0.4 * s
+	return true
 
 
 func _make_wingman() -> Node3D:
@@ -1379,6 +1516,10 @@ func _update_eproj(dt: float) -> void:
 	var dr := 0.22 * s
 	for p: Dictionary in eproj:
 		p.life -= dt
+		if String(p.get("kind", "")) == "rocket":
+			if _update_rocket(p, dt):
+				keep.append(p)
+			continue
 		p.v = (p.v as Vector3) + grav_dir(p.p) * float(p.g) * dt
 		var old: Vector3 = p.p
 		p.p = old + (p.v as Vector3) * dt
@@ -1402,6 +1543,25 @@ func _update_eproj(dt: float) -> void:
 	eproj = keep
 
 
+## Krekelraket: stuurt een beetje bij naar de drone, rookspoor, en ontploft in de lucht.
+func _update_rocket(p: Dictionary, dt: float) -> bool:
+	var to := dpos - (p.p as Vector3)
+	var want := to.normalized() * 15.0 * s
+	p.v = (p.v as Vector3).lerp(want, 1.0 - exp(-dt * 1.3))
+	var old: Vector3 = p.p
+	p.p = old + (p.v as Vector3) * dt
+	if rng.randf() < 0.7:
+		debris.append({p = old, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(0, 1), rng.randf_range(-1, 1)) * 0.6 * s,
+			t = 0.5, life = 0.5, col = Color(0.75, 0.72, 0.7) if rng.randf() < 0.7 else Color(1.0, 0.6, 0.2), sz = 0.07 * s, g = -1.0})
+	# Blinkt: zo zie je hem aankomen
+	p.col = Color(1.0, 0.55, 0.15) if fmod(float(p.life), 0.2) < 0.1 else Color(1.0, 0.95, 0.5)
+	var near := Geometry3D.get_closest_point_to_segment(dpos, old, p.p).distance_to(dpos) < 2.2 * s
+	if near or float(p.life) <= 0.0 or alt(p.p) <= 0.0 or not world_block(old, p.p).is_empty():
+		_rocket_burst(p.p, float(p.dmg))
+		return false
+	return true
+
+
 # ================================================================== schade
 
 ## Kans op een kritieke treffer (0..1) en de vermenigvuldiger. Upgrade "Kritiek" verhoogt
@@ -1415,6 +1575,35 @@ func crit_mult() -> float:
 
 
 func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
+	if not is_instance_valid(e) or e.hp <= 0.0:
+		return
+	if e.weak_of != null or e.weak != null:
+		# Zwakke plek: samen telt een treffer ×2. Raakt één wapen in hetzelfde frame zowel het lijf
+		# als de neus (een explosie bv.), dan telt het niet dubbel op.
+		var fr := Engine.get_process_frames()
+		var src := dmg_src
+		if e.weak_of != null:
+			var host := e.weak_of
+			if not is_instance_valid(host) or host.hp <= 0.0:
+				return
+			if int(_weak_frame.get(src, -1)) == fr:
+				return
+			_weak_frame[src] = fr
+			e.flash = 0.1
+			weak_hits += 1
+			add_fx(e.position + Vector3(0, e.radius * 0.5, 0), 0.05 * s, e.radius * 2.5, 0.18, Color(1.0, 0.3, 0.75, 0.9))
+			var extra := 1.0 if int(_host_frame.get(src, -1)) == fr else 2.0
+			_host_frame[src] = fr
+			damage_direct(host, amount * extra, from)
+			return
+		if int(_host_frame.get(src, -1)) == fr:
+			if int(_weak_frame.get(src, -1)) == fr:
+				return
+		_host_frame[src] = fr
+	damage_direct(e, amount, from)
+
+
+func damage_direct(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 	if not is_instance_valid(e) or e.hp <= 0.0:
 		return
 	if e._shield_t > 0.0:
@@ -1450,6 +1639,10 @@ func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 
 func _kill(e: SwarmEnemy) -> void:
 	enemies.erase(e)
+	if e.weak != null and is_instance_valid(e.weak):
+		enemies.erase(e.weak)
+		e.weak.queue_free()
+		e.weak = null
 	kills += 1
 	var src := dmg_src if dmg_src != "" else "other"
 	kills_by[src] = int(kills_by.get(src, 0)) + 1
