@@ -118,6 +118,9 @@ func _draw_beam_lock(c: Control, cam: Camera3D, font: Font) -> void:
 	var k := 1.0 - g.beam_lock_t / g.BEAM_LOCK_TIME if g.beam_lock_t > 0.0 else 1.0
 	var h := lerpf(42.0, 15.0, k)
 	var col := Color(1.0, 0.25, 0.2, 0.5 + 0.5 * k)
+	# Drie snelle knippers tijdens het locken
+	if g.beam_lock_t > 0.0 and int(k * 7.0) % 2 == 1:
+		col = Color(1.0, 0.95, 0.9, 1.0)
 	var L := 8.0
 	for dx: float in [-1.0, 1.0]:
 		for dy: float in [-1.0, 1.0]:

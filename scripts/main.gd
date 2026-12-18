@@ -1764,6 +1764,9 @@ func _sb_mission_test(dir: String) -> void:
 				if st != null:
 					st.shielded = false
 				g.damage(target, target.hp + 1.0, hold.origin)
+		# Missie verplaatst de drone (naar de tunnels): daar verder
+		if drone.global_position.distance_to(hold.origin) > 60.0 * s:
+			hold = drone.global_transform
 		drone.global_transform = hold
 		# Vliegende vijanden die in een muur/object zitten (moet 0 blijven)
 		if Engine.get_process_frames() % 10 == 0:

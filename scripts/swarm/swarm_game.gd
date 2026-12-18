@@ -161,7 +161,7 @@ var beam_t := 0.0
 ## dan klikt de lock vast en volgt de straal dat doelwit (zolang het binnen ~16° blijft).
 var beam_lock_t := 0.0
 var beam_target: SwarmEnemy = null
-const BEAM_LOCK_TIME := 0.6
+const BEAM_LOCK_TIME := 0.75
 var _beam_tick := 0.0
 # Wingman Drones: kleine hulpdrones die met je meevliegen
 var wingmen: Array[Node3D] = []
@@ -1018,8 +1018,22 @@ func _weapons(dt: float) -> void:
 					beam_lock_t = BEAM_LOCK_TIME
 					beam_target = null
 				if beam_lock_t > 0.0:
+					# Locken: het doelwit knippert 3× snel; houd het in je vizier. Glipt het weg,
+					# dan begint de lock opnieuw op wat er nu in het vizier zit.
+					var prev := beam_lock_t
 					beam_lock_t -= dt
-					beam_target = _beam_pick(float(st.reach) * s, 10.0)
+					if beam_target == null or not is_instance_valid(beam_target) or beam_target.hp <= 0.0 or not _beam_holds(beam_target, float(st.reach) * s, 12.0):
+						var nt := _beam_pick(float(st.reach) * s, 10.0)
+						if nt != beam_target and beam_target != null:
+							beam_lock_t = BEAM_LOCK_TIME
+							prev = beam_lock_t + dt
+						beam_target = nt
+					if beam_target != null:
+						for b in 3:
+							var at := BEAM_LOCK_TIME * (1.0 - (b + 0.5) / 3.5)
+							if prev > at and beam_lock_t <= at:
+								beam_target.flash = 0.07
+								_play2d("click", 2.2, -10.0)
 					if beam_lock_t <= 0.0:
 						beam_lock_t = 0.0
 						beam_t = float(st.time)
@@ -1124,6 +1138,12 @@ func _beam_pick(reach: float, max_deg: float) -> SwarmEnemy:
 	return best
 
 
+## Zit e nog in het vizier (binnen max_deg en bereik)?
+func _beam_holds(e: SwarmEnemy, reach: float, max_deg: float) -> bool:
+	var d := e.position + up_at(e.position) * e.radius * 0.4 - cam_pos
+	return d.length() < reach and cam_fwd.angle_to(d) < deg_to_rad(max_deg)
+
+
 func beam_aim_point() -> Variant:
 	if beam_target == null or not is_instance_valid(beam_target) or beam_target.hp <= 0.0:
 		return null
@@ -1138,9 +1158,11 @@ func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 	var aim := cam_fwd
 	var tp: Variant = beam_aim_point()
 	if tp != null:
+		# Eenmaal aan het schieten volgt de straal het doelwit, waar het ook heen vliegt
 		var td := (tp as Vector3) - origin
-		if cam_fwd.angle_to(td) < deg_to_rad(16.0) and td.length() < reach * 1.1:
+		if td.length() < reach * 1.6:
 			aim = td.normalized()
+			reach = maxf(reach, td.length() + 2.0 * s)
 		else:
 			beam_target = null
 	var dirs: Array[Vector3] = [aim]

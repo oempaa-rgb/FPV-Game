@@ -59,7 +59,8 @@ func setup(sess: FlightSession) -> void:
 	var ph: Array = mission.phases
 	if int(mission.get("campaign", 1)) == 2:
 		# Campagne 2 (op de planeet): je eindigt altijd terug op de landingsplaats
-		if String((ph.back() as Dictionary).type) != "extract":
+		# (na een race uit de tunnels ben je al veilig: dan geen terugvlucht)
+		if not (String((ph.back() as Dictionary).type) in ["extract", "outrun"]):
 			ph.append({type = "extract", label = "RETURN TO LZ"})
 	elif String((ph.back() as Dictionary).type) != "gate":
 		var after_escape := String((ph.back() as Dictionary).type) == "escape"

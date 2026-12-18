@@ -20,6 +20,7 @@ const MOUNT_FROM := 430.0
 const CANYON := [Vector2(-560, 200), Vector2(-330, 170), Vector2(-200, 90), Vector2(-90, 110), Vector2(20, 40),
 	Vector2(140, 60), Vector2(250, -10), Vector2(360, 30), Vector2(560, 0)]
 const CANYON_FLOOR := -22.0
+const C_HALF := 4.0
 ## Basissen: middelpunt (x, z) en straal van het vlakke stuk.
 const SITES := {
 	"lz": [Vector2(0, 340), 26.0],
@@ -56,6 +57,10 @@ var _forest := FastNoiseLite.new()
 var _mat_cache := {}
 var _t := 0.0
 var tree_count := 0
+## Tunnelcomplex van deze missie (mijn of de diepte onder Iron Root), of null.
+var tunnels: SBTunnels = null
+## Zit de drone in de tunnels? Dan is "de grond" de tunnelvloer (voor hoogte en geschut).
+var under := false
 
 
 func build_map() -> void:
@@ -85,6 +90,13 @@ func build_map() -> void:
 	_camp()
 	_cave()
 	_iron_root()
+	var mid := String(L.def.get("sb_id", ""))
+	if mid != "":
+		match String(SBStory.mission(mid).get("tunnels", "")):
+			"mine":
+				_mine()
+			"depths":
+				_depths()
 	var lz: Vector3 = spots.lz
 	L.spawn_transform = Transform3D(Basis.IDENTITY, lz + Vector3(0, 0.35 * s, 0))
 
@@ -107,6 +119,8 @@ func surface_basis(_dir: Vector3, yaw: float = 0.0) -> Basis:
 func height(x: float, z: float) -> float:
 	if N == 0:
 		return 0.0
+	if under and tunnels != null:
+		return tunnels.floor_at(Vector3(x, tunnels.root.position.y, z))
 	var fx := clampf((x / s + HALF) / STEP, 0.0, N - 1.001)
 	var fz := clampf((z / s + HALF) / STEP, 0.0, N - 1.001)
 	var ix := int(fx)
@@ -763,6 +777,10 @@ func _halo() -> void:
 	for k in 16:
 		var a := TAU * k / 16.0
 		_bx(n, Vector3(cos(a) * 36, 1.2, sin(a) * 36), Vector3(0.2, 2.4, 0.2), Color(0.3, 0.3, 0.3), 0.0, false)
+	# Zoeklichten bij de schotels (Blackout)
+	for k in 4:
+		var a := TAU * k / 4.0 + 0.2
+		_searchlight(n, Vector3(cos(a) * 40, 0, sin(a) * 40), 11.0, a + PI, 1.0, 0.35 + k * 0.05, 24.0, 66.0)
 
 
 ## Brandstofdepot Kessel: drie grote tanks met leidingen en een pompgebouw.
@@ -780,6 +798,12 @@ func _kessel() -> void:
 	_bx(n, Vector3(0, 1.0, 6.8), Vector3(44, 0.5, 0.5), Color(0.5, 0.5, 0.48), 0.0, false)
 	_bx(n, Vector3(0, 2.5, 12), Vector3(10, 5, 6), Color(0.34, 0.35, 0.33))
 	spots.kessel_tanks = tanks
+	spots.kessel = n.position
+	var guns: Array = []
+	for p: Vector3 in [Vector3(-30, 0.3, -12), Vector3(30, 0.3, -12), Vector3(0, 0.3, 20)]:
+		_bx(n, p + Vector3(0, -0.1, 0), Vector3(5, 0.4, 5), Color(0.3, 0.3, 0.3), 0.0, false)
+		guns.append(n.transform * (p * s))
+	spots.kessel_guns = guns
 
 
 ## Kolonistenkamp: koepelhuizen achter een hek, met wachttorens van de Dominion.
@@ -811,6 +835,17 @@ func _camp() -> void:
 		_bx(n, p + Vector3(0, 10.6, 0), Vector3(3.6, 1.2, 3.6), Color(0.3, 0.3, 0.33))
 		_lamp(n, p + Vector3(0, 11.6, 0), Color(1.0, 0.2, 0.1), 0.25, true)
 	spots.camp = n.position
+	var doors: Array = []
+	for i: int in [0, 2, 4]:
+		var a := TAU * i / 6.0
+		var p := Vector3(cos(a), 0, sin(a))
+		doors.append(n.transform * ((p * 19.0 + Vector3(0, 1.8, 0)) * s))
+	spots.camp_domes = doors
+	var towers: Array = []
+	for k in 4:
+		var a := TAU * k / 4.0 + 0.4
+		towers.append(n.transform * (Vector3(cos(a) * 28.0, 11.2, sin(a) * 28.0) * s))
+	spots.camp_towers = towers
 
 
 ## Iron Root: de hoofdbasis, half in de berg gebouwd met een enorme hangardeur.
@@ -830,6 +865,11 @@ func _iron_root() -> void:
 		for sx: float in [-1.0, 1.0]:
 			_lamp(n, Vector3(sx * 8, 0.35, 26 - i * 5), Color(1.0, 0.85, 0.4), 0.16, true)
 	spots.iron_root = n.position
+	var aa: Array = []
+	for p: Vector3 in [Vector3(-34, 0, 18), Vector3(34, 0, 18), Vector3(-30, 12.4, -6), Vector3(30, 12.4, -6), Vector3(0, 18.2, -28)]:
+		aa.append(n.transform * (p * s))
+	spots.root_aa = aa
+	spots.root_hangar = n.transform * (Vector3(0, 6, -14) * s)
 
 
 ## Jolt kan niet onbeperkt veel vormen in één lichaam: na elke 200 een nieuw StaticBody3D.
@@ -859,3 +899,52 @@ func point(k: String) -> Vector3:
 
 func update(_p: Vector3) -> void:
 	pass
+
+
+# ================================================================== tunnels
+
+## De mijn van Kessel: diep onder het depot. Ingang bij de lift, kronkelend omlaag naar de boor.
+func _mine() -> void:
+	var tn := SBTunnels.new(self, Vector3(300.0 * s, -260.0 * s, 200.0 * s), "mine")
+	tn.carve_route([Vector3i(0, 0, 0), Vector3i(0, 0, -6), Vector3i(5, 0, -6), Vector3i(5, -2, -6), Vector3i(5, -2, -12),
+		Vector3i(-2, -2, -12), Vector3i(-2, -2, -18), Vector3i(-2, -4, -18), Vector3i(4, -4, -18), Vector3i(4, -4, -24)])
+	# Liftschacht bij de ingang en de grote kamer met de boor
+	tn.carve_room(Vector3i(0, 1, 1), Vector3i(0, 3, 1))
+	tn.carve_route_extra([Vector3i(0, 0, 1)])
+	tn.carve_room(Vector3i(2, -4, -29), Vector3i(6, -3, -25))
+	tn.build()
+	tunnels = tn
+	spots.tunnel_start = tn.world(Vector3i(0, 0, 0))
+	spots.tunnel_dir = Vector3.FORWARD
+	spots.mine_exit = tn.world(Vector3i(0, 0, 0))
+	spots.mine_core = tn.world(Vector3i(4, -4, -27)) - Vector3(0, C_HALF * s, 0)
+	spots.mine_turrets = [tn.world(Vector3i(3, 0, -6)), tn.world(Vector3i(5, -2, -9)), tn.world(Vector3i(-2, -2, -15)), tn.world(Vector3i(4, -4, -21))]
+	# Daglicht boven in de liftschacht
+	var ol := OmniLight3D.new()
+	ol.light_color = Color(0.8, 0.9, 1.0)
+	ol.light_energy = 3.0
+	ol.omni_range = 26.0 * s
+	ol.position = tn.world(Vector3i(0, 3, 1))
+	L.add_child(ol)
+	_bx(tn.root, Vector3(0, 3.5 * SBTunnels.C, 1.0 * SBTunnels.C), Vector3(6, 0.3, 6), Color(0.9, 0.95, 1.0), 0.0, false, 3.0)
+
+
+## De diepte onder Iron Root: stalen gangen naar de reactor van Marshal Kade.
+func _depths() -> void:
+	var tn := SBTunnels.new(self, Vector3(-300.0 * s, -260.0 * s, -300.0 * s), "base")
+	tn.carve_route([Vector3i(0, 0, 0), Vector3i(0, 0, -5), Vector3i(-5, 0, -5), Vector3i(-5, -3, -5), Vector3i(-5, -3, -11),
+		Vector3i(1, -3, -11), Vector3i(1, -3, -16), Vector3i(6, -3, -16), Vector3i(6, -5, -16), Vector3i(6, -5, -22)])
+	tn.carve_room(Vector3i(4, -5, -27), Vector3i(8, -3, -23))
+	tn.build()
+	tunnels = tn
+	spots.tunnel_start = tn.world(Vector3i(0, 0, 0))
+	spots.tunnel_dir = Vector3.FORWARD
+	spots.depth_exit = tn.world(Vector3i(0, 0, 0))
+	spots.depth_core = tn.world(Vector3i(6, -5, -25)) - Vector3(0, C_HALF * s, 0)
+	spots.depth_turrets = [tn.world(Vector3i(-3, 0, -5)), tn.world(Vector3i(-5, -3, -8)), tn.world(Vector3i(1, -3, -14)), tn.world(Vector3i(6, -5, -19))]
+	var ol := OmniLight3D.new()
+	ol.light_color = Color(1.0, 0.3, 0.9)
+	ol.light_energy = 3.0
+	ol.omni_range = 30.0 * s
+	ol.position = tn.world(Vector3i(6, -4, -25))
+	L.add_child(ol)

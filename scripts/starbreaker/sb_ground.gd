@@ -53,6 +53,29 @@ var _lore_said := false
 var aces: Array = []
 var aces_pending := false
 
+# Nieuwe fasen (missie 3-9)
+var plant_pts: Array = []
+var plant_i := 0
+var plant_p := 0.0
+var bombs: Array = []
+var det_t := 0.0
+var det_done := false
+var trucks: Array = []  # {t, d}
+var truck_path: Array = []
+var truck_len := 0.0
+var hold_t := 0.0
+var hold_c := Vector3.ZERO
+var _hold_spawn := 0.0
+var front := 0.0
+var front_delay := 0.0
+var _fire_cd := 0.0
+var _boom_cd := 0.0
+var gfires: Array = []  # [MeshInstance3D, life, max, grow]
+var _fire_mat: StandardMaterial3D
+var front_light: OmniLight3D
+var squad_off := false
+var _alarm_waves := 0
+
 
 func setup(sess: FlightSession) -> void:
 	super.setup(sess)
@@ -68,6 +91,10 @@ func _build_start() -> void:
 	pmap = smap as SBPlanetMap
 	lz = pmap.spots.lz
 	var xf := Transform3D(Basis.IDENTITY, lz + Vector3(0, 0.35 * s, 0))
+	var in_tunnel := String(mission.get("start_in", "")) == "tunnel" and pmap.spots.has("tunnel_start")
+	if in_tunnel:
+		pmap.under = true
+		xf = Transform3D(Basis.IDENTITY, pmap.spots.tunnel_start)
 	level.spawn_transform = xf
 	if level.checkpoints.is_empty():
 		level.checkpoints.append(xf)
@@ -82,6 +109,9 @@ func _build_start() -> void:
 	launch_cam.far = 3000.0 * s
 	var eye := lz + Vector3(4.0, 5.0, 10.0) * s
 	launch_cam.transform = Transform3D(Basis.IDENTITY, eye).looking_at(lz + Vector3(-2.0, 2.0, -45.0) * s, Vector3.UP)
+	if in_tunnel:
+		var st: Vector3 = pmap.spots.tunnel_start
+		launch_cam.transform = Transform3D(Basis.IDENTITY, st + Vector3(1.5, 1.5, 3.0) * s).looking_at(st + Vector3(0, 0, -30.0) * s, Vector3.UP)
 	level.get_parent().add_child.call_deferred(launch_cam)
 	_use_launch_cam.call_deferred()
 	if bool(mission.get("squad", false)):
@@ -204,9 +234,137 @@ func _custom_phase() -> void:
 		"sabotage":
 			_spawn_sabotage()
 		"aces":
-			aces_pending = true
-			reach_p = pmap.point(String(phase.get("exit", "cave_mouth")))
-			hud.show_message("GET OUT OF THE CAVE!", Color(1.0, 0.6, 0.3), 2.5)
+			if String(phase.get("exit", "cave_mouth")) == "":
+				_spawn_aces()
+			else:
+				aces_pending = true
+				reach_p = pmap.point(String(phase.get("exit", "cave_mouth")))
+				hud.show_message("GET OUT OF THE CAVE!", Color(1.0, 0.6, 0.3), 2.5)
+		"plant":
+			plant_pts = []
+			for p: Vector3 in _spot_list(String(phase.at)):
+				plant_pts.append(p)
+			plant_i = 0
+			plant_p = 0.0
+			hud.show_message(String(phase.get("msg", "PLANT THE CHARGES")), Color(1.0, 0.85, 0.3), 2.5)
+		"detonate":
+			det_t = float(phase.get("time", 14.0))
+			det_done = false
+			hud.show_message("CHARGES ARMED! GET CLEAR!", Color(1.0, 0.35, 0.2), 2.5)
+			Sound.play("arm")
+		"trucks":
+			_spawn_trucks()
+		"hold":
+			hold_t = 0.0
+			hold_c = _gp(pmap.point(String(phase.point)))
+			_hold_spawn = 2.0
+			hud.show_message("HOLD THE AREA!", Color(1.0, 0.6, 0.3), 2.5)
+		"outrun":
+			front = pmap.tunnels.length() + 10.0 * s
+			front_delay = float(phase.get("delay", 2.5))
+			reach_p = pmap.tunnels.route[0]
+			hud.show_message("RUN! THE BLAST IS COMING!", Color(1.0, 0.35, 0.15), 3.0)
+			Sound.play("boom_big", 0.7)
+			front_light = OmniLight3D.new()
+			front_light.light_color = Color(1.0, 0.5, 0.15)
+			front_light.light_energy = 6.0
+			front_light.omni_range = 22.0 * s
+			level.get_parent().add_child(front_light)
+		"warp":
+			_warp(String(phase.spot))
+	if phase.has("turrets"):
+		for p: Vector3 in _spot_list(String(phase.turrets)):
+			spawn_space("turret", p)
+
+
+## Lijst met punten van een spot (array) of één punt.
+func _spot_list(k: String) -> Array:
+	var v: Variant = pmap.spots.get(k, null)
+	if v is Array:
+		return v
+	if v is Vector3:
+		return [v]
+	return [pmap.point(k)]
+
+
+## Naar de tunnels (of terug): de squad blijft achter.
+func _warp(k: String) -> void:
+	var p: Vector3 = pmap.spots.get(k, lz)
+	pmap.under = k == "tunnel_start"
+	drone.global_transform = Transform3D(Basis.IDENTITY, p)
+	drone.linear_velocity = Vector3.ZERO
+	dpos = p
+	squad_off = pmap.under
+	for w: SBWing in squad:
+		if is_instance_valid(w):
+			w.visible = not squad_off
+	for e in enemies.duplicate():
+		if not e.objective:
+			_kill(e)
+	Sound.play("launch", 0.6)
+
+
+## Konvooi: tankwagens rijden door de kloof naar het westen.
+func _spawn_trucks() -> void:
+	truck_path = []
+	var pts: Array = SBPlanetMap.CANYON
+	for i in range(int(phase.get("from", 7)), int(phase.get("to", 1)) - 1, -1):
+		var c: Vector2 = pts[i]
+		truck_path.append(Vector3(c.x * s, 0.0, c.y * s))
+	truck_len = 0.0
+	for i in range(1, truck_path.size()):
+		truck_len += (truck_path[i] as Vector3).distance_to(truck_path[i - 1])
+	trucks = []
+	var list: Array = []
+	for i in int(phase.count):
+		var tr := SBTarget.new()
+		tr.setup_target("truck", s, float(phase.get("hp", 1.0)))
+		level.get_parent().add_child(tr)
+		enemies.append(tr)
+		list.append(tr)
+		trucks.append({t = tr, d = -i * 16.0 * s})
+	objectives = list
+	for n: int in phase.get("escort", []):
+		_element(n, rng.randf_range(-1.0, 1.0), false)
+	_move_trucks(0.0)
+	reach_p = _truck_pos(0.0)
+	hud.show_message("CONVOY: %d FUEL TRUCKS" % list.size(), Color(1.0, 0.85, 0.3), 2.5)
+
+
+func _truck_pos(d: float) -> Vector3:
+	d = clampf(d, 0.0, truck_len)
+	var acc := 0.0
+	for i in range(1, truck_path.size()):
+		var a: Vector3 = truck_path[i - 1]
+		var b: Vector3 = truck_path[i]
+		var l := a.distance_to(b)
+		if acc + l >= d:
+			var p := a.lerp(b, (d - acc) / maxf(l, 0.001))
+			p.y = pmap.height(p.x, p.z)
+			return p
+		acc += l
+	var e: Vector3 = truck_path[-1]
+	return Vector3(e.x, pmap.height(e.x, e.z), e.z)
+
+
+func _move_trucks(dt: float) -> void:
+	var sp := float(phase.get("speed", 7.0)) * s
+	var lead := -1e9
+	for tk: Dictionary in trucks:
+		var tr: SBTarget = tk.t
+		if not is_instance_valid(tr) or tr.hp <= 0.0:
+			continue
+		tk.d = float(tk.d) + sp * dt
+		var p := _truck_pos(maxf(float(tk.d), 0.0))
+		var q := _truck_pos(maxf(float(tk.d), 0.0) + 4.0 * s)
+		var dir := q - p
+		dir.y = 0.0
+		var b := Basis.looking_at(dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD, Vector3.UP)
+		tr.place(p, b)
+		lead = maxf(lead, float(tk.d))
+		reach_p = p
+	if lead >= truck_len:
+		_fail_with("THE CONVOY GOT THROUGH", [["reyes", "The convoy made it to Iron Root. Fall back, Thomas."]])
 
 
 ## Sabotagedoelen op de grond rond een punt (of precies op een spot, zoals de pomp in de grot).
@@ -218,12 +376,18 @@ func _spawn_sabotage() -> void:
 	reach_p = _gp(c)
 	var spread := float(phase.get("spread", 9.0)) * s
 	var list: Array = []
+	var fixed: Array = _spot_list(String(phase.at)) if phase.has("at") else []
+	if not fixed.is_empty():
+		n = fixed.size()
 	for i in n:
 		var p := c
-		if n > 1:
-			var a := TAU * i / n + 0.5
-			p = c + Vector3(cos(a), 0.0, sin(a)) * spread
-		p.y = pmap.height(p.x, p.z)
+		if not fixed.is_empty():
+			p = fixed[i]
+		else:
+			if n > 1:
+				var a := TAU * i / n + 0.5
+				p = c + Vector3(cos(a), 0.0, sin(a)) * spread
+			p.y = pmap.height(p.x, p.z)
 		var t := SBTarget.new()
 		t.setup_target(k, s, float(phase.get("hp", 1.0)))
 		t.title = String(phase.get("name", ""))
@@ -300,6 +464,18 @@ func _custom_done() -> bool:
 		"extract":
 			var flat := Vector2(dpos.x - lz.x, dpos.z - lz.z).length()
 			return flat < 9.0 * s and alt(dpos) < 6.0 * s
+		"plant":
+			return plant_i >= plant_pts.size()
+		"detonate":
+			return det_done and det_t < -1.5
+		"trucks":
+			return _alive_objectives() == 0
+		"hold":
+			return hold_t >= float(phase.time)
+		"outrun":
+			return pmap.tunnels.progress(dpos) < 6.0 * s
+		"warp":
+			return true
 	return false
 
 
@@ -322,10 +498,28 @@ func custom_line() -> String:
 			if aces_pending:
 				return "GET OUT OF THE CAVE"
 			return "%s  %d / %d" % [phase.label, obj_total - _alive_objectives(), obj_total]
+		"plant":
+			if plant_i < plant_pts.size():
+				return "%s %d / %d  ·  %d%%  ·  %d m" % [phase.label, plant_i + 1, plant_pts.size(), int(plant_p * 100.0), int(dpos.distance_to(plant_pts[plant_i]) / s)]
+		"detonate":
+			return "GET CLEAR  %d s  ·  %d / %d m" % [maxi(0, ceili(det_t)), int(_bomb_dist() / s), int(phase.get("radius", 60.0))]
+		"trucks":
+			return "%s  %d / %d left" % [phase.label, _alive_objectives(), obj_total]
+		"hold":
+			var inr := _hd(dpos, hold_c) < float(phase.get("radius", 45.0)) * s
+			return "%s  %d s%s" % [phase.label, maxi(0, ceili(float(phase.time) - hold_t)), "" if inr else "  ·  GET BACK IN THE ZONE"]
+		"outrun":
+			var gap := (front - pmap.tunnels.progress(dpos)) / s
+			return "%s  ·  EXIT %d m  ·  BLAST %d m BEHIND" % [phase.label, int(pmap.tunnels.progress(dpos) / s), maxi(0, int(gap))]
 	return ""
 
 
 func extra_marks() -> Array:
+	if pmap != null and pmap.under and pmap.tunnels != null and String(phase.get("type", "")) == "sabotage" and _alive_objectives() > 0:
+		# In de tunnels: een pijl een stukje verder langs de route, zodat je de weg vindt
+		var tn := pmap.tunnels
+		if tn.progress(dpos) < tn.length() - 10.0 * s:
+			return [[tn.point_at(tn.progress(dpos) + 24.0 * s), "THIS WAY", 1.0, true]]
 	match String(phase.get("type", "")):
 		"reach":
 			return [[reach_p, String(phase.label), 1.0, true]]
@@ -342,6 +536,13 @@ func extra_marks() -> Array:
 		"aces":
 			if aces_pending:
 				return [[reach_p, "EXIT", 1.0, true]]
+		"plant":
+			if plant_i < plant_pts.size():
+				return [[plant_pts[plant_i], String(phase.get("mark", "PLANT")), plant_p, true]]
+		"hold":
+			return [[hold_c + Vector3.UP * 3.0 * s, "HOLD", clampf(hold_t / float(phase.time), 0.0, 1.0), true]]
+		"outrun":
+			return [[pmap.tunnels.route[0], "EXIT", 1.0, true]]
 	return []
 
 
@@ -385,11 +586,24 @@ func test_point() -> Variant:
 		"extract":
 			return lz + Vector3.UP * 2.0 * s
 		"sabotage":
+			if pmap.under and pmap.tunnels != null:
+				if pmap.tunnels.progress(dpos) < pmap.tunnels.length() - 4.0 * s:
+					return pmap.tunnels.point_at(pmap.tunnels.progress(dpos) + 14.0 * s)
+				return null
 			if _hd(dpos, reach_p) > 30.0 * s:
 				return reach_p + Vector3.UP * 6.0 * s
 		"aces":
 			if aces_pending:
 				return reach_p + Vector3(0, 6.0, 30.0) * s
+		"plant":
+			if plant_i < plant_pts.size():
+				return plant_pts[plant_i] + Vector3.UP * 1.5 * s
+		"detonate":
+			return _gp(_bomb_center() + Vector3(0, 0, 90.0) * s)
+		"hold":
+			return hold_c + Vector3.UP * 8.0 * s
+		"outrun":
+			return pmap.tunnels.point_at(pmap.tunnels.progress(dpos) - 14.0 * s)
 	return null
 
 
@@ -409,9 +623,11 @@ func _process(delta: float) -> void:
 		return
 	var dt := delta
 	_order_t -= dt
-	for w: SBWing in squad:
-		if is_instance_valid(w):
-			w.step(dt, order)
+	if not squad_off:
+		for w: SBWing in squad:
+			if is_instance_valid(w):
+				w.step(dt, order)
+	_update_fires(dt)
 	_update_missiles(dt)
 	_update_lock(dt)
 	_callouts(dt)
@@ -439,6 +655,16 @@ func _process(delta: float) -> void:
 					voice.say([["kit", "Scan complete. Next point marked."]])
 		"extract":
 			_check_lore()
+		"plant":
+			_update_plant(dt)
+		"detonate":
+			_update_detonate(dt)
+		"trucks":
+			_move_trucks(dt)
+		"hold":
+			_update_hold(dt)
+		"outrun":
+			_update_outrun(dt)
 		"aces":
 			if aces_pending and _hd(dpos, pmap.spots.cave) > 32.0 * s:
 				_spawn_aces()
@@ -764,6 +990,15 @@ func _update_alarm(dt: float) -> void:
 			Sound.play("ding", 0.8)
 	if alarm >= 1.0 and bool(mission.get("alarm_fail", false)):
 		_alarm_fail()
+	elif alarm >= 1.0 and bool(mission.get("alarm_spawn", false)):
+		# Alarm: geen mislukte missie, maar er komen interceptors op je af
+		alarm = 0.35
+		_alarm_waves += 1
+		_alarm_warn.clear()
+		_element(2 + mini(_alarm_waves, 2), rng.randf_range(-1.0, 1.0), false)
+		voice.say([["dom", "Intruder at Halo! Talon wing, scramble!"], ["kit", "They saw you! Interceptors inbound!"]])
+		hud.show_message("ALARM! INTERCEPTORS SCRAMBLED", Color(1.0, 0.3, 0.2), 2.5)
+		Sound.play("boss", 0.6)
 
 
 ## Silent drone: boven de maximale hoogte zakt hij vanzelf terug (de stille rotors dragen niet
@@ -836,7 +1071,7 @@ func _update_beacon(_dt: float) -> void:
 	if beacon == null or not beacon.is_inside_tree():
 		return
 	var marks := extra_marks()
-	if marks.is_empty() or not started or success or failed:
+	if marks.is_empty() or not started or success or failed or pmap.under:
 		beacon.visible = false
 		return
 	var p: Vector3 = marks[0][0]
@@ -847,6 +1082,20 @@ func _update_beacon(_dt: float) -> void:
 		r = 9.0 * s
 	var pulse := 1.0 + 0.05 * sin(time * 4.0)
 	_beacon_ring.scale = Vector3(r, r * 0.4, r) * pulse
+
+
+## Missie mislukt met een eigen melding.
+func _fail_with(msg: String, lines: Array) -> void:
+	if failed or success:
+		return
+	failed = true
+	ending = true
+	over = true
+	drone.input_enabled = false
+	hud.show_message(msg, Color(1.0, 0.25, 0.2), 0.0)
+	Sound.play("boss", 0.8)
+	voice.say_now(lines)
+	_finish_later(4.5)
 
 
 func _alarm_fail() -> void:
@@ -1034,3 +1283,148 @@ class GroundHUD:
 					var hh := 6.0 + i * 5.0
 					var on3 := fmod(_t * 3.0 + i * 0.3, 1.0) < 0.7
 					_c.draw_rect(Rect2(c2 + Vector2(48 + i * 8, 14 - hh), Vector2(5, hh)), col2 if on3 else Color(col2, 0.3))
+
+
+# ================================================================== bommen, konvooi, vasthouden, wegracen
+
+func _update_plant(dt: float) -> void:
+	if plant_i >= plant_pts.size():
+		return
+	var p: Vector3 = plant_pts[plant_i]
+	if dpos.distance_to(p) < float(phase.get("radius", 7.0)) * s:
+		plant_p = minf(1.0, plant_p + dt / float(phase.get("time", 3.0)))
+		if plant_p >= 1.0:
+			plant_p = 0.0
+			plant_i += 1
+			if bool(phase.get("bomb", true)):
+				bombs.append(p)
+				var b := pmap._lamp(level.get_parent(), p / s, Color(1.0, 0.15, 0.1), 0.35, true)
+				b.set_meta("bomb", true)
+			else:
+				pmap._lamp(level.get_parent(), p / s + Vector3.UP * 0.5, Color(0.3, 1.0, 0.45), 0.35, false)
+			Sound.play("arm" if bool(phase.get("bomb", true)) else "ding", 1.0)
+			hud.show_message("%s %d / %d" % [String(phase.get("done_msg", "CHARGE PLANTED")), plant_i, plant_pts.size()], Color(1.0, 0.85, 0.3), 1.5)
+			var said: Array = phase.get("each", [])
+			if plant_i - 1 < said.size():
+				voice.say([said[plant_i - 1]])
+	else:
+		plant_p = maxf(0.0, plant_p - dt * 0.5)
+
+
+func _bomb_center() -> Vector3:
+	if bombs.is_empty():
+		return dpos
+	var c := Vector3.ZERO
+	for b: Vector3 in bombs:
+		c += b
+	return c / bombs.size()
+
+
+func _bomb_dist() -> float:
+	var d := 1e9
+	for b: Vector3 in bombs:
+		d = minf(d, _hd(dpos, b))
+	return d
+
+
+func _update_detonate(dt: float) -> void:
+	det_t -= dt
+	if not det_done and det_t <= 0.0:
+		det_done = true
+		for b: Vector3 in bombs:
+			for k in 6:
+				_gfire(b + Vector3(rng.randf_range(-6, 6), rng.randf_range(0, 10), rng.randf_range(-6, 6)) * s, rng.randf_range(7.0, 12.0), 2.2)
+		Sound.play("boom_big", 0.6)
+		Sound.play("boom_big", 0.9)
+		if _bomb_dist() < float(phase.get("radius", 60.0)) * s:
+			hurt(55.0, "blast", (dpos - _bomb_center()).normalized())
+			hud.show_message("TOO CLOSE!", Color(1.0, 0.3, 0.2), 2.0)
+		else:
+			hud.show_message("BOOM!", Color(1.0, 0.6, 0.2), 2.0)
+		bombs.clear()
+
+
+func _update_hold(dt: float) -> void:
+	if _hd(dpos, hold_c) < float(phase.get("radius", 45.0)) * s:
+		hold_t += dt
+	_hold_spawn -= dt
+	if _hold_spawn <= 0.0 and hold_t < float(phase.time) - 5.0:
+		_hold_spawn = float(phase.get("every", 14.0))
+		var els: Array = phase.get("elements", [2])
+		_element(int(els[rng.randi() % els.size()]), rng.randf_range(-1.4, 1.4), false)
+		hud.show_message("MORE BANDITS!", Color(1.0, 0.5, 0.25), 1.5)
+
+
+## De explosie raast door de tunnel achter je aan, van het diepste punt naar de uitgang.
+func _update_outrun(dt: float) -> void:
+	var tn := pmap.tunnels
+	if front_delay > 0.0:
+		front_delay -= dt
+	else:
+		var sp: float = [10.0, 11.5, 13.0, 14.5][clampi(diff, 0, 3)] * float(phase.get("speed", 1.0)) * s
+		front -= sp * dt
+	var fp := tn.point_at(front)
+	if front_light != null:
+		front_light.global_position = fp
+	_fire_cd -= dt
+	if _fire_cd <= 0.0:
+		_fire_cd = 0.05
+		for k in 2:
+			var back := tn.point_at(front + rng.randf_range(0.0, 10.0) * s)
+			_gfire(back + Vector3(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5)) * s, rng.randf_range(3.0, 6.0), 0.9)
+	var me := tn.progress(dpos)
+	var gap := front - me
+	_boom_cd -= dt
+	if _boom_cd <= 0.0:
+		_boom_cd = clampf(gap / (40.0 * s), 0.25, 1.2)
+		Sound.play("boom_big", rng.randf_range(0.7, 1.0), clampf(-gap / (6.0 * s), -18.0, 0.0))
+	_fire_msg_t -= dt
+	if gap < 3.0 * s:
+		hurt(dt * 45.0, "blast", Vector3.ZERO)
+		if _fire_msg_t <= 0.0:
+			_fire_msg_t = 1.0
+			hud.show_message("THE BLAST IS ON YOU! FASTER!", Color(1.0, 0.3, 0.15), 0.8)
+
+
+var _fire_msg_t := 0.0
+
+
+## Vuurbal: groeit, vervaagt en verdwijnt.
+func _gfire(p: Vector3, size: float, life: float) -> void:
+	if _fire_mat == null:
+		_fire_mat = StandardMaterial3D.new()
+		_fire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_fire_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_fire_mat.vertex_color_use_as_albedo = true
+		_fire_mat.albedo_color = Color(1, 1, 1)
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5 * s
+	sm.height = 1.0 * s
+	sm.radial_segments = 10
+	sm.rings = 5
+	mi.mesh = sm
+	var m := _fire_mat.duplicate() as StandardMaterial3D
+	m.albedo_color = Color(1.0, rng.randf_range(0.45, 0.75), 0.15, 0.95)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = p
+	mi.scale = Vector3.ONE * size * 0.3
+	level.get_parent().add_child(mi)
+	gfires.append([mi, life, life, size])
+
+
+func _update_fires(dt: float) -> void:
+	for i in range(gfires.size() - 1, -1, -1):
+		var f: Array = gfires[i]
+		var mi: MeshInstance3D = f[0]
+		f[1] = float(f[1]) - dt
+		var k := 1.0 - float(f[1]) / float(f[2])
+		if float(f[1]) <= 0.0 or not is_instance_valid(mi):
+			if is_instance_valid(mi):
+				mi.queue_free()
+			gfires.remove_at(i)
+			continue
+		mi.scale = Vector3.ONE * float(f[3]) * (0.3 + 0.7 * ease(k, 0.4))
+		var m := mi.material_override as StandardMaterial3D
+		m.albedo_color = Color(1.0, lerpf(0.7, 0.2, k), lerpf(0.2, 0.05, k), (1.0 - k) * 0.95)

@@ -20,10 +20,11 @@ const T := {
 	"freezer": [1.7, 90.0, 10, 1500, 0.0],
 	"bridge": [4.2, 520.0, 40, 8000, 0.0],
 	"satellite": [3.6, 140.0, 10, 2000, 0.0],
+	"truck": [2.4, 95.0, 10, 1800, 1.4],
 }
 const TNAMES := {"relay": "SENSOR RELAY", "shieldgen": "SHIELD GENERATOR", "pylon": "CAPACITOR PYLON",
 	"core": "SUPERLASER CORE", "vent": "COOLING VENT", "reactor": "REACTOR", "engine": "ENGINE",
-	"engine_big": "ENGINE", "battery": "GUN BATTERY", "freezer": "FREEZE TURRET", "bridge": "BRIDGE", "satellite": "SENSOR SATELLITE"}
+	"engine_big": "ENGINE", "battery": "GUN BATTERY", "freezer": "FREEZE TURRET", "bridge": "BRIDGE", "satellite": "SENSOR SATELLITE", "truck": "FUEL TRUCK"}
 
 const SOLAR_SH := "shader_type spatial;
 render_mode specular_schlick_ggx;
@@ -90,6 +91,7 @@ func setup_target(k: String, scale_s: float, hp_mult: float) -> void:
 		"freezer": _build_freezer()
 		"bridge": _build_bridge()
 		"satellite": _build_satellite()
+		"truck": _build_truck()
 
 
 func display_name() -> String:
@@ -563,3 +565,16 @@ func _build_bridge() -> void:
 	_shield(6.5, Color(1.0, 0.35, 0.3))
 	shielded = true
 	visual.position = Vector3.ZERO
+
+
+## Tankwagen van het brandstofkonvooi (Canyon Run): cabine, tank en wielen. Rijdt over de grond.
+func _build_truck() -> void:
+	_add(_boxm(2.2, 0.5, 6.4), _metal(0.2), Vector3(0, -0.6, 0))
+	_add(_boxm(2.1, 1.6, 1.7), _metal(0.35, Color(0.55, 0.12, 0.1)), Vector3(0, 0.2, -2.3))
+	_add(_boxm(1.9, 0.6, 0.1), _glow(Color(0.5, 0.8, 1.0), 1.5), Vector3(0, 0.45, -3.16))
+	_add(_cyl(1.0, 1.0, 4.2), _metal(0.5, Color(0.7, 0.68, 0.6)), Vector3(0, 0.45, 0.8), Vector3(90, 0, 0))
+	_add(_cyl(1.02, 1.02, 0.3), _metal(0.3, Color(0.9, 0.6, 0.1)), Vector3(0, 0.45, 0.8), Vector3(90, 0, 0))
+	for z: float in [-2.3, 0.0, 2.2]:
+		for sx: float in [-1.0, 1.0]:
+			_add(_cyl(0.5, 0.5, 0.4), _metal(0.1, Color(0.08, 0.08, 0.08)), Vector3(sx * 1.05, -0.85, z), Vector3(0, 0, 90))
+	_blink(Color(1.0, 0.6, 0.1), 4.0, Vector3(0, 1.1, -2.3), 0.16)
