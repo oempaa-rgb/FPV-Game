@@ -532,6 +532,13 @@ func _ui_screenshot_test(dir: String) -> void:
 	show_menu()
 	await tree.create_timer(1.5).timeout
 	await save.call("menu")
+	# Eindscherm (zonder iets op te slaan)
+	var rs := ResultsScreen.new()
+	rs.setup({level_id = "t1_living", score = 6420, finished = true, time = 52.0, crashes = 0, gaps = 9, best_combo = 1850,
+		time_bonus = 800, clean_bonus = 500}, {credits = 320, new_best = true, goal_reached = true, tier_unlocked = 0})
+	_swap(rs)
+	await tree.create_timer(2.5).timeout
+	await save.call("results")
 	show_garage()
 	await tree.create_timer(4.0).timeout
 	await save.call("garage")

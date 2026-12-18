@@ -48,9 +48,12 @@ Echte FPV-camera's hebben een fisheye-lens. In **Instellingen → Fisheye-lens**
 - **Tricks:** Front Flip, Back Flip, Power Loop (langzame back flip met gas), Roll, Barrel Roll (roll met snelheid), 360 Yaw, Corkscrew (flip + roll tegelijk), Juicy Flick (halve roll heen en terug), Split-S (halve roll + halve backflip, andere kant op), Matty Flip (halve backflip, stoppen op je kop, gasstoot omlaag), Trippy Spin (yaw spin ondersteboven), Dive (recht naar beneden en optrekken), Rubik's Cube (drie kwartslagen op drie assen).
 - **Doorlopende tricks:** Ground Skim, Wall Ride, Ceiling Rub (rakelings langs vloer, muur of plafond met snelheid), Inverted (ondersteboven vliegen).
 - **Gates & gaps:** losse neon race-gates, Slalom (3 gates zigzag), Split-S (hoog en dan duiken), High/Low Road, Window Shopping, Thread the Needle, Limbo, Under the Table, Tunnel Vision, Blender.
+- **Zwevende gates:** gates staan niet meer op palen; het zijn zwevende neon-ringen (Ring, 320 punten) en ramen. Open deuren, gaten en ramen krijgen een dun geel-oranje randje, zodat je ziet waar punten te halen zijn.
+- **Gate-bonussen:** een trick vlak voor of tijdens een gate geeft *<Trick> Through the Gate* (+250). Twee gates binnen 2 s achter elkaar geven *Gate Link ×N*; doe je er een trick tussen, dan krijg je een *<Trick> Transfer* (+400 plus de trickpunten).
 - **Combo:** elke trick verhoogt de multiplier. Binnen 2,5 s een nieuwe trick doen houdt de combo levend. Dezelfde trick herhalen levert steeds minder op. Een crash kost je de hele combo.
 - **Bochten:** de levels zijn niet meer recht. Tussen de segmenten zitten bochten naar links en rechts (30°, 45°, 60° of een haakse bocht van 90°), krap of ruim. Op de buitenmuur wijzen neon-pijlen de bocht in, en in de helft van de bochten hangt een race-gate. Elk level heeft zijn eigen vaste route (4 tot 11 bochten; de Koortsdroom 34). Je oude ghost-runs van de levels tellen daardoor niet meer mee.
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
+- **Eindscherm:** in dezelfde stijl als het hoofdmenu: je drone draait op de achtergrond, links je score die optelt, sterren (doel / onder par / zonder crash), credits en RETRY / GARAGE / MENU; rechts een BREAKDOWN met balken.
 
 ## VRIJ VLIEGEN (bando, school, huiskamer, utopia, eiland, zwerm, sterrenfort)
 Knop **🌍 VRIJ VLIEGEN** in het hoofdmenu. Geen timer, de accu raakt niet leeg, en niets telt mee voor het ontgrendelen. Per map kies je:

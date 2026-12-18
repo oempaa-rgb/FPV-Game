@@ -293,8 +293,32 @@ func _change_camera_angle(step: int) -> void:
 	Sound.play("click", 1.0 + step * 0.03)
 
 
+## Gate-combo's: draai-tricks die tellen voor "trick door een gate" en "trick tussen twee gates".
+const GATE_SPINS := ["Front Flip", "Back Flip", "Power Loop", "Roll", "Barrel Roll", "Split-S", "Reverse Split-S",
+	"Matty Flip", "Juicy Flick", "Trippy Spin", "360 Yaw", "Corkscrew"]
+var _last_gap_t := -99.0
+var _last_spin_t := -99.0
+var _last_spin := ""
+var _spin_since_gap := ""
+var _gate_chain := 0
+var _through_done := false
+
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
 func _on_trick(n: String, p: int) -> void:
 	hud.add_feed("%s  +%d" % [n, p])
+	if n in GATE_SPINS:
+		var t := _now()
+		_last_spin_t = t
+		_last_spin = n
+		_spin_since_gap = n
+		# Trick vlak NA de gate afgemaakt (je was er middenin doorheen gevlogen)
+		if t - _last_gap_t < 0.45 and not _through_done:
+			_through_done = true
+			_gate_trick_bonus(n, p)
 	if not n.begins_with("Gap: "):
 		_check_spots(n, false)
 	if n.begins_with("Gap: "):
@@ -375,6 +399,38 @@ func _on_gap(gap_name: String, points: int) -> void:
 		trip_time = TRIP_DURATION
 		combo.point_mult = 2.0
 	combo.add_trick("Gap: " + gap_name, points)
+	_gate_combo()
+
+
+func _gate_combo() -> void:
+	var t := _now()
+	# 1. Trick tijdens het doorvliegen (net ervoor afgemaakt)
+	_through_done = false
+	if t - _last_spin_t < 0.45:
+		_through_done = true
+		_gate_trick_bonus(_last_spin, int(TrickDetector.POINTS.get(_last_spin, 250)))
+	# 2. Twee gates vlak na elkaar: Gate Link, en met een trick ertussen: Trick Transfer
+	if t - _last_gap_t < 2.0:
+		_gate_chain += 1
+		if _spin_since_gap != "" and not _through_done:
+			var pts := 400 + int(TrickDetector.POINTS.get(_spin_since_gap, 250))
+			combo.add_trick("%s Transfer" % _spin_since_gap, pts)
+			hud.show_message("%s TRANSFER!  +%d" % [_spin_since_gap.to_upper(), pts], UI.YELLOW, 1.2)
+			Sound.play("fanfare", 1.4, -8.0)
+		else:
+			combo.add_trick("Gate Link ×%d" % (_gate_chain + 1), 150 * _gate_chain)
+	else:
+		_gate_chain = 0
+	_last_gap_t = t
+	_spin_since_gap = ""
+
+
+## Trick dwars door een gate: de punten van de trick nog een keer, plus een bonus.
+func _gate_trick_bonus(n: String, p: int) -> void:
+	var pts := p + 250
+	combo.add_trick("%s Through the Gate" % n, pts)
+	hud.show_message("%s THROUGH THE GATE!  +%d" % [n.to_upper(), pts], UI.YELLOW, 1.2)
+	Sound.play("gap", 1.3)
 
 
 func _on_combo_landed(points: int, entries: PackedStringArray) -> void:

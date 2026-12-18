@@ -307,6 +307,10 @@ func _build_free_map(id: String) -> void:
 	checkpoints.append(spawn_transform)
 
 
+## Middens van gates die al een frame hebben (dan krijgt de gap geen extra markering).
+var _framed: Array = []
+
+
 ## Race-gate voor de race-modus (pos in wereld-eenheden).
 func add_race_gate(pos: Vector3, yaw_deg: float, size: Vector2, pitch_deg: float = 0.0) -> void:
 	var g := RaceGate.new()
@@ -1262,8 +1266,13 @@ func _race_gate(z: float, size_mult: float) -> void:
 	var cx := rng.randf_range(-width * 0.5 + gw * 0.5 + 0.3 * s, width * 0.5 - gw * 0.5 - 0.3 * s)
 	var cy := rng.randf_range(gh * 0.5 + 0.15 * s, height - gh * 0.5 - 0.2 * s)
 	var col := BLUE if rng.randf() < 0.6 else (ORANGE if rng.randf() < 0.75 else YELLOW)
-	_gate_frame(Vector3(cx, cy, z), Vector2(gw, gh), col)
-	_gap("Gate", 300, Vector3(cx, cy, z), Vector3(gw * 0.85, gh * 0.85, 0.3 * s))
+	if rng.randf() < 0.5:
+		var r := gw * 0.5
+		_ring_frame(Vector3(cx, cy, z), r, col)
+		_gap("Ring", 320, Vector3(cx, cy, z), Vector3(r * 1.3, r * 1.3, 0.3 * s))
+	else:
+		_gate_frame(Vector3(cx, cy, z), Vector2(gw, gh), col)
+		_gap("Gate", 300, Vector3(cx, cy, z), Vector3(gw * 0.85, gh * 0.85, 0.3 * s))
 
 
 ## Drie gates zigzag: links, rechts, links (of andersom).
@@ -1423,10 +1432,69 @@ func _gate_frame(center: Vector3, size: Vector2, col: Color, collide: bool = tru
 	]
 	for p in pieces:
 		_neon_box(center + p[0], p[1], col, 2.6, collide)
-	# Pootje naar de grond als de gate zweeft (alleen bij losse gates).
-	if collide and center.y - size.y * 0.5 - b > 0.05 * s:
-		var foot_h := center.y - size.y * 0.5 - b
-		_box(Vector3(center.x, foot_h * 0.5, center.z), Vector3(b * 0.6, foot_h, b * 0.6), theme.obstacle)
+	# Gates zweven gewoon in de lucht (geen paal eronder).
+	_framed.append(center)
+
+
+## Ronde gate: een zwevende neon-ring (met botsing in stukjes rond de rand).
+func _ring_frame(center: Vector3, radius: float, col: Color, collide: bool = true) -> void:
+	var tor := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = radius
+	tm.outer_radius = radius + 0.09 * s
+	tm.rings = 40
+	tm.ring_segments = 8
+	tm.material = _neon(col, 2.6)
+	tor.mesh = tm
+	tor.rotation_degrees = Vector3(90, 0, 0)
+	tor.position = center
+	tor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(tor)
+	if collide:
+		var body := StaticBody3D.new()
+		body.position = center
+		for k in 16:
+			var a := TAU * k / 16.0
+			var cs := CollisionShape3D.new()
+			var bx := BoxShape3D.new()
+			bx.size = Vector3(2.0 * PI * radius / 16.0 * 1.05, 0.09 * s, 0.09 * s)
+			cs.shape = bx
+			cs.position = Vector3(cos(a), sin(a), 0) * (radius + 0.045 * s)
+			cs.rotation.z = a + PI * 0.5
+			body.add_child(cs)
+		add_child(body)
+	_framed.append(center)
+
+
+## Markering voor een gat of open deur met een gap: een dunne zwevende neon-rand (zonder botsing),
+## zodat je ziet dat er punten te halen zijn. Vierkant-achtig = ring, anders een raam.
+func _gap_marker(pos: Vector3, size: Vector3) -> void:
+	for c: Vector3 in _framed:
+		if c.distance_to(pos) < 0.15 * s:
+			return
+	if size.z > 1.0 * s or size.x > 3.5 * s or size.y > 3.5 * s or minf(size.x, size.y) < 0.3 * s:
+		return
+	var col := YELLOW.lerp(ORANGE, 0.3)
+	var aspect := size.x / maxf(size.y, 0.001)
+	var b := 0.03 * s
+	if aspect > 0.8 and aspect < 1.25:
+		var tor := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = minf(size.x, size.y) * 0.5
+		tm.outer_radius = tm.inner_radius + b
+		tm.rings = 32
+		tm.ring_segments = 6
+		tm.material = _neon(col, 2.0)
+		tor.mesh = tm
+		tor.rotation_degrees = Vector3(90, 0, 0)
+		tor.position = pos
+		tor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(tor)
+	else:
+		for p: Array in [[Vector3(0, size.y * 0.5, 0), Vector3(size.x, b, b)], [Vector3(0, -size.y * 0.5, 0), Vector3(size.x, b, b)],
+				[Vector3(-size.x * 0.5, 0, 0), Vector3(b, size.y, b)], [Vector3(size.x * 0.5, 0, 0), Vector3(b, size.y, b)]]:
+			_neon_box(pos + p[0], p[1], col, 2.0, false)
+	_framed.append(pos)
 
 
 func _neon_frame_flat(center: Vector3, size: float, col: Color) -> void:
@@ -1438,6 +1506,7 @@ func _neon_frame_flat(center: Vector3, size: float, col: Color) -> void:
 
 
 func _gap(gap_name: String, pts: int, pos: Vector3, size: Vector3) -> void:
+	_gap_marker(pos, size)
 	var g := GapZone.new()
 	g.position = pos
 	add_child(g)
