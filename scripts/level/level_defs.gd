@@ -110,6 +110,15 @@ static func for_tier(tier: int) -> Array[Dictionary]:
 	return out
 
 
+## Het level dat na dit level komt (volgorde van de lijst, dus ook de eerste van de volgende
+## tier). Leeg als er niets na komt of als het nog niet open is.
+static func next_level(id: String) -> Dictionary:
+	for i in LEVELS.size():
+		if LEVELS[i].id == id and i + 1 < LEVELS.size():
+			return LEVELS[i + 1]
+	return {}
+
+
 static func max_tier() -> int:
 	var t := 1
 	for l in LEVELS:

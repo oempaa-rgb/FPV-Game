@@ -6,6 +6,8 @@ extends Control
 signal retry
 signal back_to_menu
 signal open_garage
+## Meteen het volgende level (of de volgende tier) spelen.
+signal play_next(level_id: String)
 
 var result: Dictionary
 var reward: Dictionary
@@ -104,7 +106,18 @@ func _ready() -> void:
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(fill)
-	var again := UI.button("↺  RETRY", func() -> void: retry.emit(), 26)
+	# Volgende level / volgende tier, als die open is
+	var nxt := {} if survival or free else LevelDefs.next_level(String(result.level_id))
+	var next_btn: Button = null
+	if not nxt.is_empty() and GameState.level_unlocked(nxt):
+		var new_tier: bool = int(nxt.tier) != int(level.get("tier", 0))
+		var txt := ("NEXT TIER  ▶  %s" if new_tier else "NEXT  ▶  %s") % String(nxt.name).get_slice(" (", 0)
+		var nid := String(nxt.id)
+		next_btn = UI.button(txt, func() -> void: play_next.emit(nid), 22)
+		MainMenu._accent_button(next_btn, UI.YELLOW if new_tier else UI.GOOD)
+		next_btn.tooltip_text = "Tier %d: %s" % [int(nxt.tier), LevelDefs.TIER_NAMES.get(int(nxt.tier), "")]
+		left.add_child(next_btn)
+	var again := UI.button("↺  RETRY", func() -> void: retry.emit(), 26 if next_btn == null else 20)
 	MainMenu._accent_button(again, UI.ACCENT)
 	left.add_child(again)
 	var row := UI.hbox(8)
@@ -115,7 +128,10 @@ func _ready() -> void:
 	men.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(men)
 	left.add_child(row)
-	again.grab_focus()
+	if next_btn != null:
+		next_btn.grab_focus()
+	else:
+		again.grab_focus()
 
 	# ---------- Rechts: opbouw ----------
 	var right := UI.side_panel(self, false, 400.0)

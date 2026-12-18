@@ -227,6 +227,8 @@ func show_results(result: Dictionary) -> void:
 	r.retry.connect(func() -> void: start_level(_last_level, _last_race, true))
 	r.back_to_menu.connect(show_menu)
 	r.open_garage.connect(show_garage)
+	# Volgende level: met de gewone drone-check (past je drone niet bij de nieuwe tier, dan zie je de waarschuwing)
+	r.play_next.connect(func(id: String) -> void: start_level(id, _last_race))
 	_swap(r)
 
 
