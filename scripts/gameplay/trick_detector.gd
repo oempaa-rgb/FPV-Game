@@ -46,6 +46,9 @@ var _quarters: Array = []  # [{t, axis}]
 var _pitch_start_vel := Vector3.ZERO
 var _matty: Dictionary = {}  # lopende Matty Flip-kandidaat
 var _dive_time: float = 0.0
+# Trippy Spin: yaw die je ondersteboven draait telt apart (ruimer dan een volle 360 op je kop)
+var _inv_yaw := 0.0
+var _upright_t := 0.0
 var _dive_start_y: float = 0.0
 
 
@@ -65,6 +68,7 @@ func reset() -> void:
 	_quarters.clear()
 	_matty = {}
 	_dive_time = 0.0
+	_inv_yaw = 0.0
 
 
 func _physics_process(dt: float) -> void:
@@ -127,10 +131,24 @@ func _physics_process(dt: float) -> void:
 		_acc.z -= signf(_acc.z) * TAU
 		_award("Barrel Roll" if fast else "Roll", 2)
 
+	# Trippy Spin: ongeveer driekwart slag yaw terwijl je (grotendeels) ondersteboven hangt.
+	# Even half omrollen of een trage spin breekt hem niet meteen af.
+	if basis.y.y < -0.2:
+		_upright_t = 0.0
+		_inv_yaw += w_local.y * dt
+	else:
+		_upright_t += dt
+		if _upright_t > 0.45:
+			_inv_yaw = 0.0
+	if absf(_inv_yaw) >= TAU * 0.7:
+		_inv_yaw = 0.0
+		_acc.y = 0.0
+		_give("Trippy Spin")
+
 	# Yaw-as (Y).
 	if absf(_acc.y) >= FULL_TURN:
 		_acc.y -= signf(_acc.y) * TAU
-		if basis.y.y < -0.5:
+		if basis.y.y < -0.2:
 			_give("Trippy Spin")
 		else:
 			_award("360 Yaw", 1)

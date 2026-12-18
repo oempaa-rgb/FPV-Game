@@ -179,6 +179,7 @@ func blast(p: Vector3, r: float) -> void:
 
 func _open(c: Dictionary) -> void:
 	c.open = 0.0
+	game.chests_opened += 1
 	var p: Vector3 = (c.node as Node3D).position + game.up_at((c.node as Node3D).position) * 0.6 * s * (1.5 if c.gold else 1.0)
 	var gold: bool = c.gold
 	game.play_at("levelup", p, 1.3, -2.0)

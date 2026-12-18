@@ -16,6 +16,8 @@ var cards: Array[PanelContainer] = []
 var _choices: Array = []
 var _sel := 0
 var _hold := 0.0
+var _yaw_hold := 0.0
+var reroll_btns: Array[Button] = []
 var _thr_armed := false
 var _roll_latch := false
 var _pitch_latch := false
@@ -418,7 +420,18 @@ func _build_choices() -> void:
 		pc.add_child(cvb)
 		row.add_child(pc)
 		cards.append(pc)
-	var hint := UI.label("Roll ← → to select, then hold the throttle (or pitch) stick forward to choose  ·  or 1 / 2 / 3 / click", 16, UI.DIM)
+	# Twee reroll-knoppen: elk één keer per run te gebruiken
+	var rr := UI.hbox(16)
+	rr.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(rr)
+	for i in 2:
+		var b := UI.button("🎲  REROLL", func() -> void: game.reroll_choice(), 18)
+		b.custom_minimum_size = Vector2(190, 46)
+		b.focus_mode = Control.FOCUS_NONE
+		MainMenu._accent_button(b, Color(1.0, 0.82, 0.3), false)
+		rr.add_child(b)
+		reroll_btns.append(b)
+	var hint := UI.label("Roll ← → to select, then hold the throttle (or pitch) stick forward to choose  ·  hold yaw to reroll  ·  or 1 / 2 / 3 / R / click", 16, UI.DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(hint)
 
@@ -435,6 +448,7 @@ func show_choices(ch: Array) -> void:
 	for i in 3:
 		var cvb := cards[i].get_child(0) as VBoxContainer
 		for k in cvb.get_children():
+			cvb.remove_child(k)
 			k.queue_free()
 		var c: Dictionary = ch[i]
 		var col := SwarmUpgrades.color(c)
@@ -466,9 +480,24 @@ func show_choices(ch: Array) -> void:
 		d.custom_minimum_size = Vector2(300, 0)
 		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cvb.add_child(d)
+	_yaw_hold = -1.0  # eerst yaw loslaten
 	_style_cards()
+	_style_rerolls()
 	choice_root.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## Gebruikte rerolls worden grijs en zijn niet meer te klikken.
+func _style_rerolls() -> void:
+	for i in reroll_btns.size():
+		var left := i < game.rerolls
+		reroll_btns[i].disabled = not left
+		reroll_btns[i].modulate = Color.WHITE if left else Color(1, 1, 1, 0.5)
+		reroll_btns[i].text = "🎲  REROLL" if left else "USED"
+		if left:
+			# De reroll die de stick vult, kleurt mee
+			var k := clampf(maxf(_yaw_hold, 0.0) / 0.7, 0.0, 1.0) if i == game.rerolls - 1 else 0.0
+			reroll_btns[i].self_modulate = Color.WHITE.lerp(Color(1.6, 1.4, 0.6), k)
 
 
 func _style_cards() -> void:
@@ -502,6 +531,20 @@ func _choice_input(delta: float) -> void:
 			Sound.play("click")
 	elif absf(roll) < 0.3:
 		_roll_latch = false
+	# Yaw vasthouden (links of rechts) = reroll
+	var yaw: float = st.get("yaw", 0.0)
+	if _yaw_hold < 0.0:
+		if absf(yaw) < 0.3:
+			_yaw_hold = 0.0
+	elif absf(yaw) > 0.7 and game.rerolls > 0:
+		_yaw_hold += delta
+		_style_rerolls()
+		if _yaw_hold > 0.7:
+			game.reroll_choice()
+			return
+	elif _yaw_hold > 0.0:
+		_yaw_hold = 0.0
+		_style_rerolls()
 	if absf(pitch) < 0.3:
 		_pitch_latch = false
 	if ((pitch < -0.7 or pitch > 0.7) and not _pitch_latch) or (_thr_armed and thr > 0.85):
@@ -533,6 +576,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_style_cards()
 			KEY_ENTER, KEY_SPACE:
 				_pick(_sel)
+			KEY_R:
+				game.reroll_choice()
 		get_viewport().set_input_as_handled()
 
 

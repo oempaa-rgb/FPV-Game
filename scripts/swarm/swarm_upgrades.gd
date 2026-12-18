@@ -17,7 +17,7 @@ const WEAPONS := {
 		info = "Drops a bomb every few seconds. Great against anything on the ground.",
 		lv = ["", "more frequent bombs", "bigger explosion", "+60% damage", "2 bombs at once"]},
 	"tractor": {name = "Magnet Clamp", color = Color(0.35, 0.75, 1.0), cap = 5,
-		info = "Grabs the 2 enemies closest to your crosshair and smashes them together. Boom!",
+		info = "Every few seconds it grabs 2 enemies (preferably ones you can see) and smashes them together. Boom!",
 		lv = ["", "more often", "bigger explosion", "+60% damage", "2 pairs at once"]},
 	"missiles": {name = "Missiles", color = Color(1.0, 0.3, 0.3), cap = 5,
 		info = "Homing missiles that pick their own target, even behind you.",
@@ -97,7 +97,7 @@ static func stats(id: String, lv: int) -> Dictionary:
 				dmg = 10.0 * (1.6 if lv >= 4 else 1.0), count = 2 if lv >= 5 else 1}
 		"tractor":
 			return {interval = 3.4 * (0.7 if lv >= 2 else 1.0), radius = 3.0 * (1.4 if lv >= 3 else 1.0),
-				dmg = 16.0 * (1.6 if lv >= 4 else 1.0), pairs = 2 if lv >= 5 else 1, cone = 22.0, reach = 60.0, pull = 18.0}
+				dmg = 16.0 * (1.6 if lv >= 4 else 1.0), pairs = 2 if lv >= 5 else 1, cone = 22.0, reach = 70.0, pull = 18.0}
 		"missiles":
 			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 7.0 * (1.5 if lv >= 3 else 1.0),
 				interval = 3.2 * (0.7 if lv >= 4 else 1.0), radius = 1.8, speed = 22.0}
@@ -180,6 +180,9 @@ static func describe(c: Dictionary) -> String:
 			return w.info if int(c.lv) == 1 else w.lv[int(c.lv) - 1]
 		"passive":
 			return PASSIVES[c.id].info
+		"ability":
+			var a: Dictionary = ABILITIES[c.id]
+			return a.info if int(c.lv) == 1 else a.lv[int(c.lv) - 1]
 		"heal":
 			return "+50 HP"
 	return "+2500 points"

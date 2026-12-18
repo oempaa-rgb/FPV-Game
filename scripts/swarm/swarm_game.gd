@@ -43,11 +43,18 @@ var lvl := 1
 var xp_need := 10
 var pending := 0
 var choosing := false
+var rerolls := 2         # nieuwe keuzes trekken, twee keer per run
 var kills := 0
 var trick_boost := 0.0
 ## Zwevende schadegetallen: {p, up, val, crit, t, life, eid, side}
 var dmg_nums: Array = []
 var crits := 0
+# Stats voor de badges op het eindscherm
+var chests_opened := 0
+var dmg_taken := 0.0
+var tricks_done := 0
+var abilities_fired := 0
+var bosses_killed := 0
 var auto_pick := false
 
 var weapons := {"blaster": 1}
@@ -641,34 +648,48 @@ func _blades(dt: float, st: Dictionary) -> void:
 		e.blade_cd -= dt
 
 
-## Magneetklem: pak de twee vijanden het dichtst bij je vizier en trek ze naar elkaar toe.
+## Magneetklem: om de paar seconden pakt hij vanzelf twee vijanden en trekt ze naar elkaar toe.
+## Liefst vijanden die je in beeld hebt (dan zie je de klap), anders de dichtstbijzijnde.
 ## Als ze botsen ontploffen ze samen (en alles eromheen krijgt de klap mee).
-func _magnet_grab(origin: Vector3, st: Dictionary) -> void:
+func _magnet_grab(_origin: Vector3, st: Dictionary) -> void:
 	var busy: Array = []
 	for m: Dictionary in magnet_pairs:
 		busy.append(m.a)
 		busy.append(m.b)
-	var cone := deg_to_rad(float(st.cone) + 4.0 * int(passives.get("optics", 0)))
+	var reach := float(st.reach) * s
 	for k in int(st.pairs):
-		var a := find_target(origin, cam_fwd, cone, float(st.reach) * s, busy)
+		var a := _magnet_pick(busy, dpos, reach, null)
 		if a == null:
 			return
 		busy.append(a)
-		# Tweede: de dichtstbijzijnde buur van de eerste (liefst ook in beeld)
-		var b: SwarmEnemy = null
-		var bd := 26.0 * s
-		for e in enemies:
-			if e in busy or e.hp <= 0.0 or e.shielded or (e.boss and a.boss):
-				continue
-			var d := e.position.distance_to(a.position)
-			if d < bd:
-				bd = d
-				b = e
+		var b := _magnet_pick(busy, a.position, 40.0 * s, a)
 		if b == null:
 			return
 		busy.append(b)
 		magnet_pairs.append({a = a, b = b, t = 0.0, dmg = float(st.dmg), r = float(st.radius) * s, pull = float(st.pull) * s})
 		_play2d("zap", 0.55, -6.0)
+
+
+## Kies een vijand voor de magneet: dichtbij `from`, met een flinke voorkeur voor wat in beeld is.
+func _magnet_pick(busy: Array, from: Vector3, reach: float, partner: SwarmEnemy) -> SwarmEnemy:
+	var best: SwarmEnemy = null
+	var best_score := INF
+	for e in enemies:
+		if e in busy or e.hp <= 0.0 or e.shielded:
+			continue
+		if partner != null and e.boss and partner.boss:
+			continue
+		var d := e.position.distance_to(from)
+		if d > reach:
+			continue
+		var to := e.position - cam_pos
+		var view := cam_fwd.dot(to.normalized()) if to.length() > 0.01 else 1.0
+		# In beeld (ongeveer binnen het blikveld) telt als veel dichterbij
+		var score := d * (0.35 if view > 0.7 else (0.7 if view > 0.3 else 1.6))
+		if score < best_score:
+			best_score = score
+			best = e
+	return best
 
 
 func _update_magnet(dt: float) -> void:
@@ -992,6 +1013,8 @@ func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 func _kill(e: SwarmEnemy) -> void:
 	enemies.erase(e)
 	kills += 1
+	if e == boss:
+		bosses_killed += 1
 	combo.add_bonus(e.points)
 	var n := mini(e.xp, 6) if not e.boss else 14
 	var per := maxi(1, e.xp / n)
@@ -1034,6 +1057,7 @@ func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void
 		Sound.play("hit", 1.8, -6.0)
 		return
 	hp -= amount
+	dmg_taken += amount
 	inv = 0.55
 	hurt_flash = 0.35
 	Sound.play("hurt", rng.randf_range(0.9, 1.1), -4.0)
@@ -1079,6 +1103,7 @@ func _on_trick(n: String, _p: int) -> void:
 	if not started or over or n.begins_with("Gap"):
 		return
 	trick_boost = 2.5
+	tricks_done += 1
 	gain_xp(2)
 	ui.boost_flash()
 	_ability_trick(n)
@@ -1188,9 +1213,8 @@ func _update_abilities(dt: float) -> void:
 func _fire_ability(id: String) -> void:
 	var lv := int(abilities.get(id, 1))
 	var st := SwarmUpgrades.ability_stats(id, lv)
-	var a: Dictionary = SwarmUpgrades.ABILITIES[id]
 	ab_cd[id] = float(st.cd)
-	hud.show_message("%s!" % String(a.name).to_upper(), a.color, 1.2)
+	abilities_fired += 1
 	match id:
 		"flip_blast":
 			var r := float(st.radius) * s
@@ -1300,8 +1324,22 @@ func gain_xp(n: int) -> void:
 		lvl += 1
 		xp_need = 10 + (lvl - 1) * 7 + (lvl - 1) * (lvl - 1)
 		pending += 1
-	if pending > 0 and not choosing and not over:
+	if pending > 0 and not choosing and not over and not run_ended():
 		_open_choice()
+
+
+## Is de run al voorbij (missie gehaald)? Dan geen level-up-keuzes meer: die pauzeren het spel.
+func run_ended() -> bool:
+	return over
+
+
+## Sluit een open upgrade-keuze zonder iets te kiezen (en hef de pauze op).
+func close_choice() -> void:
+	if choosing:
+		choosing = false
+		pending = 0
+		ui.choice_root.visible = false
+		get_tree().paused = false
 
 
 func _open_choice() -> void:
@@ -1316,6 +1354,15 @@ func _open_choice() -> void:
 		return
 	get_tree().paused = true
 	ui.show_choices(ch)
+
+
+## Reroll: drie nieuwe kaarten trekken (twee keer per run).
+func reroll_choice() -> void:
+	if not choosing or rerolls <= 0:
+		return
+	rerolls -= 1
+	Sound.play("levelup", 1.3, -4.0)
+	ui.show_choices(SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities))
 
 
 ## Wapens die in deze spelvorm niet aangeboden worden.
@@ -1349,7 +1396,7 @@ func _apply_choice(c: Dictionary) -> void:
 		"score":
 			combo.add_bonus(2500)
 	inv = maxf(inv, 1.0)
-	if pending > 0:
+	if pending > 0 and not run_ended():
 		_open_choice()
 
 
@@ -1357,7 +1404,9 @@ func _apply_choice(c: Dictionary) -> void:
 func make_result() -> Dictionary:
 	return {"survival": true, "wave": wave, "kills": kills, "crits": crits, "survived": time, "lvl": lvl,
 		"difficulty": DIFF[diff][0], "swarm_record": false, "coins": loot.collected,
-		"coin_credits": loot.collected * SwarmLoot.COIN_CREDITS}
+		"coin_credits": loot.collected * SwarmLoot.COIN_CREDITS,
+		"chests": chests_opened, "dmg_taken": dmg_taken, "tricks": tricks_done,
+		"abilities_fired": abilities_fired, "bosses": bosses_killed, "best_combo": combo.best_combo}
 
 
 func spark(p: Vector3, col: Color, n: int) -> void:
@@ -1377,7 +1426,7 @@ func heal(amount: float, why: String) -> void:
 ## Gouden kist: meteen een extra upgrade kiezen.
 func free_upgrade() -> void:
 	pending += 1
-	if not choosing and not over:
+	if not choosing and not over and not run_ended():
 		_open_choice()
 
 

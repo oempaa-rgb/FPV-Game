@@ -253,6 +253,10 @@ func _boss_dead(e: SwarmEnemy) -> void:
 	hud.show_message("%s DESTROYED!" % e.display_name(), Color(0.5, 1.0, 0.5), 3.0)
 
 
+func run_ended() -> bool:
+	return over or ending
+
+
 func _game_over() -> void:
 	if ending:
 		return
@@ -509,7 +513,9 @@ func _process(delta: float) -> void:
 		_low_said = true
 		voice.say([SBStory.LOW_HP[rng.randi() % SBStory.LOW_HP.size()]])
 	if fail_t > 0.0:
-		fail_t -= delta
+		# Missie 3: zolang er gevochten wordt kunnen de vrachtschepen niet docken
+		if not fight_hold():
+			fail_t -= delta
 		for w: int in [60, 30, 10]:
 			if fail_t < w and not _warn_said.has(w) and fail_total > w + 5:
 				_warn_said[w] = true
@@ -523,6 +529,16 @@ func _process(delta: float) -> void:
 		return
 	if _phase_done():
 		_next_phase()
+
+
+## Staat de dock-timer stil omdat er vijanden in de buurt zijn?
+func fight_hold() -> bool:
+	if not bool(phase.get("fight_pause", false)):
+		return false
+	for e in enemies:
+		if is_instance_valid(e) and not e.objective and e.hp > 0.0 and e.position.distance_to(dpos) < 90.0 * s:
+			return true
+	return false
 
 
 func _update_ships(dt: float) -> void:
@@ -712,6 +728,7 @@ func _complete() -> void:
 		return
 	success = true
 	ending = true
+	close_choice()
 	inv = 9999.0
 	fail_t = -1.0
 	hud.show_message("MISSION COMPLETE", Color(0.5, 1.0, 0.5), 0.0)
@@ -734,6 +751,7 @@ func _finish_later(t: float) -> void:
 		await get_tree().create_timer(0.25).timeout
 		w += 0.25
 	if is_inside_tree():
+		close_choice()
 		session.extra_result = make_result()
 		session.finish_now()
 
@@ -809,7 +827,10 @@ class MissionHUD:
 			if g.fail_t < 15.0 and fmod(_t, 0.5) < 0.25:
 				bc = Color.WHITE
 			_c.draw_rect(Rect2(br.position, Vector2(br.size.x * f, br.size.y)), bc)
-			_txt(Vector2(sz.x * 0.5, 150), "%s  %d:%02d" % [g.fail_label, int(g.fail_t) / 60, int(g.fail_t) % 60], 22, bc, HORIZONTAL_ALIGNMENT_CENTER, -1)
+			var held := g.fight_hold()
+			if held:
+				bc = Color(0.5, 0.9, 1.0)
+			_txt(Vector2(sz.x * 0.5, 150), "%s  %d:%02d%s" % [g.fail_label, int(g.fail_t) / 60, int(g.fail_t) % 60, "   ·   HELD: DOGFIGHT" if held else ""], 22, bc, HORIZONTAL_ALIGNMENT_CENTER, -1)
 		if g.escape_t > 0.0:
 			var ec := Color(1.0, 0.3, 0.2) if fmod(_t, 0.4) < 0.2 else Color.WHITE
 			_txt(Vector2(sz.x * 0.5 - 220, sz.y * 0.3), "CLIMB!  %.1f s" % g.escape_t, 44, ec, HORIZONTAL_ALIGNMENT_CENTER, 440)

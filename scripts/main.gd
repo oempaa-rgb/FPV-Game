@@ -62,6 +62,8 @@ func _ready() -> void:
 
 
 func _swap(node: Node) -> void:
+	# Vangnet: een upgrade-keuze kan het spel gepauzeerd achterlaten
+	get_tree().paused = false
 	if _current != null:
 		_current.queue_free()
 	_current = node
@@ -539,6 +541,14 @@ func _ui_screenshot_test(dir: String) -> void:
 	_swap(rs)
 	await tree.create_timer(2.5).timeout
 	await save.call("results")
+	var rs2 := ResultsScreen.new()
+	rs2.setup({level_id = "swarm", score = 18400, finished = true, time = 300.0, crashes = 2, gaps = 0, best_combo = 900,
+		survival = true, wave = 6, kills = 210, crits = 33, survived = 300.0, lvl = 9, difficulty = "Normal",
+		swarm_record = true, coins = 44, coin_credits = 88, chests = 2, dmg_taken = 140.0, tricks = 12},
+		{credits = 120, new_best = false, goal_reached = false, tier_unlocked = 0})
+	_swap(rs2)
+	await tree.create_timer(2.5).timeout
+	await save.call("results_survival")
 	show_garage()
 	await tree.create_timer(4.0).timeout
 	await save.call("garage")
@@ -1231,11 +1241,15 @@ func _sb_mission_test(dir: String) -> void:
 	var mid := _sb_arg("sbid", "m1")
 	var dur := float(_sb_arg("sbtime", "120"))
 	var kill := OS.get_cmdline_user_args().has("--sbkill")
+	# --sbmortal: de drone is gewoon kwetsbaar; het eindscherm volgt zoals in het echt
+	var mortal := OS.get_cmdline_user_args().has("--sbmortal")
 	var session := FlightSession.new()
 	session.setup(SBStory.level_def("mission", mid), SBStory.interceptor())
 	_swap(session)
 	var g := session.swarm as SBMission
 	g.voice.muted = true
+	session.run_finished.connect(func(r: Dictionary) -> void: print("run_finished: success %s kills %s chests %s" % [r.get("success"), r.get("kills"), r.get("chests")]))
+
 	# --sbuipick: upgrades kiezen via het echte keuzemenu (spel gepauzeerd), zoals een speler
 	var ui_pick := OS.get_cmdline_user_args().has("--sbuipick")
 	g.auto_pick = not ui_pick
@@ -1264,12 +1278,18 @@ func _sb_mission_test(dir: String) -> void:
 		if ui_pick and get_tree().paused and g.choosing:
 			for i in 10:
 				await get_tree().process_frame
+			if g.rerolls > 0:
+				g.reroll_choice()
+				print("t=%5.1f reroll (nog %d)" % [t, g.rerolls])
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("%s/reroll_%d.png" % [dir, g.rerolls])
+				continue
 			print("t=%5.1f upgrade gekozen via menu (lv %d)" % [t, g.lvl])
 			g.ui._pick(0)
 			continue
 		var dt := get_process_delta_time()
 		t += dt
-		if not g.success and not g.failed:
+		if not g.success and not g.failed and not mortal:
 			g.inv = 1.0
 		if g.phase_i != last_phase:
 			last_phase = g.phase_i
@@ -1368,7 +1388,8 @@ func _sb_menu_test(dir: String) -> void:
 		["briefing_m3", func() -> void: m.show_briefing("m3")],
 		["briefing_m5", func() -> void: m.show_briefing("m5")],
 		["result_train", func() -> void: m.show_training_result({sb = "training", course = "combined", dist = 300.0, sb_score = 6100, crashed = true, reason = "HIT A WALL", rows = 31, close_calls = 7, record = true, unlocked_missions = true})],
-		["result_win", func() -> void: m.show_mission_result({sb = "mission", mission = "m2", success = true, sb_time = 260.0, kills = 55, score = 48200})],
+		["result_win", func() -> void: m.show_mission_result({sb = "mission", mission = "m2", success = true, sb_time = 260.0, kills = 55, score = 48200,
+			chests = 3, coins = 72, tricks = 18, dmg_taken = 20.0, crits = 6, bosses = 1, lvl = 5})],
 		["result_fail", func() -> void: m.show_mission_result({sb = "mission", mission = "m4", success = false, sb_time = 211.0, kills = 40, score = 30100})],
 	]
 	for sh: Array in shots:

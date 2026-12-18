@@ -25,6 +25,8 @@ func _ready() -> void:
 
 
 func _swap(node: Node) -> void:
+	# Vangnet: een upgrade-keuze kan het spel gepauzeerd achterlaten
+	get_tree().paused = false
 	if _voice != null:
 		_voice.clear()
 		_voice.queue_free()
@@ -438,6 +440,66 @@ func show_mission_result(r: Dictionary) -> void:
 	row.add_child(again)
 	p.add_child(row)
 	p.add_child(_btn("MISSIONS", UI.DIM, show_missions, 18))
+	_badges(root, r, col)
+
+
+## Badges rechts naast de uitslag: brons, zilver of goud per prestatie, met een tekeningetje.
+func _badges(root: Control, r: Dictionary, col: Color) -> void:
+	var ok := bool(r.get("success", false))
+	var dmg := float(r.get("dmg_taken", 999.0))
+	var list := [
+		["kills", "ACE PILOT", "%d kills" % int(r.get("kills", 0)), _tier(int(r.get("kills", 0)), [10, 25, 50])],
+		["chest", "TREASURE HUNTER", "%d chests" % int(r.get("chests", 0)), _tier(int(r.get("chests", 0)), [1, 2, 4])],
+		["coin", "SCAVENGER", "%d coins" % int(r.get("coins", 0)), _tier(int(r.get("coins", 0)), [20, 60, 120])],
+		["trick", "SHOWBOAT", "%d tricks" % int(r.get("tricks", 0)), _tier(int(r.get("tricks", 0)), [5, 15, 30])],
+		["armor", "IRON HULL", "%d damage" % int(dmg), (3 if dmg <= 0.0 else (2 if dmg <= 25.0 else (1 if dmg <= 60.0 else 0))) if ok else 0],
+		["crit", "SHARPSHOOTER", "%d crits" % int(r.get("crits", 0)), _tier(int(r.get("crits", 0)), [5, 15, 40])],
+		["boss", "GIANT SLAYER", "%d bosses" % int(r.get("bosses", 0)), _tier(int(r.get("bosses", 0)), [1, 2, 3])],
+		["power", "OVERCLOCKED", "level %d" % int(r.get("lvl", 1)), _tier(int(r.get("lvl", 1)), [3, 6, 9])],
+	]
+	var p := _panel(root, 0.53, 0.08, 0.96, 0.7, col)
+	var head := UI.hbox(12)
+	head.add_child(UI.neon_label("BADGES", 30, Color("ffd23f")))
+	var got := 0
+	for b: Array in list:
+		if int(b[3]) > 0:
+			got += 1
+	head.add_child(UI.label("%d / %d earned" % [got, list.size()], 16, UI.DIM))
+	p.add_child(head)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 12)
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p.add_child(grid)
+	var delay := 0.35
+	for b: Array in list:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var m := Badge.new()
+		m.icon = String(b[0])
+		m.tier = int(b[3])
+		m.custom_minimum_size = Vector2(0, 92)
+		m.delay = delay
+		if m.tier > 0:
+			delay += 0.18
+		v.add_child(m)
+		var t := UI.label(String(b[1]), 13, Badge.TIER_COL[m.tier] if m.tier > 0 else UI.DIM)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(t)
+		var val := UI.label(String(b[2]) if m.tier > 0 or int(b[3]) == 0 else "", 12, UI.TEXT if m.tier > 0 else Color(UI.DIM, 0.6))
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(val)
+		grid.add_child(v)
+
+
+func _tier(v: int, steps: Array) -> int:
+	var t := 0
+	for i in steps.size():
+		if v >= int(steps[i]):
+			t = i + 1
+	return t
 
 
 func _stat(title: String, value: String, col: Color) -> Control:
@@ -702,3 +764,97 @@ class TargetHolo:
 		draw_string(f, Vector2(16, sz.y - 16), "TARGET: %s" % String(ph.get("label", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.85, 0.3))
 		var scan := fmod(_t * 0.4, 1.0) * sz.y
 		draw_line(Vector2(0, scan), Vector2(sz.x, scan), Color(col, 0.25), 2.0)
+
+
+## Een medaille met lint: kleur per niveau (brons, zilver, goud) en een getekend icoontje.
+## Verdiende badges ploppen een voor een op en krijgen een glimmende veeg.
+class Badge:
+	extends Control
+	const TIER_COL := [Color(0.35, 0.38, 0.45), Color("d08a4a"), Color("d9e4ee"), Color("ffd23f")]
+	var icon := ""
+	var tier := 0
+	var delay := 0.0
+	var _t := 0.0
+	var _pop := 0.0
+	var _played := false
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(d: float) -> void:
+		_t += d
+		if tier > 0 and _t > delay:
+			_pop = minf(1.0, _pop + d * 4.0)
+			if not _played:
+				_played = true
+				Sound.play("ding", 0.8 + tier * 0.15, -6.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := Vector2(size.x * 0.5, size.y * 0.46)
+		var R := minf(size.x, size.y) * 0.36
+		var col: Color = TIER_COL[tier]
+		var k := 1.0
+		if tier > 0:
+			# Plop: even groter dan normaal en dan terugveren
+			k = 0.0 if _pop <= 0.0 else 1.0 + sin(_pop * PI) * 0.25
+			if _pop <= 0.0:
+				_draw_medal(c, R, TIER_COL[0], 0.35)
+				return
+		_draw_medal(c, R * k, col, 1.0 if tier > 0 else 0.35)
+
+	func _draw_medal(c: Vector2, R: float, col: Color, a: float) -> void:
+		# Lint
+		var rib := Color(col.darkened(0.35), a)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-R * 0.55, R * 0.4), c + Vector2(-R * 0.1, R * 0.55),
+			c + Vector2(-R * 0.35, R * 1.25), c + Vector2(-R * 0.55, R * 1.05), c + Vector2(-R * 0.8, R * 1.2)]), rib)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(R * 0.55, R * 0.4), c + Vector2(R * 0.1, R * 0.55),
+			c + Vector2(R * 0.35, R * 1.25), c + Vector2(R * 0.55, R * 1.05), c + Vector2(R * 0.8, R * 1.2)]), rib)
+		# Achthoekige plaat met rand
+		var outer := PackedVector2Array()
+		var inner := PackedVector2Array()
+		for i in 8:
+			var ang := TAU * (i + 0.5) / 8.0
+			outer.append(c + Vector2(cos(ang), sin(ang)) * R)
+			inner.append(c + Vector2(cos(ang), sin(ang)) * R * 0.8)
+		if tier > 0:
+			draw_circle(c, R * 1.25, Color(col, 0.10 + 0.05 * sin(_t * 3.0)))
+		draw_colored_polygon(outer, Color(col, a))
+		draw_colored_polygon(inner, Color(0.05, 0.06, 0.1, 0.95))
+		# Glimmende veeg over de plaat
+		if tier > 0:
+			var sw := fmod(_t * 0.6 + delay, 2.0) - 0.5
+			if sw < 1.0:
+				var x := c.x + (sw * 2.0 - 1.0) * R * 0.5
+				draw_line(Vector2(x - R * 0.2, c.y + R * 0.45), Vector2(x + R * 0.2, c.y - R * 0.45), Color(1, 1, 1, 0.16), R * 0.16)
+		var ic := Color(col, a) if tier > 0 else Color(0.5, 0.55, 0.62, 0.5)
+		_draw_icon(c, R * 0.5, ic)
+		# Sterretjes voor het niveau
+		for i in tier:
+			var sx := c.x + (i - (tier - 1) * 0.5) * R * 0.42
+			SwarmIcons._star(self, Vector2(sx, c.y - R * 1.02), R * 0.16, 5, Color("ffd23f"))
+
+	func _draw_icon(c: Vector2, r: float, col: Color) -> void:
+		match icon:
+			"kills":
+				# Vizier met een vijandelijk jachtvliegtuigje
+				draw_arc(c, r, 0, TAU, 24, col, 2.0)
+				for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+					draw_line(c + d * r * 0.7, c + d * r * 1.25, col, 2.0)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.45), c + Vector2(r * 0.45, r * 0.3),
+					c + Vector2(0, r * 0.12), c + Vector2(-r * 0.45, r * 0.3)]), col)
+			"trick":
+				# Drone die een flip maakt: cirkelpijl om een droneje
+				draw_arc(c, r * 0.95, -PI * 0.15, PI * 1.45, 24, col, 2.5)
+				var tip := c + Vector2(cos(-PI * 0.15), sin(-PI * 0.15)) * r * 0.95
+				draw_colored_polygon(PackedVector2Array([tip + Vector2(-r * 0.3, -r * 0.1), tip + Vector2(r * 0.2, -r * 0.3), tip + Vector2(r * 0.1, r * 0.25)]), col)
+				draw_line(c + Vector2(-r * 0.4, 0), c + Vector2(r * 0.4, 0), col, 2.5)
+				draw_circle(c + Vector2(-r * 0.45, 0), r * 0.16, col)
+				draw_circle(c + Vector2(r * 0.45, 0), r * 0.16, col)
+			"boss":
+				# Kroon
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-r, r * 0.5), c + Vector2(-r, -r * 0.4), c + Vector2(-r * 0.5, r * 0.05),
+					c + Vector2(0, -r * 0.7), c + Vector2(r * 0.5, r * 0.05), c + Vector2(r, -r * 0.4), c + Vector2(r, r * 0.5)]), col)
+				draw_circle(c + Vector2(0, -r * 0.8), r * 0.14, col)
+			_:
+				SwarmIcons.draw(self, icon, c, r, col)
