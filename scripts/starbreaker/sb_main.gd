@@ -100,6 +100,7 @@ func _wrap(text: String, size: int, col: Color) -> Label:
 # ================================================================== titel
 
 func show_title(play_intro := true) -> void:
+	GameState.crumb("Starbreaker: titelscherm")
 	var root := _screen(Color("ff4a3d"), true, 0.68)
 	root.add_child(ModeSelect.tabs(1, back_to_fpv))
 	var left := _panel(root, 0.04, 0.08, 0.36, 0.92, Color("5ad1ff"))
@@ -282,6 +283,7 @@ func _mission_row(i: int) -> Control:
 
 
 func show_briefing(id: String) -> void:
+	GameState.crumb("Starbreaker: briefing " + id)
 	var m := SBStory.mission(id)
 	var col: Color = m.col
 	var root := _screen(col, false)
@@ -315,6 +317,7 @@ func show_briefing(id: String) -> void:
 
 
 func start_mission(id: String) -> void:
+	GameState.crumb("Starbreaker: missie " + id + " start")
 	_last_kind = "mission"
 	_last_id = id
 	_fly(SBStory.level_def("mission", id))

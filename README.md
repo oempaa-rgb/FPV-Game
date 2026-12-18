@@ -9,6 +9,8 @@ Een arcade FPV-dronegame in **Godot 4.6**. Je vliegt door lineaire levels vol ob
 ## Startscherm
 Bij het opstarten kies je je spel: links een grote knop **FPV Trick Run** (een neon racebaan bij nacht met zwevende gates en een drone die flipt), rechts **Starbreaker** (sterrenhemel met het Sterrenfort). Kiezen met de muis, ← → + Enter, of met je sticks: roll links/rechts om te kiezen en gas- of pitch-stick naar voren houden om te starten. Kom je uit Starbreaker terug, dan ga je meteen naar het FPV-menu. Bovenin het midden van het FPV-menu en het Starbreaker-titelscherm staat een **tabblad-knop** (FPV TRICK RUN | STARBREAKER) om snel te wisselen.
 
+**Crasht het spel zonder melding?** Het spel houdt bij wat het als laatste deed (`crumbs.txt` in de gebruikersmap van het spel; in Godot: *Project → Open User Data Folder*). Werd het spel de vorige keer niet netjes afgesloten, dan staat bovenaan het startscherm in rood wat het op dat moment deed (*Last session ended unexpectedly during: …*). Let op: stoppen met de stop-knop in Godot telt ook als niet netjes afgesloten. De Windows-voorleesstem wordt extra voorzichtig gebruikt (Godot 4.5+ heeft daar bekende crashes); gaat het mis zodra iemand begint te praten, zet dan *Narration voice* uit in Instellingen.
+
 ## Besturing
 | | Zender (aanbevolen) | Gamepad (Mode 2) | Toetsenbord |
 |---|---|---|---|
@@ -104,7 +106,7 @@ Rechtsboven zie je met **pixel-icoontjes** hoeveel **locaties** (15), **logboeke
 
 **Gevaren.** Raak je **water** (zee, rivier of de poel), dan is je drone kapot (door het gordijn van de waterval vliegen mag wel). Te lang laag boven de **lava** in de vulkaan: je drone wordt heet (TOO HOT!) en verbrandt. Na een paar seconden sta je weer bij het laatste checkpoint.
 
-**Natuur.** Vlieg je door een boomkruin, dan dwarrelen er blaadjes om je drone en hoor je ze ritselen. De bomen hebben vollere kruinen, stammen en planten staan op hellingen niet meer los van de grond, bungalowdeuren zijn nu massief en je start op de steiger zonder in de planken te zakken. Je ziet je eigen prop guards niet meer in beeld. Heeft Windows een Nederlandse stem, dan wordt alles ook **voorgelezen** (uit te zetten in Instellingen: *Voorleesstem eiland*).
+**Natuur.** Vlieg je door een boomkruin, dan dwarrelen er blaadjes om je drone en hoor je ze ritselen. De bomen hebben vollere kruinen, stammen en planten staan op hellingen niet meer los van de grond, bungalowdeuren zijn nu massief en je start op de steiger zonder in de planken te zakken. Je ziet je eigen prop guards niet meer in beeld. Heeft Windows een Engelse stem, dan wordt alles ook **voorgelezen** (uit te zetten in Instellingen: *Narration voice*; die knop geldt ook voor de radio in Starbreaker).
 **Locaties:** het strand met de steiger en ons kamp · het **vrachtschip** *Meridian Star* op de rotsen (door het gat in de romp, de laadruimte in) · het **vliegtuigwrak** in het oerwoud · het **woonkamp** met 9 bungalows, graffiti, reuzentomaten, schommel en watertoren · de **fabriek** van VERDANT-7 met lopende banden, mengketels, een tankpark, pijpbrug en een holle schoorsteen · het **ziekenhuis** met lange gang, quarantainetenten en een neergestorte helikopter op het dak · het **lab** met kweektanks en kapotte kassen met reuzenbloemen · het **reuzenwoud** met een boomhut en touwbruggen hoog in de takken · de **radiomast** op de heuvel · de **vulkaan** met een rokende krater · de **waterval**: vlieg er dwars doorheen en je komt in een **geheime grot** met gloeiende kristallen. Die loopt via een explosiedeur naar **Station 6**, een bunker diep in de berg: controlekamer, slaapzaal, generatorhal en helemaal onderin **de kern**. Via een schacht vlieg je door een **luik** weer naar boven.
 Het eiland heeft een eigen tropische lucht overdag, en de videolink reikt er veel verder (je vliegt kilometers).
 
@@ -305,6 +307,7 @@ scripts/
   level/island_places.gd    eiland: alle locaties + bunker + verhaalpunten
   level/island_map.gd       eiland: hoogtekaart, rivier, wegen, begroeiing
   gameplay/island_lore.gd   radio-verhaal, logboeken, voorleesstem
+  audio/speech.gd           voorzichtige laag rond de Windows-voorleesstem
   swarm/                    Zwerm-survival: SwarmGame (golven, wapens), SwarmEnemy (insect-AI + looppas),
                             SwarmUpgrades, SwarmHUD, SwarmIcons (pictogrammen), SwarmMeshes,
                             SwarmWebs (spinnenwebben), SwarmLoot (kisten, munten, larven),

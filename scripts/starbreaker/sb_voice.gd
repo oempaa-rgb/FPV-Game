@@ -14,7 +14,6 @@ var _cur: Dictionary = {}
 var _shown := 0.0
 var _hold := 0.0
 var _tts := false
-var _voices: PackedStringArray = []
 var _panel: PanelContainer
 var _who: Label
 var _text: Label
@@ -78,12 +77,9 @@ func _ready() -> void:
 
 
 func _setup_tts() -> void:
-	if muted or not GameState.lore_voice or DisplayServer.get_name() == "headless":
+	if muted:
 		return
-	if not ProjectSettings.get_setting("audio/general/text_to_speech", false):
-		return
-	_voices = DisplayServer.tts_get_voices_for_language("en")
-	_tts = not _voices.is_empty()
+	_tts = Speech.available()
 
 
 func say(lines: Array) -> void:
@@ -101,7 +97,7 @@ func clear() -> void:
 	_queue.clear()
 	_cur = {}
 	if _tts:
-		DisplayServer.tts_stop()
+		Speech.stop()
 
 
 func busy() -> bool:
@@ -112,7 +108,7 @@ func skip() -> void:
 	if _cur.is_empty():
 		return
 	if _tts:
-		DisplayServer.tts_stop()
+		Speech.stop()
 	if _shown < String(_cur.text).length():
 		_shown = 9999.0
 	else:
@@ -121,6 +117,8 @@ func skip() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _tts:
+		Speech.poll()
 	if _cur.is_empty():
 		if _queue.is_empty():
 			_panel.modulate.a = maxf(0.0, _panel.modulate.a - delta * 3.0)
@@ -143,7 +141,7 @@ func _process(delta: float) -> void:
 				_blip.pitch_scale = float(who.pitch) * (0.9 + 0.2 * float(ch.unicode_at(0) % 7) / 6.0)
 				_blip.volume_db = -16.0 if _tts else -7.0
 				_blip.play()
-	var speaking := _tts and DisplayServer.tts_is_speaking()
+	var speaking := _tts and Speech.speaking()
 	_portrait.talk = speaking or int(_shown) < total
 	if int(_shown) >= total:
 		_hold += delta
@@ -171,11 +169,9 @@ func _start(c: Dictionary) -> void:
 	Sound.play("radio", 1.0, -10.0)
 	line_started.emit(String(c.who))
 	if _tts:
-		var v := _voices[int(who.voice) % _voices.size()]
-		DisplayServer.tts_stop()
-		DisplayServer.tts_speak(c.text, v, int(GameState.vol_master * 85.0), float(who.pitch), float(who.rate), 0, false)
+		Speech.speak(String(c.text), Speech.voice(int(who.voice)), GameState.vol_master * 85.0, float(who.pitch), float(who.rate))
 
 
 func _exit_tree() -> void:
 	if _tts:
-		DisplayServer.tts_stop()
+		Speech.stop()

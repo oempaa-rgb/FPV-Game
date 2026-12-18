@@ -41,6 +41,9 @@ func _ready() -> void:
 		if a.begins_with("--sbmission="):
 			_sb_mission_test.call_deferred(a.trim_prefix("--sbmission="))
 			return
+		if a == "--modeswitch":
+			_mode_switch_test.call_deferred()
+			return
 		if a.begins_with("--sbmenu="):
 			_sb_menu_test.call_deferred(a.trim_prefix("--sbmenu="))
 			return
@@ -65,8 +68,17 @@ func _ready() -> void:
 		show_mode_select()
 
 
+## Test: startscherm tonen en na 3 s Starbreaker kiezen, precies zoals de speler.
+func _mode_switch_test() -> void:
+	show_mode_select()
+	await get_tree().create_timer(3.0).timeout
+	print("modeswitch: kies Starbreaker")
+	(_current as ModeSelect).starbreaker.emit()
+
+
 ## Startscherm: FPV Trick Run (links) of Starbreaker (rechts).
 func show_mode_select() -> void:
+	GameState.crumb("startscherm")
 	var ms := ModeSelect.new()
 	ms.trick_run.connect(show_menu)
 	ms.starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
@@ -84,6 +96,7 @@ func _swap(node: Node) -> void:
 
 
 func show_menu() -> void:
+	GameState.crumb("hoofdmenu")
 	var m := MainMenu.new()
 	m.level_selected.connect(start_level)
 	m.open_garage.connect(show_garage)
@@ -139,6 +152,7 @@ func start_lesson(lesson_id: String) -> void:
 
 ## Garage. Met `on_back` ga je daarna ergens anders heen (bijv. meteen terug de lucht in).
 func show_garage(on_back: Callable = Callable()) -> void:
+	GameState.crumb("garage")
 	var g := Garage.new()
 	g.back.connect(on_back if on_back.is_valid() else show_menu)
 	_swap(g)
@@ -151,6 +165,7 @@ func show_calibration() -> void:
 
 
 func start_level(level_id: String, race: bool = false, force: bool = false) -> void:
+	GameState.crumb("level " + level_id + " start")
 	var build := GameState.current_build()
 	if not build.is_valid():
 		show_garage()

@@ -84,8 +84,49 @@ const CAMERA_ANGLE_MIN := -10
 const CAMERA_ANGLE_MAX := 60
 
 
+## Broodkruimels: de laatste stappen van het spel, na elke stap meteen naar schijf geschreven.
+## Crasht het spel zonder log (bv. in de grafische driver of de Windows-spraak), dan staat
+## bij de volgende start nog in user://crumbs.txt wat het als laatste deed.
+const CRUMB_FILE := "user://crumbs.txt"
+const CRUMB_CLEAN := "== netjes afgesloten =="
+var _crumbs: PackedStringArray = []
+## Wat er bij de vorige keer als laatste gebeurde, als die niet netjes werd afgesloten ("" = wel netjes).
+var last_crash := ""
+
+
+func crumb(step: String) -> void:
+	var line := "%7.1f s  %s" % [Time.get_ticks_msec() / 1000.0, step]
+	_crumbs.append(line)
+	if _crumbs.size() > 25:
+		_crumbs.remove_at(0)
+	var f := FileAccess.open(CRUMB_FILE, FileAccess.WRITE)
+	if f != null:
+		f.store_string("\n".join(_crumbs) + "\n")
+		f.flush()
+
+
+func _read_old_crumbs() -> void:
+	if not FileAccess.file_exists(CRUMB_FILE):
+		return
+	var old := FileAccess.get_file_as_string(CRUMB_FILE).strip_edges()
+	if old == "" or old.ends_with(CRUMB_CLEAN):
+		return
+	var lines := old.split("\n")
+	last_crash = lines[lines.size() - 1].substr(10).strip_edges()
+	print("VORIGE SESSIE NIET NETJES AFGESLOTEN (crash of stop-knop). Laatste stappen:")
+	for l in lines:
+		print("   ", l)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+		crumb(CRUMB_CLEAN)
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_read_old_crumbs()
+	crumb("spel gestart")
 	UI.use_pixel_font()
 	if not load_game():
 		new_game()

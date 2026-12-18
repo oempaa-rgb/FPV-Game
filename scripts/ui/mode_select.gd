@@ -60,6 +60,15 @@ func _ready() -> void:
 	hint.size = Vector2(800, 24)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hint)
+	# Vorige keer gecrasht? Laat zien wat het spel als laatste deed (handig om door te geven).
+	if GameState.last_crash != "":
+		var cr := UI.label("Last session ended unexpectedly during: " + GameState.last_crash, 14, Color(1.0, 0.45, 0.4))
+		cr.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		cr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cr.position = Vector2(-500, 8)
+		cr.size = Vector2(1000, 22)
+		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(cr)
 	var fg := Frame.new()
 	fg.ms = self
 	fg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

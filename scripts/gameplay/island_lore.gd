@@ -130,14 +130,9 @@ func _ready() -> void:
 
 
 func _setup_voice() -> void:
-	if not GameState.lore_voice or DisplayServer.get_name() == "headless":
+	if not Speech.available():
 		return
-	if not ProjectSettings.get_setting("audio/general/text_to_speech", false):
-		return
-	var voices := DisplayServer.tts_get_voices_for_language("en")
-	if voices.is_empty():
-		return
-	_voice = voices[0]
+	_voice = Speech.voice(0)
 	_tts = true
 
 
@@ -150,6 +145,8 @@ func say(who: String, lines: Array, color: Color, pitch: float = 1.0, kind: Stri
 
 
 func _process(delta: float) -> void:
+	if _tts:
+		Speech.poll()
 	if map == null or drone == null:
 		return
 	_time += delta
@@ -404,7 +401,7 @@ func _update_panel(delta: float) -> void:
 		_text.text = _cur.text
 		_text.visible_characters = 0
 		if _tts:
-			DisplayServer.tts_speak(_cur.text, _voice, int(GameState.vol_master * 80.0), float(_cur.pitch), 1.05, 0, false)
+			Speech.speak(String(_cur.text), _voice, GameState.vol_master * 80.0, float(_cur.pitch), 1.05)
 	_panel.modulate.a = minf(1.0, _panel.modulate.a + delta * 4.0)
 	var total: int = String(_cur.text).length()
 	_shown += delta * 42.0
@@ -412,14 +409,14 @@ func _update_panel(delta: float) -> void:
 	if int(_shown) >= total:
 		_hold += delta
 		var need := maxf(2.2, total * 0.035)
-		var speaking := _tts and DisplayServer.tts_is_speaking()
+		var speaking := _tts and Speech.speaking()
 		if _hold > need and not speaking:
 			_cur = {}
 
 
 func _exit_tree() -> void:
 	if _tts:
-		DisplayServer.tts_stop()
+		Speech.stop()
 
 
 ## Tekent de verzamel-tellers (met pixel-icoontjes), het warm/koud-signaal en het scan-vizier.
