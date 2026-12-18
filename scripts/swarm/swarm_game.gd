@@ -119,6 +119,12 @@ var orbs: Array = []
 var debris: Array = []
 var fx: Array = []
 var bolts: Array = []
+var tesla_locks: Array = []   # [{e, p, i, at, pinged}] tijdens het locken
+var tesla_lock_t := 0.0
+var tesla_seek := false
+var _tesla_seek_t := 0.0
+var _tesla_wait := 0.0
+const TESLA_LOCK_TIME := 0.9
 ## Magneetklem: paren vijanden die naar elkaar toe getrokken worden
 var magnet_pairs: Array = []
 ## Hoe snel vijanden opnieuw schieten (missies zetten dit lager)
@@ -1008,8 +1014,7 @@ func _weapons(dt: float) -> void:
 			"blades":
 				_blades(dt, st)
 			"tesla":
-				if _cd(id, dt, float(st.interval)):
-					_tesla(st)
+				_tesla_tick(dt, id, st)
 			"overload":
 				if _cd(id, dt, float(st.interval)):
 					_overload(st)
@@ -1134,18 +1139,19 @@ func _gust(st: Dictionary) -> void:
 ## Sweep Laser: de straal volgt je camera. Elk tikje schade aan alles op de lijn.
 ## Vijand die het dichtst bij het vizier zit (binnen max_deg en bereik), of null.
 func _beam_pick(reach: float, max_deg: float) -> SwarmEnemy:
+	# Binnen de auto-aim-cirkel: het insect met de meeste HP krijgt voorrang
 	var best: SwarmEnemy = null
-	var best_a := deg_to_rad(max_deg)
+	var best_hp := -1.0
+	var lim := deg_to_rad(max_deg)
 	for e: SwarmEnemy in enemies:
 		if not is_instance_valid(e) or e.hp <= 0.0 or not e.visible or e.weak_of != null:
 			continue
 		var c := e.position + up_at(e.position) * e.radius * 0.4
 		var d := c - cam_pos
-		if d.length() > reach:
+		if d.length() > reach or cam_fwd.angle_to(d) >= lim:
 			continue
-		var a := cam_fwd.angle_to(d)
-		if a < best_a:
-			best_a = a
+		if e.hp > best_hp:
+			best_hp = e.hp
 			best = e
 	return best
 
@@ -1609,48 +1615,160 @@ func _overload(st: Dictionary) -> void:
 		hud.add_feed("OVERLOAD: %d hits!" % hits)
 
 
-func _tesla(st: Dictionary) -> void:
-	var first: SwarmEnemy = null
-	var bd := float(st.reach) * s
-	for e in enemies:
-		var d := e.position.distance_to(dpos)
-		if d < bd:
-			bd = d
-			first = e
-	if first == null:
+## Tesla Coil: lockt 2-5 doelwitten/clusters aan de rand van je beeld (buiten de middelste
+## cirkel). Na de lock-animatie springt de bliksem door alle doelwitten en slaat vanaf elk
+## doelwit over op alle insecten die er dichtbij zitten (en van daar nog één stap verder),
+## tot maximaal 60 treffers.
+func tesla_inner_deg() -> float:
+	var deg := 16.0
+	if weapons.has("smart"):
+		var sst := SwarmUpgrades.stats("smart", int(weapons.smart))
+		deg = maxf(deg, float(sst.cone) + 4.0 * int(passives.get("optics", 0)) + float(DIFF[diff][5]))
+	return deg
+
+
+func _tesla_tick(dt: float, id: String, st: Dictionary) -> void:
+	if tesla_lock_t > 0.0:
+		tesla_lock_t -= dt
+		# Vergrendelde doelwitten: positie bijhouden (ook als er één doodgaat)
+		for L: Dictionary in tesla_locks:
+			var e: Variant = L.e
+			if e != null and is_instance_valid(e) and (e as SwarmEnemy).hp > 0.0:
+				L.p = (e as SwarmEnemy).position + up_at((e as SwarmEnemy).position) * (e as SwarmEnemy).radius * 0.4
+		var k := 1.0 - tesla_lock_t / TESLA_LOCK_TIME
+		for L: Dictionary in tesla_locks:
+			if not bool(L.pinged) and k >= float(L.at):
+				L.pinged = true
+				_play2d("click", 2.4 + 0.3 * float(L.i), -9.0)
+		if tesla_lock_t <= 0.0:
+			tesla_lock_t = 0.0
+			_tesla_fire(st)
+			tesla_locks.clear()
 		return
-	var pts := PackedVector3Array([dpos])
-	var cur := first
-	var hit: Array = []
-	var dmg := float(st.dmg) * _mult_dmg()
-	for j in int(st.jumps) + 1:
-		hit.append(cur)
-		pts.append(cur.position + Vector3(0, cur.radius * 0.5, 0))
-		damage(cur, dmg, pts[pts.size() - 2])
-		var nxt: SwarmEnemy = null
-		var nd := float(st.hop) * s
-		for e in enemies:
-			if e in hit:
+	if not tesla_seek:
+		if _cd(id, dt, float(st.interval)):
+			tesla_seek = true
+			_tesla_seek_t = 0.0
+			_tesla_wait = 0.0
+		return
+	_tesla_wait += dt
+	_tesla_seek_t -= dt
+	if _tesla_seek_t > 0.0:
+		return
+	_tesla_seek_t = 0.1
+	var picks := _tesla_pick(st)
+	# Liever wachten (tot 1,5 s) op genoeg doelwitten dan de grote klap op één insect te verspillen
+	if picks.is_empty() or (picks.size() < int(st.locks) and _tesla_wait < 1.5):
+		return
+	tesla_seek = false
+	tesla_lock_t = TESLA_LOCK_TIME
+	tesla_locks.clear()
+	for i in picks.size():
+		var e: SwarmEnemy = picks[i]
+		tesla_locks.append({e = e, p = e.position + up_at(e.position) * e.radius * 0.4, i = i,
+			at = float(i) / float(picks.size()) * 0.6, pinged = false})
+	_play2d("zap", 1.8, -12.0)
+
+
+## Kiest clusters: vijanden in beeld, buiten de middelste cirkel, binnen bereik. Steeds het
+## insect met de meeste buren binnen de splash-straal; buren tellen daarna niet meer mee.
+func _tesla_pick(st: Dictionary) -> Array:
+	var cam := drone.camera
+	var reach := float(st.reach) * s
+	var inner := deg_to_rad(tesla_inner_deg())
+	var splash := float(st.splash) * s
+	var cand: Array = []
+	for e: SwarmEnemy in enemies:
+		if not is_instance_valid(e) or e.hp <= 0.0 or not e.visible or e.weak_of != null:
+			continue
+		var c := e.position + up_at(e.position) * e.radius * 0.4
+		var d := c - cam_pos
+		if d.length() > reach or cam_fwd.angle_to(d) < inner or not cam.is_position_in_frustum(c):
+			continue
+		cand.append(e)
+	var picks: Array = []
+	var taken := {}
+	for n in int(st.locks):
+		var best: SwarmEnemy = null
+		var best_n := -1
+		for e: SwarmEnemy in cand:
+			if taken.has(e):
 				continue
-			var d := e.position.distance_to(cur.position)
-			if d < nd:
-				nd = d
-				nxt = e
-		if nxt == null:
+			var cnt := 0
+			for o: SwarmEnemy in cand:
+				if not taken.has(o) and o.position.distance_to(e.position) < splash:
+					cnt += 1
+			if cnt > best_n or (cnt == best_n and e.boss):
+				best_n = cnt
+				best = e
+		if best == null:
 			break
-		cur = nxt
-	bolts.append({pts = pts, t = 0.32, t0 = 0.32, w = 0.07, jit = 0.3, col = Color(0.55, 0.45, 1.0)})
-	# Zijtakjes en een lichtflits bij elke treffer
-	for i in range(1, pts.size()):
-		var hp0 := pts[i]
-		add_fx(hp0, 0.05 * s, 1.1 * s, 0.22, Color(0.7, 0.6, 1.0, 0.9))
-		for k in 2:
-			var tip := hp0 + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 1), rng.randf_range(-1, 1)) * 1.4 * s
-			bolts.append({pts = PackedVector3Array([hp0, tip]), t = 0.18, t0 = 0.18, w = 0.035, jit = 0.25, col = Color(0.6, 0.5, 1.0)})
-		for k in 4:
-			debris.append({p = hp0, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 6.0 * s,
-				t = 0.3, life = 0.3, col = Color(0.85, 0.8, 1.0), sz = 0.07 * s, g = 0.0})
-	_play2d("zap", rng.randf_range(0.9, 1.2), -6.0)
+		picks.append(best)
+		for o: SwarmEnemy in cand:
+			if o.position.distance_to(best.position) < splash:
+				taken[o] = true
+	# Volgorde: rond het scherm (op hoek om het vizier), zodat de bliksem een mooie boog maakt
+	var mid := cam.get_viewport().get_visible_rect().size * 0.5
+	picks.sort_custom(func(a: SwarmEnemy, b: SwarmEnemy) -> bool:
+		return (cam.unproject_position(a.position) - mid).angle() < (cam.unproject_position(b.position) - mid).angle())
+	return picks
+
+
+func _tesla_fire(st: Dictionary) -> void:
+	var dmg := float(st.dmg) * _mult_dmg()
+	var splash := float(st.splash) * s
+	var max_hits := int(st.max_hits)
+	var hit := {}
+	var count := 0
+	# Start iets vóór en onder de camera, anders vult de straal je hele beeld
+	var main := PackedVector3Array([cam_pos + cam_fwd * 1.2 * s - up_at(dpos) * 0.35 * s])
+	var hits_at: Array[Vector3] = []
+	for L: Dictionary in tesla_locks:
+		var tp: Vector3 = L.p
+		main.append(tp)
+		var e: Variant = L.e
+		if e != null and is_instance_valid(e) and (e as SwarmEnemy).hp > 0.0 and not hit.has(e) and count < max_hits:
+			hit[e] = true
+			count += 1
+			damage(e as SwarmEnemy, dmg, main[main.size() - 2])
+		hits_at.append(tp)
+		# Overslaan op alles in de buurt (2 stappen diep)
+		var front: Array[Vector3] = [tp]
+		for depth in 2:
+			var nxt: Array[Vector3] = []
+			for fp: Vector3 in front:
+				for o: SwarmEnemy in enemies.duplicate():
+					if count >= max_hits:
+						break
+					if not is_instance_valid(o) or o.hp <= 0.0 or hit.has(o) or o.weak_of != null:
+						continue
+					var op := o.position + up_at(o.position) * o.radius * 0.4
+					if op.distance_to(fp) > splash * (1.0 if depth == 0 else 0.7):
+						continue
+					hit[o] = true
+					count += 1
+					bolts.append({pts = PackedVector3Array([fp, op]), t = 0.3, t0 = 0.3, w = 0.045, jit = 0.3, col = Color(0.7, 0.6, 1.0)})
+					damage(o, dmg * (1.0 if depth == 0 else 0.8), fp)
+					hits_at.append(op)
+					nxt.append(op)
+			front = nxt
+	# Hoofdstraal door alle vergrendelde doelwitten
+	bolts.append({pts = main, t = 0.42, t0 = 0.42, w = 0.11, jit = 0.35, col = Color(0.6, 0.5, 1.0)})
+	bolts.append({pts = main, t = 0.3, t0 = 0.3, w = 0.04, jit = 0.15, col = Color(0.95, 0.9, 1.0)})
+	for i in hits_at.size():
+		var hp0 := hits_at[i]
+		add_fx(hp0, 0.05 * s, (1.4 if i < tesla_locks.size() else 0.8) * s, 0.22, Color(0.7, 0.6, 1.0, 0.9))
+		if i < tesla_locks.size():
+			for k in 3:
+				var tip := hp0 + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 1), rng.randf_range(-1, 1)) * 1.6 * s
+				bolts.append({pts = PackedVector3Array([hp0, tip]), t = 0.2, t0 = 0.2, w = 0.035, jit = 0.25, col = Color(0.6, 0.5, 1.0)})
+		if i < 30:
+			for k in 2:
+				debris.append({p = hp0, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 6.0 * s,
+					t = 0.3, life = 0.3, col = Color(0.85, 0.8, 1.0), sz = 0.07 * s, g = 0.0})
+	_play2d("zap", 0.8, -3.0)
+	if count > 12:
+		_play2d("boom", 1.6, -8.0)
 
 
 func shockwave_player(r: float, dmg: float) -> void:

@@ -23,8 +23,8 @@ const WEAPONS := {
 		info = "Glowing blades that spin around your drone. Fly right through the swarm!",
 		lv = ["", "+1 blade", "wider orbit", "+60% damage", "+2 blades, faster"]},
 	"tesla": {name = "Tesla Coil", color = Color(0.65, 0.55, 1.0), cap = 5,
-		info = "Lightning jumps to the nearest enemy and from there to the next.",
-		lv = ["", "+2 jumps", "+50% damage", "more often", "+3 jumps, longer reach"]},
+		info = "Locks onto bug clusters at the edge of your view (outside the middle circle). The lightning jumps through every locked target and arcs into all bugs close to them: up to 60 hits.",
+		lv = ["", "+1 lock target", "+50% damage", "+1 lock target, more often", "+1 lock target, bigger arcs"]},
 	"overload": {name = "Overload", color = Color(1.0, 0.8, 0.25), cap = 5,
 		info = "Every 10 seconds a HUGE discharge around your drone. Clears the swarm when it gets too much.",
 		lv = ["", "every 8 seconds", "much bigger", "+60% damage", "every 6 s, gigantic and stronger"]},
@@ -133,8 +133,9 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), radius = 1.5 * (1.4 if lv >= 3 else 1.0),
 				dmg = 3.0 * (1.6 if lv >= 4 else 1.0), spin = 4.5 * (1.4 if lv >= 5 else 1.0)}
 		"tesla":
-			return {jumps = 2 + (2 if lv >= 2 else 0) + (3 if lv >= 5 else 0), dmg = 9.0 * (1.5 if lv >= 3 else 1.0),
-				interval = 1.7 * (0.7 if lv >= 4 else 1.0), reach = 15.0 * (1.3 if lv >= 5 else 1.0), hop = 7.0}
+			return {locks = [2, 3, 3, 4, 5][lv - 1], dmg = 14.0 * (1.5 if lv >= 3 else 1.0),
+				interval = 4.0 * (0.75 if lv >= 4 else 1.0), reach = 45.0 * (1.2 if lv >= 5 else 1.0),
+				splash = 5.0 * (1.35 if lv >= 5 else 1.0), max_hits = 60, inner = 16.0}
 		"overload":
 			return {interval = 10.0 * (0.8 if lv >= 2 else 1.0) * (0.75 if lv >= 5 else 1.0),
 				radius = 13.0 * (1.35 if lv >= 3 else 1.0) * (1.3 if lv >= 5 else 1.0),
@@ -146,7 +147,7 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {reach = 8.0 * (1.35 if lv >= 2 else 1.0), dmg = 6.0 * (1.6 if lv >= 3 else 1.0),
 				interval = 3.2 * (0.7 if lv >= 4 else 1.0), cone = 32.0 if lv >= 5 else 24.0, push = 14.0 * (2.0 if lv >= 5 else 1.0)}
 		"beam":
-			return {time = 1.2 * (1.6 if lv >= 2 else 1.0), dps = 16.0 * (1.5 if lv >= 3 else 1.0),
+			return {time = 1.2 * (1.6 if lv >= 2 else 1.0), dps = 32.0 * (1.5 if lv >= 3 else 1.0),
 				interval = 5.5 * (0.7 if lv >= 4 else 1.0), beams = 2 if lv >= 5 else 1, reach = 32.0 + 3.0 * (lv - 1), width = 0.35,
 				aim = 12.0 + 4.0 * (lv - 1)}
 		"cryo":

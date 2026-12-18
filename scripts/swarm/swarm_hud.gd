@@ -159,6 +159,70 @@ func _draw_beam_lock(c: Control, cam: Camera3D, _font: Font) -> void:
 			2: _lock_tri(c, sp, lerpf(46.0, 18.0, pop), t * (7.0 if firing else 1.5), col)
 
 
+## Tesla Coil: dunne paarse cirkel = binnen deze cirkel lockt hij niet (alleen als er geen
+## Richtkop-cirkel is). Tijdens het locken: per doelwit een draaiende zeshoekige bliksemrune
+## die dichtklapt met een witte flits, en een flakkerende stippellijn die het pad van de
+## bliksem van doelwit naar doelwit voorspelt.
+func _draw_tesla_lock(c: Control, cam: Camera3D) -> void:
+	var g := game
+	if not g.weapons.has("tesla"):
+		return
+	var sz := c.size
+	var mid := sz * 0.5
+	var t := g.time
+	var vio := Color(0.72, 0.55, 1.0)
+	if not g.weapons.has("smart") and (g.tesla_seek or g.tesla_lock_t > 0.0):
+		var half_v := deg_to_rad(cam.fov) * 0.5
+		var r := GameState.fisheye_point(mid + Vector2(tan(deg_to_rad(g.tesla_inner_deg())) / tan(half_v) * sz.y * 0.5, 0), sz).x - mid.x
+		c.draw_arc(mid, r, 0, TAU, 64, Color(vio, 0.22 + 0.1 * sin(t * 4.0)), 1.5)
+	if g.tesla_lock_t <= 0.0 or g.tesla_locks.is_empty():
+		return
+	var k := 1.0 - g.tesla_lock_t / g.TESLA_LOCK_TIME
+	var prev := Vector2(mid.x, sz.y * 0.92)
+	for L: Dictionary in g.tesla_locks:
+		if k < float(L.at):
+			continue
+		var p: Vector3 = L.p
+		if cam.is_position_behind(p):
+			continue
+		var sp := _to_screen(cam, p)
+		var age := (k - float(L.at)) * g.TESLA_LOCK_TIME
+		var pop := clampf(age / 0.14, 0.0, 1.0)
+		var e3 := 1.0 - pow(1.0 - pop, 3.0)
+		var col := Color.WHITE if age < 0.06 else Color(vio, 0.9)
+		# Voorspeld bliksempad: flakkerende zigzag-stippellijn
+		var seg := 9
+		var last := prev
+		for j in range(1, seg + 1):
+			var q := prev.lerp(sp, float(j) / seg)
+			if j < seg:
+				var n := (sp - prev).orthogonal().normalized()
+				q += n * sin(t * 40.0 + j * 2.3 + float(L.i)) * 5.0
+			if j % 2 == 1:
+				c.draw_line(last, q, Color(vio, 0.35 + 0.25 * k), 1.5)
+			last = q
+		prev = sp
+		# Zeshoekige rune die draait en dichtklapt
+		var r := lerpf(64.0, 28.0, e3)
+		var rot := (1.0 - e3) * PI + t * 1.5
+		var hexp := PackedVector2Array()
+		for q in 7:
+			var an := rot + q * TAU / 6.0
+			hexp.append(sp + Vector2(cos(an), sin(an)) * r)
+		c.draw_polyline(hexp, Color(col, col.a * 0.35), 6.0)
+		c.draw_polyline(hexp, col, 2.0)
+		# Drie bliksemtanden die naar binnen prikken
+		for q in 3:
+			var an := -rot * 1.3 + q * TAU / 3.0
+			var d := Vector2(cos(an), sin(an))
+			var tv := d.orthogonal()
+			var o := sp + d * (r + 10.0)
+			c.draw_polyline(PackedVector2Array([o, o - d * 8.0 + tv * 6.0, o - d * 12.0 - tv * 5.0, o - d * 20.0]), col, 2.5)
+		# Kern: knipperend puntje dat sneller pulseert naarmate de lock vol raakt
+		var pr := 3.0 + 2.0 * sin(t * (12.0 + 30.0 * k))
+		c.draw_circle(sp, maxf(1.5, pr), Color(1.0, 0.95, 1.0, 0.9))
+
+
 ## Vorm 1: ring met runen-tandjes die langzaam draait
 func _lock_ring(c: Control, p: Vector2, r: float, t: float, col: Color) -> void:
 	c.draw_arc(p, r, 0, TAU, 40, col, 2.0)
@@ -322,6 +386,7 @@ func draw_overlay(c: Control) -> void:
 		_draw_aim_box(c, cam, font, mid, sz, cc, space)
 	_draw_numbers(c, cam, font)
 	_draw_beam_lock(c, cam, font)
+	_draw_tesla_lock(c, cam)
 	# Gele richtcirkel van de Richtkop
 	if g.weapons.has("smart"):
 		var st := SwarmUpgrades.stats("smart", int(g.weapons.smart))
