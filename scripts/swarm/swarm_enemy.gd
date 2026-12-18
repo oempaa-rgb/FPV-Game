@@ -71,6 +71,22 @@ var gait := 0.0
 var _abd_base := Vector3.ZERO
 var wings: Array[Node3D] = []
 
+# ---- eindbaas-varianten (zie SwarmBosses)
+var title := ""
+var traits: Array = []
+var minion := ""
+var _tt := {}              # truc -> seconden tot de volgende keer
+var _dash_t := 0.0
+var _dash_v := Vector3.ZERO
+var _hold := 0.0           # even stilstaan en trillen (aankondiging)
+var _shield_t := 0.0
+var _shield_node: MeshInstance3D
+var _orbs: Array[MeshInstance3D] = []
+var _orb_cd := 0.0
+var _since_hit := 0.0
+var _frenzy := false
+var _tint_mat: StandardMaterial3D
+
 
 func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mult: float) -> void:
 	kind = k
@@ -124,6 +140,8 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 
 
 func display_name() -> String:
+	if title != "":
+		return title
 	return NAMES.get(kind, DUTCH.get(kind, kind))
 
 
@@ -137,6 +155,39 @@ func update(dt: float, g: SwarmGame) -> void:
 	timer -= dt
 	timer2 -= dt
 	anim += dt
+	if not traits.is_empty():
+		_tick_traits(dt, g)
+	var busy := false
+	if _dash_t > 0.0:
+		# Doorstormen langs de aangekondigde streep
+		_dash_t -= dt
+		position += _dash_v * dt
+		vel = _dash_v
+		if not air:
+			position.y = 0.0
+		busy = true
+	elif _hold > 0.0:
+		_hold -= dt
+		position += Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 0.04 * s * size
+		busy = true
+	if busy:
+		pass
+	else:
+		_ai(dt, g, dp, to, dist, flat, fdist)
+	if air:
+		position = g.keep_above(position, 0.4 * s * size)
+	_orient(dt)
+	if position.distance_squared_to(g.cam_pos) < 3600.0 * s * s or boss:
+		_animate(dt)
+	if flash > 0.0:
+		flash -= dt
+		var fm: Material = SwarmMeshes.flash_mat() if flash > 0.0 else null
+		body.material_override = fm
+		if abdomen != null:
+			abdomen.material_override = fm
+
+
+func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: Vector3, fdist: float) -> void:
 	match kind:
 		"ant", "queen":
 			_ground_chaser(dt, g, dp, flat, fdist)
@@ -157,17 +208,6 @@ func update(dt: float, g: SwarmGame) -> void:
 			_jumper(dt, g, dp, flat, fdist)
 		"weaver":
 			_weaver(dt, g, dp, flat, fdist)
-	if air:
-		position = g.keep_above(position, 0.4 * s * size)
-	_orient(dt)
-	if position.distance_squared_to(g.cam_pos) < 3600.0 * s * s or boss:
-		_animate(dt)
-	if flash > 0.0:
-		flash -= dt
-		var fm: Material = SwarmMeshes.flash_mat() if flash > 0.0 else null
-		body.material_override = fm
-		if abdomen != null:
-			abdomen.material_override = fm
 
 
 func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) -> void:
@@ -191,6 +231,9 @@ func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: 
 			timer = 1.6 if kind == "ant" else 3.5
 			if kind == "queen":
 				g.play_at("launch", position, 0.6)
+				# Waar hij neerkomt: een rode cirkel die volloopt tot de landing
+				var land := position + Vector3(vel.x, 0, vel.z) * (2.0 * vy / (G * s))
+				g.warn_circle(Vector3(land.x, 0.0, land.z), 6.0 * s, 2.0 * vy / (G * s), SwarmBosses.TELL_COL.jump)
 	else:
 		vel.y -= G * s * dt
 		position += vel * dt
@@ -227,6 +270,7 @@ func _spitter(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float,
 			g.enemy_lob(mouth, dp + g.dvel * 0.9, 1.1, dmg + 4.0, 0.22 * s)
 		else:
 			timer = 3.0
+			flash = 0.12
 			for k in 5:
 				var off := Vector3(randf_range(-3, 3), randf_range(-1, 2), randf_range(-3, 3)) * s
 				g.enemy_lob(mouth, dp + g.dvel * 1.0 + off, 1.3, dmg * 0.6, 0.4 * s)
@@ -306,7 +350,10 @@ func _mother(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> 
 			timer2 = 9.0
 			state = 1
 			dir = ((dp + g.dvel * 0.4) - position).normalized()
-			timer = 1.2
+			timer = 2.0
+			# Eerst even stil met een streep die laat zien waar hij heen duikt
+			_hold = 0.8
+			g.warn_line(position, position + dir * speed * 3.2 * 1.2, 1.4 * s, 0.8, SwarmBosses.TELL_COL.dash)
 	else:
 		vel = dir * speed * 3.2
 		position += vel * dt
@@ -473,3 +520,196 @@ func _walk(dt: float) -> void:
 		var sway := sin(gait * 0.5 + 0.8) * 0.12 * clampf(moving, 0.0, 1.0)
 		var pulse := sin(anim * (3.0 if kind != "weaver" else 1.5)) * 0.03
 		abdomen.rotation = Vector3(pulse + (0.35 if rearing else 0.0) + (-0.2 if airborne else 0.0), sway, 0)
+
+
+# ================================================================== eindbaas-varianten
+
+## Maak van dit beest een eindbaas uit SwarmBosses: naam, kleur, grootte en trucs.
+func make_boss(v: Dictionary) -> void:
+	var hp_ratio := hp / float(STATS[kind][3])
+	boss = true
+	title = String(v.name)
+	traits = (v.traits as Array).duplicate()
+	minion = String(v.minion)
+	var k := float(v.size)
+	size *= k
+	radius *= k
+	hp = 320.0 * float(v.hp) * hp_ratio
+	max_hp = hp
+	speed *= float(v.spd)
+	dmg = maxf(dmg, 18.0)
+	xp = maxi(xp, 50)
+	points = maxi(points, 4000)
+	for L in legs:
+		L.visibility_range_end = 0.0
+		L.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if v.tint != null:
+		_tint(v.tint)
+	var first := 3.0
+	for t: String in traits:
+		_tt[t] = first + randf_range(0.0, 2.0)
+		first += 1.5
+	if "orbit" in traits:
+		for i in 3:
+			var mi := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.5
+			sm.height = 1.0
+			mi.mesh = sm
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.albedo_color = (v.tint if v.tint != null else Color(1.0, 0.6, 0.3)).lightened(0.3)
+			mi.material_override = m
+			mi.top_level = true
+			add_child(mi)
+			_orbs.append(mi)
+
+
+func _tint(col: Color) -> void:
+	_tint_mat = SwarmMeshes.body_mat().duplicate() as StandardMaterial3D
+	_tint_mat.albedo_color = col.lerp(Color.WHITE, 0.15) * 1.25
+	for mi: MeshInstance3D in [body, abdomen]:
+		if mi != null:
+			mi.set_surface_override_material(0, _tint_mat)
+	for L in legs:
+		L.set_surface_override_material(0, _tint_mat)
+
+
+## Een treffer: voor regen (wacht even) en schild.
+func on_hit() -> void:
+	_since_hit = 0.0
+
+
+func _tick_traits(dt: float, g: SwarmGame) -> void:
+	_since_hit += dt
+	var dp := g.dpos
+	# Doorlopende trucs
+	if "regen" in traits and _since_hit > 3.0 and hp < max_hp:
+		hp = minf(max_hp, hp + max_hp * 0.012 * dt)
+		if fmod(anim, 0.5) < dt:
+			g.add_fx(position + Vector3(0, radius, 0), 0.2 * s, radius * 1.2, 0.4, Color(0.4, 1.0, 0.5, 0.5))
+	if "frenzy" in traits and not _frenzy and hp < max_hp * 0.4:
+		_frenzy = true
+		speed *= 1.6
+		for t: String in _tt:
+			_tt[t] = minf(float(_tt[t]), 1.5)
+		if _tint_mat == null:
+			_tint(Color(1.0, 0.3, 0.25))
+		else:
+			_tint_mat.albedo_color = _tint_mat.albedo_color.lerp(Color(1.6, 0.3, 0.25), 0.6)
+		g.hud.add_feed("%s is enraged!" % display_name())
+		g.play_at("boss", position, 1.4)
+	if _shield_t > 0.0:
+		_shield_t -= dt
+		if _shield_node != null:
+			_shield_node.scale = Vector3.ONE * (1.0 + 0.04 * sin(anim * 9.0))
+		if _shield_t <= 0.0:
+			shielded = false
+			if _shield_node != null:
+				_shield_node.queue_free()
+				_shield_node = null
+	if not _orbs.is_empty():
+		_orb_cd -= dt
+		var c := position + Vector3(0, radius * 0.8, 0)
+		for i in _orbs.size():
+			var a := anim * 1.6 + i * TAU / _orbs.size()
+			var p := c + Vector3(cos(a), 0.25 * sin(a * 2.0), sin(a)) * radius * 2.6
+			_orbs[i].global_position = p
+			_orbs[i].scale = Vector3.ONE * 0.9 * s
+			if _orb_cd <= 0.0 and p.distance_to(dp) < 0.9 * s:
+				_orb_cd = 0.8
+				g.hurt(dmg * 0.6, display_name().to_lower() + " orb", dp - p)
+	# Trucs met een timer
+	var mult := 0.7 if _frenzy else 1.0
+	for t: String in _tt.keys():
+		_tt[t] = float(_tt[t]) - dt
+		if float(_tt[t]) > 0.0 or _dash_t > 0.0 or _hold > 0.0:
+			continue
+		_fire_trait(t, g)
+		_tt[t] = float({"pulse": 7.0, "acid": 4.5, "dash": 6.0, "brood": 9.0, "nova": 5.5, "mines": 7.0, "teleport": 9.0,
+			"shield": 12.0, "meteor": 8.0, "web": 6.0, "lightning": 6.5}.get(t, 999.0)) * mult
+
+
+func _fire_trait(t: String, g: SwarmGame) -> void:
+	var dp := g.dpos
+	var col: Color = SwarmBosses.TELL_COL.get(t, Color(1, 0.3, 0.3))
+	match t:
+		"pulse":
+			var r := (5.0 + radius / s * 1.6) * s
+			_hold = 1.3
+			flash = 0.1
+			g.warn_circle(position, r, 1.3, col, func() -> void: g.boss_blast(position, r, dmg), self)
+		"acid":
+			var target := g.ground_point(dp + g.dvel * 0.6)
+			var from := position + Vector3(0, radius, 0)
+			g.enemy_lob(from, target, 1.0, dmg * 0.4, 0.35 * s)
+			g.warn_circle(target, 2.8 * s, 1.0, col, func() -> void: g.add_pool(target, 2.8 * s, 7.0))
+			g.play_at("launch", position, 0.8)
+		"dash":
+			var d := dp - position
+			if not air:
+				d.y = 0.0
+			var L := d.length() + 8.0 * s
+			var dir_n := d.normalized()
+			var start := position
+			_hold = 0.9
+			g.warn_line(start + Vector3(0, 0.1 * s, 0), start + dir_n * L, radius * 1.6, 0.9, col,
+				func() -> void:
+					_dash_t = 0.55
+					_dash_v = dir_n * L / 0.55
+					g.play_at("launch", position, 0.7))
+		"brood":
+			var kind_m := minion if minion != "" else ("fly" if air else "ant")
+			for i in 3:
+				var a := randf() * TAU
+				g.spawn_enemy(kind_m, position + Vector3(cos(a), 0, sin(a)) * (radius + 1.5 * s))
+			g.add_fx(position, 0.3 * s, radius * 2.0, 0.4, Color(0.8, 1.0, 0.5, 0.6))
+		"nova":
+			_hold = 0.6
+			g.warn_circle(position, radius * 1.8, 0.6, col, func() -> void: g.boss_nova(self), self)
+		"mines":
+			for i in 3:
+				var a := randf() * TAU
+				var p := g.ground_point(dp) + Vector3(cos(a), 0, sin(a)) * randf_range(1.5, 6.0) * s
+				g.warn_circle(p, 3.2 * s, 1.6 + i * 0.25, col, func() -> void: g.boss_blast(p, 3.2 * s, dmg * 0.8))
+		"teleport":
+			var a := randf() * TAU
+			var target := g.ground_point(dp) + Vector3(cos(a), 0, sin(a)) * 8.0 * s
+			if air:
+				target.y = position.y
+			g.warn_circle(g.ground_point(target), radius * 1.8, 1.0, col, func() -> void:
+				g.add_fx(position, 0.3 * s, radius * 2.0, 0.35, Color(0.75, 0.35, 1.0, 0.8))
+				position = target
+				g.add_fx(position, 0.3 * s, radius * 2.5, 0.45, Color(0.75, 0.35, 1.0, 0.8))
+				g.play_at("zap", position, 0.5))
+		"shield":
+			_shield_t = 3.5
+			shielded = true
+			if _shield_node == null:
+				_shield_node = MeshInstance3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = 0.5
+				sm.height = 1.0
+				_shield_node.mesh = sm
+				var m := StandardMaterial3D.new()
+				m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+				m.cull_mode = BaseMaterial3D.CULL_DISABLED
+				m.albedo_color = Color(0.4, 0.8, 1.0, 0.3)
+				_shield_node.material_override = m
+				_shield_node.position = Vector3(0, 0.45, 0)
+				add_child(_shield_node)
+			g.play_at("levelup", position, 0.7)
+		"meteor":
+			for i in 4:
+				var p := g.ground_point(dp + g.dvel * 0.8) if i == 0 else g.ground_point(dp) + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * randf_range(3.0, 8.0) * s
+				g.warn_circle(p, 2.6 * s, 1.4 + i * 0.2, col, func() -> void: g.boss_meteor(p, 2.6 * s, dmg * 0.8))
+		"web":
+			g.shoot_web(position + Vector3(0, radius * 1.2, 0))
+		"lightning":
+			var from := position + Vector3(0, radius * 1.2, 0)
+			var to := dp + g.dvel * 0.3
+			var end := to + (to - from).normalized() * 6.0 * s
+			_hold = 0.8
+			g.warn_line(from, end, 1.2 * s, 0.8, col, func() -> void: g.boss_zap(from, end, dmg * 0.8))

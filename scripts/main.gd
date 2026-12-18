@@ -1038,6 +1038,10 @@ func _swarm_test(dir: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--swarmboss":
 			g.wave_time = 55.0
+		# --swarmbossid=N: meteen eindbaas nummer N (1..50) uit SwarmBosses
+		if a.begins_with("--swarmbossid="):
+			g.wave = int(a.trim_prefix("--swarmbossid="))
+			g.wave_time = 55.0
 		if a.begins_with("--swarmkinds="):
 			for k in a.trim_prefix("--swarmkinds=").split(","):
 				g.force_kinds[k] = 1.0
@@ -1095,6 +1099,8 @@ func _swarm_test(dir: String) -> void:
 		hp_min = minf(hp_min, g.hp)
 		if t >= next_print:
 			next_print += 5.0
+			if g.boss != null:
+				print("    baas %s hp %.0f/%.0f trucs %s tells %d plassen %d zuur %.1f" % [g.boss.display_name(), g.boss.hp, g.boss.max_hp, g.boss.traits, g.tells.size(), g.pools.size(), g.acid_t])
 			print("t=%4.0f golf %d  hp %3.0f  lv %d  kills %d  vijanden %d  proj %d  orbs %d  fps %d  wapens %s" % [t, g.wave, g.hp, g.lvl, g.kills, g.enemies.size(), g.proj.size(), g.orbs.size(), Engine.get_frames_per_second(), g.weapons])
 		if shots and t >= next_shot:
 			next_shot += 8.0

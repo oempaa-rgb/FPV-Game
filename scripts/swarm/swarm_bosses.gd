@@ -1,0 +1,98 @@
+class_name SwarmBosses
+## De 50 eindbazen van de zwerm-survival. Elke golf eindigt met de volgende baas uit deze lijst
+## (na 50 begint hij opnieuw, maar dan taaier). Een baas is een bestaand beest (koningin, moederwesp,
+## titaan, of een gewoon insect dat flink is opgeblazen) met een eigen kleur, grootte en een of
+## meer trucs ("traits"):
+##
+##   pulse     ontploft om de zoveel tijd: eerst een rode cirkel die volloopt, dan de knal
+##   acid      spuugt zuur: een groene cirkel waar het neerkomt, daarna een zuurplas (schade per seconde)
+##   dash      trilt even, een streep laat zijn baan zien, en dan stormt hij erdoorheen
+##   brood     legt jongen (minion = welk beest)
+##   nova      gloeit op en schiet een ring kogels in alle richtingen
+##   mines     legt bommen rond je neer die na een paar tellen afgaan
+##   teleport  een paarse cirkel bij jou, en dan staat hij daar
+##   shield    af en toe een schild: even onkwetsbaar
+##   regen     herstelt als je hem even niet raakt
+##   frenzy    onder 40% leven wordt hij rood en veel sneller
+##   split     valt bij zijn dood uiteen in drie kleintjes
+##   meteor    laat stenen uit de lucht vallen (oranje cirkels laten zien waar)
+##   orbit     drie gloeiende bollen draaien om hem heen
+##   web       schiet webben
+##   lightning een blauwe streep naar je toe, en dan een bliksemstraal
+
+## naam, basisbeest, kleur (of null), grootte ×, leven ×, snelheid ×, trucs, jongen
+const LIST := [
+	["QUEEN ANT", "queen", null, 1.0, 0.85, 1.0, [], ""],
+	["MOTHER WASP", "mother", null, 1.0, 1.0, 1.0, [], ""],
+	["HIVE TITAN", "titan", null, 1.0, 1.3, 1.0, [], ""],
+	["EMBER QUEEN", "queen", Color(1.0, 0.55, 0.25), 1.0, 0.9, 1.0, ["pulse"], ""],
+	["ACID MOTHER", "mother", Color(0.55, 1.0, 0.4), 1.0, 1.0, 1.0, ["acid"], ""],
+	["BLOATED SPITTER", "spitter", Color(0.85, 1.0, 0.3), 4.0, 0.9, 1.1, ["acid", "brood"], "spitter"],
+	["GIANT DRAGONFLY", "dragonfly", Color(0.4, 0.9, 1.0), 3.2, 0.8, 0.8, ["dash"], ""],
+	["WIDOW WEAVER", "weaver", Color(0.6, 0.2, 0.2), 3.6, 1.0, 1.0, ["web", "brood"], "jumper"],
+	["STALKER", "jumper", Color(0.8, 0.75, 0.6), 4.5, 0.9, 1.0, ["dash", "teleport"], ""],
+	["STORM TITAN", "titan", Color(0.45, 0.6, 1.0), 1.0, 1.2, 1.0, ["lightning"], ""],
+	["SWARM QUEEN", "queen", Color(0.9, 0.85, 0.4), 1.05, 1.0, 1.0, ["brood"], "fly"],
+	["HORNET LORD", "wasp", Color(1.0, 0.85, 0.2), 4.3, 0.9, 0.7, ["nova", "dash"], ""],
+	["MINEFIELD BEETLE", "spitter", Color(0.6, 0.62, 0.65), 4.2, 1.1, 1.0, ["mines"], ""],
+	["SKY SCORCHER", "mother", Color(1.0, 0.35, 0.25), 1.05, 1.1, 1.0, ["pulse", "nova"], ""],
+	["TOXIC TITAN", "titan", Color(0.5, 1.0, 0.35), 1.0, 1.2, 1.0, ["acid", "regen"], ""],
+	["GLASS QUEEN", "queen", Color(0.7, 0.95, 1.0), 1.0, 1.0, 1.0, ["shield", "teleport"], ""],
+	["FLY KING", "fly", Color(0.4, 0.45, 0.5), 6.5, 0.9, 0.6, ["brood", "orbit"], "fly"],
+	["RAGE ANT", "ant", Color(1.0, 0.3, 0.25), 5.5, 1.0, 0.9, ["frenzy", "dash"], ""],
+	["METEOR TITAN", "titan", Color(1.0, 0.6, 0.3), 1.05, 1.3, 1.0, ["meteor"], ""],
+	["SPLITTER QUEEN", "queen", Color(0.75, 0.45, 1.0), 1.0, 1.0, 1.0, ["split"], ""],
+	["VOLT WASP", "wasp", Color(0.4, 1.0, 1.0), 4.3, 1.0, 0.75, ["lightning", "dash"], ""],
+	["BROOD WEAVER", "weaver", Color(0.95, 0.9, 0.8), 3.8, 1.1, 1.0, ["web", "brood", "acid"], "ant"],
+	["PHASE STALKER", "jumper", Color(0.7, 0.4, 1.0), 4.5, 1.0, 1.0, ["teleport", "nova"], ""],
+	["IRON TITAN", "titan", Color(0.6, 0.65, 0.7), 1.1, 1.5, 0.9, ["shield", "mines"], ""],
+	["PLAGUE MOTHER", "mother", Color(0.6, 0.85, 0.3), 1.05, 1.2, 1.0, ["acid", "brood"], "fly"],
+	["SOLAR DRAGONFLY", "dragonfly", Color(1.0, 0.85, 0.3), 3.4, 1.0, 0.85, ["orbit", "dash"], ""],
+	["CRYSTAL QUEEN", "queen", Color(0.5, 0.9, 1.0), 1.05, 1.2, 1.0, ["orbit", "shield"], ""],
+	["INFERNO BEETLE", "spitter", Color(1.0, 0.35, 0.15), 4.3, 1.2, 1.0, ["pulse", "meteor"], ""],
+	["NIGHT WIDOW", "weaver", Color(0.25, 0.2, 0.35), 3.8, 1.2, 1.1, ["web", "teleport", "frenzy"], ""],
+	["THUNDER MOTHER", "mother", Color(0.4, 0.55, 1.0), 1.1, 1.3, 1.0, ["lightning", "nova"], ""],
+	["VOID TITAN", "titan", Color(0.5, 0.3, 0.8), 1.1, 1.4, 1.0, ["teleport", "pulse"], ""],
+	["HYDRA QUEEN", "queen", Color(0.35, 0.8, 0.5), 1.05, 1.1, 1.0, ["split", "regen"], ""],
+	["BLADE DRAGONFLY", "dragonfly", Color(0.85, 0.9, 0.95), 3.4, 1.2, 0.9, ["dash", "frenzy", "orbit"], ""],
+	["BOMBARDIER", "spitter", Color(1.0, 0.6, 0.2), 4.4, 1.3, 1.0, ["mines", "meteor"], ""],
+	["SHADOW STALKER", "jumper", Color(0.15, 0.15, 0.2), 4.6, 1.3, 1.1, ["teleport", "dash", "frenzy"], ""],
+	["NOVA WASP", "wasp", Color(1.0, 1.0, 0.85), 4.4, 1.3, 0.8, ["nova", "pulse"], ""],
+	["ACID TITAN", "titan", Color(0.75, 1.0, 0.2), 1.1, 1.6, 1.0, ["acid", "meteor"], ""],
+	["ETERNAL QUEEN", "queen", Color(1.0, 0.85, 0.4), 1.1, 1.4, 1.0, ["regen", "shield", "brood"], "ant"],
+	["SPLIT HORNET", "wasp", Color(1.0, 0.5, 0.2), 4.4, 1.3, 0.8, ["split", "dash"], ""],
+	["STORM WEAVER", "weaver", Color(0.4, 0.6, 1.0), 4.0, 1.4, 1.0, ["web", "lightning"], ""],
+	["MAGMA TITAN", "titan", Color(1.0, 0.4, 0.15), 1.15, 1.7, 1.0, ["pulse", "frenzy", "mines"], ""],
+	["PHANTOM MOTHER", "mother", Color(0.85, 0.85, 1.0), 1.1, 1.5, 1.0, ["teleport", "shield", "nova"], ""],
+	["TWIN DRAGONFLY", "dragonfly", Color(1.0, 0.5, 0.8), 3.5, 1.4, 0.9, ["split", "orbit"], ""],
+	["CORROSIVE QUEEN", "queen", Color(0.6, 1.0, 0.3), 1.1, 1.5, 1.0, ["acid", "pulse", "brood"], "ant"],
+	["WAR BEETLE", "spitter", Color(0.7, 0.72, 0.8), 4.6, 1.7, 1.0, ["shield", "nova", "frenzy"], ""],
+	["TEMPEST WASP", "wasp", Color(0.5, 0.7, 1.0), 4.5, 1.6, 0.85, ["lightning", "meteor", "dash"], ""],
+	["OMEGA WEAVER", "weaver", Color(0.5, 1.0, 0.6), 4.2, 1.7, 1.0, ["web", "acid", "split"], ""],
+	["CATACLYSM TITAN", "titan", Color(1.0, 0.25, 0.2), 1.2, 1.9, 1.0, ["meteor", "pulse", "lightning"], ""],
+	["EMPRESS QUEEN", "queen", Color(1.0, 0.75, 1.0), 1.2, 1.9, 1.0, ["brood", "orbit", "shield", "regen"], "wasp"],
+	["HIVE GOD", "titan", Color(1.0, 0.9, 0.35), 1.3, 2.4, 1.0, ["pulse", "acid", "nova", "frenzy", "dash"], ""],
+]
+
+## Kleur van de waarschuwingscirkel/-streep per truc.
+const TELL_COL := {
+	"pulse": Color(1.0, 0.35, 0.1), "acid": Color(0.45, 1.0, 0.2), "dash": Color(1.0, 0.2, 0.2),
+	"nova": Color(1.0, 0.85, 0.3), "mines": Color(1.0, 0.5, 0.1), "teleport": Color(0.75, 0.35, 1.0),
+	"meteor": Color(1.0, 0.6, 0.2), "lightning": Color(0.4, 0.8, 1.0), "jump": Color(1.0, 0.3, 0.3),
+}
+
+
+static func get_variant(i: int) -> Dictionary:
+	var v: Array = LIST[i % LIST.size()]
+	return {name = v[0], base = v[1], tint = v[2], size = v[3], hp = v[4], spd = v[5], traits = v[6], minion = v[7]}
+
+
+## Korte uitleg van de trucs voor de HUD ("explodes · acid").
+static func describe(traits: Array) -> String:
+	var words := {"pulse": "explodes", "acid": "acid", "dash": "dashes", "brood": "spawns young", "nova": "bullet ring",
+		"mines": "mines", "teleport": "teleports", "shield": "shields", "regen": "regenerates", "frenzy": "enrages",
+		"split": "splits", "meteor": "meteors", "orbit": "orbs", "web": "webs", "lightning": "lightning"}
+	var out: Array = []
+	for t: String in traits:
+		out.append(words.get(t, t))
+	return " · ".join(out)

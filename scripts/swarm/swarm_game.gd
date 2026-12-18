@@ -129,6 +129,11 @@ var webs: SwarmWebs
 var loot: SwarmLoot
 ## Hoe lang de drone nog vastzit in een web
 var stuck := 0.0
+# Eindbaas-trucs: waarschuwingen (cirkels/strepen die vollopen), zuurplassen, zuur op je drone
+var tells: Array = []
+var pools: Array = []
+var acid_t := 0.0
+var _acid_tick := 0.0
 var _players: Array[AudioStreamPlayer3D] = []
 var _pnext := 0
 
@@ -260,6 +265,8 @@ func _process(delta: float) -> void:
 	_weapons(dt)
 	_update_proj(dt)
 	_update_eproj(dt)
+	_update_tells(dt)
+	_update_pools(dt)
 	_contacts()
 	_update_orbs(dt)
 	_update_bolts(dt)
@@ -434,14 +441,17 @@ func _relocate(e: SwarmEnemy) -> void:
 
 func _spawn_boss() -> void:
 	boss_spawned = true
-	var k: String = BOSSES[(wave - 1) % BOSSES.size()]
-	var cycle := (wave - 1) / BOSSES.size()
+	# 50 eindbazen na elkaar (SwarmBosses); daarna opnieuw, maar taaier
+	var v := SwarmBosses.get_variant(wave - 1)
+	var cycle := (wave - 1) / SwarmBosses.LIST.size()
 	var p := dpos + Vector3(cam_fwd.x, 0, cam_fwd.z).normalized() * 34.0 * s
 	p.y = dpos.y + 4.0 * s
-	boss = spawn_enemy(k, p)
+	boss = spawn_enemy(String(v.base), p)
+	boss.make_boss(v)
 	boss.hp *= 1.0 + 0.6 * cycle
 	boss.max_hp = boss.hp
-	hud.show_message("⚠  BOSS: %s  ⚠" % boss.display_name(), Color(1.0, 0.3, 0.3), 3.0)
+	var info := SwarmBosses.describe(v.traits)
+	hud.show_message("⚠  BOSS %d: %s  ⚠%s" % [(wave - 1) % SwarmBosses.LIST.size() + 1, boss.display_name(), ("\n" + info) if info != "" else ""], Color(1.0, 0.3, 0.3), 3.5)
 	Sound.play("boss")
 
 
@@ -998,6 +1008,12 @@ func crit_mult() -> float:
 func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 	if not is_instance_valid(e) or e.hp <= 0.0:
 		return
+	if e._shield_t > 0.0:
+		# Baas met schild: kaatst af
+		if rng.randf() < 0.3:
+			add_fx(e.position + up_at(e.position) * e.radius * 0.6, 0.1 * s, e.radius * 1.3, 0.15, Color(0.4, 0.8, 1.0, 0.6))
+		return
+	e.on_hit()
 	var crit := rng.randf() < crit_chance()
 	if crit:
 		amount *= crit_mult()
@@ -1042,8 +1058,229 @@ func _kill(e: SwarmEnemy) -> void:
 	add_fx(e.position + Vector3(0, e.radius * 0.5, 0), 0.1 * s, e.radius * 1.8, 0.3, Color(0.5, 1.0, 0.4, 0.7))
 	play_at("boom", e.position, rng.randf_range(1.6, 2.2) if not e.boss else 0.6, -8.0 if not e.boss else 4.0)
 	if e == boss:
+		if "split" in e.traits:
+			_boss_split(e)
 		_boss_dead(e)
 	e.queue_free()
+
+
+## Splitsende baas: drie kleine (geen baas meer) met een stuk van zijn leven.
+func _boss_split(e: SwarmEnemy) -> void:
+	for i in 3:
+		var a := i * TAU / 3.0
+		var m := spawn_enemy(e.kind, e.position + Vector3(cos(a), 0, sin(a)) * e.radius * 1.5)
+		m.size = e.size * 0.45
+		m.radius = e.radius * 0.45
+		m.boss = false
+		m.hp = e.max_hp * 0.12
+		m.max_hp = m.hp
+		m.speed = e.speed * 1.3
+		m.title = "SPLINTER"
+		if e._tint_mat != null:
+			m._tint(e._tint_mat.albedo_color)
+	hud.add_feed("It split apart!")
+
+
+# ================================================================== waarschuwingen en baas-aanvallen
+
+func _tell_mat(col: Color, a: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = false
+	m.albedo_color = Color(col, a)
+	return m
+
+
+## Rode (of gekleurde) cirkel op de grond die in `life` seconden volloopt; dan gaat cb af.
+## follow: de cirkel loopt mee met dat beest (bv. een baas die gaat ontploffen).
+func warn_circle(p: Vector3, r: float, life: float, col: Color, cb: Callable = Callable(), follow: Node3D = null) -> void:
+	var root := Node3D.new()
+	level.get_parent().add_child(root)
+	var disc := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 0.02
+	cm.radial_segments = 40
+	disc.mesh = cm
+	disc.material_override = _tell_mat(col, 0.12)
+	root.add_child(disc)
+	var fill := MeshInstance3D.new()
+	fill.mesh = cm
+	fill.material_override = _tell_mat(col, 0.3)
+	fill.position.y = 0.01
+	root.add_child(fill)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.93
+	tm.outer_radius = 1.0
+	tm.rings = 40
+	ring.mesh = tm
+	ring.material_override = _tell_mat(col, 0.9)
+	root.add_child(ring)
+	root.scale = Vector3(r, r, r)
+	var gp := ground_point(p) if follow == null or not (follow is SwarmEnemy and (follow as SwarmEnemy).air) else p
+	root.global_position = gp + up_at(gp) * 0.06 * s
+	tells.append({node = root, fill = fill, ring = ring, t = 0.0, life = life, cb = cb, follow = follow, line = false})
+
+
+## Streep (baan van een dash of bliksem) die volloopt van a naar b; dan gaat cb af.
+func warn_line(a: Vector3, b: Vector3, w: float, life: float, col: Color, cb: Callable = Callable()) -> void:
+	var root := Node3D.new()
+	level.get_parent().add_child(root)
+	var L := maxf(a.distance_to(b), 0.01)
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1, 0.02, 1)
+	var back := MeshInstance3D.new()
+	back.mesh = bm
+	back.material_override = _tell_mat(col, 0.14)
+	back.scale = Vector3(w, 1, L)
+	back.position = Vector3(0, 0, -L * 0.5)
+	root.add_child(back)
+	var fill := MeshInstance3D.new()
+	fill.mesh = bm
+	fill.material_override = _tell_mat(col, 0.45)
+	root.add_child(fill)
+	for side: float in [-1.0, 1.0]:
+		var edge := MeshInstance3D.new()
+		edge.mesh = bm
+		edge.material_override = _tell_mat(col, 0.9)
+		edge.scale = Vector3(w * 0.06, 1, L)
+		edge.position = Vector3(side * w * 0.5, 0.005, -L * 0.5)
+		root.add_child(edge)
+	var fwd := (b - a).normalized()
+	var upv := up_at(a)
+	if absf(fwd.dot(upv)) > 0.95:
+		upv = Vector3.FORWARD
+	root.global_transform = Transform3D(Basis.looking_at(fwd, upv), a)
+	tells.append({node = root, fill = fill, t = 0.0, life = life, cb = cb, follow = null, line = true, L = L, w = w})
+
+
+func _update_tells(dt: float) -> void:
+	var keep: Array = []
+	for w: Dictionary in tells:
+		w.t = float(w.t) + dt
+		var k := clampf(float(w.t) / float(w.life), 0.0, 1.0)
+		var node := w.node as Node3D
+		var f: Variant = w.follow
+		if f != null:
+			if is_instance_valid(f):
+				var fp := (f as Node3D).global_position
+				node.global_position = fp + up_at(fp) * 0.06 * s if (f as SwarmEnemy).air else ground_point(fp) + up_at(fp) * 0.06 * s
+		if bool(w.line):
+			var L := float(w.L)
+			(w.fill as Node3D).scale = Vector3(float(w.w), 1, maxf(L * k, 0.01))
+			(w.fill as Node3D).position = Vector3(0, 0.003, -L * k * 0.5)
+		else:
+			(w.fill as Node3D).scale = Vector3(k, 1, k)
+			var pulse := 1.0 + 0.04 * sin(float(w.t) * 25.0) * k
+			(w.ring as Node3D).scale = Vector3(pulse, 1, pulse)
+		if k >= 1.0:
+			node.queue_free()
+			var cb: Callable = w.cb
+			if cb.is_valid():
+				cb.call()
+			continue
+		keep.append(w)
+	tells = keep
+
+
+## Ontploffing van een baas (pulse, mijn): raakt de drone als hij binnen de straal is.
+func boss_blast(p: Vector3, r: float, dmg: float) -> void:
+	add_fx(p, 0.3 * s, r, 0.5, Color(1.0, 0.45, 0.15, 0.8))
+	add_fx(p, 0.2 * s, r * 0.6, 0.3, Color(1.0, 0.9, 0.6, 0.9))
+	for k in 24:
+		var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(0, 1), rng.randf_range(-1, 1)).normalized()
+		debris.append({p = p, v = d * r * rng.randf_range(1.0, 2.0), t = 0.6, life = 0.6, col = Color(1.0, 0.6, 0.2) if k % 2 == 0 else Color(0.3, 0.2, 0.15), sz = 0.15 * s, g = 4.0})
+	play_at("boom", p, 0.7, 2.0)
+	add_shake(0.4)
+	if dpos.distance_to(p) < r:
+		hurt(dmg, "explosion", dpos - p)
+
+
+## Ring kogels in alle richtingen (nova).
+func boss_nova(e: SwarmEnemy) -> void:
+	var c := e.position + up_at(e.position) * e.radius
+	var n := 16
+	var tilt := clampf((dpos.y - c.y) / maxf(dpos.distance_to(c), 0.1), -0.5, 0.5)
+	for i in n:
+		var a := i * TAU / n + e.anim
+		var d := Vector3(cos(a), tilt, sin(a)).normalized()
+		enemy_shot(c, d * 11.0 * s, e.dmg * 0.45, 0.22 * s)
+	play_at("launch", c, 1.3)
+
+
+## Bliksemstraal langs de aangekondigde streep.
+func boss_zap(a: Vector3, b: Vector3, dmg: float) -> void:
+	bolts.append({pts = PackedVector3Array([a, b]), t = 0.35, t0 = 0.35, w = 0.12, jit = 0.35, col = Color(0.5, 0.85, 1.0)})
+	play_at("zap", a, 0.6, 2.0)
+	var ab := b - a
+	var k := clampf((dpos - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+	if dpos.distance_to(a + ab * k) < 1.3 * s:
+		hurt(dmg, "lightning", dpos - (a + ab * k))
+
+
+## Een steen valt uit de lucht.
+func boss_meteor(p: Vector3, r: float, dmg: float) -> void:
+	var top := p + up_at(p) * 14.0 * s
+	debris.append({p = top, v = -up_at(p) * 30.0 * s, t = 0.45, life = 0.45, col = Color(0.5, 0.35, 0.25), sz = 0.8 * s, g = 0.0})
+	boss_blast(p, r, dmg)
+
+
+## Zuurplas: blijft een tijdje liggen; vlieg je er laag overheen, dan krijg je zuur (schade per seconde).
+func add_pool(p: Vector3, r: float, life: float) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 0.03
+	mi.mesh = cm
+	mi.material_override = _tell_mat(Color(0.4, 1.0, 0.15), 0.45)
+	level.get_parent().add_child(mi)
+	mi.global_position = ground_point(p) + up_at(p) * 0.04 * s
+	mi.scale = Vector3(r, 1, r)
+	pools.append({p = ground_point(p), r = r, t = life, life = life, node = mi})
+	play_at("hit", p, 0.5, -4.0)
+
+
+func _update_pools(dt: float) -> void:
+	var keep: Array = []
+	for pl: Dictionary in pools:
+		pl.t = float(pl.t) - dt
+		var node := pl.node as MeshInstance3D
+		if float(pl.t) <= 0.0:
+			node.queue_free()
+			continue
+		var k := clampf(float(pl.t) / 1.0, 0.0, 1.0)
+		var r := float(pl.r) * (1.0 + 0.05 * sin(time * 6.0 + float(pl.life)))
+		node.scale = Vector3(r, 1, r) * Vector3(k, 1, k).max(Vector3(0.05, 1, 0.05))
+		if rng.randf() < dt * 6.0:
+			var bp: Vector3 = pl.p + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * float(pl.r) * 0.7
+			add_fx(bp, 0.05 * s, 0.35 * s, 0.4, Color(0.5, 1.0, 0.2, 0.7))
+		var flat := (dpos - (pl.p as Vector3))
+		flat -= up_at(dpos) * flat.dot(up_at(dpos))
+		if flat.length() < float(pl.r) and alt(dpos) < 2.5 * s:
+			if acid_t <= 0.0:
+				hud.add_feed("Acid! It burns")
+			acid_t = 2.0
+		keep.append(pl)
+	pools = keep
+	# Zuur op je drone: kleine schade per seconde, ook als je net geraakt bent
+	if acid_t > 0.0 and not over:
+		acid_t -= dt
+		_acid_tick -= dt
+		if _acid_tick <= 0.0:
+			_acid_tick = 0.5
+			if shield_t <= 0.0:
+				hp -= 2.0
+				dmg_taken += 2.0
+				hurt_flash = maxf(hurt_flash, 0.12)
+				if hp <= 0.0:
+					hp = 0.0
+					_game_over()
 
 
 func _boss_dead(e: SwarmEnemy) -> void:
