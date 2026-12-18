@@ -215,7 +215,28 @@ Doelen hebben markeringen met hun afstand en levensbalk, en pijlen aan de rand a
 
 **Vijanden vliegen niet door objecten.** Jagers en bommenwerpers kijken met een straal vooruit en buigen om torens, bruggen en schepen heen; als ze toch iets raken, worden ze teruggezet en kaatsen ze af. Hun lasers (en die van jou) stoppen ook bij muren. Koepels verschijnen alleen op een vrije plek.
 
-**Testen zonder te vliegen:** `godot --path . -- --sbtrain=<map> --sbcourse=throttle|yaw|combined|ace` (een testpiloot vliegt het parcours), `--sbmission=<map> --sbid=m1..m6 --sbkill [--sbuipick] [--sbweapons]` (loopt alle fasen van een missie door en telt of vijanden in muren komen; `--sbuipick` kiest upgrades via het echte keuzemenu, `--sbweapons` geeft alle wapens op het hoogste niveau) en `--sbmenu=<map>` (screenshots van alle schermen).
+### Campagne 2: GROUND WAR 🌲 (Calder's World)
+Het Sterrenfort is weg, maar een deel van de Dominion-bemanning is op tijd ontsnapt naar de planeet **Calder's World** en heeft daar in het geheim basissen gebouwd. In het missiescherm staan nu twee **tabbladen**: **CAMPAIGN 1** (de zes Sterrenfort-missies) en **CAMPAIGN 2**. Campagne 2 gaat open zodra alle missies van campagne 1 gehaald zijn.
+
+**De kaart.** Een stuk planeet van ongeveer 900 × 900 m: heuvels, een diepe **kloof** met een weg op de bodem, bossen (dennen en loofbomen, je kunt er niet doorheen), rotsblokken en bergen langs de rand. Overal liggen Dominion-basissen: de **afluisterpost** in het noordwestelijke bos (antenne, bunker, zoeklichten), **radarstation Halo** (draaiende schotels), **brandstofdepot Kessel** (grote tanks), een **kolonistenkamp** met wachttorens en de hoofdbasis **Iron Root** met een hangar in de berg. Je start op onze eigen landingsplaats (LZ) in het zuiden en eindigt elke missie daar ook weer: vlieg terug naar de LZ en zak onder de 6 m. Overdag is het een warme schemering, 's nachts schijnt er een blauwe maan. In de briefing zie je een tactische kaart met de basissen, de kloof en je route.
+
+**De Night Owls (je squad).** In squad-missies vliegen drie AI-drones met je mee, elk met een eigen kleur, portret, stem en naamlabel boven hun drone:
+- **Sgt. Brannock** (groen): zwaar en voorzichtig, veel pantser, harde maar trage schoten, blijft dicht bij je.
+- **Spark** (oranje): jong en snel, draait scherp en vuurt snel.
+- **Bolt** (teal): sluipschutter, blijft achter en schiet van ver met een lange straal.
+
+Ze vliegen formatie, zoeken zelf doelen en roepen over de radio (*"Bandit on your six!"*, *"Splash one!"*, *"Missile! Break!"*). Met de **bevelknop** wissel je van bevel: **Q** of **Tab** (of **1/2/3**), of een vrije knop/schakelaar op je zender (niet je reset-knop): **ATTACK** (vrij jagen), **COVER ME** (dicht bij jou, eerst wie op jou jaagt) en **REGROUP** (terug in formatie). Links in beeld zie je het squadpaneel met hun pantser. Krijgt een squadlid te veel schade, dan valt hij rokend uit en is hij de rest van de missie weg.
+
+**Dogfights.** Dominion-**interceptors** zijn sneller en slimmer dan de jagers in de ruimte. Ze komen in **elementen van 2 tot 4** in formatie aanvliegen, proberen achter je te komen en breken hard weg als jij op hun staart zit. Komt er een achter je met zijn neus op jou, dan zie je **LOCK WARNING** met een pijl en piept het steeds sneller; is de lock rond, dan vuurt hij een **raket**: *MISSILE · BREAK!* met een pijl en de afstand. Raketten kunnen minder scherp draaien dan jij: maak op het laatste moment een harde bocht en hij schiet voorbij (*MISSILE EVADED*). Interceptors jagen ook op je squad. Het element van **Talon Lead** (rode staart) heeft een taaiere leider.
+
+**Zoeklichten en alarm.** Bij geheime basissen zwaaien zoeklichten heen en weer. Pakt een bundel je, dan kleurt hij rood, gaat hij je volgen en loopt de **ALARM**-meter bovenin vol (*SPOTTED! BREAK THE BEAM*). Bomen, heuvels en gebouwen houden de bundel tegen; uit het licht zakt het alarm langzaam weer. Op Easy loopt het alarm trager op, op Insanity veel sneller.
+
+**Missies (deel 1):**
+1. **Whisper** (nacht, solo): je vliegt een **ongewapende spionagedrone** naar de bosrand, dan naar de afluisterpost. Blijf binnen 24 m van de antenne tot de **download** op 100% staat (alleen binnen bereik loopt hij op); ondertussen hoor je onderschepte Dominion-radio die de volgende missies verraadt. Vol alarm = missie mislukt. Daarna terug naar de LZ zonder gezien te worden.
+2. **First Contact** (met de Night Owls): verkenningsvlucht langs 3 scanpunten bij radarstation Halo, dan dogfights: eerst 2 interceptors, een upgrade, twee elementen van 3, nog een upgrade, en tot slot het element van **Talon Lead**. Daarna terug naar de LZ.
+3. t/m 8. staan al in het menu (op slot, *coming soon*): Demolition, Canyon Run, Blackout, Air Superiority, Lifeline en Iron Root.
+
+**Testen zonder te vliegen:** `godot --path . -- --sbtrain=<map> --sbcourse=throttle|yaw|combined|ace` (een testpiloot vliegt het parcours), `--sbmission=<map> --sbid=m1..m6|g1|g2 --sbkill [--sbuipick] [--sbweapons]` (loopt alle fasen van een missie door en telt of vijanden in muren komen; `--sbuipick` kiest upgrades via het echte keuzemenu, `--sbweapons` geeft alle wapens op het hoogste niveau) en `--sbmenu=<map>` (screenshots van alle schermen).
 
 ## BANDO: Verlaten Fabriek
 Open map, onderdeel van **VRIJ VLIEGEN** (zie hieronder). Geen timer, de accu raakt niet leeg. De map schaalt mee met je drone.
@@ -333,7 +354,8 @@ scripts/
   level/bando_map.gd        de open bando-map (basis voor alle vrije maps)
   starbreaker/              STARBREAKER: menu (sb_main), verhaal en dialogen (sb_story), stemmen (sb_voice),
                             simulator (sb_sim_map, sb_training), missies (sb_mission, sb_target, sb_ship), opslag (sb_save),
-                            3D-portretten (sb_bust), moederschip en stargate (sb_props)
+                            3D-portretten (sb_bust), moederschip en stargate (sb_props), campagne 2: planeetkaart
+                            (sb_planet_map), grondmissies met squad en dogfights (sb_ground), squadleden (sb_wing)
   level/school_map.gd       vrije map School
   level/living_map.gd       vrije map Huiskamer
   level/utopia_map.gd       vrije map Utopia

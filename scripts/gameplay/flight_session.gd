@@ -175,7 +175,7 @@ func _ready() -> void:
 				sb_training.setup(self)
 				add_child(sb_training)
 			elif level_def.get("sb", "") == "mission":
-				swarm = SBMission.new()
+				swarm = SBGround.new() if level_def.get("map", "") == "planet" else SBMission.new()
 				swarm.setup(self)
 				add_child(swarm)
 			elif level_def.get("survival", false):
@@ -777,8 +777,50 @@ func _build_environment() -> void:
 		sun.light_color = Color(1.0, 0.97, 0.92)
 		sun.light_energy = 1.7
 		sun.directional_shadow_max_distance = 160.0 * s
-	# Global illumination: licht (ook van neon) kaatst door de wereld.
-	if GameState.gi_enabled:
+	if tod == "planet" or tod == "planet_night":
+		# Calder's World (campagne 2): warme schemering, of nacht met een blauwe maan.
+		sky.sky_material = sky_mat
+		env.fog_enabled = true
+		if tod == "planet":
+			sky_mat.sky_top_color = Color(0.18, 0.3, 0.55)
+			sky_mat.sky_horizon_color = Color(0.95, 0.62, 0.45)
+			sky_mat.ground_horizon_color = Color(0.7, 0.5, 0.4)
+			sky_mat.ground_bottom_color = Color(0.15, 0.14, 0.12)
+			sky_mat.sun_angle_max = 25.0
+			sky_mat.sky_energy_multiplier = 1.0
+			env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+			env.ambient_light_sky_contribution = 0.75
+			env.ambient_light_energy = 0.95
+			env.tonemap_exposure = 1.0
+			env.glow_hdr_threshold = 1.1
+			env.fog_light_color = Color(0.85, 0.62, 0.5)
+			env.fog_light_energy = 0.9
+			env.fog_density = 0.0018 / s
+			sun.rotation_degrees = Vector3(-24.0, 205.0, 0.0)
+			sun.light_color = Color(1.0, 0.8, 0.62)
+			sun.light_energy = 1.7
+		else:
+			sky_mat.sky_top_color = Color(0.01, 0.015, 0.05)
+			sky_mat.sky_horizon_color = Color(0.06, 0.08, 0.17)
+			sky_mat.ground_horizon_color = Color(0.04, 0.05, 0.1)
+			sky_mat.ground_bottom_color = Color(0.0, 0.0, 0.01)
+			sky_mat.sun_angle_max = 0.0
+			sky_mat.sky_energy_multiplier = 0.8
+			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			env.ambient_light_color = Color(0.2, 0.24, 0.4)
+			env.ambient_light_energy = 0.75
+			env.tonemap_exposure = 1.25
+			env.glow_hdr_threshold = 0.8
+			env.fog_light_color = Color(0.03, 0.04, 0.09)
+			env.fog_light_energy = 1.0
+			env.fog_density = 0.005 / s
+			sun.rotation_degrees = Vector3(-38.0, 60.0, 0.0)
+			sun.light_color = Color(0.55, 0.65, 1.0)
+			sun.light_energy = 0.45
+		sun.directional_shadow_max_distance = 140.0 * s
+	# Global illumination: licht (ook van neon) kaatst door de wereld. Niet op de grote
+	# planeetkaart: daar levert het weinig op en kost het veel als je snel over het land vliegt.
+	if GameState.gi_enabled and not tod.begins_with("planet"):
 		env.sdfgi_enabled = true
 		env.sdfgi_use_occlusion = true
 		env.sdfgi_cascades = 4

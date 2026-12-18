@@ -80,12 +80,27 @@ static func mission_done(id: String) -> bool:
 	return missions.has(id)
 
 
-static func mission_unlocked(i: int) -> bool:
-	if not missions_unlocked():
+## Missie i van campagne c (1 = Sterrenfort, 2 = Ground War) speelbaar?
+static func mission_unlocked(i: int, c := 1) -> bool:
+	if not campaign_unlocked(c):
 		return false
 	if i <= 0:
 		return true
-	return mission_done(SBStory.MISSIONS[i - 1].id)
+	return mission_done(SBStory.list(c)[i - 1].id)
+
+
+## Campagne 2 gaat open als alle missies van campagne 1 gehaald zijn.
+static func campaign_unlocked(c: int) -> bool:
+	if c <= 1:
+		return missions_unlocked()
+	return missions_unlocked() and campaign_done(c - 1)
+
+
+static func campaign_done(c: int) -> bool:
+	for m: Dictionary in SBStory.list(c):
+		if not mission_done(String(m.id)):
+			return false
+	return true
 
 
 static func record_mission(id: String, t: float, kills: int) -> void:

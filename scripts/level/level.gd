@@ -310,6 +310,8 @@ func _build_free_map(id: String) -> void:
 			bando = SpaceMap.new(self)
 		"sim":
 			bando = SBSimMap.new(self)
+		"planet":
+			bando = SBPlanetMap.new(self)
 		_:
 			bando = UtopiaMap.new(self)
 	spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.3 * s, 8.0 * s))

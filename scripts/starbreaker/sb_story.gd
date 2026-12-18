@@ -13,6 +13,10 @@ const CAST := {
 	"brannock": {name = "SGT. BRANNOCK", col = Color("7dff7a"), pitch = 0.78, rate = 0.98, voice = 2, initials = "B"},
 	"kit": {name = "KIT", col = Color("b48cff"), pitch = 1.45, rate = 1.12, voice = 3, initials = "K"},
 	"vorn": {name = "ADMIRAL VORN", col = Color("ff4a3d"), pitch = 0.6, rate = 0.9, voice = 0, initials = "V"},
+	# Campagne 2: de Night Owls (je squad) en onderschepte Dominion-radio
+	"spark": {name = "SPARK", col = Color("ff8a3d"), pitch = 1.32, rate = 1.18, voice = 1, initials = "S"},
+	"bolt": {name = "BOLT", col = Color("4de0c8"), pitch = 0.88, rate = 0.9, voice = 3, initials = "B"},
+	"dom": {name = "DOMINION RADIO", col = Color("ff5a4a"), pitch = 0.7, rate = 1.0, voice = 2, initials = "D"},
 }
 
 const INTRO := [
@@ -204,6 +208,98 @@ const MISSIONS := [
 			["brannock", "Never been prouder, son. Now go get some sleep."]]},
 ]
 
+# ------------------------------------------------------------------ campagne 2: Ground War
+
+## Campagne 2 speelt op Calder's World (SBPlanetMap). Nieuwe fasen (zie SBGround):
+## reach (vlieg naar een punt), listen (afluisteren bij een antenne), recon (verkenningspunten
+## scannen), dogfight (elementen van 2 tot 4 interceptors) en extract (terug naar de landingsplaats).
+## squad = true: de Night Owls vliegen mee. spy = true: ongewapende spionagedrone.
+## lights = true: zoeklichten met een alarmmeter. alarm_fail: bij vol alarm mislukt de missie.
+const MISSIONS2 := [
+	{id = "g1", campaign = 2, title = "WHISPER", sub = "Spy on the listening post", col = Color("8a9bff"), level = 1,
+		tod = "planet_night", spy = true, lights = true, alarm_fail = true, squad = false,
+		goal = "Fly the unarmed spy drone to the Dominion listening post. Stay out of the searchlights and hover near the antenna until the download is complete. Then fly back to the LZ.",
+		phases = [
+			{type = "reach", point = "forest_edge", radius = 14.0, label = "FOREST EDGE",
+				lines = [["kit", "Stay low over the trees. The searchlights cannot see through the forest."]]},
+			{type = "listen", point = "antenna", radius = 24.0, time = 40.0, label = "EAVESDROP",
+				lines = [["reyes", "That's the antenna. Get within twenty meters and hold there. Stay out of the light."]],
+				chatter = [[0.2, "dom", "...Depot Kessel reports full tanks. The convoy leaves at dawn, through the canyon..."],
+					[0.45, "dom", "...Radar station Halo, sweep sector four. The rebels have nothing that flies down here..."],
+					[0.7, "dom", "...Talon wing, report to Iron Root. Marshal Kade wants this sky closed..."],
+					[0.9, "kit", "Download almost complete. Do not move."]]},
+			{type = "extract", label = "RETURN TO LZ",
+				lines = [["kit", "Download complete! Now get home without being seen."]]},
+		],
+		briefing = [["reyes", "Thomas. The fortress is gone, but the war isn't over. Some Dominion crews got away before it blew."],
+			["reyes", "They landed here, on Calder's World. And they didn't come empty-handed: they have been building secret bases."],
+			["brannock", "Which is why you're getting a squad soon. But not tonight. Tonight you fly alone, and you fly quiet."],
+			["reyes", "There's a listening post in the northern woods. Get close to its antenna and let the spy drone copy their radio traffic."],
+			["kit", "The spy drone has no weapons. If a searchlight holds you for too long, the alarm goes off. Break the beam: trees and hills block it."],
+			["thomas", "Low, slow and in the shadows. Got it."]],
+		start = [["kit", "Spy drone online. Weapons offline. The forest edge is marked."]],
+		done = [["reyes", "Download complete, and you're home. Nicely done, ghost."]],
+		fail = [["reyes", "They spotted you! Abort, Thomas. We'll try again before they move the post."]],
+		debrief = [["reyes", "The intercepts are gold. Their main base is called Iron Root. And they have interceptors down here."],
+			["brannock", "Then it's time you met the Night Owls."]]},
+	{id = "g2", campaign = 2, title = "FIRST CONTACT", sub = "Recon run with the Night Owls", col = Color("ffb347"), level = 2,
+		tod = "planet", squad = true,
+		goal = "Lead the Night Owls past radar station Halo and scan 3 recon points. When the interceptors come up, win the dogfight. Then return to the LZ.",
+		phases = [
+			{type = "recon", points = ["ridge", "halo_w", "halo_n"], radius = 18.0, label = "RECON POINTS",
+				lines = [["brannock", "Owls, form up on Thomas. Nice and easy to the first scan point."]]},
+			{type = "dogfight", elements = [2], label = "BANDITS",
+				lines = [["spark", "Contacts! Two bandits, low, coming in fast!"],
+					["brannock", "Night Owls, weapons free! Thomas, call it."]]},
+			{type = "levelup", label = "UPGRADE"},
+			{type = "dogfight", elements = [3, 3], label = "TALON WING",
+				lines = [["kit", "Six more interceptors. Two elements of three."],
+					["dom", "Talon wing, engage. They are only drones."]]},
+			{type = "levelup", label = "UPGRADE"},
+			{type = "dogfight", elements = [4], lead = true, label = "TALON LEAD",
+				lines = [["dom", "Talon Lead to all Talons: kill the little ones."],
+					["bolt", "Their leader has the red tail. I'll try to pin him down."]]},
+			{type = "extract", label = "RETURN TO LZ",
+				lines = [["reyes", "Sky is clear! Bring the Owls home, Thomas."]]},
+		],
+		briefing = [["reyes", "Thomas, meet the Night Owls. Your squad from now on."],
+			["brannock", "You know me. I fly heavy and I fly careful. I'll keep the bandits off your back."],
+			["spark", "Spark! I'm the fast one. Try to keep up, rookie. Oh wait, you blew up a star fortress. Never mind."],
+			["bolt", "Bolt. Long range. If it flies, I can hit it. Eventually."],
+			["reyes", "Recon run past radar station Halo. Three scan points. They will send interceptors: faster and smarter than the fighters in space."],
+			["kit", "Give orders with the order button: ATTACK, COVER ME or REGROUP. If an interceptor locks on, break hard. Missiles cannot turn as tight as you."],
+			["thomas", "Night Owls, form up on me."]],
+		start = [["brannock", "Owls in formation. Your lead, Thomas."]],
+		done = [["reyes", "Clean sweep! Halo's sky is ours, for now."]],
+		debrief = [["brannock", "You fly like a maniac, son. A good maniac."],
+			["spark", "Next time I'm getting more kills than you."],
+			["reyes", "Rest up. Next, we go after their fuel."]]},
+]
+
+## Missies van campagne 2 die nog gebouwd worden (staan op slot in het menu).
+const SOON2 := [
+	{title = "DEMOLITION", sub = "Plant bombs on Depot Kessel"},
+	{title = "CANYON RUN", sub = "Ambush the fuel convoy"},
+	{title = "BLACKOUT", sub = "Take out the radar dishes at night"},
+	{title = "AIR SUPERIORITY", sub = "The Dominion ace and his wingmen"},
+	{title = "LIFELINE", sub = "Free the colonists"},
+	{title = "IRON ROOT", sub = "Assault the main base"},
+]
+
+## Wat de squad zegt (willekeurig een van de regels per gebeurtenis).
+const SQUAD_LINES := {
+	"six": {"brannock": ["Bandit on your six, Thomas!", "Check six! Break, break!"],
+		"spark": ["Thomas, one's on your tail!", "Bandit behind you! Shake him!"],
+		"bolt": ["Bandit on your six.", "You have a tail, Thomas."]},
+	"missile": {"brannock": ["Missile launch! Break hard!"], "spark": ["Missile! Missile! Turn!"], "bolt": ["Missile inbound on you. Break."]},
+	"kill": {"brannock": ["Splash one.", "Got him."], "spark": ["Woo! Splash one!", "Did you see that?!"], "bolt": ["Target down.", "Splash."]},
+	"hit": {"brannock": ["I'm taking hits!"], "spark": ["Ow! I'm hit, I'm hit!"], "bolt": ["Damage. Still flying."]},
+	"out": {"brannock": ["I'm hit bad... Owl One is out. Sorry, son."], "spark": ["I'm going down! Spark is out!"], "bolt": ["Losing power. Bolt is out."]},
+	"attack": {"brannock": ["Copy, engaging."], "spark": ["Finally! Attacking!"], "bolt": ["Weapons free."]},
+	"cover": {"brannock": ["On your wing, Thomas."], "spark": ["Covering you!"], "bolt": ["I've got your back."]},
+	"regroup": {"brannock": ["Forming up."], "spark": ["Coming back!"], "bolt": ["Regrouping."]},
+}
+
 const FAIL_DEFAULT := [["reyes", "We lost your signal, Thomas. Regroup and try again."]]
 const LOW_HP := [["kit", "Hull integrity critical. Grab energy and keep moving!"], ["reyes", "You're taking too much fire, Thomas!"]]
 
@@ -232,15 +328,26 @@ static func course_index(id: String) -> int:
 
 
 static func mission(id: String) -> Dictionary:
-	for m: Dictionary in MISSIONS:
+	for m: Dictionary in MISSIONS + MISSIONS2:
 		if m.id == id:
 			return m
 	return MISSIONS[0]
 
 
+## Missies van een campagne (1 = Sterrenfort, 2 = Ground War).
+static func list(campaign: int) -> Array:
+	return MISSIONS2 if campaign == 2 else MISSIONS
+
+
+static func campaign_of(id: String) -> int:
+	return 2 if id.begins_with("g") else 1
+
+
+## Plek in de eigen campagne (0, 1, 2…).
 static func mission_index(id: String) -> int:
-	for i in MISSIONS.size():
-		if MISSIONS[i].id == id:
+	var l := list(campaign_of(id))
+	for i in l.size():
+		if l[i].id == id:
 			return i
 	return 0
 
@@ -262,6 +369,12 @@ static func level_def(kind: String, id: String) -> Dictionary:
 		sb = kind, sb_id = id}
 	if kind == "training":
 		d.map = "sim"
+	elif campaign_of(id) == 2:
+		# Campagne 2: het oppervlak van Calder's World
+		d.map = "planet"
+		d.survival = true
+		d.space = true
+		d.time_of_day = String(mission(id).get("tod", "planet"))
 	else:
 		d.map = "station"
 		d.survival = true

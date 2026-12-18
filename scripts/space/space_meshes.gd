@@ -33,6 +33,10 @@ static func get_parts(kind: String) -> Dictionary:
 			d = {body = _carrier()}
 		"turret":
 			d = _turret()
+		"interceptor":
+			d = {body = _interceptor(false)}
+		"talon":
+			d = {body = _interceptor(true)}
 	SwarmMeshes.Builder.glow_override = Color(0, 0, 0, 0)
 	_cache[kind] = d
 	return d
@@ -81,6 +85,36 @@ static func _fighter(c1: Color, c2: Color, g: Color, ace: bool) -> ArrayMesh:
 		# Hoge rugvin en extra rode lijnen op de kap
 		b.add("box", T(Vector3(0, 0.45, 0.2), Vector3(0.05, 0.4, 0.5), Vector3(20, 0, 0)), c2)
 		b.add("box", T(Vector3(0, 0.3, -0.05), Vector3(0.03, 0.03, 0.6)), g, true, 3.0)
+	return b.mesh()
+
+
+## Interceptor (planeet, campagne 2): slanke deltavleugel met een spitse neus, twee schuine
+## staartvinnen en een oranje motorgloed. De leider (Talon Lead) heeft rode vinnen en strepen.
+static func _interceptor(lead: bool) -> ArrayMesh:
+	var b := B.new()
+	var c1 := Color(0.46, 0.48, 0.5) if not lead else Color(0.2, 0.2, 0.23)
+	var c2 := Color(0.2, 0.21, 0.24)
+	var g := Color(1.0, 0.35, 0.12)
+	var red := Color(0.85, 0.1, 0.08)
+	# Romp en neus
+	b.add("lowsphere", T(Vector3(0, 0, 0.1), Vector3(0.32, 0.26, 1.25)), c1)
+	b.add("cone", T(Vector3(0, 0, -0.95), Vector3(0.2, 0.7, 0.17), Vector3(-90, 0, 0)), c1)
+	# Kap
+	b.add("lowsphere", T(Vector3(0, 0.17, -0.35), Vector3(0.17, 0.12, 0.42)), Color(1.0, 0.45, 0.2), true, 2.5)
+	# Deltavleugels
+	for sx: float in [-1.0, 1.0]:
+		b.add("box", T(Vector3(sx * 0.62, -0.03, 0.35), Vector3(1.0, 0.05, 0.7), Vector3(0, sx * 28, 0)), c1)
+		b.add("box", T(Vector3(sx * 1.08, -0.03, 0.62), Vector3(0.12, 0.07, 0.4)), red if lead else c2)
+		b.add("box", T(Vector3(sx * 1.12, 0.02, 0.62), Vector3(0.05, 0.04, 0.3)), g, true, 3.0)
+		# Schuine staartvinnen
+		b.add("box", T(Vector3(sx * 0.2, 0.28, 0.85), Vector3(0.05, 0.45, 0.42), Vector3(-25, 0, sx * -22)), red if lead else c1)
+		# Kanonnen
+		b.add("cyl", T(Vector3(sx * 0.26, -0.1, -0.2), Vector3(0.04, 0.4, 0.04), Vector3(-90, 0, 0)), c2)
+	# Motor
+	b.add("cyl", T(Vector3(0, 0, 1.3), Vector3(0.2, 0.15, 0.2), Vector3(90, 0, 0)), c2)
+	b.add("cyl", T(Vector3(0, 0, 1.38), Vector3(0.15, 0.03, 0.15), Vector3(90, 0, 0)), g, true, 6.0)
+	if lead:
+		b.add("box", T(Vector3(0, 0.27, 0.0), Vector3(0.05, 0.04, 1.4)), red, true, 3.0)
 	return b.mesh()
 
 

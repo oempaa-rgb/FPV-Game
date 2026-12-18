@@ -1703,6 +1703,8 @@ func _sb_mission_test(dir: String) -> void:
 			get_viewport().get_texture().get_image().save_png("%s/frozen.png" % dir)
 		if not g.success and not g.failed and not mortal:
 			g.inv = 1.0
+			if g is SBGround:
+				(g as SBGround).alarm = minf((g as SBGround).alarm, 0.6)
 		if g.phase_i != last_phase:
 			last_phase = g.phase_i
 			print("t=%5.1f fase %d %s  doelen %d" % [t, g.phase_i, g.phase.get("type", "-"), g.obj_total])
@@ -1713,7 +1715,21 @@ func _sb_mission_test(dir: String) -> void:
 			if is_instance_valid(o) and (o as SwarmEnemy).hp > 0.0:
 				target = o
 				break
-		if String(g.phase.get("type", "")) == "gate" and g.gate != null:
+		var tpv: Variant = g.test_point()
+		if tpv != null and t >= 1.5:
+			# Campagne 2: naar het verkenningspunt, de antenne of de landingsplaats vliegen
+			var tpp: Vector3 = tpv
+			var tdir := tpp - hold.origin
+			hold.origin = hold.origin.move_toward(tpp, dt * 22.0 * s)
+			var lookv: Variant = g.test_look()
+			if lookv != null and tdir.length() < 3.0 * s:
+				var lk: Vector3 = lookv
+				hold.basis = Basis.looking_at((lk - hold.origin).normalized(), Vector3.UP)
+			elif tdir.length() > 1.0 * s:
+				var flat := Vector3(tdir.x, 0, tdir.z)
+				if flat.length() > 0.1 * s:
+					hold.basis = Basis.looking_at(flat.normalized(), Vector3.UP)
+		elif String(g.phase.get("type", "")) == "gate" and g.gate != null:
 			# Recht door de stargate vliegen
 			var gz := g.gate.global_basis.z
 			var sd := signf((g.gate.global_transform.affine_inverse() * hold.origin).z)
@@ -1755,7 +1771,8 @@ func _sb_mission_test(dir: String) -> void:
 			checks += 1
 		if t >= next_print:
 			next_print += 5.0
-			print("t=%5.0f fase %d  hp %3.0f  doelen %d/%d  vijanden %d  schepen %d  fail_t %.0f  in-muur %d/%d  fps %d" % [t, g.phase_i, g.hp, g._alive_objectives(), g.obj_total, g.enemies.size(), g.ships.size(), g.fail_t, in_wall, checks, Engine.get_frames_per_second()])
+			print("t=%5.0f fase %d  hp %3.0f  doelen %d/%d  vijanden %d  schepen %d  fail_t %.0f  in-muur %d/%d  fps %d  proc %.0f ms  fysica %.0f ms" % [t, g.phase_i, g.hp, g._alive_objectives(), g.obj_total, g.enemies.size(), g.ships.size(), g.fail_t, in_wall, checks, Engine.get_frames_per_second(),
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
 		if t >= shot:
 			shot += 4.0
 			await RenderingServer.frame_post_draw
@@ -1823,6 +1840,26 @@ func _sb_menu_test(dir: String) -> void:
 		["result_win", func() -> void: m.show_mission_result({sb = "mission", mission = "m2", success = true, sb_time = 260.0, kills = 55, score = 48200,
 			chests = 3, coins = 72, tricks = 18, dmg_taken = 20.0, crits = 6, bosses = 1, lvl = 5})],
 		["result_fail", func() -> void: m.show_mission_result({sb = "mission", mission = "m4", success = false, sb_time = 211.0, kills = 40, score = 30100})],
+		# Campagne 2 (Ground War): tabblad, briefings met de tactische kaart en de nieuwe portretten
+		["campaign2", func() -> void:
+			SBSave.training.combined = {dist = 300.0, score = 6100}
+			SBSave.missions = {m1 = {}, m2 = {}, m3 = {}, m4 = {}, m5 = {}, m6 = {time = 300.0, kills = 60}, g1 = {time = 190.0, kills = 0}}
+			m.show_missions(2)],
+		["briefing_g1", func() -> void: m.show_briefing("g1")],
+		["briefing_g2", func() -> void: m.show_briefing("g2")],
+		["portraits2", func() -> void:
+			var root := m._screen(Color("ffb347"), false)
+			var keys := ["spark", "bolt", "dom", "brannock"]
+			for i in keys.size():
+				var b := SBBust.new()
+				b.who = keys[i]
+				b.position = Vector2(60 + i * 300, 120)
+				b.size = Vector2(260, 260)
+				root.add_child(b)
+				var l := UI.label(keys[i], 20, Color.WHITE)
+				l.position = b.position + Vector2(0, 270)
+				root.add_child(l)
+			],
 	]
 	# --sbonly=naam: alleen dat ene scherm
 	var only := _sb_arg("sbonly", "")

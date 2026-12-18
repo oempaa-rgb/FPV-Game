@@ -578,6 +578,9 @@ func _build_parts() -> void:
 		"brannock": _brannock()
 		"kit": _kit()
 		"vorn": _vorn()
+		"spark": _spark()
+		"bolt": _bolt()
+		"dom": _dom()
 		_: _reyes()
 	_top.position = _pivot
 	_up.position = -_pivot
@@ -813,3 +816,73 @@ func _vorn() -> void:
 		_wedge(u, Vector3(x, -0.24 - ln * 0.5, zt - absf(x) * 0.12), Vector3(0.06, ln, 0.04), tooth, Vector3(0, 0, 180))
 	for s in [-1.0, 1.0]:
 		_wedge(_head, Vector3(s * 0.27, -0.3, zt - 0.03), Vector3(0.07, 0.13, 0.04), tooth)
+
+
+
+# Spark (Night Owls): jong en snel. Rond hoofd met oranje stekelhaar, een vliegbril op het
+# voorhoofd, grote glanzende ogen en sproeten. Oranje vliegjack.
+func _spark() -> void:
+	_torso({jacket = Color(0.85, 0.42, 0.12), trim = Color(0.2, 0.2, 0.24), shirt = Color(0.95, 0.9, 0.8),
+		glove = Color(0.2, 0.2, 0.22), w = 0.72})
+	_head.position = Vector3(0, -0.02, 0)
+	var u := _up
+	var skin := _m(Color(0.95, 0.78, 0.62))
+	var fz := 0.46
+	_split(0.48, 0.44, -0.55, 0.5, -0.2, 0.9, skin, 8, false)
+	_dome(u, Vector3(0, 0.5, 0), 0.46, skin, Vector3(1, 0.8, 0.95))
+	var hair := [_m(Color(1.0, 0.5, 0.12), 0.6), _m(Color(1.0, 0.66, 0.2), 0.6)]
+	for i in 11:
+		var a := -1.3 + i * 0.26
+		_tube(u, Vector3(sin(a) * 0.38, 0.72 + cos(a) * 0.1, -0.05 + cos(a * 2.0) * 0.08), 0.12, 0.5, hair[i % 2], Vector3(-15, 0, -rad_to_deg(a) * 0.9), 0.0, 5)
+	# Vliegbril op het voorhoofd
+	var strap := _m(Color(0.15, 0.15, 0.17), 0.5)
+	_box(u, Vector3(0, 0.42, fz - 0.06), Vector3(0.95, 0.09, 0.1), strap)
+	for s in [-1.0, 1.0]:
+		_ring(u, Vector3(s * 0.17, 0.44, fz + 0.02), 0.12, 0.04, _m(Color(0.75, 0.75, 0.78), 0.3, 0.8), Vector3(90, 0, 0))
+		_ball(u, Vector3(s * 0.17, 0.44, fz + 0.01), 0.1, _m(Color(0.4, 0.85, 1.0), 0.1, 0.2, 0.6), Vector3(1, 1, 0.4), 8, 4)
+		_eye(u, Vector3(s * 0.17, 0.16, fz + 0.01), 0.13, Vector2(s * -0.1, 0.1))
+		_brow(u, Vector3(s * 0.18, 0.31, fz + 0.03), 0.16, s * -10, 0.3)
+	_nose(u, 0.14, -0.06, fz - 0.02, 0.06, skin, 0.05)
+	_dots(u, [Vector2(-0.28, -0.02), Vector2(-0.22, -0.07), Vector2(-0.32, -0.08), Vector2(0.28, -0.02), Vector2(0.22, -0.07), Vector2(0.32, -0.08)], fz - 0.02)
+	_headset(_head, 0.47, -0.05, 0.0, Color(0.25, 0.2, 0.18))
+
+
+# Bolt (Night Owls): de sluipschutter. Een helm met een teal vizier dat het halve gezicht
+# bedekt, één groot vizierlampje, een rustige mond (snor) en een donker teal pak.
+func _bolt() -> void:
+	_torso({jacket = Color(0.12, 0.3, 0.3), trim = Color(0.08, 0.18, 0.18), shirt = Color(0.25, 0.25, 0.27),
+		glove = Color(0.1, 0.1, 0.12), w = 0.8})
+	_head.position = Vector3(0, 0.0, 0)
+	var u := _up
+	var skin := _m(Color(0.55, 0.38, 0.28))
+	var fz := 0.47
+	_split(0.5, 0.48, -0.58, 0.45, -0.22, 0.9, skin, 8, false)
+	var helm := _m(Color(0.2, 0.3, 0.32), 0.35, 0.5)
+	_dome(u, Vector3(0, 0.42, 0), 0.56, helm, Vector3(1, 0.85, 1.0))
+	_box(u, Vector3(0, 0.17, fz + 0.03), Vector3(0.86, 0.28, 0.1), _m(Color(0.3, 0.9, 0.8), 0.1, 0.3, 0.9))
+	_ball(u, Vector3(0.2, 0.17, fz + 0.1), 0.11, _m(Color(1.0, 0.3, 0.2), 0.1, 0.0, 2.0), Vector3(1, 1, 0.5), 8, 4)
+	_ring(u, Vector3(0.2, 0.17, fz + 0.1), 0.14, 0.04, _m(Color(0.1, 0.1, 0.1), 0.4, 0.6), Vector3(90, 0, 0))
+	_box(u, Vector3(0.48, 0.3, 0.0), Vector3(0.08, 0.3, 0.5), helm)
+	_tube(u, Vector3(-0.5, 0.6, -0.1), 0.02, 0.6, _m(Color(0.1, 0.1, 0.1)), Vector3(0, 0, 10))
+	_nose(u, 0.05, -0.1, fz - 0.02, 0.08, skin, 0.04)
+	var stache := _m(Color(0.15, 0.1, 0.08), 0.8)
+	for s in [-1.0, 1.0]:
+		_ball(u, Vector3(s * 0.1, -0.17, fz + 0.03), 0.08, stache, Vector3(1.5, 0.5, 0.6), 8, 4).rotation_degrees.z = s * 12
+
+
+# Dominion-radio: geen gezicht, een onderschepte zender. Een kastje met een rood rooster,
+# een antenne en een knipperlampje; het deksel klapt op en neer bij het praten.
+func _dom() -> void:
+	_head.position = Vector3(0, -0.4, 0)
+	var u := _up
+	var case_m := _m(Color(0.2, 0.2, 0.23), 0.5, 0.4)
+	var red := _m(Color(1.0, 0.25, 0.2), 0.3, 0.0, 1.4, false)
+	_box(_head, Vector3(0, -0.35, 0), Vector3(1.5, 0.9, 0.7), case_m)
+	_box(u, Vector3(0, 0.25, 0), Vector3(1.5, 0.35, 0.7), case_m)
+	for i in 6:
+		_box(_head, Vector3(-0.35, -0.6 + i * 0.1, 0.36), Vector3(0.55, 0.04, 0.02), red)
+	_ring(_head, Vector3(0.38, -0.35, 0.36), 0.25, 0.05, _m(Color(0.6, 0.6, 0.62), 0.3, 0.8), Vector3(90, 0, 0))
+	_ball(_head, Vector3(0.38, -0.35, 0.33), 0.2, _m(Color(0.1, 0.1, 0.1), 0.8), Vector3(1, 1, 0.4), 10, 5)
+	_tube(u, Vector3(0.55, 0.9, 0), 0.03, 1.0, _m(Color(0.5, 0.5, 0.52), 0.3, 0.8))
+	_ball(u, Vector3(0.55, 1.42, 0), 0.08, red)
+	_box(u, Vector3(0, 0.45, 0.2), Vector3(0.9, 0.05, 0.2), _m(Color(0.6, 0.1, 0.08), 0.5))

@@ -57,7 +57,11 @@ func setup(sess: FlightSession) -> void:
 	mission = SBStory.mission(String(sess.level_def.get("sb_id", "m1"))).duplicate(true)
 	# Elke missie eindigt met de stargate: pas als je erdoor bent ben je weg
 	var ph: Array = mission.phases
-	if String((ph.back() as Dictionary).type) != "gate":
+	if int(mission.get("campaign", 1)) == 2:
+		# Campagne 2 (op de planeet): je eindigt altijd terug op de landingsplaats
+		if String((ph.back() as Dictionary).type) != "extract":
+			ph.append({type = "extract", label = "RETURN TO LZ"})
+	elif String((ph.back() as Dictionary).type) != "gate":
 		var after_escape := String((ph.back() as Dictionary).type) == "escape"
 		ph.append({type = "gate", chasers = 0 if after_escape else 2, label = "STARGATE",
 			lines = [["kit", "Objective complete. Stargate open: fly through the ring to jump home!"]]})
@@ -403,6 +407,8 @@ func _next_phase() -> void:
 					_kill(e)
 			hud.show_message("CLIMB TO %d m!" % int(phase.alt), Color(1.0, 0.3, 0.25), 3.0)
 			Sound.play("boss", 0.6)
+		_:
+			_custom_phase()
 	obj_total = objectives.size()
 	_last_alive = obj_total
 
@@ -530,7 +536,36 @@ func _phase_done() -> bool:
 						return false
 				return objectives.size() == 1 and _alive_objectives() == 0
 			return false
+	return _custom_done()
+
+
+## Voor subklassen (SBGround): eigen fasetypes starten en afronden.
+func _custom_phase() -> void:
+	pass
+
+
+func _custom_done() -> bool:
 	return false
+
+
+## Voor subklassen: eigen regel in het missiepaneel ("" = standaard).
+func custom_line() -> String:
+	return ""
+
+
+## Voor subklassen: extra markeringen [positie, naam, hp 0..1, blauw (schild/doel)].
+func extra_marks() -> Array:
+	return []
+
+
+## Voor de testpiloot: waar kijkt hij heen? (null = in de vliegrichting)
+func test_look() -> Variant:
+	return null
+
+
+## Voor de testpiloot: waar moet hij nu heen? (null = bij de doelen zweven)
+func test_point() -> Variant:
+	return null
 
 
 func _alive_objectives() -> int:
@@ -855,8 +890,10 @@ class MissionHUD:
 		_c.draw_rect(pr, Color(col, 0.75), false, 2.0)
 		_txt(pr.position + Vector2(14, 26), "MISSION %s  ·  %s" % [String(m.id).substr(1), m.title], 17, col)
 		var ph: Dictionary = g.phase
-		var line := ""
-		if g.success:
+		var line := g.custom_line()
+		if line != "" and not g.success and not g.failed:
+			pass
+		elif g.success:
 			line = "MISSION COMPLETE"
 		elif g.failed:
 			line = "MISSION FAILED"
@@ -907,11 +944,13 @@ class MissionHUD:
 					shown_ship[host] = true
 			if g.gate != null and String(g.phase.get("type", "")) == "gate":
 				_mark(cam, g.gate.global_position, "STARGATE", 1.0, true, sz)
+			for em: Array in g.extra_marks():
+				_mark(cam, em[0], String(em[1]), float(em[2]), bool(em[3]), sz, true)
 		# Flits (station ontploft / kanon vuurt)
 		if g._flash > 0.0:
 			_c.draw_rect(Rect2(Vector2.ZERO, sz), Color(1.0, 0.95, 0.85, g._flash))
 
-	func _mark(cam: Camera3D, p: Vector3, nm: String, hpk: float, shielded: bool, sz: Vector2) -> void:
+	func _mark(cam: Camera3D, p: Vector3, nm: String, hpk: float, shielded: bool, sz: Vector2, plain := false) -> void:
 		var mid := sz * 0.5
 		var dist := p.distance_to(g.dpos) / g.s
 		var col := Color(1.0, 0.85, 0.25) if not shielded else Color(0.4, 0.8, 1.0)
@@ -927,7 +966,7 @@ class MissionHUD:
 			_c.draw_rect(hb, Color(0, 0, 0, 0.6))
 			_c.draw_rect(Rect2(hb.position, Vector2(hb.size.x * clampf(hpk, 0.0, 1.0), hb.size.y)), col)
 			_txt(sp + Vector2(r + 8, -4), nm, 13, col)
-			_txt(sp + Vector2(r + 8, 14), ("SHIELDED · get close  " if shielded and nm == "SHIELD GENERATOR" else ("SHIELDED  " if shielded and nm != "STARGATE" else "")) + "%d m" % int(dist), 13, Color(1, 1, 1, 0.8))
+			_txt(sp + Vector2(r + 8, 14), ("SHIELDED · get close  " if shielded and nm == "SHIELD GENERATOR" else ("SHIELDED  " if shielded and nm != "STARGATE" and not plain else "")) + "%d m" % int(dist), 13, Color(1, 1, 1, 0.8))
 			return
 		var local := cam.global_transform.affine_inverse() * p
 		var d2 := Vector2(local.x, -local.y)

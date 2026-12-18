@@ -19,9 +19,12 @@ const SPACE := {
 	"ace": [1.5, 1.2, 19.0, 240.0, 9.0, 50, 5000],
 	"cruiser": [1.0, 8.0, 3.5, 700.0, 10.0, 80, 8000],
 	"carrier": [1.0, 9.0, 3.2, 760.0, 10.0, 90, 9000],
+	# Campagne 2 (planeet): interceptors in elementen van 2 tot 4, en hun leider
+	"interceptor": [1.0, 0.85, 21.0, 7.0, 4.0, 3, 60],
+	"talon": [1.2, 1.0, 23.0, 46.0, 5.0, 14, 800],
 }
 const SPACE_NAMES := {"ace": "SHADOW ACE", "cruiser": "CRUISER", "carrier": "ESCORT CARRIER"}
-const SPACE_DUTCH := {"turret": "turret", "fighter": "fighter", "bomber": "bomber"}
+const SPACE_DUTCH := {"turret": "turret", "fighter": "fighter", "bomber": "bomber", "interceptor": "interceptor", "talon": "TALON LEAD"}
 
 var head: MeshInstance3D
 var turn := 1.6
@@ -35,6 +38,16 @@ var _hard := 0  # volgende geschutspositie van de kruiser
 var _probe_t := 0.0
 var _avoid := Vector3.ZERO
 var _avoid_t := 0.0
+## Interceptors (campagne 2): leider van het element, eigen plek in de formatie, doelwit
+## (null = de speler, anders een squadlid), lock-on, raketten en ontwijken.
+var leader: SpaceEnemy = null
+var slot := Vector3.ZERO
+var tgt: Node3D = null
+var lock_t := 0.0
+var missile_cd := 4.0
+var _retarget := 0.0
+var _evade_t := 0.0
+var _evade_cd := 0.0
 
 
 func setup_space(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mult: float) -> void:
@@ -52,7 +65,7 @@ func setup_space(k: String, scale_s: float, hp_mult: float, speed_mult: float, d
 	air = k != "turret"
 	anchored = k == "turret"
 	boss = SPACE_NAMES.has(k)
-	turn = {"fighter": 1.7, "bomber": 0.9, "ace": 2.6, "cruiser": 0.25, "carrier": 0.22}.get(k, 1.0)
+	turn = {"fighter": 1.7, "bomber": 0.9, "ace": 2.6, "cruiser": 0.25, "carrier": 0.22, "interceptor": 2.3, "talon": 2.7}.get(k, 1.0)
 	seed_f = randf() * 100.0
 	timer = randf_range(0.5, 2.0)
 	_fire_cd = randf_range(0.8, 2.0)
@@ -93,6 +106,8 @@ func update(dt: float, g: SwarmGame) -> void:
 			_bomber(dt, g, dp, to, dist)
 		"cruiser", "carrier":
 			_cruiser(dt, g, dp, to, dist)
+		"interceptor", "talon":
+			_interceptor(dt, g)
 	if flash > 0.0:
 		flash -= dt
 		body.material_override = SwarmMeshes.flash_mat() if flash > 0.0 else null
@@ -254,7 +269,7 @@ func _shoot_pair(g: SwarmGame, dp: Vector3, dist: float) -> void:
 		var m := nose + b.x * sx * 0.16 * size * s - b.y * 0.2 * size * s
 		var d := (aim - m).normalized()
 		d = (d + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.02).normalized()
-		g.enemy_laser(m, d * sp, dmg, Color(1.0, 0.15, 0.1) if kind == "ace" else Color(0.35, 1.0, 0.35))
+		g.enemy_laser(m, d * sp, dmg, Color(1.0, 0.15, 0.1) if kind == "ace" else (Color(1.0, 0.5, 0.15) if kind == "interceptor" or kind == "talon" else Color(0.35, 1.0, 0.35)))
 	g.play_at("zap", position, 1.3 if kind == "fighter" else 0.9, -8.0)
 
 
@@ -314,3 +329,104 @@ func _cruiser(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) ->
 			(e as SpaceEnemy)._fwd = (to.normalized() + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))).normalized()
 		g.hud.add_feed("The %s launches fighters!" % ("carrier" if kind == "carrier" else "cruiser"))
 		g.play_at("launch", position, 0.4, 4.0)
+
+
+# ------------------------------------------------------------------ interceptors (planeet)
+
+## Doelwit kiezen: meestal de speler, soms een squadlid dat nog vliegt.
+func _pick_target(g: SwarmGame) -> void:
+	_retarget = randf_range(7.0, 11.0)
+	tgt = null
+	var sq: Variant = g.get("squad")
+	if sq == null or randf() < 0.6:
+		return
+	var alive: Array = (sq as Array).filter(func(w: Node3D) -> bool: return is_instance_valid(w) and not w.get("out"))
+	if not alive.is_empty():
+		tgt = alive[randi() % alive.size()]
+
+
+func _interceptor(dt: float, g: SwarmGame) -> void:
+	_retarget -= dt
+	missile_cd -= dt * g.enemy_fire_mult
+	_evade_cd -= dt
+	if tgt != null and (not is_instance_valid(tgt) or bool(tgt.get("out"))):
+		tgt = null
+		_retarget = 0.0
+	if _retarget <= 0.0:
+		_pick_target(g)
+	var tp: Vector3 = g.dpos if tgt == null else tgt.global_position
+	var tv: Vector3 = g.dvel if tgt == null else tgt.get("vel")
+	var tf: Vector3 = g.cam_fwd if tgt == null else tgt.get("fwd")
+	var tvec := tp - position
+	var td := tvec.length()
+	var sp := speed
+	var u := Vector3.UP
+	# Eerst in formatie achter de leider aan, tot het gevecht begint
+	if leader != null and is_instance_valid(leader) and leader.hp > 0.0 and state == 0 and td > 75.0 * s:
+		var lf := leader._fwd
+		var right := lf.cross(u).normalized()
+		var spot := leader.position + right * slot.x * s + u * slot.y * s - lf * slot.z * s
+		var want := spot + lf * 10.0 * s - position
+		_steer(dt, _guard(g, want), sp * clampf((spot - position).length() / (6.0 * s), 0.85, 1.35), g)
+		lock_t = 0.0
+		return
+	# Zit de speler op mijn staart? Hard wegdraaien en zigzaggen
+	if _evade_t > 0.0:
+		_evade_t -= dt
+		_steer(dt, _guard(g, dir), sp * 1.15, g)
+		lock_t = 0.0
+		return
+	var pd := g.dpos - position
+	if _evade_cd <= 0.0 and pd.length() < 28.0 * s and _fwd.angle_to(pd) > deg_to_rad(135.0) and g.cam_fwd.angle_to(-pd) < deg_to_rad(25.0):
+		_evade_t = randf_range(1.1, 1.9)
+		_evade_cd = randf_range(4.0, 7.0) - g.diff * 0.8
+		var side := _fwd.cross(u).normalized() * (1.0 if randf() < 0.5 else -1.0)
+		dir = (side * 1.3 + u * randf_range(-0.2, 0.7) + _fwd * 0.3).normalized()
+		return
+	match state:
+		0:  # achtervolgen, het liefst van achteren
+			var aim := tp + tv * (td / (sp * 1.5))
+			var want := aim - position
+			if td > 30.0 * s:
+				want = (aim - tf * 12.0 * s) - position
+			_steer(dt, _guard(g, want), sp * (1.15 if td > 40.0 * s else 1.0), g)
+			var ang := _fwd.angle_to(tvec)
+			if td < 34.0 * s and ang < deg_to_rad(11.0) and _fire_cd <= 0.0:
+				if tgt == null:
+					_shoot_pair(g, g.dpos, td)
+				elif g.has_method("squad_shot"):
+					g.call("squad_shot", self, tgt)
+				_burst += 1
+				if _burst >= 3:
+					_burst = 0
+					_fire_cd = randf_range(1.0, 1.6)
+				else:
+					_fire_cd = 0.2
+			# Lock-on: alleen van achteren en met de neus op het doel
+			var behind := tf.angle_to(position - tp) > deg_to_rad(105.0)
+			if td < 58.0 * s and td > 10.0 * s and ang < deg_to_rad(24.0) and behind and missile_cd <= 0.0:
+				lock_t += dt
+				var need: float = g.call("lock_time") if g.has_method("lock_time") else 2.4
+				if lock_t >= need and g.has_method("fire_missile"):
+					g.call("fire_missile", self, tgt)
+					lock_t = 0.0
+					missile_cd = randf_range(9.0, 14.0)
+			else:
+				lock_t = maxf(0.0, lock_t - dt * 1.5)
+			if td < 7.0 * s:
+				state = 1
+				timer = randf_range(1.4, 2.4)
+				lock_t = 0.0
+				dir = (_fwd + _fwd.cross(u) * randf_range(-1.0, 1.0) + u * randf_range(0.1, 0.7)).normalized()
+		1:  # langs, doorvliegen en omkeren
+			_steer(dt, _guard(g, dir), sp * 1.1, g)
+			if timer <= 0.0:
+				state = 0
+
+
+## Niet te laag boven het terrein (bomen, heuvels): dan omhoog sturen.
+func _guard(g: SwarmGame, want: Vector3) -> Vector3:
+	var a := g.alt(position + _fwd * 6.0 * s)
+	if a < 9.0 * s:
+		want = want.normalized() + Vector3.UP * (9.0 * s - a) / (3.0 * s)
+	return want

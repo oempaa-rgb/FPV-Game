@@ -193,7 +193,14 @@ func _progress_text() -> String:
 	for ms: Dictionary in SBStory.MISSIONS:
 		if SBSave.mission_done(ms.id):
 			m += 1
-	return "Simulator %d/%d   ·   Missions %d/%d" % [c, SBStory.COURSES.size(), m, SBStory.MISSIONS.size()]
+	var txt := "Simulator %d/%d   ·   Missions %d/%d" % [c, SBStory.COURSES.size(), m, SBStory.MISSIONS.size()]
+	if SBSave.campaign_unlocked(2):
+		var m2 := 0
+		for ms: Dictionary in SBStory.MISSIONS2:
+			if SBSave.mission_done(ms.id):
+				m2 += 1
+		txt += "   ·   Ground War %d/%d" % [m2, SBStory.MISSIONS2.size() + SBStory.SOON2.size()]
+	return txt
 
 
 func back_to_fpv() -> void:
@@ -286,25 +293,70 @@ func start_training(id: String) -> void:
 
 # ================================================================== missies
 
-func show_missions() -> void:
-	var root := _screen(Color("ff4a3d"))
-	var left := _panel(root, 0.04, 0.05, 0.52, 0.95, Color("ff4a3d"))
-	left.add_child(UI.neon_label("MISSIONS", 44, Color("ff4a3d")))
-	left.add_child(UI.label("Operation Starbreaker · Ember Six (Thomas)", 15, UI.DIM))
-	for i in SBStory.MISSIONS.size():
-		left.add_child(_mission_row(i))
+## Welke campagne-tab open staat (1 = Sterrenfort, 2 = Ground War).
+var _camp := 1
+
+
+func show_missions(camp := 0) -> void:
+	if camp > 0:
+		_camp = camp
+	if _camp == 2 and not SBSave.campaign_unlocked(2):
+		_camp = 1
+	var accent := Color("ff4a3d") if _camp == 1 else Color("ffb347")
+	var root := _screen(accent)
+	var left := _panel(root, 0.04, 0.05, 0.52, 0.95, accent)
+	# Tabbladen
+	var tabs := UI.hbox(8)
+	for c in [1, 2]:
+		var open := SBSave.campaign_unlocked(c)
+		var tb := Button.new()
+		tb.text = ("CAMPAIGN %d" % c) if open else "🔒 CAMPAIGN %d" % c
+		tb.custom_minimum_size = Vector2(0, 42)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.add_theme_font_size_override("font_size", 18)
+		tb.disabled = not open
+		if not open:
+			tb.tooltip_text = "Finish all missions of campaign 1 to unlock Ground War."
+		MainMenu._accent_button(tb, Color("ff4a3d") if c == 1 else Color("ffb347"), c == _camp)
+		tb.pressed.connect(func() -> void:
+			Sound.play("click")
+			show_missions(c))
+		tabs.add_child(tb)
+	left.add_child(tabs)
+	if _camp == 1:
+		left.add_child(UI.neon_label("MISSIONS", 40, accent))
+		left.add_child(UI.label("Operation Starbreaker · Ember Six (Thomas)", 15, UI.DIM))
+	else:
+		left.add_child(UI.neon_label("GROUND WAR", 40, accent))
+		left.add_child(UI.label("Calder's World · Thomas and the Night Owls", 15, UI.DIM))
+	var list := SBStory.list(_camp)
+	for i in list.size():
+		left.add_child(_mission_row(i, _camp))
+	if _camp == 2:
+		for k in SBStory.SOON2.size():
+			var sn: Dictionary = SBStory.SOON2[k]
+			var b := Button.new()
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.custom_minimum_size = Vector2(0, 40)
+			b.add_theme_font_size_override("font_size", 16)
+			b.text = "  %d   🔒 %s   ·   %s   (coming soon)" % [list.size() + k + 1, sn.title, sn.sub]
+			b.disabled = true
+			MainMenu._accent_button(b, UI.DIM, false)
+			left.add_child(b)
 	left.add_child(_fill())
 	left.add_child(_btn("◀  BACK", UI.DIM, func() -> void: show_title(false), 20))
+	if _camp == 2 and not SBSave.mission_done("g1"):
+		_voice.say([["reyes", "The fortress is gone, Thomas. But some of them got away, down to Calder's World."]])
 
 
-func _mission_row(i: int) -> Control:
-	var m: Dictionary = SBStory.MISSIONS[i]
+func _mission_row(i: int, camp := 1) -> Control:
+	var m: Dictionary = SBStory.list(camp)[i]
 	var col: Color = m.col
-	var open := SBSave.mission_unlocked(i)
+	var open := SBSave.mission_unlocked(i, camp)
 	var done := SBSave.mission_done(m.id)
 	var b := Button.new()
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(0, 64)
+	b.custom_minimum_size = Vector2(0, 56 if camp == 2 else 60)
 	b.add_theme_font_size_override("font_size", 20)
 	var tick := "✔ " if done else ("" if open else "🔒 ")
 	b.text = "  %d   %s%s   ·   %s" % [i + 1, tick, m.title, m.sub]
@@ -325,7 +377,8 @@ func show_briefing(id: String) -> void:
 	var col: Color = m.col
 	var root := _screen(col, false)
 	var p := _panel(root, 0.04, 0.05, 0.5, 0.7, col)
-	p.add_child(UI.label("MISSION %d  ·  BRIEFING" % (SBStory.mission_index(id) + 1), 16, Color(col, 0.85)))
+	var c2 := SBStory.campaign_of(id) == 2
+	p.add_child(UI.label(("GROUND WAR · " if c2 else "") + "MISSION %d  ·  BRIEFING" % (SBStory.mission_index(id) + 1), 16, Color(col, 0.85)))
 	p.add_child(UI.neon_label(String(m.title), 46, col))
 	p.add_child(UI.label(String(m.sub), 20, UI.TEXT))
 	p.add_child(_wrap("OBJECTIVE\n" + String(m.goal), 18, Color("ffd23f")))
@@ -333,7 +386,12 @@ func show_briefing(id: String) -> void:
 	for ph: Dictionary in m.phases:
 		labels.append(String(ph.get("label", ph.type)))
 	p.add_child(_wrap("  →  ".join(labels), 14, UI.DIM))
-	p.add_child(_wrap("Weapons fire on their own: keep targets inside the aiming square. Turrets and fighters drop energy. Level-ups give upgrades.", 14, UI.DIM))
+	if bool(m.get("spy", false)):
+		p.add_child(_wrap("Spy drone: no weapons. Searchlights fill the ALARM meter; trees and hills block their beams.", 14, UI.DIM))
+	elif bool(m.get("squad", false)):
+		p.add_child(_wrap("Squad orders: Q / Tab or a free button on your radio (ATTACK, COVER ME, REGROUP). LOCK WARNING: break hard before the missile comes.", 14, UI.DIM))
+	else:
+		p.add_child(_wrap("Weapons fire on their own: keep targets inside the aiming square. Turrets and fighters drop energy. Level-ups give upgrades.", 14, UI.DIM))
 	p.add_child(_fill())
 	var row := UI.hbox(10)
 	var go := _btn("🚀  LAUNCH", col, func() -> void: start_mission(id), 26, true)
@@ -454,7 +512,9 @@ func show_mission_result(r: Dictionary) -> void:
 	var ok := bool(r.get("success", false))
 	var root := _screen(col if ok else Color("ff4a3d"), not ok)
 	var p := _panel(root, 0.04, 0.08, 0.5, 0.7, col)
-	p.add_child(UI.label("MISSION %d  ·  %s" % [SBStory.mission_index(String(m.id)) + 1, m.title], 16, Color(col, 0.85)))
+	var camp := SBStory.campaign_of(String(m.id))
+	var mlist := SBStory.list(camp)
+	p.add_child(UI.label(("GROUND WAR · " if camp == 2 else "") + "MISSION %d  ·  %s" % [SBStory.mission_index(String(m.id)) + 1, m.title], 16, Color(col, 0.85)))
 	p.add_child(UI.neon_label("MISSION COMPLETE" if ok else "MISSION FAILED", 44, UI.GOOD if ok else UI.BAD))
 	var h := UI.hbox(30)
 	h.add_child(_stat("TIME", UI.format_time(float(r.get("sb_time", r.get("time", 0.0)))), Color.WHITE))
@@ -462,23 +522,32 @@ func show_mission_result(r: Dictionary) -> void:
 	h.add_child(_stat("SCORE", str(int(r.get("score", 0))), UI.TEXT))
 	p.add_child(h)
 	var i := SBStory.mission_index(String(m.id))
-	var last := i + 1 >= SBStory.MISSIONS.size()
+	var last := i + 1 >= mlist.size()
 	if ok:
-		if last:
+		if last and camp == 1:
 			p.add_child(UI.neon_label("★ THE STAR FORTRESS IS GONE ★", 24, Color("ff5aff")))
 			p.add_child(_wrap("You finished Operation Starbreaker. Replay any mission to beat your time.", 15, UI.DIM))
+			if SBSave.campaign_unlocked(2):
+				p.add_child(UI.neon_label("🔓 CAMPAIGN 2: GROUND WAR", 22, Color("ffb347")))
+		elif last:
+			p.add_child(UI.neon_label("★ GROUND WAR: TO BE CONTINUED ★", 22, Color("ffb347")))
+			p.add_child(_wrap("More Ground War missions are on their way. Replay any mission to beat your time.", 15, UI.DIM))
 		else:
-			p.add_child(UI.neon_label("🔓 NEXT: %s" % String(SBStory.MISSIONS[i + 1].title), 22, Color(SBStory.MISSIONS[i + 1].col)))
+			p.add_child(UI.neon_label("🔓 NEXT: %s" % String(mlist[i + 1].title), 22, Color(mlist[i + 1].col)))
 		_voice.say(m.debrief)
 	else:
-		p.add_child(_wrap("Upgrades and level-ups reset each sortie. Stay close to the hull, keep moving, and collect energy.", 15, UI.DIM))
+		p.add_child(_wrap("Upgrades and level-ups reset each sortie. Keep moving, and collect energy." if camp == 1 else "Use the trees and hills. Order your squad. Break hard when a bandit locks on.", 15, UI.DIM))
 		_voice.say([["reyes", "Shake it off, Thomas. We go again."]])
 	p.add_child(_fill())
 	var row := UI.hbox(10)
 	if ok and not last:
-		var nx := _btn("NEXT BRIEFING ▶", Color(SBStory.MISSIONS[i + 1].col), func() -> void: show_briefing(String(SBStory.MISSIONS[i + 1].id)), 22, true)
+		var nx := _btn("NEXT BRIEFING ▶", Color(mlist[i + 1].col), func() -> void: show_briefing(String(mlist[i + 1].id)), 22, true)
 		nx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(nx)
+	elif ok and last and camp == 1 and SBSave.campaign_unlocked(2):
+		var nx2 := _btn("GROUND WAR ▶", Color("ffb347"), func() -> void: show_missions(2), 22, true)
+		nx2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(nx2)
 	var again := _btn("↻  RETRY" if not ok else "↻  REPLAY", col, func() -> void: start_mission(String(m.id)), 22, not ok)
 	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(again)
@@ -789,6 +858,9 @@ class TargetHolo:
 		queue_redraw()
 
 	func _draw() -> void:
+		if int(mission.get("campaign", 1)) == 2:
+			_draw_planet()
+			return
 		var col: Color = mission.col
 		var sz := size
 		var f := ThemeDB.fallback_font
@@ -864,6 +936,74 @@ class TargetHolo:
 			draw_arc(p, 9.0 + 5.0 * k, 0, TAU, 24, Color(1.0, 0.85, 0.3, 1.0 - k), 2.0, true)
 		draw_string(f, Vector2(16, 30), "TACTICAL · STAR FORTRESS", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
 		draw_string(f, Vector2(16, sz.y - 16), "TARGET: %s" % String(ph.get("label", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.85, 0.3))
+		var scan := fmod(_t * 0.4, 1.0) * sz.y
+		draw_line(Vector2(0, scan), Vector2(sz.x, scan), Color(col, 0.25), 2.0)
+
+
+	## Campagne 2: een tactische kaart van Calder's World (bovenaanzicht) met de kloof, de
+	## basissen, onze landingsplaats en de doelen van deze missie.
+	func _draw_planet() -> void:
+		var col: Color = mission.col
+		var sz := size
+		var f := ThemeDB.fallback_font
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(col, 0.05))
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(col, 0.5), false, 2.0)
+		var half := 440.0
+		var k := minf(sz.x, sz.y - 70.0) / (half * 2.0)
+		var c := Vector2(sz.x * 0.5, (sz.y + 30.0) * 0.5)
+		var to := func(x: float, z: float) -> Vector2: return c + Vector2(x, z) * k
+		# Hoogtelijnen (rondjes ruis) en raster
+		for i in 9:
+			var gx := -half + i * half * 2.0 / 8.0
+			draw_line(to.call(gx, -half), to.call(gx, half), Color(col, 0.1), 1.0)
+			draw_line(to.call(-half, gx), to.call(half, gx), Color(col, 0.1), 1.0)
+		for i in 7:
+			var r := 40.0 + i * 26.0
+			draw_arc(to.call(-120.0 + i * 12.0, 180.0), r * k, 0, TAU, 40, Color(col, 0.08), 1.0)
+		# Bos rond de afluisterpost
+		draw_circle(to.call(-215.0, -120.0), 150.0 * k, Color(0.2, 0.6, 0.3, 0.12))
+		# Kloof
+		var pts := PackedVector2Array()
+		for p: Vector2 in SBPlanetMap.CANYON:
+			pts.append(to.call(clampf(p.x, -half, half), p.y))
+		draw_polyline(pts, Color(0.75, 0.5, 0.3, 0.55), 14.0 * k * 3.0, true)
+		draw_polyline(pts, Color(0.95, 0.75, 0.5, 0.8), 2.0, true)
+		# Basissen
+		var names := {"post": "LISTENING POST", "halo": "RADAR HALO", "kessel": "DEPOT KESSEL", "camp": "COLONY", "iron_root": "IRON ROOT", "lz": "LZ"}
+		for key: String in SBPlanetMap.SITES:
+			var sp: Vector2 = SBPlanetMap.SITES[key][0]
+			var p: Vector2 = to.call(sp.x, sp.y)
+			var ours := key == "lz"
+			var bc := Color(0.4, 0.85, 1.0) if ours else Color(1.0, 0.35, 0.25)
+			draw_rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), Color(bc, 0.9), false, 2.0)
+			draw_string(f, p + Vector2(-60, 22), String(names.get(key, key)), HORIZONTAL_ALIGNMENT_CENTER, 120, 11, bc)
+		# Doelen van de eerste fase(n)
+		var spots: Array = []
+		for ph: Dictionary in mission.phases:
+			match String(ph.type):
+				"reach":
+					var pp: Vector3 = SBPlanetMap.POINTS.get(String(ph.point), Vector3.ZERO)
+					spots.append(to.call(pp.x, pp.z))
+				"listen":
+					var sp2: Vector2 = SBPlanetMap.SITES.post[0]
+					spots.append(to.call(sp2.x, sp2.y))
+				"recon":
+					for kk: String in ph.points:
+						var pp2: Vector3 = SBPlanetMap.POINTS[kk]
+						spots.append(to.call(pp2.x, pp2.z))
+		var lzp: Vector2 = SBPlanetMap.SITES.lz[0]
+		var prev: Vector2 = to.call(lzp.x, lzp.y)
+		for i in spots.size():
+			var p: Vector2 = spots[i]
+			draw_dashed_line(prev, p, Color(1.0, 0.85, 0.3, 0.6), 2.0, 8.0)
+			prev = p
+		for p: Vector2 in spots:
+			var kk := 0.5 + 0.5 * sin(_t * 5.0)
+			draw_circle(p, 5.0, Color(1.0, 0.85, 0.3))
+			draw_arc(p, 9.0 + 5.0 * kk, 0, TAU, 24, Color(1.0, 0.85, 0.3, 1.0 - kk), 2.0, true)
+		draw_string(f, Vector2(16, 30), "TACTICAL · CALDER'S WORLD", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
+		var first: Dictionary = (mission.phases as Array)[0]
+		draw_string(f, Vector2(16, sz.y - 16), "OBJECTIVE: %s" % String(first.get("label", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.85, 0.3))
 		var scan := fmod(_t * 0.4, 1.0) * sz.y
 		draw_line(Vector2(0, scan), Vector2(sz.x, scan), Color(col, 0.25), 2.0)
 
