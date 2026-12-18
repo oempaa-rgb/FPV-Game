@@ -42,13 +42,13 @@ const MAX_ABILITIES := 2
 const ABILITIES := {
 	"flip_blast": {name = "Flip Blast", trick = "Front Flip", clean = true, color = Color(1.0, 0.5, 0.15), cap = 3,
 		info = "Do ONE clean front flip and fly on straight: a huge explosion around you.",
-		lv = ["", "bigger and stronger", "gigantic, faster cooldown"]},
+		lv = ["", "bigger, stronger, shorter cooldown", "gigantic, even shorter cooldown"]},
 	"spin_storm": {name = "Spin Storm", trick = "Trippy Spin", clean = false, color = Color(0.6, 0.5, 1.0), cap = 3,
 		info = "Trippy Spin: chain lightning shoots in all directions for a few seconds.",
-		lv = ["", "longer and more bolts", "5 seconds, lightning everywhere"]},
+		lv = ["", "longer, more bolts, shorter cooldown", "5 seconds, lightning everywhere, shortest cooldown"]},
 	"flip_shield": {name = "Flip Shield", trick = "Back Flip", clean = true, color = Color(0.35, 0.8, 1.0), cap = 3,
 		info = "Do ONE clean back flip and fly on straight: a shield that blocks all damage.",
-		lv = ["", "lasts longer", "lasts much longer, faster cooldown"]},
+		lv = ["", "lasts longer, shorter cooldown", "lasts much longer, shortest cooldown"]},
 }
 
 
@@ -56,12 +56,12 @@ const ABILITIES := {
 static func ability_stats(id: String, lv: int) -> Dictionary:
 	match id:
 		"flip_blast":
-			return {radius = [8.0, 11.0, 15.0][lv - 1], dmg = [30.0, 48.0, 75.0][lv - 1], cd = [7.0, 6.0, 4.5][lv - 1]}
+			return {radius = [8.0, 11.0, 15.0][lv - 1], dmg = [30.0, 48.0, 75.0][lv - 1], cd = [7.0, 5.5, 4.0][lv - 1]}
 		"spin_storm":
 			return {time = [3.0, 4.0, 5.0][lv - 1], every = [0.3, 0.22, 0.15][lv - 1], dmg = [8.0, 10.0, 13.0][lv - 1],
-				reach = [12.0, 14.0, 17.0][lv - 1], jumps = [2, 3, 4][lv - 1], cd = 10.0}
+				reach = [12.0, 14.0, 17.0][lv - 1], jumps = [2, 3, 4][lv - 1], cd = [10.0, 8.0, 6.0][lv - 1]}
 		"flip_shield":
-			return {time = [4.0, 6.0, 8.0][lv - 1], cd = [12.0, 11.0, 9.0][lv - 1]}
+			return {time = [4.0, 6.0, 8.0][lv - 1], cd = [12.0, 10.0, 8.0][lv - 1]}
 	return {}
 
 
@@ -176,11 +176,22 @@ static func describe(c: Dictionary) -> String:
 		"passive":
 			return PASSIVES[c.id].info
 		"ability":
+			# Altijd de cooldown erbij, en bij een upgrade hoeveel korter hij wordt
 			var a: Dictionary = ABILITIES[c.id]
-			return a.info if int(c.lv) == 1 else a.lv[int(c.lv) - 1]
+			var lv := int(c.lv)
+			var cd := float(ability_stats(c.id, lv).cd)
+			if lv == 1:
+				return "%s  Cooldown %ss." % [a.info, _secs(cd)]
+			var cd0 := float(ability_stats(c.id, lv - 1).cd)
+			var txt := String(a.lv[lv - 1])
+			return "%s.  Cooldown %ss → %ss." % [txt.left(1).to_upper() + txt.substr(1), _secs(cd0), _secs(cd)]
 		"heal":
 			return "+50 HP"
 	return "+2500 points"
+
+
+static func _secs(v: float) -> String:
+	return str(int(v)) if is_equal_approx(v, roundf(v)) else "%.1f" % v
 
 
 static func color(c: Dictionary) -> Color:

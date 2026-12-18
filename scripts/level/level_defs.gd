@@ -14,13 +14,12 @@ const TIER_NAMES := {
 	3: "Toothpick 3\"",
 	4: "Freestyle 5\"",
 	5: "Jungle 🌴",
+	6: "Fever Dream 🌀 (65mm)",
 }
 
 const LEVELS: Array[Dictionary] = [
 	{id = "t1_living", name = "Living Room Run", tier = 1, seed = 11, segments = 12,
 		scale = 1.0, indoor = true, theme = "home", goal = 4000, par = 40.0},
-	{id = "t1_fever", name = "Fever Dream (all 60 crazy obstacles)", tier = 1, seed = 666, segments = 61,
-		scale = 1.0, indoor = true, theme = "home", goal = 40000, par = 180.0, all_sick = true, sick_order = true, bonus = true},
 	{id = "t1_garage", name = "Messy Garage", tier = 1, seed = 23, segments = 16,
 		scale = 1.0, indoor = true, theme = "garage", goal = 7000, par = 55.0},
 	{id = "t2_gym", name = "Gym", tier = 2, seed = 37, segments = 14,
@@ -46,6 +45,9 @@ const LEVELS: Array[Dictionary] = [
 	{id = "t5_temple", name = "Monkey Temple", tier = 5, seed = 127, segments = 18,
 		scale = 1.0, scale_by_build = true, indoor = true, theme = "jungle", goal = 38000, par = 60.0,
 		focus = ["monkeys", "temple_gate", "monkeys"]},
+	# --- Tier 6: de Koortsdroom, als allerlaatste. Ruimer gebouwd voor een 65mm tinywhoop. ---
+	{id = "t1_fever", name = "Fever Dream (all 60 crazy obstacles)", tier = 6, seed = 666, segments = 61,
+		scale = 1.45, indoor = true, theme = "home", goal = 40000, par = 180.0, all_sick = true, sick_order = true, bonus = true},
 ]
 
 ## Losse vlieg-maps (eigen knop in het menu, tellen niet mee voor tiers).

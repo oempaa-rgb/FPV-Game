@@ -102,6 +102,7 @@ func _wrap(text: String, size: int, col: Color) -> Label:
 
 func show_title(play_intro := true) -> void:
 	var root := _screen(Color("ff4a3d"), true, 0.68)
+	root.add_child(ModeSelect.tabs(1, back_to_fpv))
 	var left := _panel(root, 0.04, 0.08, 0.36, 0.92, Color("5ad1ff"))
 	var t := VBoxContainer.new()
 	t.add_theme_constant_override("separation", -14)

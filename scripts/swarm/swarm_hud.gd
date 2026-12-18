@@ -23,6 +23,12 @@ var _roll_latch := false
 var _pitch_latch := false
 var _boost := 0.0
 var _over := false
+# Pixel-art web over het beeld als je vastzit: cel -> soort (1 draad, 2 schaduw, 3 dauw, 4 glans)
+var _web_cells := {}
+var _web_px := 6.0
+var _web_ctr := Vector2.ZERO
+var _web_r := 1.0
+var _web_rng := RandomNumberGenerator.new()
 
 
 class Overlay:
@@ -173,21 +179,11 @@ func draw_overlay(c: Control) -> void:
 	c.draw_string(font, Vector2(40, 82), str(g.loot.collected), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.85, 0.3))
 	if _over or not g.started:
 		return
-	# Vast in een web: draden over het beeld
+	# Vast in een web: een pixel-art web over het beeld
 	if g.stuck > 0.0:
-		var a := clampf(g.stuck / 1.3, 0.0, 1.0) * 0.7
-		var wc := Color(1, 1, 1, a)
-		var ctr := mid + Vector2(sin(g.time * 2.0) * 30.0, cos(g.time * 1.7) * 20.0)
-		var rr := sz.length() * 0.6
-		for k in 12:
-			var an := k * TAU / 12.0 + 0.2
-			c.draw_line(ctr, ctr + Vector2.from_angle(an) * rr, wc, 2.0)
-		for ring in 6:
-			var pts := PackedVector2Array()
-			for k in 13:
-				var an := k * TAU / 12.0 + 0.2
-				pts.append(ctr + Vector2.from_angle(an) * (70.0 + ring * 85.0) * (0.92 if k % 2 == 0 else 1.0))
-			c.draw_polyline(pts, wc, 1.5)
+		_draw_web(c, sz)
+	else:
+		_web_cells.clear()
 	# Kisten en rupsen: markering boven de kist, of een pijltje aan de rand
 	for ct: Array in g.loot.chest_targets():
 		_marker(c, cam, ct[0] as Vector3, "chest", Color(1.0, 0.4, 1.0) if bool(ct[1]) else Color(1.0, 0.8, 0.3), true, font, sz)
@@ -263,6 +259,118 @@ func draw_overlay(c: Control) -> void:
 		if e.boss:
 			c.draw_string(font, edge + Vector2(-20, 26), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 		shown += 1
+
+
+## Pixel-art spinnenweb: een nieuw web (willekeurige plek, spaken, doorhangende ringen) wordt
+## één keer in grove blokpixels gezet. Het web trilt in hele pixels mee en valt in blokjes
+## uit elkaar als je bijna los bent.
+func _draw_web(c: Control, sz: Vector2) -> void:
+	var g := game
+	if _web_cells.is_empty():
+		_build_web(sz)
+	var px := _web_px
+	var k := clampf(g.stuck / 1.3, 0.0, 1.0)
+	var a := minf(1.0, k * 1.6)
+	# Trillen in hele pixels
+	var off := Vector2(roundf(sin(g.time * 9.0) * 0.6), roundf(cos(g.time * 7.0) * 0.6)) * px
+	var cols := {1: Color(0.95, 0.97, 1.0, 0.8 * a), 2: Color(0.25, 0.28, 0.35, 0.45 * a),
+		3: Color(0.55, 0.9, 1.0, 0.95 * a), 4: Color(1, 1, 1, a)}
+	for cell: Vector2i in _web_cells:
+		var kind: int = _web_cells[cell]
+		# Naar de rand toe zachter
+		var fall := 1.0 - 0.65 * clampf(Vector2(cell).distance_to(_web_ctr) / _web_r, 0.0, 1.0)
+		# Loskomen: de buitenste en willekeurige stukjes verdwijnen eerst
+		if k < 0.45 and float(posmod((cell.x * 73856093) ^ (cell.y * 19349663), 1000)) / 1000.0 > k * 2.2 - 0.1:
+			continue
+		var col: Color = cols[kind]
+		col.a *= fall
+		c.draw_rect(Rect2(Vector2(cell) * px + off, Vector2(px, px)), col)
+
+
+func _build_web(sz: Vector2) -> void:
+	_web_rng.randomize()
+	_web_px = roundf(maxf(4.0, sz.y / 120.0))
+	var px := _web_px
+	var cells := {}
+	var ctr := Vector2(sz.x * _web_rng.randf_range(0.3, 0.7), sz.y * _web_rng.randf_range(0.3, 0.7)) / px
+	var R := sz.length() / px * 0.42
+	_web_ctr = ctr
+	_web_r = R
+	var spokes := []
+	var n := 9
+	for i in n:
+		spokes.append(TAU * (i + _web_rng.randf_range(-0.25, 0.25)) / n)
+	# Spaken: dikker vlak bij het midden
+	for an: float in spokes:
+		var tip := ctr + Vector2.from_angle(an) * R
+		_web_line(cells, ctr, tip, 1)
+	# Klein knoopje in het midden
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			cells[Vector2i(ctr.round()) + Vector2i(dx, dy)] = 1
+	# Ringen: van spaak naar spaak, doorhangend naar het midden
+	var r := 6.0
+	var ring := 0
+	while r < R:
+		for i in n:
+			var a0: float = spokes[i]
+			var a1: float = spokes[(i + 1) % n] + (TAU if i == n - 1 else 0.0)
+			var rr0 := r * _web_rng.randf_range(0.95, 1.05)
+			var rr1 := r * _web_rng.randf_range(0.95, 1.05)
+			var p0 := ctr + Vector2.from_angle(a0) * rr0
+			var p1 := ctr + Vector2.from_angle(a1) * rr1
+			var mid := (p0 + p1) * 0.5
+			mid = ctr + (mid - ctr) * 0.9
+			_web_line(cells, p0, mid, 1)
+			_web_line(cells, mid, p1, 1)
+			# Dauwdruppels op sommige kruispunten
+			if _web_rng.randf() < 0.18:
+				var d := Vector2i(p0.round())
+				cells[d] = 3
+				cells[d + Vector2i(1, 0)] = 3
+				cells[d + Vector2i(0, 1)] = 3
+				cells[d + Vector2i(1, 1)] = 4
+		r += 6.0 + ring * 2.5
+		ring += 1
+	# Schaduwpixel rechtsonder van elke draad (geeft het pixel-art diepte)
+	var shade := {}
+	for cell: Vector2i in cells:
+		var sc := cell + Vector2i(1, 1)
+		if not cells.has(sc):
+			shade[sc] = 2
+	shade.merge(cells, true)
+	_web_cells = shade
+
+
+## Lijn in grove cellen (Bresenham), alleen binnen het beeld.
+func _web_line(cells: Dictionary, a: Vector2, b: Vector2, kind: int) -> void:
+	var x0 := int(roundf(a.x))
+	var y0 := int(roundf(a.y))
+	var x1 := int(roundf(b.x))
+	var y1 := int(roundf(b.y))
+	var dx := absi(x1 - x0)
+	var dy := -absi(y1 - y0)
+	var sx := 1 if x0 < x1 else -1
+	var sy := 1 if y0 < y1 else -1
+	var err := dx + dy
+	var w := int(ceil(size_px().x / _web_px)) + 2
+	var h := int(ceil(size_px().y / _web_px)) + 2
+	for i in 4000:
+		if x0 >= -1 and y0 >= -1 and x0 <= w and y0 <= h and not cells.has(Vector2i(x0, y0)):
+			cells[Vector2i(x0, y0)] = kind
+		if x0 == x1 and y0 == y1:
+			break
+		var e2 := 2 * err
+		if e2 >= dy:
+			err += dy
+			x0 += sx
+		if e2 <= dx:
+			err += dx
+			y0 += sy
+
+
+func size_px() -> Vector2:
+	return overlay.size if overlay != null else Vector2(1280, 720)
 
 
 ## Rode hoekjes om vijanden in beeld (ruimte). Dichtbij: groter en feller, met de afstand erbij.

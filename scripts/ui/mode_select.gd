@@ -189,6 +189,54 @@ func _choose(i: int) -> void:
 			starbreaker.emit())
 
 
+## Tabbladen bovenin het midden: [FPV TRICK RUN | STARBREAKER]. Het actieve tabblad is fel,
+## het andere is een knop naar het andere spel.
+static func tabs(active: int, on_other: Callable) -> Control:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 0)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bar.offset_left = -220
+	bar.offset_right = 220
+	bar.offset_top = 0
+	bar.offset_bottom = 44
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in 2:
+		var on := i == active
+		var col := FPV_COL if i == 0 else SB_COL
+		var b := Button.new()
+		b.text = "FPV TRICK RUN" if i == 0 else "🚀 STARBREAKER"
+		b.custom_minimum_size = Vector2(220, 42)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 17)
+		for st_name: String in ["normal", "hover", "pressed", "disabled"]:
+			var sb := StyleBoxFlat.new()
+			var hov: bool = st_name == "hover" and not on
+			sb.bg_color = Color(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.95) if on else Color(0.03, 0.035, 0.06, 0.9 if not hov else 0.97)
+			sb.border_color = col if on or hov else Color(col, 0.35)
+			sb.border_width_left = 2
+			sb.border_width_right = 2
+			sb.border_width_bottom = 3 if on else 2
+			sb.border_width_top = 0
+			sb.corner_radius_bottom_left = 12 if i == 0 else 0
+			sb.corner_radius_bottom_right = 12 if i == 1 else 0
+			if on:
+				sb.shadow_color = Color(col, 0.35)
+				sb.shadow_size = 10
+			b.add_theme_stylebox_override(st_name, sb)
+		b.add_theme_color_override("font_color", Color.WHITE if on else Color(col, 0.75))
+		b.add_theme_color_override("font_hover_color", Color.WHITE)
+		if not on:
+			b.pressed.connect(func() -> void:
+				Sound.play("click")
+				on_other.call())
+			b.tooltip_text = "Switch to Starbreaker" if i == 1 else "Switch to FPV Trick Run"
+		else:
+			b.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		bar.add_child(b)
+	return bar
+
+
 ## Neon-rand om de gekozen helft, en de "vasthouden"-balk van de sticks.
 class Frame:
 	extends Control

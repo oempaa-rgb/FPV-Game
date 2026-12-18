@@ -172,7 +172,7 @@ func start_level(level_id: String, race: bool = false, force: bool = false) -> v
 
 
 ## Welke drone-klassen (frame-tier) passen bij een level-tier. De jungle is voor whoops en toothpicks.
-const TIER_FITS := {1: [1], 2: [2], 3: [3], 4: [4], 5: [2, 3]}
+const TIER_FITS := {1: [1], 2: [2], 3: [3], 4: [4], 5: [2, 3], 6: [1]}
 
 
 ## Waarschuwing als je drone te snel of te traag is voor de tier van dit level, met advies.
@@ -1051,7 +1051,9 @@ func _swarm_test(dir: String) -> void:
 	# --swarmabil: alle trick-abilities op lv 3; om de 5 s doet de test een trick (een strakke flip:
 	# de drone staat stil, dus hij vliegt "recht door"), plus één keer een dubbele flip die moet mislukken.
 	var abil := OS.get_cmdline_user_args().has("--swarmabil")
-	var abil_tricks := [[3.0, "Front Flip"], [6.0, "Trippy Spin"], [9.0, "Back Flip"], [12.0, "Split-S"], [15.0, "Front Flip"], [15.2, "Front Flip"]]
+	# --swarmweb: na 3 s zit je vast in een web (screenshots van het pixel-web en het loskomen)
+	var web_shots := [3.3, 4.3] if OS.get_cmdline_user_args().has("--swarmweb") else []
+	var abil_tricks := [[3.0, "Front Flip"], [6.0, "Trippy Spin"], [9.0, "Back Flip"], [15.0, "Front Flip"], [15.2, "Front Flip"]]
 	if abil:
 		for id: String in SwarmUpgrades.ABILITIES:
 			g.abilities[id] = 3
@@ -1080,6 +1082,13 @@ func _swarm_test(dir: String) -> void:
 			g.ab_cd.clear()
 			g._on_trick(tr, 100)
 			print("t=%.1f trick %s -> wacht %s, schild %.1f, storm %.1f, boost %.1f" % [t, tr, g._ab_pending, g.shield_t, g.storm_t, g.boost_t])
+		if not web_shots.is_empty():
+			if t >= 3.0 and g.stuck <= 0.0 and float(web_shots[0]) < 4.0:
+				g.stuck = 1.3
+			if t >= float(web_shots[0]):
+				web_shots.pop_front()
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("%s/web_%d.png" % [dir, int(t * 10)])
 		var yaw := t * 0.6
 		var ht := 2.5 if map_id == "swarm" else 7.0
 		session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-8.0), yaw, 0)), Vector3(sin(t * 0.2) * 6.0, ht + sin(t * 0.5), cos(t * 0.2) * 6.0) * s)
