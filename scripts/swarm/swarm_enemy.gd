@@ -104,7 +104,9 @@ var _dash_v := Vector3.ZERO
 var _hold := 0.0
 ## Knaagdier graaft zich in: onzichtbaar, kruipt onder je en springt dan omhoog.
 var _burrow_t := 0.0
-var _burrow_warned := false           # even stilstaan en trillen (aankondiging)
+var _burrow_warned := false
+## Klauwslag-animatie (rat): voorpoot omhoog (aankondiging), dan omlaag meppen.
+var claw_anim := 0.0           # even stilstaan en trillen (aankondiging)
 var _shield_t := 0.0
 var _shield_node: MeshInstance3D
 var _orbs: Array[MeshInstance3D] = []
@@ -632,6 +634,7 @@ func _animate(dt: float) -> void:
 ## bij spinnen). Een poot zwaait naar voren terwijl hij omhoog komt, en duwt dan op de grond
 ## naar achteren. Lijf deint mee, het achterlijf zwiept.
 func _walk(dt: float) -> void:
+	claw_anim = maxf(0.0, claw_anim - dt)
 	var gp: Array = GAIT.get(kind, [12.0, 0.35, 0.35])
 	var hv := Vector2(vel.x, vel.z).length() / maxf(speed, 0.001)
 	var moving := clampf(hv, 0.0, 1.6)
@@ -653,6 +656,10 @@ func _walk(dt: float) -> void:
 			r = Vector3(0, f * side, side * 0.35)
 		elif crouch:
 			r = Vector3(0, 0, -side * 0.28 + sin(anim * 40.0 + i) * 0.03)
+		elif claw_anim > 0.0 and k == 0 and side > 0.0:
+			# Rechtervoorpoot: 0,55 s hoog opheffen, dan in 0,3 s omlaag meppen
+			var up_k := clampf((0.85 - claw_anim) / 0.2, 0.0, 1.0) if claw_anim > 0.3 else clampf(claw_anim / 0.3, 0.0, 1.0)
+			r = Vector3(1.7 * up_k, 0.0, 0.5 * up_k * side)
 		elif rearing and k == 0:
 			# Voorpoten omhoog terwijl hij spint
 			r = Vector3(0, 0.4 * side, side * (0.9 + sin(anim * 9.0) * 0.15))
@@ -830,6 +837,7 @@ func _fire_trait(t: String, g: SwarmGame) -> void:
 				return
 			_hold = 0.55
 			flash = 0.1
+			claw_anim = 0.85
 			g.claw_tell(self)
 		"scream":
 			_hold = 1.2
