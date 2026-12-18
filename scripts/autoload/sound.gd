@@ -1,7 +1,8 @@
 extends Node
 ## Alle geluid, volledig in code gemaakt (geen audiobestanden nodig):
 ## - korte effecten (tricks, combo, crash, gaps, knoppen…) als AudioStreamWAV
-## - een synthwave-loop als muziek (wordt bij het opstarten in een thread gerenderd)
+## - een synthwave-loop als reservemuziek (wordt bij het opstarten in een thread gerenderd)
+## - per plek een eigen 8-bit nummer uit assets/music (rustige 'Floyd'-stijl, zie MUSIC)
 ## - het motorgeluid zit in MotorSound (scripts/audio/motor_sound.gd)
 ##
 ## Gebruik: Sound.play("trick"), Sound.play("crash", 0.9)
@@ -15,6 +16,34 @@ var _next_player: int = 0
 var music_player: AudioStreamPlayer
 var _thread: Thread
 var _rng := RandomNumberGenerator.new()
+
+## Welk nummer bij welke plek hoort (bestand in res://assets/music/<naam>.ogg).
+## Plekken die hier niet staan krijgen de synthwave-loop.
+const MUSIC := {
+	"menu": "title_horizon",
+	"t1_living": "t1_living_b", "living": "t1_living_b",
+	"t1_garage": "t1_garage_a",
+	"t2_gym": "t2_gym_b",
+	"t2_warehouse": "t2_warehouse_b",
+	"t3_parking": "t3_parking_b",
+	"t3_park": "t3_park_b",
+	"t4_bando": "t4_scrapyard_b",
+	"t4_quarry": "t4_quarry_a",
+	"t5_canopy": "t5_canopy_a", "jungle_all": "t5_canopy_a",
+	"t5_snakes": "t5_snakes_b",
+	"t5_temple": "t5_temple_a",
+	"t1_fever": "t6_fever_a",
+	"swarm": "swarm_hive",
+	"station": "space_drift", "starbreaker": "space_drift",
+	"sb_training": "train_overdrive",
+	"island": "island_lagoon",
+	"bando": "bando_broken",
+}
+const MUSIC_DIR := "res://assets/music/"
+const FADE := 0.8
+var _synth: AudioStreamWAV
+var _track := "?"
+var _fade: Tween
 
 
 func _ready() -> void:
@@ -422,8 +451,44 @@ func _music_ready(wav: AudioStreamWAV) -> void:
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null
-	music_player.stream = wav
-	music_player.play()
+	_synth = wav
+	# Nog geen eigen nummer gekozen, of een plek zonder nummer: dan de synthwave-loop
+	if _track == "?" or _track == "":
+		_track = "?"
+		play_music_for("")
+
+
+## Speelt het nummer dat bij een plek hoort (sleutel uit MUSIC; onbekend of "" = synthwave-loop).
+## Zachte overgang; hetzelfde nummer start niet opnieuw.
+func play_music_for(place: String) -> void:
+	var file: String = MUSIC.get(place, "")
+	if file == _track and music_player.playing:
+		return
+	var st: AudioStream = null
+	if file != "":
+		var path := MUSIC_DIR + file + ".ogg"
+		if ResourceLoader.exists(path):
+			st = load(path)
+			if st is AudioStreamOggVorbis:
+				(st as AudioStreamOggVorbis).loop = true
+	if st == null:
+		file = ""
+		st = _synth
+	if st == null:
+		_track = file  # synthwave is nog niet klaar; _music_ready start hem
+		return
+	_track = file
+	print("muziek: ", file if file != "" else "synthwave-loop")
+	if _fade != null and _fade.is_valid():
+		_fade.kill()
+	_fade = create_tween()
+	if music_player.playing:
+		_fade.tween_property(music_player, "volume_db", -40.0, FADE)
+	_fade.tween_callback(func() -> void:
+		music_player.stream = st
+		music_player.volume_db = -40.0
+		music_player.play())
+	_fade.tween_property(music_player, "volume_db", 0.0, FADE)
 
 
 func _pluck(buf: PackedFloat32Array, at: int, length: int, f: float, wave: String, amp: float, decay: float, cut: float) -> void:

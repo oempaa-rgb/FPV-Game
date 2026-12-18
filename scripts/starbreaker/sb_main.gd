@@ -101,6 +101,7 @@ func _wrap(text: String, size: int, col: Color) -> Label:
 
 func show_title(play_intro := true) -> void:
 	GameState.crumb("Starbreaker: titelscherm")
+	Sound.play_music_for("starbreaker")
 	var root := _screen(Color("ff4a3d"), true, 0.68)
 	root.add_child(ModeSelect.tabs(1, back_to_fpv))
 	var left := _panel(root, 0.04, 0.08, 0.36, 0.92, Color("5ad1ff"))
@@ -244,6 +245,7 @@ func _course_card(i: int) -> Control:
 func start_training(id: String) -> void:
 	_last_kind = "training"
 	_last_id = id
+	Sound.play_music_for("sb_training")
 	_fly(SBStory.level_def("training", id))
 
 
@@ -318,6 +320,7 @@ func show_briefing(id: String) -> void:
 
 func start_mission(id: String) -> void:
 	GameState.crumb("Starbreaker: missie " + id + " start")
+	Sound.play_music_for("starbreaker")
 	_last_kind = "mission"
 	_last_id = id
 	_fly(SBStory.level_def("mission", id))

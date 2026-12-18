@@ -2246,6 +2246,10 @@ func query(p: Vector3, r: float) -> Array:
 				var kk := Vector3i(ix, iy, iz)
 				if grid.has(kk):
 					for e in grid[kk]:
+						# Het rooster wordt pas halverwege het frame ververst: vijanden die al
+						# opgeruimd zijn (bv. door de Throttle Punch eerder in het frame) overslaan
+						if not is_instance_valid(e) or (e as Node).is_queued_for_deletion():
+							continue
 						if not (e in out):
 							out.append(e)
 	return out

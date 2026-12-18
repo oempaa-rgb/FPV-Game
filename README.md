@@ -273,7 +273,7 @@ Nieuwe spelmodus (knop in het hoofdmenu). 13 lessen van Beginner tot Pro: Roll, 
 Alles wordt in code gemaakt, er zijn geen audiobestanden:
 - **Motorgeluid** live uit de motoren: kleine whoop-motoren janken hoog, 5"-motoren brommen lager; plus propwash en wind bij snelheid.
 - **Effecten** voor tricks (toonhoogte stijgt met je combo), combo geland, combo kwijt, crash, gap, checkpoint, armen, trip en finish.
-- **Muziek:** een synthwave-loop (Am–F–C–G, 100 BPM) die bij het opstarten wordt gegenereerd.
+- **Muziek:** 18 eigen 8-bit nummers in `assets/music` (ogg), rustig en ambient in een 'Floyd'-stijl: lange zingende gitaarnoten met bends, orgelpads, een hartslag-kick en een stemmingsboog (stil begin, opbouw, kleine epische piek, weer dalen). Ze herhalen naadloos en wisselen met een zachte overgang. Startscherm, hoofdmenu en garage: *Horizon*. Elk race-level, Swarm, Star Fortress/Starbreaker, de simulator-training, het eiland en de bando hebben hun eigen nummer (de koppeling staat in `MUSIC` in `sound.gd`). Plekken zonder eigen nummer (Trick School, vrije maps) krijgen de synthwave-loop (Am–F–C–G, 100 BPM) die bij het opstarten wordt gegenereerd.
 
 ## Gekke obstakels (60 stuks)
 Ongeveer 60% van de segmenten krijgt een obstakel uit `scripts/level/sick_obstacles.gd`. In het bonuslevel **Koortsdroom** (Fever Dream, helemaal onderaan als **tier 6**, opent na de jungle; 1,45× zo groot gebouwd zodat je er met een 65mm tinywhoop goed doorheen vliegt) zie je ze alle 60, en elke 7e poort zit er ook een **jungle-obstakel** tussen (10 stuks, 70 in totaal, 71 segmenten):
@@ -298,7 +298,8 @@ scripts/
   parts/                    DronePart, PartsCatalog (alle onderdelen), DroneBuild (stats)
   drone/drone.gd            acro flight model, motoren, batterij, crashdetectie
   drone/drone_model.gd      3D-model van de drone, opgebouwd uit de onderdelen
-  autoload/sound.gd         alle geluidseffecten + muziek (procedureel)
+  autoload/sound.gd         alle geluidseffecten (procedureel) + muziekkeuze per plek
+  assets/music/             de 8-bit muzieknummers (ogg)
   audio/motor_sound.gd      live motorgeluid
   gameplay/trick_lessons.gd lessen van de Trick School
   level/bando_map.gd        de open bando-map (basis voor alle vrije maps)

@@ -88,6 +88,7 @@ func _mode_switch_test() -> void:
 ## Startscherm: FPV Trick Run (links) of Starbreaker (rechts).
 func show_mode_select() -> void:
 	GameState.crumb("startscherm")
+	Sound.play_music_for("menu")
 	var ms := ModeSelect.new()
 	ms.trick_run.connect(show_menu)
 	ms.starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
@@ -106,6 +107,7 @@ func _swap(node: Node) -> void:
 
 func show_menu() -> void:
 	GameState.crumb("hoofdmenu")
+	Sound.play_music_for("menu")
 	var m := MainMenu.new()
 	m.level_selected.connect(start_level)
 	m.open_garage.connect(show_garage)
@@ -162,6 +164,7 @@ func start_lesson(lesson_id: String) -> void:
 ## Garage. Met `on_back` ga je daarna ergens anders heen (bijv. meteen terug de lucht in).
 func show_garage(on_back: Callable = Callable()) -> void:
 	GameState.crumb("garage")
+	Sound.play_music_for("menu")
 	var g := Garage.new()
 	g.back.connect(on_back if on_back.is_valid() else show_menu)
 	_swap(g)
@@ -175,6 +178,7 @@ func show_calibration() -> void:
 
 func start_level(level_id: String, race: bool = false, force: bool = false) -> void:
 	GameState.crumb("level " + level_id + " start")
+	Sound.play_music_for(level_id)
 	var build := GameState.current_build()
 	if not build.is_valid():
 		show_garage()
@@ -833,10 +837,10 @@ func _ui_screenshot_test(dir: String) -> void:
 	await tree.create_timer(0.8).timeout
 	await save.call("arena2")
 	var t0 := Time.get_ticks_msec()
-	while Sound.music_player.stream == null and Time.get_ticks_msec() - t0 < 30000:
+	while Sound._synth == null and Time.get_ticks_msec() - t0 < 30000:
 		await tree.process_frame
-	if Sound.music_player.stream != null:
-		(Sound.music_player.stream as AudioStreamWAV).save_to_wav(dir + "/muziek.wav")
+	if Sound._synth != null:
+		Sound._synth.save_to_wav(dir + "/muziek.wav")
 		for n in ["trick", "land", "crash", "gap", "fanfare", "bail"]:
 			(Sound._sfx[n] as AudioStreamWAV).save_to_wav("%s/sfx_%s.wav" % [dir, n])
 	print("ui screenshots klaar, thumbs: %d, muziek klaar na %d ms" % [PartThumbs.cache.size(), Time.get_ticks_msec()])
