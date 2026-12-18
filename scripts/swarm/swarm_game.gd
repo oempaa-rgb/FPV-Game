@@ -881,9 +881,8 @@ func _spawn_boss() -> void:
 		boss.hp /= 2.0
 	# Alle bazen 20% minder leven
 	boss.hp *= 0.8
-	# Insectenbazen (geen knaagdieren) nog eens de helft minder leven
-	if not bool(v.rodent):
-		boss.hp *= 0.5
+	# Alle bazen (insecten en knaagdieren) nog eens de helft minder leven
+	boss.hp *= 0.5
 	boss.max_hp = boss.hp
 	if wave >= 4 and not bool(v.rodent):
 		_boss_guards(boss, v)
