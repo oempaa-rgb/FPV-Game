@@ -932,9 +932,9 @@ class MissionHUD:
 		elif ph.is_empty():
 			line = "THROTTLE DOWN TO ARM"
 		elif String(ph.type) == "escape":
-			line = "%s  %d / %d m" % [ph.label, int(g.alt(g.dpos) / g.s), int(ph.alt)]
+			line = "%s  %d / %d m" % [ph.get("label", "CLIMB"), int(g.alt(g.dpos) / g.s), int(ph.alt)]
 		elif String(ph.type) == "boss":
-			line = "DESTROY: %s" % ph.label
+			line = "DESTROY: %s" % ph.get("label", "BOSS")
 		elif String(ph.type) == "levelup":
 			line = "PICK AN UPGRADE"
 		elif String(ph.type) == "gate":

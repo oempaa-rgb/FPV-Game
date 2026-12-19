@@ -124,7 +124,8 @@ func _plan_op() -> void:
 				lines = [["reyes", "Supply convoy in orbit. Shoot out their engines!"]]})
 		"boss":
 			var k: String = OP_BOSSES[(op_n / 3 - 1) % OP_BOSSES.size()]
-			ph.append({type = "boss", kind = k, hp = 1.0 + 0.3 * (op_n / 3), dist = 50.0 if k == "ace" else 110.0,
+			ph.append({type = "boss", kind = k, label = String({"ace": "SHADOW ACE", "cruiser": "CRUISER", "carrier": "CARRIER"}.get(k, k.to_upper())),
+				hp = 1.0 + 0.3 * (op_n / 3), dist = 50.0 if k == "ace" else 110.0,
 				lines = [["kit", "Big contact inbound!"], ["reyes", "That's their hunter. Take it down."]]})
 		"capital":
 			ph.append({type = "capital", label = "IRON VERDICT",
