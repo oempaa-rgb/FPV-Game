@@ -80,7 +80,19 @@ func _ready() -> void:
 			return
 	if GameState.skip_mode_select or not args.is_empty():
 		GameState.skip_mode_select = false
-		show_menu()
+		var tgt := GameState.start_target
+		GameState.start_target = 2
+		if not args.is_empty():
+			tgt = 2
+		match tgt:
+			-1:
+				show_mode_select()
+			1:
+				show_survival()
+			3:
+				show_multiplayer()
+			_:
+				show_menu()
 	else:
 		show_mode_select()
 
@@ -129,6 +141,7 @@ func show_menu() -> void:
 	m.open_survival.connect(show_survival)
 	m.open_scores.connect(show_scores)
 	m.open_multiplayer.connect(show_multiplayer)
+	m.just_fly.connect(just_fly)
 	m.open_starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
 	_swap(m)
 
@@ -140,6 +153,81 @@ func show_multiplayer() -> void:
 	mps.start_match.connect(start_mp)
 	mps.back.connect(show_mode_select)
 	_swap(mps)
+	mps.add_child(ModeSelect.tabs(3, go_mode))
+
+
+## Tabbladen bovenin: naar een andere spelmodus (0 Starbreaker, 1 Survival, 2 Freestyle, 3 Multiplayer).
+func go_mode(i: int) -> void:
+	if _current is MultiplayerScreen:
+		Net.leave()
+	match i:
+		0:
+			get_tree().change_scene_to_file("res://scenes/starbreaker.tscn")
+		1:
+			show_survival()
+		2:
+			show_menu()
+		3:
+			show_multiplayer()
+
+
+## Just Fly: een willekeurige map uit de tiers die je hebt vrijgespeeld, met een drone uit je
+## eigen onderdelen die bij die tier past. Lukt dat voor geen enkele map, dan een map die bij je
+## huidige drone past.
+func just_fly() -> void:
+	var maps: Array = []
+	for tier in range(1, GameState.unlocked_tier + 1):
+		for l: Dictionary in LevelDefs.for_tier(tier):
+			if not l.get("bonus", false):
+				maps.append(l)
+	if maps.is_empty():
+		return
+	maps.shuffle()
+	for l: Dictionary in maps:
+		var b := _fitting_build(int(l.get("tier", 1)))
+		if b != null:
+			GameState.crumb("just fly %s" % l.id)
+			_fly_build = b
+			start_level(String(l.id), false, true)
+			return
+	# Geen passende drone te bouwen: een map die bij je huidige drone past
+	var bt := GameState.current_build().tier()
+	for l: Dictionary in maps:
+		if bt in TIER_FITS.get(int(l.get("tier", 1)), [int(l.get("tier", 1))]):
+			start_level(String(l.id), false, true)
+			return
+	start_level(String(maps[0].id), false, true)
+
+
+## Beste drone uit je eigen onderdelen voor een level-tier (of null als dat niet lukt).
+## Je huidige build telt eerst: past die al, dan vlieg je gewoon met je eigen drone.
+func _fitting_build(level_tier: int) -> DroneBuild:
+	var fits: Array = TIER_FITS.get(level_tier, [level_tier])
+	var cur := GameState.current_build()
+	if cur.is_valid() and cur.tier() in fits:
+		return cur
+	for ft: int in fits:
+		for fr: DronePart in PartsCatalog.for_slot("frame"):
+			if fr.tier != ft or not GameState.owned.has(fr.id):
+				continue
+			var ids := {frame = fr.id}
+			for slot: String in DronePart.SLOTS:
+				if slot == "frame":
+					continue
+				var best: DronePart = null
+				for p: DronePart in PartsCatalog.for_slot(slot):
+					if not GameState.owned.has(p.id):
+						continue
+					if p.size_class != "" and fr.size_class != "" and p.size_class != fr.size_class:
+						continue
+					if best == null or absi(p.tier - ft) < absi(best.tier - ft) or (absi(p.tier - ft) == absi(best.tier - ft) and p.tier > best.tier):
+						best = p
+				if best != null:
+					ids[slot] = best.id
+			var b := DroneBuild.from_ids(ids)
+			if b.is_valid():
+				return b
+	return null
 
 
 ## Multiplayer-potje starten. mp = {mode: "dogfight"|"race", map, host, scale}
@@ -180,6 +268,7 @@ func show_survival() -> void:
 	f.start_map.connect(func(id: String, race: bool) -> void: start_level(id, race))
 	f.back.connect(show_mode_select)
 	_swap(f)
+	f.add_child(ModeSelect.tabs(1, go_mode))
 
 
 func show_scores() -> void:
@@ -230,16 +319,25 @@ func show_calibration() -> void:
 	_swap(c)
 
 
+var _fly_build: DroneBuild
+var _last_build: DroneBuild
+
+
 func start_level(level_id: String, race: bool = false, force: bool = false) -> void:
 	GameState.crumb("level " + level_id + " start")
 	Sound.play_music_for(level_id)
 	var build := GameState.current_build()
+	# Just Fly: eenmalig een passende drone uit je onderdelen
+	if _fly_build != null:
+		build = _fly_build
+		_fly_build = null
 	if not build.is_valid():
 		show_garage()
 		return
 	if not force and _tier_warning(level_id, race, build):
 		return
 	_last_level = level_id
+	_last_build = build
 	var def := LevelDefs.get_level(level_id).duplicate()
 	if def.get("scale_by_build", false):
 		def.scale = TrickLessons.TIER_SCALE.get(build.tier(), 1.0)
@@ -306,7 +404,9 @@ func show_results(result: Dictionary) -> void:
 		{"time": result.get("time", 0.0), "crashes": result.get("crashes", 0)})
 	var r := ResultsScreen.new()
 	r.setup(result, reward)
-	r.retry.connect(func() -> void: start_level(_last_level, _last_race, true))
+	r.retry.connect(func() -> void:
+		_fly_build = _last_build
+		start_level(_last_level, _last_race, true))
 	r.back_to_menu.connect(show_survival if LevelDefs.get_level(_last_level).get("survival", false) else show_menu)
 	r.open_garage.connect(show_garage)
 	# Volgende level: met de gewone drone-check (past je drone niet bij de nieuwe tier, dan zie je de waarschuwing)

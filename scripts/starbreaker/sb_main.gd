@@ -111,7 +111,9 @@ func show_title(play_intro := true) -> void:
 	# Fort kleiner en tussen de personages (boven) en de radio (onder), niet erachter
 	_bg.fort_pos = Vector2(0.69, 0.51)
 	_bg.fort_r = 0.165
-	root.add_child(ModeSelect.tabs(1, back_to_fpv))
+	root.add_child(ModeSelect.tabs(0, func(i: int) -> void:
+		GameState.start_target = i
+		back_to_fpv()))
 	var left := _panel(root, 0.04, 0.08, 0.36, 0.92, Color("5ad1ff"))
 	var t := VBoxContainer.new()
 	t.add_theme_constant_override("separation", -14)
@@ -132,9 +134,11 @@ func show_title(play_intro := true) -> void:
 		left.add_child(_wrap("Pass the first three simulator courses (%d m each) to unlock the missions." % int(SBSave.PASS_DIST), 14, UI.DIM))
 	left.add_child(_btn("📻  REPLAY INTRO", Color("b48cff"), func() -> void: _voice.say(SBStory.INTRO), 18))
 	var row := UI.hbox(8)
-	var back := _btn("◀ FPV TRICK RUN", UI.ACCENT, back_to_fpv, 16)
+	var back := _btn("◀ START SCREEN", UI.ACCENT, func() -> void:
+		GameState.start_target = -1
+		back_to_fpv(), 16)
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	back.tooltip_text = "Back to the drone trick game (garage, radio calibration, maps)"
+	back.tooltip_text = "Back to the start screen (Starbreaker, Survival, Freestyle, Multiplayer)"
 	row.add_child(back)
 	var q := _btn("QUIT", UI.DIM, func() -> void: get_tree().quit(), 16)
 	q.size_flags_horizontal = Control.SIZE_EXPAND_FILL

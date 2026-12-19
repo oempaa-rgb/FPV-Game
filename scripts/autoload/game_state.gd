@@ -6,6 +6,8 @@ const SAVE_PATH := "user://save.cfg"
 var credits: int = 0
 # Terug uit Starbreaker naar FPV Trick Run: meteen het FPV-menu, niet het keuzescherm
 var skip_mode_select := false
+## Waar je na Starbreaker heen gaat: -1 = startscherm, 1 = Survival, 2 = Freestyle, 3 = Multiplayer
+var start_target := 2
 var unlocked_tier: int = 1
 var owned: Array[String] = []
 var build_ids: Dictionary = {}  # slot -> part id

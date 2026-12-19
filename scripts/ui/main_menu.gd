@@ -14,6 +14,7 @@ signal open_survival
 signal open_scores
 signal open_starbreaker
 signal open_multiplayer
+signal just_fly
 
 var showroom: DroneShowroom
 
@@ -36,10 +37,10 @@ func _ready() -> void:
 	left.add_theme_constant_override("separation", 12)
 	var title := VBoxContainer.new()
 	title.add_theme_constant_override("separation", -18)
-	title.add_child(UI.neon_label("FPV", 92, UI.ACCENT))
-	title.add_child(UI.neon_label("TRICK RUN", 46, UI.BLUE))
+	title.add_child(UI.neon_label("FREE", 80, UI.ACCENT))
+	title.add_child(UI.neon_label("STYLE", 62, UI.BLUE))
 	left.add_child(title)
-	left.add_child(UI.label("through the night · flips · combos", 16, UI.DIM))
+	left.add_child(UI.label("races · flips · combos · free flight", 16, UI.DIM))
 	left.add_child(_spacer(6))
 
 	var card := _info_card(build)
@@ -52,34 +53,21 @@ func _ready() -> void:
 		left.add_child(el)
 
 	left.add_child(_spacer(6))
-	var next := _next_level()
-	var fly := UI.button("▶  FLY", func() -> void: level_selected.emit(next), 30)
-	fly.disabled = next == "" or err != ""
+	# Just Fly: een willekeurige vrijgespeelde map, met een drone uit je onderdelen die erbij past
+	var fly := UI.button("▶  JUST FLY", func() -> void: just_fly.emit(), 30)
 	_accent_button(fly, UI.ACCENT)
-	if next != "":
-		fly.tooltip_text = LevelDefs.get_level(next).name
+	fly.tooltip_text = "A random map you unlocked, with a drone from your parts that fits it"
 	left.add_child(fly)
-	if next != "":
-		left.add_child(UI.label("next: " + LevelDefs.get_level(next).name, 14, UI.DIM))
+	left.add_child(UI.label("random unlocked map · fitting drone", 14, UI.DIM))
 	var school := UI.button("🎓  TRICK SCHOOL", func() -> void: open_school.emit(), 22)
 	_accent_button(school, UI.BLUE, false)
 	school.disabled = err != ""
 	left.add_child(school)
-	var surv := UI.button("🪲  SURVIVAL  ·  swarm, star fortress", func() -> void: open_survival.emit(), 19)
-	_accent_button(surv, Color("ff5a3d"), false)
-	surv.disabled = err != ""
-	surv.tooltip_text = "Survive waves of enemies. Your weapons fire on their own; level up and pick upgrades."
-	left.add_child(surv)
 	var free := UI.button("🌍  FREE FLIGHT  ·  bando, island, school…", func() -> void: open_free.emit(), 19)
 	_accent_button(free, Color("c25bff"), false)
 	free.disabled = err != ""
 	free.tooltip_text = "Open maps with no timer and no empty battery. Each map has a race option."
 	left.add_child(free)
-	var mpb := UI.button("⚔  MULTIPLAYER  ·  1v1 dogfight, race", func() -> void: open_multiplayer.emit(), 19)
-	_accent_button(mpb, Color("3dd6ff"), false)
-	mpb.disabled = err != ""
-	mpb.tooltip_text = "Play against a friend online: host a game and share the code."
-	left.add_child(mpb)
 	left.add_child(UI.button("GARAGE  ·  build your drone", func() -> void: open_garage.emit(), 22))
 	var row := UI.hbox(8)
 	var cal := UI.button("RADIO", func() -> void: open_calibration.emit(), 18)
@@ -114,8 +102,14 @@ func _ready() -> void:
 	left.add_child(src)
 
 	# ---------- Rechts: levels ----------
-	# Tabblad bovenin het midden: wisselen naar Starbreaker
-	add_child(ModeSelect.tabs(0, func() -> void: open_starbreaker.emit()))
+	# Tabbladen bovenin het midden: wisselen naar Starbreaker, Survival of Multiplayer
+	add_child(ModeSelect.tabs(2, func(i: int) -> void:
+		if i == 0:
+			open_starbreaker.emit()
+		elif i == 1:
+			open_survival.emit()
+		elif i == 3:
+			open_multiplayer.emit()))
 	var right := UI.side_panel(self, false, 470.0)
 	right.add_child(UI.neon_label("LEVELS", 30, UI.YELLOW))
 	var scroll := ScrollContainer.new()
