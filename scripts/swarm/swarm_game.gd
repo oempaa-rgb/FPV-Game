@@ -132,6 +132,10 @@ var mine_aim_t := 0.0
 var mine_fade := 0.0
 var tesla_locks: Array = []   # [{e, p, i, at, pinged}] tijdens het locken
 var tesla_lock_t := 0.0
+var tesla_events: Array = []   # bliksemsprongen die nog moeten gebeuren
+var _tesla_clock := 0.0
+var _tesla_end_t := -1.0
+var _tesla_total := 0
 var tesla_seek := false
 var _tesla_seek_t := 0.0
 var _tesla_wait := 0.0
@@ -312,6 +316,7 @@ func _process(delta: float) -> void:
 	if map != null:
 		map.update(dpos)
 	_update_fx(delta)
+	_tesla_events_tick(delta)
 	_update_daycycle(delta)
 	_update_wings(delta)
 	_update_debris(delta)
@@ -1872,31 +1877,37 @@ func _stun(e: Variant, t: float) -> void:
 	en.stun_t = maxf(en.stun_t, t * (0.25 if en.boss else 1.0))
 
 
+## Vuren: eerst wordt het hele pad uitgerekend, daarna loopt de bliksem er zichtbaar
+## doorheen: hop voor hop naar elk gelockt doelwit (met oplopende zaps), en vanaf elk
+## doelwit vertakt hij een fractie later in de insecten eromheen. Elke treffer flitst,
+## vonkt en tikt; aan het eind een dreun en een schokje als er veel geraakt is.
 func _tesla_fire(st: Dictionary) -> void:
 	var dmg := float(st.dmg) * _mult_dmg()
 	var splash := float(st.splash) * s
 	var max_hits := int(st.max_hits)
+	var stun := float(st.stun)
 	var hit := {}
 	var count := 0
 	# Start iets vóór en onder de camera, anders vult de straal je hele beeld
-	var main := PackedVector3Array([cam_pos + cam_fwd * 1.2 * s - up_at(dpos) * 0.35 * s])
-	var hits_at: Array[Vector3] = []
+	var prev := cam_pos + cam_fwd * 1.2 * s - up_at(dpos) * 0.35 * s
+	var t := 0.0
+	var ev: Array = []
+	var hop := 0
 	for L: Dictionary in tesla_locks:
 		var tp: Vector3 = L.p
-		main.append(tp)
 		var e: Variant = L.e
-		if e != null and is_instance_valid(e) and (e as SwarmEnemy).hp > 0.0 and not hit.has(e) and count < max_hits:
+		var ok: bool = e != null and is_instance_valid(e) and (e as SwarmEnemy).hp > 0.0 and not hit.has(e) and count < max_hits
+		if ok:
 			hit[e] = true
 			count += 1
-			damage(e as SwarmEnemy, dmg, main[main.size() - 2])
-			_stun(e, float(st.stun))
-		hits_at.append(tp)
-		# Overslaan op alles in de buurt (2 stappen diep)
-		var front: Array[Vector3] = [tp]
+		ev.append({t = t, a = prev, b = tp, e = e if ok else null, dmg = dmg, main = true, hop = hop})
+		hop += 1
+		# Vertakken (2 stappen diep), iets na de hoofdtreffer
+		var front: Array = [tp]
 		for depth in 2:
-			var nxt: Array[Vector3] = []
+			var nxt: Array = []
 			for fp: Vector3 in front:
-				for o: SwarmEnemy in enemies.duplicate():
+				for o: SwarmEnemy in enemies:
 					if count >= max_hits:
 						break
 					if not is_instance_valid(o) or o.hp <= 0.0 or hit.has(o) or o.weak_of != null:
@@ -1906,29 +1917,70 @@ func _tesla_fire(st: Dictionary) -> void:
 						continue
 					hit[o] = true
 					count += 1
-					bolts.append({pts = PackedVector3Array([fp, op]), t = 0.3, t0 = 0.3, w = 0.045, jit = 0.3, col = Color(0.7, 0.6, 1.0)})
-					damage(o, dmg * (1.0 if depth == 0 else 0.8), fp)
-					_stun(o, float(st.stun))
-					hits_at.append(op)
+					ev.append({t = t + 0.05 + depth * 0.06 + rng.randf() * 0.03, a = fp, b = op, e = o,
+						dmg = dmg * (1.0 if depth == 0 else 0.8), main = false, hop = hop})
 					nxt.append(op)
 			front = nxt
-	# Hoofdstraal door alle vergrendelde doelwitten
-	bolts.append({pts = main, t = 0.42, t0 = 0.42, w = 0.11, jit = 0.35, col = Color(0.6, 0.5, 1.0)})
-	bolts.append({pts = main, t = 0.3, t0 = 0.3, w = 0.04, jit = 0.15, col = Color(0.95, 0.9, 1.0)})
-	for i in hits_at.size():
-		var hp0 := hits_at[i]
-		add_fx(hp0, 0.05 * s, (1.4 if i < tesla_locks.size() else 0.8) * s, 0.22, Color(0.7, 0.6, 1.0, 0.9))
-		if i < tesla_locks.size():
-			for k in 3:
-				var tip := hp0 + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 1), rng.randf_range(-1, 1)) * 1.6 * s
-				bolts.append({pts = PackedVector3Array([hp0, tip]), t = 0.2, t0 = 0.2, w = 0.035, jit = 0.25, col = Color(0.6, 0.5, 1.0)})
-		if i < 30:
-			for k in 2:
-				debris.append({p = hp0, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 6.0 * s,
-					t = 0.3, life = 0.3, col = Color(0.85, 0.8, 1.0), sz = 0.07 * s, g = 0.0})
-	_play2d("zap", 0.8, -3.0)
-	if count > 12:
-		_play2d("boom", 1.6, -8.0)
+		prev = tp
+		t += 0.07
+	for x: Dictionary in ev:
+		x.stun = stun
+	tesla_events.append_array(ev)
+	_tesla_clock = 0.0
+	_tesla_total = count
+	_tesla_end_t = t + 0.15
+	_play2d("zap", 0.7, -2.0)
+
+
+## Speelt de bliksem-gebeurtenissen af die aan de beurt zijn.
+func _tesla_events_tick(dt: float) -> void:
+	if tesla_events.is_empty() and _tesla_end_t < 0.0:
+		return
+	_tesla_clock += dt
+	var keep: Array = []
+	var ticks := 0
+	for x: Dictionary in tesla_events:
+		if float(x.t) > _tesla_clock:
+			keep.append(x)
+			continue
+		var a: Vector3 = x.a
+		var b: Vector3 = x.b
+		var e: Variant = x.e
+		# Leeft het doelwit nog, dan eindigt de bliksem op zijn huidige plek
+		if e != null and is_instance_valid(e) and (e as SwarmEnemy).hp > 0.0:
+			var en := e as SwarmEnemy
+			b = en.position + up_at(en.position) * en.radius * 0.4
+		if bool(x.main):
+			# Dikke paarse straal + witte kern + zijtakjes
+			bolts.append({pts = PackedVector3Array([a, b]), t = 0.45, t0 = 0.45, w = 0.16, jit = 0.4, col = Color(0.55, 0.42, 1.0)})
+			bolts.append({pts = PackedVector3Array([a, b]), t = 0.3, t0 = 0.3, w = 0.05, jit = 0.2, col = Color(1.0, 0.97, 1.0)})
+			for k in 4:
+				var tip := b + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.4, 1), rng.randf_range(-1, 1)) * 2.0 * s
+				bolts.append({pts = PackedVector3Array([b, tip]), t = 0.22, t0 = 0.22, w = 0.04, jit = 0.3, col = Color(0.7, 0.55, 1.0)})
+			add_fx(b, 0.1 * s, 2.0 * s, 0.25, Color(0.75, 0.6, 1.0, 0.95))
+			add_fx(b, 0.05 * s, 0.9 * s, 0.15, Color(1.0, 1.0, 1.0, 1.0))
+			_play2d("zap", 0.9 + 0.15 * float(x.hop), -3.0)
+			add_shake(0.12)
+		else:
+			bolts.append({pts = PackedVector3Array([a, b]), t = 0.32, t0 = 0.32, w = 0.06, jit = 0.35, col = Color(0.72, 0.6, 1.0)})
+			add_fx(b, 0.05 * s, 0.9 * s, 0.18, Color(0.8, 0.7, 1.0, 0.85))
+			if ticks < 3:
+				ticks += 1
+				_play2d("hit", rng.randf_range(1.6, 2.2), -10.0)
+		for k in 3:
+			debris.append({p = b, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 7.0 * s,
+				t = 0.3, life = 0.3, col = Color(0.9, 0.85, 1.0), sz = 0.06 * s, g = 0.0})
+		if e != null and is_instance_valid(e) and (e as SwarmEnemy).hp > 0.0:
+			dmg_src = "tesla"
+			damage(e as SwarmEnemy, float(x.dmg), a)
+			_stun(e, float(x.stun))
+			dmg_src = ""
+	tesla_events = keep
+	if tesla_events.is_empty() and _tesla_end_t >= 0.0 and _tesla_clock >= _tesla_end_t:
+		_tesla_end_t = -1.0
+		if _tesla_total > 8:
+			_play2d("boom", 1.5, -6.0)
+			add_shake(0.25)
 
 
 func shockwave_player(r: float, dmg: float) -> void:

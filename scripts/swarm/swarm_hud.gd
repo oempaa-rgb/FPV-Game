@@ -159,7 +159,7 @@ func _draw_beam_lock(c: Control, cam: Camera3D, _font: Font) -> void:
 			2: _lock_tri(c, sp, lerpf(46.0, 18.0, pop), t * (7.0 if firing else 1.5), col)
 
 
-## Lure Mines: één rode cirkel op de grond (volgt de grond), altijd zichtbaar op 50%;
+## Lure Mines: één lichtblauwe cirkel op de grond (volgt de grond), altijd zichtbaar op 50%;
 ## vlak voor het gooien knippert hij en schuiven de klauwtekens naar binnen.
 func _draw_mine_zones(c: Control, cam: Camera3D) -> void:
 	var g := game
@@ -171,7 +171,7 @@ func _draw_mine_zones(c: Control, cam: Camera3D) -> void:
 	var a := 0.5
 	if aiming:
 		a = 1.0 if fmod(g.time * 10.0, 1.0) < 0.5 else 0.3
-	var col := Color(1.0, 0.25, 0.22, a)
+	var col := Color(0.55, 0.88, 1.0, a)
 	for z: Dictionary in g.mine_zones:
 		var ring: PackedVector3Array = z.ring
 		var pts := PackedVector2Array()
@@ -196,7 +196,7 @@ func _draw_mine_zones(c: Control, cam: Camera3D) -> void:
 			var inw := (ctr - p).normalized()
 			var tv := inw.orthogonal()
 			var tip := p + inw * lerpf(2.0, 9.0, k)
-			c.draw_polyline(PackedVector2Array([p - inw * 4.0 + tv * 5.0, tip, p - inw * 4.0 - tv * 5.0]), Color(1.0, 0.45, 0.35, a), 2.0)
+			c.draw_polyline(PackedVector2Array([p - inw * 4.0 + tv * 5.0, tip, p - inw * 4.0 - tv * 5.0]), Color(0.75, 0.95, 1.0, a), 2.0)
 
 
 ## Tesla Coil: dunne paarse cirkel = binnen deze cirkel lockt hij niet (alleen als er geen
@@ -424,7 +424,7 @@ func draw_overlay(c: Control) -> void:
 				c.draw_string(font, sp + Vector2(-tw * 0.5, -rr - 10), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, pk)
 	# Richtkruis + richtvierkant van de Pulslaser: alles binnen het vierkant wordt automatisch geraakt
 	var space := g is SpaceGame
-	var cc := Color(0.4, 0.95, 1.0, 0.9) if not space else Color(1.0, 0.62, 0.2, 0.95)
+	var cc := Color(1.0, 0.25, 0.22, 0.95) if not space else Color(1.0, 0.62, 0.2, 0.95)
 	for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		c.draw_line(mid + d * 6.0, mid + d * 14.0, cc, 2.0)
 	c.draw_circle(mid, 1.5, cc)
