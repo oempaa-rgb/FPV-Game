@@ -1418,6 +1418,9 @@ func _swarm_test(dir: String) -> void:
 		# --swarmday=0.9: dagdeel vastzetten (0 = ochtend, 1 = nacht)
 		if a.begins_with("--swarmday="):
 			g.day_force = float(a.trim_prefix("--swarmday="))
+		# --swarmxpshield=60: schild uit XP geven (boven 100 = Shield Overload)
+		if a.begins_with("--swarmxpshield="):
+			g._xp_shield.call_deferred(float(a.trim_prefix("--swarmxpshield=")))
 		# --swarmshield: Flip Shield meteen aan (om de schild-HUD te bekijken)
 		if a == "--swarmshield":
 			g.shield_t = 9999.0

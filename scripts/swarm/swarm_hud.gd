@@ -353,8 +353,11 @@ func draw_overlay(c: Control) -> void:
 	# Schildbalk (Flip Shield) net boven de HP-balk
 	if g.shield_t > 0.0:
 		# Even lang als 25 HP op je HP-balk: een kwart bij 100 HP
-		var sr := Rect2(hr.position + Vector2(0, -16), Vector2(hr.size.x * clampf(g.SHIELD_CAP / maxf(g.max_hp, 1.0), 0.05, 1.0), 9))
-		var sk := clampf(g.shield_pool / g.SHIELD_CAP, 0.0, 1.0)
+		# Balk in dezelfde schaal als je HP: 25 schild = een kwart van 100 HP; XP-schild kan
+		# verder doorlopen (tot 125). Een streepje bij 100 = daarboven ontploft hij.
+		var full := maxf(g.SHIELD_CAP, g.shield_pool)
+		var sr := Rect2(hr.position + Vector2(0, -16), Vector2(hr.size.x * clampf(full / maxf(g.max_hp, 1.0), 0.05, 1.3), 9))
+		var sk := clampf(g.shield_pool / full, 0.0, 1.0)
 		_shield_corners(c, sz, g)
 		var scol := Color(0.4, 0.85, 1.0)
 		if g.shield_t < 1.5 and fmod(g.time, 0.3) < 0.15:
@@ -362,6 +365,9 @@ func draw_overlay(c: Control) -> void:
 		c.draw_rect(sr, Color(0, 0, 0, 0.55))
 		c.draw_rect(Rect2(sr.position, Vector2(sr.size.x * sk, sr.size.y)), scol)
 		c.draw_rect(sr, Color(0.6, 0.9, 1.0, 0.7), false, 1.5)
+		if g.shield_pool > g.SHIELD_CAP:
+			var ox := hr.position.x + hr.size.x * g.OVERLOAD_AT / maxf(g.max_hp, 1.0)
+			c.draw_line(Vector2(ox, sr.position.y - 3), Vector2(ox, sr.end.y + 3), Color(1, 1, 1, 0.5 + 0.5 * sin(g.time * 12.0)), 2.0)
 		c.draw_string_outline(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
 		c.draw_string(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, scol)
 	# Overschild (Overcharge-perk): balk boven de HP die oploopt + lichtblauwe gloed aan de randen

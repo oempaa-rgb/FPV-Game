@@ -51,6 +51,9 @@ var orbs_fall := true
 var vacuum_t := 0.0
 var vacuum_cd := 0.0
 const VACUUM_CD := 6.0
+const XP_SHIELD_MAX := 125.0     # schild uit XP (barrel roll) kan tot hier
+const OVERLOAD_AT := 100.0       # boven deze waarde: Shield Overload-explosie
+var _roll_xp_t := 0.0             # zolang > 0 geeft opgeraapte XP schild
 const VACUUM_TIME := 2.0
 var rerolls := 2         # nieuwe keuzes trekken, twee keer per run
 var kills := 0
@@ -1018,6 +1021,10 @@ func _weapons(dt: float) -> void:
 			"missiles":
 				if _cd(id, dt, float(st.interval)):
 					var picks := _random_targets(int(st.count), 45.0 * s)
+					# Bazen eerst: is er een baas in de buurt, dan gaan alle raketten daarheen
+					var bt := _boss_target(60.0 * s)
+					if bt != null:
+						picks = [bt]
 					for k in int(st.count):
 						var tg: SwarmEnemy = picks[k % picks.size()] if not picks.is_empty() else null
 						var v0 := (Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.6 + up_at(dpos)).normalized() * 8.0 * s + dvel
@@ -1139,7 +1146,7 @@ func _gust(st: Dictionary) -> void:
 		shield_max = 4.0
 	elif shield_t < 4.0:
 		shield_t = 4.0
-	shield_pool = minf(SHIELD_CAP, shield_pool + add)
+	shield_pool = maxf(shield_pool, minf(SHIELD_CAP, shield_pool + add))
 	# Beeld: vleugelklap + drukgolf langs de grond + stof dat rondom wegwaait
 	_spawn_wings(reach)
 	add_fx(dpos, 0.3 * s, reach * 1.05, 0.4, Color(0.8, 0.95, 1.0, 0.22))
@@ -1974,7 +1981,10 @@ func _update_proj(dt: float) -> void:
 			if raw != null and is_instance_valid(raw) and (raw as SwarmEnemy).is_inside_tree() and (raw as SwarmEnemy).hp > 0.0:
 				tg = raw
 			else:
-				if seek:
+				var bt := _boss_target(60.0 * s)
+				if bt != null:
+					tg = bt
+				elif seek:
 					tg = _biggest_target(dpos, 50.0 * s)
 				else:
 					var nt := _random_targets(1, 40.0 * s)
@@ -1986,7 +1996,7 @@ func _update_proj(dt: float) -> void:
 				p.v = (p.v as Vector3).lerp(want, 1.0 - exp(-dt * (14.0 if seek else 5.0)))
 				# Heat Seekers: ontploffen zodra ze dichtbij genoeg zijn (missen niet meer)
 				if seek and (p.p as Vector3).distance_to(aim) < tg.radius + float(p.blast) * 0.4:
-					explode(p.p, float(p.blast), float(p.dmg))
+					explode(p.p, float(p.blast), float(p.dmg), 2.0 if kind == "missile" else 1.0)
 					continue
 			if rng.randf() < 0.5:
 				debris.append({p = p.p, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.5 * s,
@@ -2004,18 +2014,18 @@ func _update_proj(dt: float) -> void:
 		if alive and alt(p.p) <= 0.05 * s:
 			alive = false
 			if kind == "bomb" or kind == "missile":
-				explode(p.p, float(p.blast), float(p.dmg))
+				explode(p.p, float(p.blast), float(p.dmg), 2.0 if kind == "missile" else 1.0)
 			else:
 				_spark(p.p, p.col, 3)
 		# Webben en kisten zitten in de weg (en gaan kapot)
 		if alive and webs.hit_segment(old, p.p, float(p.dmg) * _mult_dmg()):
 			alive = false
 			if kind == "bomb" or kind == "missile":
-				explode(p.p, float(p.blast), float(p.dmg))
+				explode(p.p, float(p.blast), float(p.dmg), 2.0 if kind == "missile" else 1.0)
 		if alive and loot.hit_segment(old, p.p, float(p.r)):
 			alive = false
 			if kind == "bomb" or kind == "missile":
-				explode(p.p, float(p.blast), float(p.dmg))
+				explode(p.p, float(p.blast), float(p.dmg), 2.0 if kind == "missile" else 1.0)
 		# Vijanden (veegtest langs het stuk dat het projectiel aflegde)
 		if alive:
 			var mid: Vector3 = (old + (p.p as Vector3)) * 0.5
@@ -2026,7 +2036,7 @@ func _update_proj(dt: float) -> void:
 				var cp := Geometry3D.get_closest_point_to_segment(e.position + Vector3(0, e.radius * 0.4, 0), old, p.p)
 				if cp.distance_to(e.position + Vector3(0, e.radius * 0.4, 0)) < e.radius + float(p.r):
 					if kind == "bomb" or kind == "missile":
-						explode(cp, float(p.blast), float(p.dmg))
+						explode(cp, float(p.blast), float(p.dmg), 2.0 if kind == "missile" else 1.0)
 						alive = false
 						break
 					damage(e, float(p.dmg) * _mult_dmg(), cp)
@@ -2047,12 +2057,12 @@ func _update_proj(dt: float) -> void:
 					var tg: Variant = col.get_meta("sb_target")
 					if is_instance_valid(tg) and not (tg in p.hit):
 						if kind == "bomb" or kind == "missile":
-							explode(hp_at, float(p.blast), float(p.dmg))
+							explode(hp_at, float(p.blast), float(p.dmg), 2.0 if kind == "missile" else 1.0)
 						else:
 							damage(tg as SwarmEnemy, float(p.dmg) * _mult_dmg(), hp_at)
 							_spark(hp_at, p.col, 4)
 				elif kind == "bomb" or kind == "missile":
-					explode(hp_at, float(p.blast), float(p.dmg))
+					explode(hp_at, float(p.blast), float(p.dmg), 2.0 if kind == "missile" else 1.0)
 				else:
 					_spark(hp_at, p.col, 3)
 		if alive:
@@ -2332,11 +2342,22 @@ func _update_disc(p: Dictionary, dt: float) -> bool:
 	return float(p.life) > 0.0
 
 
-func explode(p: Vector3, r: float, dmg: float) -> void:
+## Levende baas binnen bereik (of null): raketten gaan daar eerst op af.
+func _boss_target(reach: float) -> SwarmEnemy:
+	if boss != null and is_instance_valid(boss) and boss.hp > 0.0 and boss.visible and boss.position.distance_to(dpos) < reach:
+		return boss
+	for e: SwarmEnemy in enemies:
+		if is_instance_valid(e) and e.boss and e.hp > 0.0 and e.visible and e.position.distance_to(dpos) < reach:
+			return e
+	return null
+
+
+func explode(p: Vector3, r: float, dmg: float, boss_x := 1.0) -> void:
 	for e: SwarmEnemy in enemies.duplicate():
 		var d := e.position.distance_to(p)
 		if d < r + e.radius:
-			damage(e, dmg * _mult_dmg() * (1.0 - 0.4 * clampf(d / r, 0.0, 1.0)), p)
+			# boss_x: raketten doen 2× schade op bazen
+			damage(e, dmg * _mult_dmg() * (1.0 - 0.4 * clampf(d / r, 0.0, 1.0)) * (boss_x if (e.boss or e.weak_of != null) else 1.0), p)
 	webs.blast(p, r, dmg * 2.0)
 	loot.blast(p, r * 0.6)
 	add_fx(p, 0.3 * s, r, 0.4, Color(1.0, 0.55, 0.15, 0.85))
@@ -2883,6 +2904,8 @@ func _on_trick(n: String, _p: int) -> void:
 ## Barrel roll: alle energie op de map komt naar je toe vliegen.
 func _vacuum() -> void:
 	vacuum_t = VACUUM_TIME
+	# Ook nog even na het zuigen: de bolletjes vliegen nog naar je toe
+	_roll_xp_t = VACUUM_TIME + 1.5
 	if not orbs.is_empty():
 		hud.show_message("VACUUM! %d energy" % orbs.size(), Color(0.4, 1.0, 0.85), 1.2)
 	add_fx(dpos, 0.2 * s, 3.0 * s, 0.4, Color(0.3, 1.0, 0.85, 0.6))
@@ -3027,6 +3050,8 @@ func _throttle_punch() -> void:
 	punches += 1
 	boost_t = PUNCH_TIME
 	_boost_dir = cam_fwd
+	# I-frames: heel even onkwetsbaar
+	inv = maxf(inv, 0.35)
 	if stuck > 0.0 and perks.has("web_dash"):
 		stuck = 0.0
 		hud.show_message("BROKE FREE!", Color(0.85, 0.95, 1.0), 1.0)
@@ -3084,7 +3109,7 @@ func _fire_ability(id: String) -> void:
 				if _shield_hits == 0 and shield_t < 3.0:
 					shield_t = 3.0
 					shield_max = 3.0
-					shield_pool = SHIELD_CAP
+					shield_pool = maxf(shield_pool, SHIELD_CAP)
 				add_fx(dpos, 0.2 * s, 1.6 * s, 0.3, Color(0.4, 0.8, 1.0, 0.9))
 		"spin_storm":
 			storm_t = float(st.time)
@@ -3093,7 +3118,7 @@ func _fire_ability(id: String) -> void:
 		"flip_shield":
 			shield_t = float(st.time)
 			shield_max = shield_t
-			shield_pool = SHIELD_CAP
+			shield_pool = maxf(shield_pool, SHIELD_CAP)
 			if perks.has("lasting_shield"):
 				# Iron Bubble: blijft staan tot de 25 punten op zijn
 				shield_t = 9999.0
@@ -3176,6 +3201,7 @@ func _update_orbs(dt: float) -> void:
 	var keep: Array = []
 	vacuum_t = maxf(0.0, vacuum_t - dt)
 	vacuum_cd = maxf(0.0, vacuum_cd - dt)
+	_roll_xp_t = maxf(0.0, _roll_xp_t - dt)
 	for o: Dictionary in orbs:
 		o.t += dt
 		var to: Vector3 = dpos - (o.p as Vector3)
@@ -3219,6 +3245,8 @@ func _update_orbs(dt: float) -> void:
 
 func gain_xp(n: int) -> void:
 	xp += n
+	if _roll_xp_t > 0.0 and n > 0:
+		_xp_shield(0.5 * n)
 	while xp >= xp_need:
 		xp -= xp_need
 		lvl += 1
@@ -3226,6 +3254,35 @@ func gain_xp(n: int) -> void:
 		pending += 1
 	if pending > 0 and not choosing and not over and not run_ended():
 		_open_choice()
+
+
+## Barrel roll + XP: 0,5 schild per XP-punt, tot 125. Boven de 100 ontploft het schild
+## (Shield Overload: veel schade rondom) en valt het terug naar 25.
+func _xp_shield(add: float) -> void:
+	if shield_t <= 0.0:
+		shield_pool = 0.0
+	shield_t = maxf(shield_t, 8.0)
+	shield_max = maxf(shield_max, shield_t)
+	shield_pool = minf(XP_SHIELD_MAX, shield_pool + add)
+	if shield_pool > OVERLOAD_AT:
+		_shield_overload()
+
+
+func _shield_overload() -> void:
+	var r := 14.0 * s
+	explode(dpos, r, 160.0)
+	add_fx(dpos, 0.4 * s, r * 1.2, 0.6, Color(0.4, 0.85, 1.0, 0.8))
+	add_fx(dpos, 0.2 * s, r * 0.7, 0.4, Color(0.85, 0.97, 1.0, 1.0))
+	for k in 60:
+		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.3, 1), rng.randf_range(-1, 1)).normalized()
+		debris.append({p = dpos, v = dir * r * rng.randf_range(1.5, 3.0), t = 0.6, life = 0.6,
+			col = Color(0.5, 0.9, 1.0) if k % 2 == 0 else Color(1, 1, 1), sz = 0.12 * s, g = 0.0})
+	shield_pool = SHIELD_CAP
+	inv = maxf(inv, 0.5)
+	blast_flash = 1.0
+	hud.show_message("SHIELD OVERLOAD!", Color(0.5, 0.9, 1.0), 1.4)
+	_play2d("boom_big", 0.8, 0.0)
+	_play2d("zap", 0.6, -4.0)
 
 
 ## Is de run al voorbij (missie gehaald)? Dan geen level-up-keuzes meer: die pauzeren het spel.
