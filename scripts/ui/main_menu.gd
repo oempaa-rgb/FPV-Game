@@ -54,11 +54,22 @@ func _ready() -> void:
 
 	left.add_child(_spacer(6))
 	# Just Fly: een willekeurige vrijgespeelde map, met een drone uit je onderdelen die erbij past
-	var fly := UI.button("▶  JUST FLY", func() -> void: just_fly.emit(), 30)
+	var fly := UI.button("▶  JUST FLY", func() -> void: just_fly.emit(), 26)
 	_accent_button(fly, UI.ACCENT)
 	fly.tooltip_text = "A random map you unlocked, with a drone from your parts that fits it"
-	left.add_child(fly)
-	left.add_child(UI.label("random unlocked map · fitting drone", 14, UI.DIM))
+	# Next Race: de eerstvolgende race waarvan je het doel nog niet hebt gehaald
+	var next := _next_level()
+	var nr := UI.button("⏭  NEXT RACE", func() -> void: level_selected.emit(next), 22)
+	nr.disabled = next == "" or err != ""
+	_accent_button(nr, UI.YELLOW, false)
+	var row0 := UI.hbox(8)
+	fly.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fly.size_flags_stretch_ratio = 1.4
+	nr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row0.add_child(fly)
+	row0.add_child(nr)
+	left.add_child(row0)
+	left.add_child(UI.label("Just Fly: random unlocked map, fitting drone" + ("   ·   next: " + LevelDefs.get_level(next).name if next != "" else ""), 13, UI.DIM))
 	var school := UI.button("🎓  TRICK SCHOOL", func() -> void: open_school.emit(), 22)
 	_accent_button(school, UI.BLUE, false)
 	school.disabled = err != ""
