@@ -5,6 +5,10 @@
 export_presets.cfg
 # Geëxporteerde spellen (Windows/Mac)
 build/
+FinalFrequency*
+*.exe
+*.pck
+*.dmg
 
 # OS
 .DS_Store
