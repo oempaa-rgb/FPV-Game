@@ -93,6 +93,8 @@ func _ready() -> void:
 				show_multiplayer()
 			_:
 				show_menu()
+	elif GameState.intro_enabled:
+		show_intro()
 	else:
 		show_mode_select()
 
@@ -115,6 +117,14 @@ func show_mode_select() -> void:
 	ms.open_multiplayer.connect(show_multiplayer)
 	ms.starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
 	_swap(ms)
+
+
+## Intro-film bij het opstarten; na afloop (of na een druk op een knop) het startscherm.
+func show_intro() -> void:
+	GameState.crumb("intro")
+	var r := IntroReel.new()
+	r.finished.connect(show_mode_select)
+	_swap(r)
 
 
 func _swap(node: Node) -> void:

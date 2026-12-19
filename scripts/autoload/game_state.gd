@@ -85,6 +85,8 @@ var fisheye: String = "light"
 ## Videoverbinding: "hd" (digitaal, strak beeld) of "analog" (ruis en breakup bij slecht signaal).
 var video_link: String = "hd"
 var ghost_enabled: bool = true
+## Intro-film bij het opstarten
+var intro_enabled: bool = true
 ## Scorebord: level-id -> lijst van {score, date, time, crashes, drone} (top 10).
 var score_history: Dictionary = {}
 ## Spot-challenges die je gehaald hebt (id -> true).
@@ -413,6 +415,7 @@ func save_game() -> void:
 	cfg.set_value("settings", "fisheye", fisheye)
 	cfg.set_value("settings", "video_link", video_link)
 	cfg.set_value("settings", "ghost_enabled", ghost_enabled)
+	cfg.set_value("settings", "intro_enabled", intro_enabled)
 	cfg.save(SAVE_PATH)
 
 
@@ -456,6 +459,7 @@ func load_game() -> bool:
 	fisheye = cfg.get_value("settings", "fisheye", "light")
 	video_link = cfg.get_value("settings", "video_link", "hd")
 	ghost_enabled = cfg.get_value("settings", "ghost_enabled", true)
+	intro_enabled = cfg.get_value("settings", "intro_enabled", true)
 	# Onderdelen die niet meer bestaan opruimen.
 	owned.assign(owned.filter(func(id: String) -> bool: return PartsCatalog.get_part(id) != null))
 	if not current_build().is_valid():

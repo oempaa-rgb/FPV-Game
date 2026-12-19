@@ -149,6 +149,7 @@ func _ready() -> void:
 	_check(g3, "Day mode", "day_mode", "Day instead of night (also in the main menu)")
 	_check(g3, "Narration voice", "lore_voice", "Read radio and story lines aloud on the island and in Starbreaker (uses a Windows English voice). Turn off if the game crashes when a character starts talking.")
 	_check(g3, "Ghost", "ghost_enabled", "Your best run flies along as a ghost drone")
+	_check(g3, "Intro at startup", "intro_enabled", "Play the intro film when the game starts (any button skips it)")
 
 	var bottom := UI.hbox(12)
 	bottom.add_child(UI.button("◀  BACK", func() -> void: back.emit(), 22))

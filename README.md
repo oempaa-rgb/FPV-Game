@@ -6,6 +6,9 @@ Een arcade FPV-dronegame in **Godot 4.6**. Je vliegt door lineaire levels vol ob
 1. Open Godot 4.6 of nieuwer, klik **Import** en kies `project.godot` in deze map.
 2. Druk op **F5** (Play).
 
+## Intro
+Bij het opstarten speelt eerst de **intro-film** (± 45 s, in de pixel-stijl van de game): een mier die ontploft, de drone die de zwerm en de koning met raketten bestookt, één race-take door de hoepels in Living Room Run, een front flip midden door een formatie jagers in de ruimte, een barrel roll met XP en schild, het logo (*Produced by Locust FPV*) en dan het startscherm. **Overslaan:** elke toets, muisklik of knop, of de roll-stick van je zender ver naar links/rechts. Uitzetten: *Instellingen → Intro at startup*. Code: `scripts/ui/intro_reel.gd`.
+
 ## Startscherm
 Bij het opstarten kies je je spel in **drie vakken naast elkaar**: **Starbreaker** (de campagne; sterrenhemel met het Sterrenfort), **Survival** (eindeloos: de insectenzwerm of de Star Fortress-operaties; een zwerm pixel-insecten rond een drone met schild en een kever-baas aan de horizon) en **Freestyle** (races, tricks, vrij vliegen, Trick School en de garage; een neon racebaan bij nacht). Bovenin staat het tabblad **MULTIPLAYER 1v1**. Kiezen met de muis, ← → (↑ = multiplayer) + Enter, de toetsen 1/2/3, of met je sticks: roll links/rechts om te kiezen, pitch naar achteren voor multiplayer, gas- of pitch-stick naar voren houden om te starten. Terug uit Survival of Multiplayer brengt je weer naar het startscherm. Bovenin het Freestyle-menu, het Survival-scherm, het Multiplayer-scherm en het Starbreaker-titelscherm staan **tabbladen** (STARBREAKER | SURVIVAL | FREESTYLE | MULTIPLAYER) om meteen te wisselen.
 
