@@ -200,6 +200,9 @@ Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-
 - Je **pantser** staat onderaan; botsen kost ook pantser. Rode pijltjes aan de rand laten zien waar insecten vlakbij zijn. Kies de moeilijkheid (Makkelijk / Normaal / Zwaar) op de kaart in het Survival-scherm. Je record wordt bewaard.
 - **Test zonder te vliegen:** `godot --path . -- --swarmtest=<map>` (opties `--swarmtime=60`, `--swarmdiff=0..2`, `--swarmboss`, `--swarmweap=smart,cryo`, `--swarmpick` voor screenshots van het upgrade-scherm, `--swarmkinds=jumper,weaver` voor alleen die beestjes, `--swarmchest` voor meteen een kist, `--swarmabil` om alle trick-abilities te testen, `--swarmbossid=1..50` voor meteen die eindbaas, `--swarmweb` voor het pixel-web). Close-ups van de beestjes, webben, kisten en larven: `godot --path . -- --swarmzoo=<map>`.
 
+## Survival-menu
+Thematisch: de **Swarm**-kaart heeft een geanimeerde pixel-illustratie van de insectenwereld (zwerm rond een drone met schild, een kever-baas aan de horizon), de **Star Fortress**-kaart het Sterrenfort met jagers (eigen ontwerp: ronde cockpit, vleermuisvleugels) die in formatie langs vliegen en lasers schieten. Op de achtergrond lopen mierenstoeten langs de randen, gloeien vuurvliegjes en schiet af en toe een jager over het scherm.
+
 ## STERRENFORT: survival in de ruimte 🛰
 Dezelfde survival als de Zwerm (wapens, upgrades, energie, kisten, munten), maar dan rond een **gigantisch, bolvormig ruimtestation**. Eigen ontwerp, geïnspireerd op de grote ruimte-sagafilms.
 - **De map is een bol.** De zwaartekracht trekt naar het midden, dus "omlaag" is overal de romp: je kan er helemaal omheen vliegen. Op de romp: panelen, groeven met lichtjes, torens met knipperlichten, een **geul** (trench) die helemaal rond loopt en een grote **lenskrater** met een rood gloeiende kern. Boven je: sterren, een nevel en een planeet.

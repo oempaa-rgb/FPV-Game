@@ -530,6 +530,7 @@ class SwarmArt:
 
 	func _draw() -> void:
 		var sz := size
+		var unit := minf(sz.x, sz.y * 1.3)
 		var hy := sz.y * 0.6
 		var n := 22
 		for i in n:
@@ -542,7 +543,7 @@ class SwarmArt:
 		# Kever-baas als silhouet aan de horizon, met gloeiende ogen
 		var bx := sz.x * (0.5 + 0.12 * sin(_t * 0.25))
 		var by := hy - sz.y * 0.02
-		var bw := sz.x * 0.22
+		var bw := unit * 0.22
 		draw_colored_polygon(PackedVector2Array([Vector2(bx - bw, by), Vector2(bx - bw * 0.8, by - bw * 0.5), Vector2(bx - bw * 0.2, by - bw * 0.72), Vector2(bx + bw * 0.5, by - bw * 0.6), Vector2(bx + bw, by - bw * 0.15), Vector2(bx + bw, by)]), Color(0.06, 0.02, 0.03))
 		for k in 3:
 			var lx := bx - bw * 0.7 + k * bw * 0.55
@@ -561,7 +562,7 @@ class SwarmArt:
 			draw_line(Vector2(gx, gy), Vector2(gx + sin(_t * 1.5 + g.x * 9.0) * 3.0, gy - gl), Color(0.12, 0.3, 0.08, 0.5 + 0.5 * g.y), 2.0)
 		# Drone in het midden met schild
 		var dc := Vector2(sz.x * 0.5, sz.y * 0.62) + Vector2(sin(_t * 0.8) * 12.0, sin(_t * 1.4) * 8.0)
-		var arm := sz.x * 0.08
+		var arm := unit * 0.08
 		var body := Color(0.12, 0.12, 0.16)
 		for p: Vector2 in [Vector2(-arm, -arm * 0.3), Vector2(arm, -arm * 0.3), Vector2(-arm, arm * 0.3), Vector2(arm, arm * 0.3)]:
 			draw_line(dc, dc + p, body, 5.0)
@@ -578,7 +579,7 @@ class SwarmArt:
 		# Zwerm
 		for b: Array in _bugs:
 			var ang: float = float(b[1]) + _t * float(b[2]) * 0.6
-			var rr: float = float(b[0]) * sz.x * 0.9
+			var rr: float = float(b[0]) * maxf(unit * 0.9, sz.x * 0.75)
 			var p := dc + Vector2(cos(ang) * rr, sin(ang) * rr * 0.45 + sin(_t * 2.0 + float(b[3])) * 10.0)
 			match int(b[4]):
 				0:

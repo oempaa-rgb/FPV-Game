@@ -100,6 +100,9 @@ func _ready() -> void:
 	bg.color = Color("0b0c12")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	if survival_only:
+		# Thema op de achtergrond: mierenstoeten langs de randen en af en toe een jager die overvliegt
+		add_child(UI.pixelate(Ambient.new()))
 
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -201,6 +204,11 @@ func _card(m: Dictionary) -> Control:
 
 ## Zwerm-survival: kies je moeilijkheid en start.
 func _survival_card(m: Dictionary, pc: Control, vb: VBoxContainer) -> Control:
+	# Illustratie bovenaan de kaart: de insectenwereld of het Sterrenfort met jagers
+	var art := UI.pixelate(SpaceArt.new() if m.get("space", false) else ModeSelect.SwarmArt.new())
+	art.custom_minimum_size = Vector2(0, 170)
+	vb.add_child(art)
+	vb.move_child(art, 0)
 	# De regel met spots/race-record past hier niet: vervangen door het zwerm-record.
 	vb.get_child(vb.get_child_count() - 1).queue_free()
 	var sb: Dictionary = GameState.space_best if m.get("space", false) else GameState.swarm_best
@@ -217,3 +225,103 @@ func _survival_card(m: Dictionary, pc: Control, vb: VBoxContainer) -> Control:
 		row.add_child(b)
 	vb.add_child(row)
 	return pc
+
+
+## Illustratie voor de Star Fortress-kaart: sterrenhemel met het fort, en jagers met
+## vleermuisvleugels die in formatie langs vliegen en lasers schieten.
+class SpaceArt:
+	extends Control
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bd := SBMain.Backdrop.new()
+		bd.fort_pos = Vector2(0.72, 0.55)
+		bd.fort_r = 0.42
+		bd.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(bd)
+		var fl := Fighters.new()
+		fl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(fl)
+
+
+## Jagers (eigen ontwerp: ronde cockpit, vleermuisvleugels, rode motorgloed).
+class Fighters:
+	extends Control
+	var count := 4
+	var speed := 0.09
+	var alpha := 1.0
+	var _t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(d: float) -> void:
+		_t += d
+		queue_redraw()
+
+	static func draw_fighter(c: CanvasItem, p: Vector2, r: float, a: float, dir := 1.0) -> void:
+		var hull := Color(0.62, 0.64, 0.7, a)
+		var dark := Color(0.18, 0.19, 0.24, a)
+		for side: float in [-1.0, 1.0]:
+			var w := PackedVector2Array([Vector2(0, -r * 0.3), Vector2(side * r * 1.1, -r * 2.2), Vector2(side * r * 1.6, -r * 1.2),
+				Vector2(side * r * 2.4, -r * 1.5), Vector2(side * r * 2.0, 0), Vector2(side * r * 2.4, r * 1.5),
+				Vector2(side * r * 1.6, r * 1.2), Vector2(side * r * 1.1, r * 2.2), Vector2(0, r * 0.3)])
+			for k in w.size():
+				w[k] = p + Vector2(w[k].y, w[k].x * 0.55)
+			c.draw_colored_polygon(w, dark)
+			c.draw_polyline(w, hull, 1.0)
+		c.draw_circle(p - Vector2(dir * r * 0.9, 0), r * 0.6, Color(1.0, 0.3, 0.15, 0.5 * a))
+		c.draw_circle(p, r * 0.8, hull)
+		c.draw_circle(p + Vector2(dir * r * 0.15, 0), r * 0.4, Color(0.15, 0.25, 0.35, a))
+
+	func _draw() -> void:
+		var sz := size
+		for i in count:
+			var u := fposmod(_t * speed + i * 0.11, 1.4) - 0.2
+			var p := Vector2(u * sz.x, sz.y * (0.3 + 0.12 * i) + sin(_t * 1.3 + i) * 6.0)
+			var r := sz.y * (0.1 - 0.012 * i)
+			draw_fighter(self, p, r, alpha)
+			if fmod(_t + i * 0.37, 1.4) < 0.12:
+				draw_line(p + Vector2(r, 0), p + Vector2(r * 7.0, 0), Color(1.0, 0.25, 0.2, 0.9 * alpha), 2.0)
+
+
+## Achtergrond van het Survival-menu: mierenstoeten die langs de onder- en bovenrand lopen,
+## een vuurvliegje hier en daar en af en toe een jager die overvliegt. Zacht, onder de kaarten.
+class Ambient:
+	extends Control
+	var _t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(d: float) -> void:
+		_t += d
+		queue_redraw()
+
+	func _ant(p: Vector2, dir: float, a: float) -> void:
+		draw_rect(Rect2(p + Vector2(dir * 4.0 - 1.0, -1.0), Vector2(2, 2)), Color(0.45, 0.12, 0.06, a))
+		draw_rect(Rect2(p + Vector2(-1.0, -1.0), Vector2(2, 2)), Color(0.45, 0.12, 0.06, a))
+		draw_rect(Rect2(p + Vector2(-dir * 4.0 - 1.5, -1.5), Vector2(3, 3)), Color(0.45, 0.12, 0.06, a))
+		var leg := 1.0 if fmod(_t * 8.0 + p.x, 2.0) < 1.0 else -1.0
+		draw_line(p + Vector2(-2, 1), p + Vector2(-3, 3 * leg + 0.5), Color(0.3, 0.08, 0.04, a), 1.0)
+		draw_line(p + Vector2(2, 1), p + Vector2(3, -3 * leg + 0.5), Color(0.3, 0.08, 0.04, a), 1.0)
+
+	func _draw() -> void:
+		var sz := size
+		# Mierenstoet onderaan (naar rechts) en bovenaan (naar links)
+		for i in 26:
+			var x := fposmod(_t * 14.0 + i * 23.0, sz.x + 40.0) - 20.0
+			_ant(Vector2(x, sz.y - 5.0 + sin(i * 1.7) * 1.5), 1.0, 0.3)
+		for i in 14:
+			var x := sz.x - (fposmod(_t * 10.0 + i * 41.0, sz.x + 40.0) - 20.0)
+			_ant(Vector2(x, 6.0 + sin(i * 2.3) * 1.5), -1.0, 0.2)
+		# Vuurvliegjes
+		for i in 10:
+			var p := Vector2(fposmod(i * 97.0 + sin(_t * 0.3 + i) * 30.0, sz.x), fposmod(i * 53.0 + cos(_t * 0.4 + i * 2.0) * 20.0, sz.y))
+			var gl := 0.5 + 0.5 * sin(_t * 3.0 + i)
+			draw_circle(p, 3.0, Color(1.0, 0.95, 0.3, 0.06 * gl))
+			draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color(1.0, 0.95, 0.4, 0.35 * gl))
+		# Om de ~12 s een jager die over het scherm schiet
+		var u := fmod(_t, 12.0) / 2.5
+		if u < 1.2:
+			Fighters.draw_fighter(self, Vector2(lerpf(-20.0, sz.x + 20.0, u / 1.2), sz.y * 0.12 + u * 8.0), 4.0, 0.35)
