@@ -50,7 +50,7 @@ var orbs_fall := true
 ## Stofzuiger: na een (barrel) roll worden even ALLE energie-bolletjes naar je toe gezogen.
 var vacuum_t := 0.0
 var vacuum_cd := 0.0
-const VACUUM_CD := 6.0
+const VACUUM_CD := 20.0
 const OVERLOAD_AT := 100.0       # boven deze waarde: Shield Overload-explosie
 var _roll_xp_t := 0.0             # zolang > 0 geeft opgeraapte XP schild
 const VACUUM_TIME := 2.0
@@ -105,6 +105,16 @@ const PUNCH_CD := 2.5
 const PUNCH_TIME := 0.8
 const PUNCH_DMG := 12.0
 var punch_cd := 0.0
+## Dash-ladingen: normaal 1; met Double Dash (vrij bij 3 wapens op max) spaar je er 2 op.
+var punch_charges := 1
+var double_dash := false
+## Gekozen speciale perks (SwarmUpgrades.SPECIALS)
+var specials := {}
+
+
+## Cooldown van de barrel roll-stofzuiger (Quick Roll halveert hem)
+func vacuum_cd_max() -> float:
+	return VACUUM_CD * (0.5 if specials.has("quick_roll") else 1.0)
 var _punch_state := 0   # 0 = wacht op vol gas, 1 = vol gas, 2 = gas dicht (wacht op vol)
 var _punch_t := 0.0
 var punches := 0
@@ -344,7 +354,7 @@ func _process(delta: float) -> void:
 	_shoot_snd -= dt
 	var nano: int = passives.get("nano", 0)
 	if nano > 0 and hp < max_hp:
-		hp = minf(max_hp, hp + 0.5 * nano * dt)
+		hp = minf(max_hp, hp + 0.3 * nano * dt)
 	elif nano > 0 and perks.has("regen_shield"):
 		var cap := oshield_cap()
 		if oshield < cap:
@@ -3020,7 +3030,7 @@ func _on_trick(n: String, _p: int) -> void:
 	# Tricks leveren hier geen XP of punten op: ze laden alleen je trick-abilities
 	ui.boost_flash()
 	if (n == "Barrel Roll" or n == "Roll") and vacuum_cd <= 0.0:
-		vacuum_cd = VACUUM_CD
+		vacuum_cd = vacuum_cd_max()
 		_vacuum()
 	_ability_trick(n)
 
@@ -3133,7 +3143,16 @@ var _punch_hi_t := 99.0   # hoe lang geleden het gas voor het laatst hoog was
 
 
 func _update_punch(dt: float) -> void:
-	punch_cd = maxf(0.0, punch_cd - dt)
+	var max_ch := 2 if double_dash else 1
+	if punch_charges < max_ch:
+		if punch_cd <= 0.0:
+			punch_cd = PUNCH_CD
+		punch_cd -= dt
+		if punch_cd <= 0.0:
+			punch_charges += 1
+			punch_cd = PUNCH_CD if punch_charges < max_ch else 0.0
+	else:
+		punch_cd = 0.0
 	var thr := float(drone.sticks.get("throttle", 0.0))
 	_punch_t += dt
 	match _punch_state:
@@ -3158,7 +3177,7 @@ func _update_punch(dt: float) -> void:
 			if thr > PUNCH_HI:
 				_punch_state = 1
 				_punch_hi_t = 0.0
-				if punch_cd <= 0.0:
+				if punch_charges > 0:
 					_throttle_punch()
 			elif _punch_t > PUNCH_WINDOW and thr > PUNCH_LO:
 				_punch_state = 0
@@ -3170,7 +3189,9 @@ var _boost_speed := 0.0
 
 
 func _throttle_punch() -> void:
-	punch_cd = PUNCH_CD
+	punch_charges -= 1
+	if punch_cd <= 0.0:
+		punch_cd = PUNCH_CD
 	punches += 1
 	boost_t = PUNCH_TIME
 	_boost_dir = cam_fwd
@@ -3185,6 +3206,35 @@ func _throttle_punch() -> void:
 	add_fx(dpos, 0.2 * s, 1.4 * s, 0.25, Color(0.4, 1.0, 0.6, 0.8))
 	ui.boost_flash()
 	Sound.play("launch", 1.6, -5.0)
+
+
+## Extra beeld bij de Flip Blast: een strakke ring scherven die vlak over de grond uitwaaiert,
+## zes vuurzuilen rondom die omhoog schieten, en een draaiende spiraal vonken.
+func _flip_blast_fx(r: float) -> void:
+	var up := up_at(dpos)
+	var gp := ground_point(dpos)
+	var t1 := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
+	var t2 := up.cross(t1).normalized()
+	var hgt := minf(_agl(dpos), r)
+	for k in 48:
+		var a := TAU * k / 48.0
+		var d := t1 * cos(a) + t2 * sin(a)
+		debris.append({p = dpos - up * hgt * 0.6 + d * 0.3 * s, v = d * r * 2.6, t = 0.4, life = 0.4,
+			col = Color(1.0, 0.9, 0.6) if k % 3 == 0 else Color(1.0, 0.45, 0.1), sz = 0.2 * s, g = 0.0})
+	for k in 6:
+		var a := TAU * k / 6.0 + rng.randf() * 0.4
+		var base := ground_point(gp + (t1 * cos(a) + t2 * sin(a)) * r * 0.65)
+		var pts := PackedVector3Array()
+		for j in 6:
+			pts.append(base + up * (j * r * 0.12) + (t1 * cos(a) + t2 * sin(a)) * sin(j * 0.9) * 0.2 * s)
+		bolts.append({pts = pts, t = 0.4, t0 = 0.4, w = 0.22, jit = 0.15, col = Color(1.0, 0.55, 0.15)})
+		add_fx(base, 0.2 * s, r * 0.18, 0.4, Color(1.0, 0.6, 0.2, 0.7))
+	for k in 36:
+		var a := k * 0.55
+		var d := t1 * cos(a) + t2 * sin(a)
+		debris.append({p = dpos + d * 0.4 * s, v = (d * (1.0 + k * 0.05) + up * 0.6) * r * 1.2 + d.cross(up) * r * 0.8,
+			t = 0.6, life = 0.6, col = Color(1.0, 0.95, 0.7), sz = 0.1 * s, g = 4.0})
+	_play2d("zap", 0.5, -6.0)
 
 
 func _fire_ability(id: String) -> void:
@@ -3205,6 +3255,7 @@ func _fire_ability(id: String) -> void:
 			_blast_rings.append({d = 0.26, r = r * 1.6, life = 0.7, col = Color(1.0, 0.95, 0.8, 0.3)})
 			blast_flash = 1.0
 			add_shake(0.9)
+			_flip_blast_fx(r)
 			var hit_n := 0
 			for e: SwarmEnemy in enemies.duplicate():
 				if not is_instance_valid(e) or e.hp <= 0.0:
@@ -3436,7 +3487,7 @@ func _open_choice() -> void:
 	# Tijdens de pauze lopen de wapens niet: geen oude (misschien al vernietigde) doelen bewaren
 	smart_targets.clear()
 	Sound.play("levelup")
-	var ch := SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities)
+	var ch := SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials)
 	if auto_pick:
 		_apply_choice(ch[rng.randi_range(0, ch.size() - 1)])
 		return
@@ -3450,7 +3501,7 @@ func reroll_choice() -> void:
 		return
 	rerolls -= 1
 	Sound.play("levelup", 1.3, -4.0)
-	ui.show_choices(SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities))
+	ui.show_choices(SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials))
 
 
 ## Wapens die in deze spelvorm niet aangeboden worden.
@@ -3481,6 +3532,11 @@ func _apply_choice(c: Dictionary) -> void:
 			hud.add_feed("%s  lv %d: %s" % [a.name, int(c.lv), a.trick])
 		"heal":
 			hp = minf(max_hp, hp + 50.0)
+		"special":
+			specials[c.id] = true
+			if c.id == "double_dash":
+				double_dash = true
+			hud.add_feed("SPECIAL: %s" % SwarmUpgrades.SPECIALS[c.id].name)
 		"score":
 			combo.add_bonus(2500)
 	inv = maxf(inv, 1.0)

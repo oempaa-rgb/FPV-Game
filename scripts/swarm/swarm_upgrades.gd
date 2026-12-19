@@ -115,7 +115,7 @@ const PASSIVES := {
 	"cooling": {name = "Turbo Cooling", info = "+12% fire rate for all weapons", cap = 5},
 	"magnet": {name = "Magnet", info = "+40% energy pickup range", cap = 4},
 	"armor": {name = "Armor", info = "+25 max HP (and instantly repaired)", cap = 5},
-	"nano": {name = "Nanobots", info = "+0.5 HP regen per second", cap = 4},
+	"nano": {name = "Nanobots", info = "+0.3 HP regen per second", cap = 4},
 	"optics": {name = "Optics", info = "+20% projectile speed and more aim assist", cap = 4},
 	"crit": {name = "Critical", info = "+7% critical hit chance and +35% critical damage", cap = 5},
 }
@@ -164,7 +164,7 @@ static func stats(id: String, lv: int) -> Dictionary:
 				aim = 12.0 + 4.0 * (lv - 1)}
 		"cryo":
 			return {count = [2, 3, 3, 3, 4][lv - 1], radius = 3.8 * (1.35 if lv >= 3 else 1.0),
-				slow = 2.5 * (1.5 if lv >= 3 else 1.0), dmg = 16.0 * (1.6 if lv >= 4 else 1.0),
+				slow = 2.5 * (1.5 if lv >= 3 else 1.0), dmg = 8.0 * (1.6 if lv >= 4 else 1.0),
 				interval = 3.4 * (0.75 if lv >= 5 else 1.0), life = 14.0, trigger = 1.3,
 				lure = 10.0 * (1.35 if lv >= 3 else 1.0), pull = 4.5, zone = 2.1 * (1.25 if lv >= 3 else 1.0)}
 		"disc":
@@ -179,8 +179,23 @@ static func stats(id: String, lv: int) -> Dictionary:
 
 ## Drie keuzes voor een level-up.
 ## exclude: wapens die in deze spelvorm niet passen (bommen in de ruimte, de magneet op de grond).
-static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator, exclude: Array = [], abilities: Dictionary = {}) -> Array:
+## Speciale perks: komen pas als keuze bij een level-up zodra 3 wapens op het hoogste level staan.
+const SPECIALS := {
+	"double_dash": {name = "Double Dash", info = "Store a second Throttle Punch: the cooldown keeps running while you hold one dash.", icon = "split_boost"},
+	"quick_roll": {name = "Quick Roll", info = "Barrel roll vacuum cooldown 20s → 10s.", icon = "spin_storm"},
+}
+
+
+static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator, exclude: Array = [], abilities: Dictionary = {}, specials: Dictionary = {}) -> Array:
 	var pool: Array = []
+	var maxed := 0
+	for id: String in weapons:
+		if WEAPONS.has(id) and int(weapons[id]) >= int(WEAPONS[id].cap):
+			maxed += 1
+	if maxed >= 3:
+		for id: String in SPECIALS:
+			if not specials.has(id):
+				pool.append({kind = "special", id = id, lv = 1, w = 4.0})
 	for id: String in WEAPONS:
 		if id in exclude:
 			continue
@@ -230,6 +245,8 @@ static func title(c: Dictionary) -> String:
 			return "%s  (%s)" % [ABILITIES[c.id].name, ABILITIES[c.id].trick]
 		"heal":
 			return "Repair"
+		"special":
+			return SPECIALS[c.id].name
 	return "Bonus points"
 
 
@@ -252,6 +269,8 @@ static func describe(c: Dictionary) -> String:
 			return "%s.  Cooldown %ss → %ss." % [txt.left(1).to_upper() + txt.substr(1), _secs(cd0), _secs(cd)]
 		"heal":
 			return "+50 HP"
+		"special":
+			return "SPECIAL PERK  ·  " + String(SPECIALS[c.id].info)
 	return "+2500 points"
 
 
@@ -266,4 +285,6 @@ static func color(c: Dictionary) -> Color:
 		return Color(0.6, 0.85, 1.0)
 	if String(c.kind) == "ability":
 		return ABILITIES[c.id].color
+	if String(c.kind) == "special":
+		return Color(1.0, 0.85, 0.3)
 	return Color(0.5, 1.0, 0.6)

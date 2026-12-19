@@ -134,6 +134,8 @@ var jaws: Array[MeshInstance3D] = []
 var jaw_side: Array[float] = []
 var _jaw_open := 0.0
 var _ff_glow: MeshInstance3D
+## Kever-baas: ogen met pupillen [oogwit, pupil, rustpositie]. Vlak voor hij schiet kijken ze je aan.
+var eyes: Array = []
 ## Baas-entree: zolang > 0 klimt hij uit de grond (of duikt hij uit de lucht), onkwetsbaar.
 var entry_t := 0.0
 var _entry_dur := 1.0
@@ -460,6 +462,8 @@ func _spitter(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float,
 	vel.y = 0.0
 	position += vel * dt
 	position.y = 0.0
+	if not eyes.is_empty():
+		_look_eyes(g, dt)
 	if timer <= 0.0 and dist < 40.0 * s:
 		var mouth := position + Vector3(0, 0.5 * size * s, 0) + d * 0.5 * size * s
 		if kind == "spitter":
@@ -474,13 +478,67 @@ func _spitter(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float,
 		else:
 			timer = 3.0
 			flash = 0.12
-			for k in 5:
+			for k in (9 if boss else 5):
 				var off := Vector3(randf_range(-3, 3), randf_range(-1, 2), randf_range(-3, 3)) * s
 				g.enemy_lob(mouth, dp + g.dvel * 1.0 + off, 1.3, dmg * 0.6, 0.4 * s)
 			g.play_at("launch", position, 0.5)
 		if kind == "titan" and fdist < 8.0 * s and timer2 <= 0.0:
 			timer2 = 5.0
 			g.shockwave(position, 10.0 * s, dmg * 0.7)
+
+
+## Twee grote ogen met pupillen op de kop (kever-baas).
+func _add_eyes() -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 10
+	sm.rings = 5
+	for sx: float in [-1.0, 1.0]:
+		var wm := StandardMaterial3D.new()
+		wm.albedo_color = Color(0.95, 0.92, 0.85)
+		wm.emission_enabled = true
+		wm.emission = Color(0.3, 0.28, 0.25)
+		var white := MeshInstance3D.new()
+		white.mesh = sm
+		white.material_override = wm
+		var base := Vector3(sx * 0.12, 0.43, -0.52)
+		white.position = base
+		white.scale = Vector3.ONE * 0.15
+		add_child(white)
+		var pm := StandardMaterial3D.new()
+		pm.albedo_color = Color(0.02, 0.02, 0.02)
+		pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var pupil := MeshInstance3D.new()
+		pupil.mesh = sm
+		pupil.material_override = pm
+		pupil.scale = Vector3.ONE * 0.06
+		add_child(pupil)
+		eyes.append([white, pupil, base])
+
+
+## Pupillen: rustig rondkijken; vlak voor een salvo (timer < 1 s) draaien ze naar de drone,
+## worden groot en het oogwit kleurt rood. Dat is de waarschuwing.
+func _look_eyes(g: SwarmGame, dt: float) -> void:
+	var tell := timer < 1.0
+	var target := global_transform.affine_inverse() * g.dpos
+	for e: Array in eyes:
+		var white: MeshInstance3D = e[0]
+		var pupil: MeshInstance3D = e[1]
+		var base: Vector3 = e[2]
+		var dir: Vector3
+		if tell:
+			dir = (target - base).normalized()
+		else:
+			dir = Vector3(sin(anim * 0.9 + seed_f) * 0.6, sin(anim * 1.3) * 0.2, -1.0).normalized()
+		var want := base + dir * 0.065
+		pupil.position = pupil.position.lerp(want, 1.0 - exp(-dt * (16.0 if tell else 4.0)))
+		var ps := 0.075 if tell else 0.055
+		pupil.scale = pupil.scale.lerp(Vector3.ONE * ps, 1.0 - exp(-dt * 10.0))
+		var wm := white.material_override as StandardMaterial3D
+		var red := clampf((1.0 - timer) / 1.0, 0.0, 1.0) if tell else 0.0
+		wm.albedo_color = Color(0.95, 0.92, 0.85).lerp(Color(1.0, 0.25, 0.15), red)
+		wm.emission = Color(0.3, 0.28, 0.25).lerp(Color(1.0, 0.15, 0.05), red)
 
 
 func _wasp(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> void:
@@ -780,6 +838,8 @@ func make_boss(v: Dictionary) -> void:
 	for t: String in traits:
 		_tt[t] = first + randf_range(0.0, 2.0)
 		first += 1.5
+	if kind == "titan":
+		_add_eyes()
 	if "orbit" in traits:
 		for i in 3:
 			var mi := MeshInstance3D.new()

@@ -178,6 +178,11 @@ Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-
   - **Eindbazen komen binnen**: grondbazen klimmen uit de grond (rode cirkel, rommelende aarde, kaken open), vliegende bazen duiken uit de lucht; tijdens die 2,4 s zijn ze onkwetsbaar en daarna brullen ze. Om de 9-14 s brult een baas opnieuw (schokgolf-ringen en gegil) en roept hij 3-6 jongen op die uit de grond of de lucht komen.
   - **Kaken**: mieren en spinnen hebben losse kaken die rustig knabbelen en bij een sprong (of aanloop) wijd open klappen, alsof ze je willen vangen.
   - **Vuurvliegjes**: komt een worm uit de grond, dan zwermen er 3 vuurvliegjes uit het gat (klein, snel, gloeiend geel achterlijf).
+  - **Balans**: Lure Mines doen de helft minder schade, de barrel roll-stofzuiger kan nog maar 1× per 20 s, Nanobots healen 0,3 HP/s per rank (was 0,5).
+  - **Speciale perks** (keuze bij een level-up zodra 3 wapens op max staan, met een gouden SPECIAL-kaart): **Double Dash** (je spaart een tweede Throttle Punch op; de cooldown loopt door terwijl je er één klaar hebt, HUD toont READY ×2) en **Quick Roll** (barrel roll-cooldown 20 → 10 s).
+  - **Flip Blast** ziet er heftiger uit: een strakke ring scherven die over de grond uitwaaiert, zes vuurzuilen rondom en een draaiende spiraal vonken.
+  - **Schild-HUD** in de hoekige alien-stijl van de lock-animaties: een smalle, zachte rand, dunne zeshoekjes, en in de hoeken een beugel, een draaiende driehoek en geknikte klauwstrepen (geen cirkels of grote gloed meer).
+  - **Geen ratten meer**: de rat-eindbazen zijn vervangen door **DREAD BEETLE** en **PLAGUE BEETLE**, zware kevers die salvo's van 9 bollen schieten. Alle kever-titanen hebben grote ogen met pupillen: rustig rondkijkend, maar vlak voor een salvo kijken ze je recht aan, worden de pupillen groot en kleurt het oogwit rood. Dat is je waarschuwing.
   - **Dash = i-frames**: met de Throttle Punch ben je 0,35 s onkwetsbaar.
   - **Raketten** gaan eerst op een **baas** af als die binnen 60 m is, en doen **2× schade op bazen** (en hun zwakke plek).
   - **Rotor Blades** zijn veel sterker (7 schade per tik, vaker raken) en groter: gloeiende propellerbladen die zelf ook ronddraaien, met een gloedschijf, een lichtgevende baanring, vonken en een tikje terugduw. Elke treffer geeft je een beetje **HP** terug (0,4, +0,1 per level).

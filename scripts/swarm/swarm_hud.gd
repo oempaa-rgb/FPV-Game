@@ -509,10 +509,9 @@ func _shield_corners(c: CanvasItem, sz: Vector2, g: SwarmGame) -> void:
 	var k := clampf(g.shield_pool / g.SHIELD_CAP, 0.0, 1.0)
 	var pulse := 0.5 + 0.5 * sin(g.time * 5.0)
 	var fade := 0.25 if g.shield_t < 1.5 and fmod(g.time, 0.3) < 0.15 else 1.0
-	# Brede blauwe gloed die ver het beeld in komt (sterker naarmate het schild voller is)
-	var gw := sz.y * (0.16 + 0.08 * k + 0.03 * pulse)
-	_edge_glow(c, sz, Color(0.35, 0.75, 1.0, (0.28 + 0.22 * k) * fade), gw)
-	_edge_glow(c, sz, Color(0.6, 0.9, 1.0, (0.35 + 0.2 * pulse) * fade * (0.5 + 0.5 * k)), gw * 0.3)
+	# Smalle, zachte blauwe rand (bewust weinig gloed)
+	var gw := sz.y * (0.06 + 0.03 * k)
+	_edge_glow(c, sz, Color(0.35, 0.75, 1.0, (0.12 + 0.1 * k) * fade), gw)
 	# Buitenaards: een rand van zeshoekige cellen die oplichten en flakkeren (een energieveld),
 	# met in elke hoek een draaiende driepuntige rune.
 	var hx := maxf(14.0, sz.y * 0.035)
@@ -542,31 +541,38 @@ func _shield_corners(c: CanvasItem, sz: Vector2, g: SwarmGame) -> void:
 			for q in 7:
 				var an := q * TAU / 6.0
 				hp.append(Vector2(cx, cy) + Vector2(cos(an), sin(an)) * hx * 0.86)
-			c.draw_polyline(hp, Color(0.55, 0.92, 1.0, al), 1.5)
-			if hsh > 0.8:
-				c.draw_colored_polygon(hp, Color(0.4, 0.85, 1.0, al * 0.25))
-	# Hoekrunes: drie gebogen klauwen die langzaam draaien
-	var rr := sz.y * (0.07 + 0.03 * k)
-	var rc := Color(0.65, 0.95, 1.0, (0.7 + 0.3 * pulse) * fade)
-	var m := sz.y * 0.11
+			c.draw_polyline(hp, Color(0.55, 0.92, 1.0, al * 0.8), 1.5)
+	# Hoekrunes in dezelfde hoekige alien-stijl als de lock-animaties: een hoekbeugel,
+	# een draaiende driehoek en drie geknikte klauwstrepen (geen cirkels).
+	var rr := sz.y * (0.06 + 0.025 * k)
+	var rc := Color(0.65, 0.95, 1.0, (0.65 + 0.3 * pulse) * fade)
+	var m := sz.y * 0.1
 	var ci2 := 0
 	for cxf: float in [0.0, 1.0]:
 		for cyf: float in [0.0, 1.0]:
+			var sx := 1.0 if cxf == 0.0 else -1.0
+			var sy := 1.0 if cyf == 0.0 else -1.0
 			var p := Vector2(m if cxf == 0.0 else sz.x - m, m if cyf == 0.0 else sz.y - m)
-			var rot := g.time * (0.8 if ci2 % 2 == 0 else -0.8) + ci2
+			var rot := g.time * (0.9 if ci2 % 2 == 0 else -0.9) + ci2
 			ci2 += 1
-			c.draw_arc(p, rr * 0.35, 0, TAU, 20, Color(rc, rc.a * 0.6), 2.0)
-			for q in 3:
+			# Hoekbeugel naar de schermhoek toe
+			var cb := p - Vector2(sx, sy) * rr * 1.1
+			c.draw_polyline(PackedVector2Array([cb + Vector2(sx * rr * 0.9, 0), cb, cb + Vector2(0, sy * rr * 0.9)]), rc, 2.5)
+			# Draaiende driehoek
+			var tri := PackedVector2Array()
+			for q in 4:
 				var an := rot + q * TAU / 3.0
-				var pts := PackedVector2Array()
-				for j in 8:
-					var tt := float(j) / 7.0
-					var a2 := an + tt * 1.1
-					pts.append(p + Vector2(cos(a2), sin(a2)) * lerpf(rr * 0.45, rr, tt))
-				c.draw_polyline(pts, Color(rc, rc.a * 0.35), 7.0)
-				c.draw_polyline(pts, rc, 2.5)
-				var tip := pts[pts.size() - 1]
-				c.draw_circle(tip, 3.0, rc)
+				tri.append(p + Vector2(cos(an), sin(an)) * rr * 0.38)
+			c.draw_polyline(tri, rc, 2.0)
+			# Drie geknikte klauwen (rechte stukken)
+			for q in 3:
+				var an := -rot * 0.7 + q * TAU / 3.0 + PI / 3.0
+				var d1 := Vector2(cos(an), sin(an))
+				var d2 := Vector2(cos(an + 0.6), sin(an + 0.6))
+				var p0 := p + d1 * rr * 0.55
+				var p1 := p + d1 * rr * 0.85
+				var p2 := p1 + d2 * rr * 0.3
+				c.draw_polyline(PackedVector2Array([p0, p1, p2]), rc, 2.5)
 
 
 func _edge_glow(c: Control, sz: Vector2, col: Color, w: float) -> void:
@@ -885,10 +891,12 @@ func _draw_abilities(c: Control, font: Font, sz: Vector2) -> void:
 			state = "STRAIGHT!"
 		items.append([id, a.color, clampf(cd / maxf(float(st.cd), 0.1), 0.0, 1.0), cd <= 0.0, String(a.trick).to_upper(), state])
 	# Throttle punch: altijd beschikbaar
-	items.append(["punch", Color(0.4, 1.0, 0.6), clampf(g.punch_cd / g.PUNCH_CD, 0.0, 1.0), g.punch_cd <= 0.0,
-		"THROTTLE PUNCH", "READY" if g.punch_cd <= 0.0 else "%.0f" % ceil(g.punch_cd)])
+	var pready: bool = g.punch_charges > 0
+	var ptxt := ("READY ×%d" % g.punch_charges if g.punch_charges > 1 else "READY") if pready else "%.0f" % ceil(g.punch_cd)
+	items.append(["punch", Color(0.4, 1.0, 0.6), clampf(g.punch_cd / g.PUNCH_CD, 0.0, 1.0) if not pready else 0.0, pready,
+		"THROTTLE PUNCH", ptxt])
 	# Barrel Roll-stofzuiger: kleine cooldown, onder de dash
-	items.append(["vacuum", Color(0.3, 1.0, 0.85), clampf(g.vacuum_cd / g.VACUUM_CD, 0.0, 1.0), g.vacuum_cd <= 0.0,
+	items.append(["vacuum", Color(0.3, 1.0, 0.85), clampf(g.vacuum_cd / g.vacuum_cd_max(), 0.0, 1.0), g.vacuum_cd <= 0.0,
 		"BARREL ROLL", "READY" if g.vacuum_cd <= 0.0 else "%.0f" % ceil(g.vacuum_cd)])
 	var y := sz.y * 0.5 - (items.size() - 1) * 46.0
 	for it: Array in items:
@@ -1052,13 +1060,13 @@ func show_choices(ch: Array) -> void:
 			k.queue_free()
 		var c: Dictionary = ch[i]
 		var col := SwarmUpgrades.color(c)
-		var tag := "NEW" if int(c.lv) == 1 and String(c.kind) != "heal" and String(c.kind) != "score" else ("LV %d" % int(c.lv) if int(c.lv) > 0 else "")
+		var tag := "SPECIAL" if String(c.kind) == "special" else "NEW" if int(c.lv) == 1 and String(c.kind) != "heal" and String(c.kind) != "score" else ("LV %d" % int(c.lv) if int(c.lv) > 0 else "")
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 14)
 		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cvb.add_child(head)
 		var icon := SwarmIcons.IconView.new()
-		icon.id = String(c.id)
+		icon.id = String(SwarmUpgrades.SPECIALS[c.id].icon) if String(c.kind) == "special" else String(c.id)
 		icon.col = col
 		icon.custom_minimum_size = Vector2(72, 72)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE

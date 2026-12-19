@@ -82,10 +82,11 @@ const LIST := [
 
 ## Knaagdier-bazen (elke 10e golf), zelfde opbouw als LIST.
 const RODENTS := [
-	["GIANT RAT", "rat", null, 9.0, 3.0, 1.0, ["dash", "brood"], "ant"],
+	# Geen ratten meer: een zware kever met ogen die je aankijken vlak voor hij schiet
+	["DREAD BEETLE", "titan", Color(0.35, 0.12, 0.08), 1.7, 3.0, 1.1, ["pulse", "meteor", "brood"], "spitter"],
 	["GIANT MOUSE", "mouse", null, 8.0, 2.6, 1.0, ["dash", "frenzy"], ""],
 	["GIANT SQUIRREL", "squirrel", null, 9.0, 3.0, 1.0, ["acorns", "dash"], ""],
-	["PLAGUE RAT", "rat", Color(0.55, 0.75, 0.35), 10.0, 3.4, 1.0, ["acid", "brood", "dash"], "acidspitter"],
+	["PLAGUE BEETLE", "titan", Color(0.3, 0.45, 0.12), 1.8, 3.4, 1.1, ["acid", "meteor", "shield", "brood"], "acidspitter"],
 	["SQUIRREL KING", "squirrel", Color(0.25, 0.22, 0.24), 10.5, 3.8, 1.05, ["acorns", "dash", "frenzy", "shield"], ""],
 ]
 
@@ -96,7 +97,7 @@ static func for_wave(w: int) -> Dictionary:
 	if w % 10 == 0:
 		var r: Array = RODENTS[(w / 10 - 1) % RODENTS.size()]
 		return {name = r[0], base = r[1], tint = r[2], size = r[3], hp = r[4], spd = r[5], traits = r[6], minion = r[7],
-			num = w / 10, rodent = true}
+			num = w / 10, rodent = String(r[1]) in ["mouse", "squirrel"]}
 	var i := w - 1 - w / 10
 	var v := get_variant(i)
 	v["num"] = i % LIST.size() + 1
