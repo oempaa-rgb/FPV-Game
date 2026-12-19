@@ -415,6 +415,15 @@ autowrak met vuur · kettingbotsing · brandende auto · file (lane split) · bu
 - Elk frame heeft een eigen 3D-model naar echte drones: **whoop** (ducts + canopy), **toothpick** (dunne armen), **freestyle 5"** (true-X, TPU-antennes, LED-strips) en **race 5"** (stretched-X). Motoren, props (2/3/4-blade), batterij (grootte volgt uit mAh/cellen) en camera (nano of HD-actioncam) zie je terug op de drone.
 - Onderdelen beïnvloeden het vliegen: gewicht, thrust/gewicht, motor-respons, grip, batterijcapaciteit en spanningsval, camerahoek en FOV.
 
+## Exporteren (Windows en Mac)
+1. **Export-templates** (eenmalig): *Editor → Manage Export Templates → Download and Install* (moeten bij jouw Godot-versie horen).
+2. *Project → Export… → Add… → Windows Desktop*. Export Path bv. `build/windows/FinalFrequency.exe`, zet **Embed PCK** aan (dan is het één .exe). *Export Project…*, vink *Export With Debug* uit.
+3. *Add… → macOS*. Vul bij **Bundle Identifier** iets in als `com.locustfpv.finalfrequency`, laat *Code Signing* op *Built-in (ad-hoc)* staan en exporteer naar `build/mac/FinalFrequency.zip` (daarin zit de .app; Mac exporteren kan gewoon vanaf Windows).
+4. Op een Mac: zip uitpakken, de app eerst met **rechtsklik → Open** starten (hij is niet bij Apple geregistreerd). Lukt dat niet: *Systeeminstellingen → Privacy en beveiliging → Toch openen*.
+5. Windows: SmartScreen kan waarschuwen ("onbekende uitgever") → *Meer info → Toch uitvoeren*.
+- `project.godot` importeert textures ook als ETC2/ASTC (nodig voor Mac met Apple-chip). De map `build/` en `export_presets.cfg` staan in `.gitignore`.
+- Saves staan per computer in de gebruikersmap van het spel (niet in de export), dus spelers beginnen met een lege save.
+
 ## Projectstructuur
 ```
 scripts/

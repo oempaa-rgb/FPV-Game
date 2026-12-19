@@ -3,6 +3,8 @@
 /android/
 *.translation
 export_presets.cfg
+# Geëxporteerde spellen (Windows/Mac)
+build/
 
 # OS
 .DS_Store
