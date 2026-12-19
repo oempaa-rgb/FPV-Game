@@ -51,7 +51,6 @@ var orbs_fall := true
 var vacuum_t := 0.0
 var vacuum_cd := 0.0
 const VACUUM_CD := 6.0
-const XP_SHIELD_MAX := 125.0     # schild uit XP (barrel roll) kan tot hier
 const OVERLOAD_AT := 100.0       # boven deze waarde: Shield Overload-explosie
 var _roll_xp_t := 0.0             # zolang > 0 geeft opgeraapte XP schild
 const VACUUM_TIME := 2.0
@@ -173,6 +172,7 @@ var mm_orb: MultiMeshInstance3D
 var mm_deb: MultiMeshInstance3D
 var mm_fx: MultiMeshInstance3D
 var mm_disc: MultiMeshInstance3D
+var mm_mine: MultiMeshInstance3D
 var lightning: MeshInstance3D
 var _imesh: ImmediateMesh
 var blades: Array[MeshInstance3D] = []
@@ -237,6 +237,7 @@ func _ready() -> void:
 	mm_deb = _mm(world, _deb_mesh(), _deb_mat(), 500)
 	mm_fx = _mm(world, _fx_mesh(), _glow_mm_mat(true), 80)
 	mm_disc = _mm(world, _disc_mesh(), null, 24)
+	mm_mine = _mm(world, _mine_mesh(), null, 40)
 	_imesh = ImmediateMesh.new()
 	lightning = MeshInstance3D.new()
 	lightning.mesh = _imesh
@@ -465,7 +466,7 @@ func has_caterpillars() -> bool:
 ## Halve grootte (in graden) van het richtvierkant van de Pulslaser: alles binnen dat vierkant
 ## wordt automatisch geraakt (met voorhouden).
 func aim_box_deg() -> float:
-	return 13.0 + float(DIFF[diff][5]) * 0.75 + 1.5 * int(passives.get("optics", 0))
+	return 9.0 + float(DIFF[diff][5]) * 0.6 + 1.0 * int(passives.get("optics", 0))
 
 
 # ================================================================== spawnen
@@ -628,6 +629,35 @@ func boss_scream(e: SwarmEnemy) -> void:
 	if dpos.distance_to(c) < 45.0 * s:
 		silence_t = 3.0
 		hud.show_message("SCREECH! WEAPONS JAMMED", Color(1.0, 0.7, 0.3), 2.0)
+
+
+## Baas brult: schokgolf-ringen, gegil en een trillend scherm. Bij de entree alleen dat;
+## later roept hij er ook een paar jongen bij die uit de grond (of de lucht) komen.
+func boss_roar(e: SwarmEnemy, entrance: bool) -> void:
+	if not is_instance_valid(e) or e.hp <= 0.0:
+		return
+	var c := e.position + up_at(e.position) * e.radius
+	for k in 3:
+		add_fx(c, 0.4 * s, e.radius * (2.0 + k * 1.6), 0.45 + k * 0.12, Color(1.0, 0.35, 0.25, 0.5))
+	play_at("boss", c, rng.randf_range(0.6, 0.8), 6.0)
+	play_at("zap", c, 0.35, 0.0)
+	add_shake(0.6 if entrance else 0.35)
+	e.flash = 0.25
+	if entrance:
+		boss_blast_fx(e.position, e.radius * 2.2)
+		return
+	if enemies.size() > 140:
+		return
+	var kind_m := e.minion if e.minion != "" else ("fly" if e.air else "ant")
+	var n := mini(3 + wave / 8, 6)
+	for i in n:
+		var a := rng.randf() * TAU
+		var p := e.position + Vector3(cos(a), 0, sin(a)) * (e.radius * 1.5 + rng.randf_range(1.0, 3.0) * s)
+		if not e.air:
+			p = ground_point(p)
+			dirt(p, 0.8 * s)
+		spawn_enemy(kind_m, p)
+	add_fx(e.position, 0.3 * s, e.radius * 2.0, 0.4, Color(1.0, 0.5, 0.3, 0.5))
 
 
 ## Ingraven: stofwolk en weg. Opduiken: onder de drone omhoog springen.
@@ -894,6 +924,9 @@ func _spawn_boss() -> void:
 	boss.max_hp = boss.hp
 	if wave >= 4 and not bool(v.rodent):
 		_boss_guards(boss, v)
+	# Entree: uit de grond klimmen (of uit de lucht duiken), daarna een brul
+	boss.roar_t = 7.0
+	boss.start_entry(self, 2.4)
 	var info := SwarmBosses.describe(v.traits)
 	if bool(v.rodent):
 		boss.timer2 = 6.0
@@ -2292,13 +2325,52 @@ func _mine_ring(c: Vector3, rx: float, rz: float, n: int) -> PackedVector3Array:
 	return pts
 
 
+var _mine_c := Vector3.ZERO
+var _mine_has_c := false
+
+
+## Waar de mijnencirkel ligt: links-onder in beeld (linker ~40%, onderste ~65%) zoekt hij de
+## plek met de meeste vijand-HP eromheen: een grote groep of één dikke vijand. Niets daar?
+## Dan de vaste plek links onder het vizier. De cirkel glijdt soepel naar zijn doel.
+func _mine_target(zone_r: float) -> Vector3:
+	var cam := drone.camera
+	var vs := cam.get_viewport().get_visible_rect().size
+	var cand: Array = []
+	for e: SwarmEnemy in enemies:
+		if not is_instance_valid(e) or e.hp <= 0.0 or not e.visible or e.weak_of != null:
+			continue
+		if _agl(e.position) > 3.0 * s or e.position.distance_to(cam_pos) > 55.0 * s:
+			continue
+		if not cam.is_position_in_frustum(e.position):
+			continue
+		var sp := cam.unproject_position(e.position)
+		if sp.x < vs.x * 0.42 and sp.y > vs.y * 0.35:
+			cand.append(e)
+	var goal := _mine_spot(-18.0, 16.0)
+	var best := 0.0
+	for e: SwarmEnemy in cand:
+		var score := 0.0
+		for o: SwarmEnemy in cand:
+			if o.position.distance_to(e.position) < zone_r * 1.6:
+				score += o.hp
+		if score > best:
+			best = score
+			goal = ground_point(e.position)
+	if not _mine_has_c or _mine_c.distance_to(goal) > 30.0 * s:
+		_mine_c = goal
+		_mine_has_c = true
+	else:
+		_mine_c = ground_point(_mine_c.lerp(goal, 0.12))
+	return _mine_c
+
+
 func _mine_tick(dt: float, id: String, st: Dictionary) -> void:
 	# Eén cirkel links van het vizier en wat lager. Hij staat er altijd (half doorzichtig);
 	# vlak voor het gooien gaat hij knipperen.
 	var rx := float(st.zone) * s
 	var rz := rx
 	mine_zones.clear()
-	var c := _mine_spot(-18.0, 16.0)
+	var c := _mine_target(rx)
 	mine_zones.append({c = c, ring = _mine_ring(c, rx, rz, 32), rx = rx, rz = rz})
 	if mine_aim_t > 0.0:
 		mine_aim_t -= dt
@@ -2525,8 +2597,8 @@ func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 func damage_direct(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 	if not is_instance_valid(e) or e.hp <= 0.0:
 		return
-	if not e.visible:
-		return  # ingegraven
+	if not e.visible or e.entry_t > 0.0:
+		return  # ingegraven / baas komt nog binnen
 	if e._shield_t > 0.0:
 		# Baas met schild: kaatst af
 		if rng.randf() < 0.3:
@@ -3253,7 +3325,11 @@ func _update_orbs(dt: float) -> void:
 	var keep: Array = []
 	vacuum_t = maxf(0.0, vacuum_t - dt)
 	vacuum_cd = maxf(0.0, vacuum_cd - dt)
+	var was_roll := _roll_xp_t > 0.0
 	_roll_xp_t = maxf(0.0, _roll_xp_t - dt)
+	# Einde van het XP-venster: schild boven de 100 → ontploffen
+	if was_roll and _roll_xp_t <= 0.0 and shield_pool > OVERLOAD_AT:
+		_shield_overload()
 	for o: Dictionary in orbs:
 		o.t += dt
 		var to: Vector3 = dpos - (o.p as Vector3)
@@ -3308,21 +3384,23 @@ func gain_xp(n: int) -> void:
 		_open_choice()
 
 
-## Barrel roll + XP: 0,5 schild per XP-punt, tot 125. Boven de 100 ontploft het schild
-## (Shield Overload: veel schade rondom) en valt het terug naar 25.
+## Barrel roll + XP: 0,5 schild per XP-punt, zonder maximum. Tijdens het opzuigen stapelt het
+## op; komt het boven de 100, dan ontploft het schild (Shield Overload) zodra het venster
+## voorbij is. Kracht = (schild - 25) / 100: 125 → 100%, 225 → 200%. Daarna blijft 25 over.
 func _xp_shield(add: float) -> void:
 	if shield_t <= 0.0:
 		shield_pool = 0.0
 	shield_t = maxf(shield_t, 8.0)
 	shield_max = maxf(shield_max, shield_t)
-	shield_pool = minf(XP_SHIELD_MAX, shield_pool + add)
-	if shield_pool > OVERLOAD_AT:
+	shield_pool += add
+	if shield_pool > OVERLOAD_AT and _roll_xp_t <= 0.0:
 		_shield_overload()
 
 
 func _shield_overload() -> void:
-	var r := 14.0 * s
-	explode(dpos, r, 160.0)
+	var power := maxf(0.25, (shield_pool - SHIELD_CAP) / 100.0)
+	var r := 14.0 * s * sqrt(power)
+	explode(dpos, r, 160.0 * power)
 	add_fx(dpos, 0.4 * s, r * 1.2, 0.6, Color(0.4, 0.85, 1.0, 0.8))
 	add_fx(dpos, 0.2 * s, r * 0.7, 0.4, Color(0.85, 0.97, 1.0, 1.0))
 	for k in 60:
@@ -3332,7 +3410,8 @@ func _shield_overload() -> void:
 	shield_pool = SHIELD_CAP
 	inv = maxf(inv, 0.5)
 	blast_flash = 1.0
-	hud.show_message("SHIELD OVERLOAD!", Color(0.5, 0.9, 1.0), 1.4)
+	hud.show_message("SHIELD OVERLOAD!  %d%%" % roundi(power * 100.0), Color(0.5, 0.9, 1.0), 1.4)
+	add_shake(0.5 * minf(power, 2.0))
 	_play2d("boom_big", 0.8, 0.0)
 	_play2d("zap", 0.6, -4.0)
 
@@ -3755,11 +3834,22 @@ func _render() -> void:
 	var mm := mm_proj.multimesh
 	var n := 0
 	var discs: Array = []
+	var mines: Array = []
 	for p: Dictionary in proj + eproj:
 		if n >= mm.instance_count:
 			break
 		if p.has("kind") and String(p.kind) == "disc":
 			discs.append(p)
+			continue
+		if p.has("kind") and String(p.kind) == "mine":
+			mines.append(p)
+			# Alleen het knipperlampje bovenop (klein en blokkig)
+			var lr := float(p.r) * 0.32
+			var lp: Vector3 = (p.p as Vector3) + up_at(p.p) * float(p.r) * 0.55
+			mm.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3.ONE * lr * 2.0), lp))
+			var on := not bool(p.landed) or sin(float(p.life) * (6.0 if float(p.life) > 3.0 else 16.0)) > 0.0
+			mm.set_instance_color(n, Color(1.0, 0.25, 0.2) if on else Color(0.25, 0.05, 0.05))
+			n += 1
 			continue
 		var v: Vector3 = p.v
 		var b := Basis.IDENTITY
@@ -3790,6 +3880,23 @@ func _render() -> void:
 		dm.set_instance_color(dn, Color(1, 1, 1, 1))
 		dn += 1
 	dm.visible_instance_count = dn
+	# Mijnen: plat blokkig lijf dat met de grond meekantelt; in de lucht tolt hij rond
+	var mmm := mm_mine.multimesh
+	var mn := 0
+	for p: Dictionary in mines:
+		if mn >= mmm.instance_count:
+			break
+		var u := up_at(p.p)
+		var b := Basis(Quaternion(Vector3.UP, u))
+		if not bool(p.landed):
+			b = b * Basis(Vector3(1, 0, 0.4).normalized(), float(p.life) * 9.0)
+		else:
+			b = b * Basis(Vector3.UP, float(p.p.x) * 3.1)
+		var rr := float(p.r) * 1.25
+		mmm.set_instance_transform(mn, Transform3D(b.scaled(Vector3(rr, rr, rr)), p.p))
+		mmm.set_instance_color(mn, Color(1, 1, 1, 1))
+		mn += 1
+	mmm.visible_instance_count = mn
 	# Energie-bolletjes
 	mm = mm_orb.multimesh
 	n = 0
@@ -3943,6 +4050,23 @@ func _disc_mesh() -> Mesh:
 	for k in 6:
 		var a := k * TAU / 6.0
 		b.add("box", T.call(Vector3(cos(a), 0, sin(a)) * 0.85, Vector3(0.3, 0.06, 0.16), Vector3(0, -rad_to_deg(a) + 30.0, 0)), Color(1.0, 0.8, 0.4), true, 2.0)
+	return b.mesh()
+
+
+## Lokaasmijn: platte, zeshoekige pan in donker metaal met een lichtblauwe band,
+## vier blokkige stekels en een drukknop bovenop (straal ongeveer 1, pixel-look).
+func _mine_mesh() -> Mesh:
+	var b := SwarmMeshes.Builder.new()
+	var T := SwarmMeshes.T
+	b.add("cyl", T.call(Vector3.ZERO, Vector3(1.7, 0.42, 1.7)), Color(0.16, 0.17, 0.2))
+	b.add("cyl", T.call(Vector3(0, 0.24, 0), Vector3(1.25, 0.12, 1.25)), Color(0.28, 0.3, 0.34))
+	b.add("cyl", T.call(Vector3(0, 0.02, 0), Vector3(1.78, 0.1, 1.78)), Color(0.45, 0.88, 1.0), true, 3.0)
+	b.add("box", T.call(Vector3(0, 0.34, 0), Vector3(0.42, 0.16, 0.42)), Color(0.12, 0.12, 0.14))
+	for k in 4:
+		var a := k * TAU / 4.0 + TAU / 8.0
+		var d := Vector3(cos(a), 0, sin(a))
+		b.add("box", T.call(d * 0.95 + Vector3(0, 0.12, 0), Vector3(0.22, 0.22, 0.22), Vector3(0, -rad_to_deg(a), 0)), Color(0.55, 0.57, 0.6))
+		b.add("box", T.call(d * 1.12 + Vector3(0, 0.12, 0), Vector3(0.12, 0.12, 0.12), Vector3(0, -rad_to_deg(a), 0)), Color(1.0, 0.3, 0.25), true, 2.0)
 	return b.mesh()
 
 

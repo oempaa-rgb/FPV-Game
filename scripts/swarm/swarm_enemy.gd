@@ -14,6 +14,8 @@ const STATS := {
 	"ant": [0.55, 0.3, 4.0, 3.0, 8.0, 1, 10, false],
 	"spitter": [0.85, 0.42, 2.3, 9.0, 8.0, 2, 25, false],
 	"fly": [0.42, 0.24, 4.8, 2.0, 6.0, 1, 10, true],
+	# Vuurvliegje: door wormen opgeroepen, klein en snel, met een gloeiend achterlijf
+	"firefly": [0.34, 0.22, 5.4, 1.5, 5.0, 1, 10, true],
 	"wasp": [0.65, 0.32, 3.8, 6.0, 14.0, 2, 25, true],
 	"dragonfly": [0.95, 0.36, 8.0, 5.0, 10.0, 3, 30, true],
 	# Vlinder (alleen als baas): grote vleugels, fladdert om je heen en strooit gifstof
@@ -40,10 +42,10 @@ const NAMES := {"queen": "QUEEN ANT", "mother": "MOTHER WASP", "titan": "HIVE TI
 	"rat": "GIANT RAT", "mouse": "GIANT MOUSE", "squirrel": "GIANT SQUIRREL", "weakspot": "WEAK SPOT"}
 const DUTCH := {"ant": "ant", "spitter": "spitter beetle", "fly": "fly", "wasp": "wasp", "dragonfly": "dragonfly",
 	"jumper": "jumping spider", "weaver": "web spider", "mite": "frost mite", "acidspitter": "acid spitter",
-	"cricket": "rocket cricket"}
+	"cricket": "rocket cricket", "firefly": "firefly"}
 ## Varianten gebruiken het model van een bestaande soort, met een eigen kleur
-const MESH_OF := {"mite": "jumper", "acidspitter": "spitter"}
-const TINT_OF := {"mite": Color(0.55, 0.85, 1.0), "acidspitter": Color(0.55, 1.0, 0.2)}
+const MESH_OF := {"mite": "jumper", "acidspitter": "spitter", "firefly": "fly"}
+const TINT_OF := {"mite": Color(0.55, 0.85, 1.0), "acidspitter": Color(0.55, 1.0, 0.2), "firefly": Color(0.35, 0.3, 0.12)}
 ## Pas-snelheid (stappen per seconde × 2π), zwaai en optillen van de poten per soort
 const GAIT := {
 	"ant": [17.0, 0.42, 0.45], "queen": [8.0, 0.35, 0.4], "spitter": [10.0, 0.32, 0.35], "titan": [6.0, 0.3, 0.3],
@@ -127,6 +129,18 @@ var weak_of: SwarmEnemy
 var perch := Vector3.INF
 var perch_n := Vector3.ZERO
 var perch_t := Vector3.UP
+## Losse kaken (mieren, spinnen): wijd open bij een sprong, alsof ze je willen vangen.
+var jaws: Array[MeshInstance3D] = []
+var jaw_side: Array[float] = []
+var _jaw_open := 0.0
+var _ff_glow: MeshInstance3D
+## Baas-entree: zolang > 0 klimt hij uit de grond (of duikt hij uit de lucht), onkwetsbaar.
+var entry_t := 0.0
+var _entry_dur := 1.0
+var _entry_end := Vector3.ZERO
+var _entry_off := Vector3.ZERO
+## Baas: tijd tot hij weer brult en jongen oproept
+var roar_t := 0.0
 
 
 func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mult: float) -> void:
@@ -167,6 +181,32 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 			add_child(mi)
 			legs.append(mi)
 			leg_info.append(L)
+	if k == "firefly":
+		# Gloeiend achterlijf (knippert zacht in _animate)
+		_ff_glow = MeshInstance3D.new()
+		var gm := SphereMesh.new()
+		gm.radius = 0.5
+		gm.height = 1.0
+		gm.radial_segments = 6
+		gm.rings = 3
+		_ff_glow.mesh = gm
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(1.0, 0.95, 0.35)
+		_ff_glow.material_override = mat
+		_ff_glow.position = Vector3(0, 0.25, 0.3)
+		_ff_glow.scale = Vector3.ONE * 0.32
+		_ff_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_ff_glow)
+	if p.has("jaws"):
+		for J: Dictionary in p.jaws:
+			var jm := MeshInstance3D.new()
+			jm.mesh = J.mesh
+			jm.position = J.pos
+			jm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(jm)
+			jaws.append(jm)
+			jaw_side.append(float(J.side))
 	if p.has("wing_l"):
 		for key in ["wing_l", "wing_r"]:
 			var piv := Node3D.new()
@@ -204,6 +244,14 @@ func update(dt: float, g: SwarmGame) -> void:
 	if weak_of != null:
 		_follow_nose(dt)
 		return
+	if entry_t > 0.0:
+		_entry(dt, g)
+		return
+	if boss and g.boss == self:
+		roar_t -= dt
+		if roar_t <= 0.0:
+			roar_t = randf_range(9.0, 14.0)
+			g.boss_roar(self, false)
 	if stun_t > 0.0:
 		# Verdoofd: niets doen, alleen wat paarse vonkjes
 		stun_t -= dt
@@ -265,7 +313,7 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 			_ground_chaser(dt, g, dp, flat, fdist)
 		"spitter", "titan", "acidspitter":
 			_spitter(dt, g, dp, flat, fdist, dist)
-		"fly":
+		"fly", "firefly":
 			var wob := Vector3(sin(anim * 3.1 + seed_f), sin(anim * 2.3 + seed_f * 2.0) * 0.6, cos(anim * 2.7 + seed_f)) * speed * 0.55
 			var want := to / maxf(dist, 0.001) * speed + wob
 			vel = vel.lerp(want, 1.0 - exp(-dt * 2.5))
@@ -627,8 +675,10 @@ func _orient(dt: float) -> void:
 func _animate(dt: float) -> void:
 	if not legs.is_empty():
 		_walk(dt)
+	if _ff_glow != null:
+		_ff_glow.scale = Vector3.ONE * (0.24 + 0.12 * (0.5 + 0.5 * sin(anim * 5.0 + seed_f)))
 	if wings.size() == 2:
-		var f := 55.0 if kind == "fly" else (38.0 if kind != "mother" else 20.0)
+		var f := 55.0 if kind == "fly" or kind == "firefly" else (38.0 if kind != "mother" else 20.0)
 		var amp := 0.9
 		if kind == "butterfly":
 			f = 7.0
@@ -689,6 +739,13 @@ func _walk(dt: float) -> void:
 		by = 0.02
 	body.position.y = by
 	body.rotation = Vector3(-0.25 if rearing else 0.0, sin(gait * 0.5) * 0.05 * moving, sin(gait) * 0.03 * moving)
+	if not jaws.is_empty():
+		# Sprong (of aanloop/opsteigeren): kaken wijd open; anders rustig knabbelen
+		var want := 1.0 if (airborne or crouch or rearing) else 0.12 + 0.1 * maxf(0.0, sin(anim * 7.0 + seed_f))
+		_jaw_open = lerpf(_jaw_open, want, 1.0 - exp(-dt * (14.0 if want > _jaw_open else 6.0)))
+		for j in jaws.size():
+			var sd := jaw_side[j]
+			jaws[j].rotation = Vector3(-0.35 * _jaw_open, -sd * (1.05 * _jaw_open - 0.1), 0.0)
 	if abdomen != null:
 		abdomen.position = _abd_base + Vector3(0, by, 0)
 		var sway := sin(gait * 0.5 + 0.8) * 0.12 * clampf(moving, 0.0, 1.0)
@@ -747,6 +804,39 @@ func _tint(col: Color) -> void:
 			mi.set_surface_override_material(0, _tint_mat)
 	for L in legs:
 		L.set_surface_override_material(0, _tint_mat)
+
+
+## Baas-entree starten: grondbazen graven zich naar boven, vliegende bazen duiken uit de lucht.
+func start_entry(g: SwarmGame, dur: float) -> void:
+	entry_t = dur
+	_entry_dur = dur
+	_entry_end = position
+	var up := g.up_at(position)
+	_entry_off = up * (28.0 * s if air else -radius * 3.2)
+	position = _entry_end + _entry_off
+	if not air:
+		g.warn_circle(g.ground_point(_entry_end), radius * 2.4, dur * 0.6, Color(1.0, 0.3, 0.2))
+
+
+func _entry(dt: float, g: SwarmGame) -> void:
+	entry_t -= dt
+	anim += dt
+	var k := clampf(1.0 - entry_t / _entry_dur, 0.0, 1.0)
+	# Eerst rommelt de grond, dan schiet hij omhoog (of zakt hij met een klap neer)
+	var e := k * k * (3.0 - 2.0 * k)
+	if not air:
+		e = clampf((k - 0.35) / 0.65, 0.0, 1.0)
+		e = 1.0 - pow(1.0 - e, 3.0)
+		if randf() < 0.9:
+			g.dirt(g.ground_point(_entry_end), radius * 1.6)
+		g.add_shake(0.06)
+		_jaw_open = 1.0
+	position = _entry_end + _entry_off * (1.0 - e)
+	_animate(dt)
+	if entry_t <= 0.0:
+		entry_t = 0.0
+		position = _entry_end
+		g.boss_roar(self, true)
 
 
 ## Een treffer: voor regen (wacht even) en schild.

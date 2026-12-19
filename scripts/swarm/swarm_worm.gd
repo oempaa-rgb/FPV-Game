@@ -108,6 +108,11 @@ func update(dt: float, g: SwarmGame) -> void:
 				visible = true
 				g.boss_blast_fx(base, 1.6 * s)
 				g.play_at("boom", base, 1.6, -6.0)
+				# Komt hij boven, dan zwermen er vuurvliegjes uit het gat
+				if g.enemies.size() < 140:
+					for i in 3:
+						var a := randf() * TAU
+						g.spawn_enemy("firefly", base + Vector3(cos(a), 0, sin(a)) * 0.8 * s + Vector3.UP * randf_range(1.2, 2.4) * s)
 		1:  # boven, zwiepend; slaat als je binnen bereik bent
 			rise = minf(1.0, rise + dt * 2.0)
 			bend = 0.25 * sin(anim * 2.2 + seed_f)

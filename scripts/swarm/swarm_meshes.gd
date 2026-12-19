@@ -263,6 +263,23 @@ static func _leg(knee: Vector3, foot: Vector3, t: float, col: Color, tip: Color,
 
 ## Zes (of acht) poten: lijst van {mesh, pos (heup), side, grp (welke helft van de pas), z}.
 ## zs = voet-posities voor/achter, hips = heup-z per poot, y = hoogte van het lijf.
+## Twee losse kaken (links/rechts) met hun draaipunt aan de kop. Ze buigen als een tang naar
+## binnen; bij een sprong klappen ze wijd open (zie SwarmEnemy._walk).
+static func _jaws(x: float, y: float, z: float, ln: float, col: Color, g: Color) -> Array:
+	var out: Array = []
+	for sx: float in [-1.0, 1.0]:
+		var jb := Builder.new()
+		var piv := Vector3(sx * x, y, z)
+		jb.off = piv
+		var mid := piv + Vector3(sx * ln * 0.35, -0.01, -ln * 0.55)
+		var tip := piv + Vector3(-sx * ln * 0.05, -0.03, -ln)
+		jb.seg(piv, mid, ln * 0.2, col)
+		jb.seg(mid, tip, ln * 0.14, col)
+		jb.add("lowsphere", T(tip, Vector3.ONE * ln * 0.16), g, true, 3.0)
+		out.append({mesh = jb.mesh(), pos = piv, side = sx})
+	return out
+
+
 static func _leg_set(y: float, hip_x: float, hips: Array, zs: Array, reach: float, knee_h: float, t: float,
 		col: Color, tip: Color, band: Color = Color(0, 0, 0, 0)) -> Array:
 	var out: Array = []
@@ -301,8 +318,6 @@ static func _ant(p: Dictionary, boss: bool) -> Dictionary:
 	b.add("sphere", T(Vector3(0, y + 0.06, -0.3), Vector3(0.28, 0.22, 0.27)), c1)
 	for sx: float in [-1.0, 1.0]:
 		b.add("sphere", T(Vector3(sx * 0.105, y + 0.1, -0.36), Vector3(0.09, 0.09, 0.09)), g, true, 4.0)
-		# Kaken
-		b.add("cone", T(Vector3(sx * 0.07, y - 0.02, -0.46), Vector3(0.05, 0.16, 0.05), Vector3(-90, 0, sx * 25)), c2)
 		# Antennes
 		var a0 := Vector3(sx * 0.06, y + 0.15, -0.38)
 		var a1 := Vector3(sx * 0.14, y + 0.33, -0.48)
@@ -319,7 +334,7 @@ static func _ant(p: Dictionary, boss: bool) -> Dictionary:
 			ab.add("sphere", T(Vector3(sx * 0.15, y + 0.1, 0.5), Vector3(0.12, 0.12, 0.14)), g, true, 2.5)
 		for k in 4:
 			ab.add("cone", T(Vector3(0, y + 0.2, 0.15 + k * 0.12), Vector3(0.05, 0.14, 0.05), Vector3(-30, 0, 0)), c2)
-	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist,
+	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist, jaws = _jaws(0.06, y - 0.02, -0.4, 0.2 if not boss else 0.24, c2, g),
 		legs = _leg_set(y, 0.07, [-0.13, -0.05, 0.03], [-0.42, -0.04, 0.36], 0.46, 0.14, 0.035, c2, c2)}
 
 
@@ -534,7 +549,7 @@ static func _jumper() -> Dictionary:
 		# Tasters met witte puntjes
 		b.seg(Vector3(sx * 0.08, y - 0.02, -0.26), Vector3(sx * 0.12, y + 0.02, -0.38), 0.022, c2)
 		b.add("lowsphere", T(Vector3(sx * 0.12, y + 0.02, -0.39), Vector3.ONE * 0.05), wht)
-	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist,
+	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist, jaws = _jaws(0.05, y - 0.05, -0.3, 0.2, c2, g),
 		legs = _leg_set(y, 0.1, [-0.2, -0.12, -0.04, 0.04], [-0.48, -0.2, 0.12, 0.4], 0.5, 0.2, 0.042, c1, wht, wht)}
 
 
@@ -817,9 +832,8 @@ static func _weaver() -> Dictionary:
 	for sx: float in [-1.0, 1.0]:
 		b.add("sphere", T(Vector3(sx * 0.05, y + 0.1, -0.25), Vector3(0.05, 0.05, 0.05)), Color(1.0, 0.2, 0.15), true, 4.0)
 		b.add("sphere", T(Vector3(sx * 0.09, y + 0.08, -0.22), Vector3(0.035, 0.035, 0.035)), Color(1.0, 0.2, 0.15), true, 3.0)
-		b.add("cone", T(Vector3(sx * 0.04, y - 0.06, -0.27), Vector3(0.04, 0.1, 0.04), Vector3(-150, 0, 0)), c2)
 	var band := Color(0.85, 0.65, 0.3)
-	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist,
+	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist, jaws = _jaws(0.04, y - 0.05, -0.3, 0.16, c2, g),
 		legs = _leg_set(y, 0.08, [-0.2, -0.14, -0.08, -0.02], [-0.9, -0.35, 0.25, 0.75], 0.95, 0.42, 0.026, c2, c2, band)}
 
 

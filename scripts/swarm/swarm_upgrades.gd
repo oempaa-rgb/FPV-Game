@@ -130,7 +130,7 @@ static func stats(id: String, lv: int) -> Dictionary:
 				pierce = 1 if lv >= 5 else 0, assist = 4.0}
 		"smart":
 			return {dmg = 3.0 + (2.0 if lv >= 4 else 0.0), rate = 2.2 * (1.3 if lv >= 2 else 1.0),
-				cone = 24.0 + (10.0 if lv >= 3 else 0.0) + (12.0 if lv >= 5 else 0.0),
+				cone = 15.0 + (5.0 if lv >= 3 else 0.0) + (7.0 if lv >= 5 else 0.0),
 				targets = 2 if lv >= 5 else 1, speed = 60.0, reach = 50.0}
 		"tractor":
 			return {interval = 3.4 * (0.7 if lv >= 2 else 1.0), radius = 3.0 * (1.4 if lv >= 3 else 1.0),
