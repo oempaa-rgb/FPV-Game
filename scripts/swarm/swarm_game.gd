@@ -1097,6 +1097,8 @@ func _weapons(dt: float) -> void:
 	if not weapons.has("wingman"):
 		for w in wingmen:
 			w.visible = false
+	if not weapons.has("cryo"):
+		mine_zones.clear()
 	if not weapons.has("blades"):
 		for b in blades:
 			b.visible = false
@@ -2229,22 +2231,19 @@ func _mine_ring(c: Vector3, rx: float, rz: float, n: int) -> PackedVector3Array:
 
 
 func _mine_tick(dt: float, id: String, st: Dictionary) -> void:
-	# Eén cirkel, links van het vizier en wat lager (rustiger in beeld dan twee ovalen)
+	# Eén cirkel links van het vizier en wat lager. Hij staat er altijd (half doorzichtig);
+	# vlak voor het gooien gaat hij knipperen.
 	var rx := float(st.zone) * s
 	var rz := rx
+	mine_zones.clear()
+	var c := _mine_spot(-18.0, 16.0)
+	mine_zones.append({c = c, ring = _mine_ring(c, rx, rz, 32), rx = rx, rz = rz})
 	if mine_aim_t > 0.0:
 		mine_aim_t -= dt
-		mine_zones.clear()
-		var c := _mine_spot(-18.0, 16.0)
-		mine_zones.append({c = c, ring = _mine_ring(c, rx, rz, 32), rx = rx, rz = rz})
 		if mine_aim_t <= 0.0:
 			mine_aim_t = 0.0
 			_mine_launch(st)
-			mine_fade = 0.6
 		return
-	mine_fade = maxf(0.0, mine_fade - dt)
-	if mine_fade <= 0.0:
-		mine_zones.clear()
 	if _cd(id, dt, float(st.interval)):
 		mine_aim_t = MINE_AIM_TIME
 		_play2d("click", 1.4, -10.0)

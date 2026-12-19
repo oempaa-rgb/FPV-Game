@@ -159,15 +159,18 @@ func _draw_beam_lock(c: Control, cam: Camera3D, _font: Font) -> void:
 			2: _lock_tri(c, sp, lerpf(46.0, 18.0, pop), t * (7.0 if firing else 1.5), col)
 
 
-## Lure Mines: één rode cirkel op de grond (volgt de grond), met drie draaiende
-## klauwtekens die tijdens het richten naar binnen schuiven. Rustig: geen extra ringen.
+## Lure Mines: één rode cirkel op de grond (volgt de grond), altijd zichtbaar op 50%;
+## vlak voor het gooien knippert hij en schuiven de klauwtekens naar binnen.
 func _draw_mine_zones(c: Control, cam: Camera3D) -> void:
 	var g := game
 	if g.mine_zones.is_empty():
 		return
 	var aiming := g.mine_aim_t > 0.0
-	var k := 1.0 - g.mine_aim_t / g.MINE_AIM_TIME if aiming else 1.0
-	var a := 0.8 if aiming else g.mine_fade / 0.6 * 0.5
+	var k := 1.0 - g.mine_aim_t / g.MINE_AIM_TIME if aiming else 0.0
+	# Altijd zichtbaar op 50%; tijdens het richten snel knipperen (fel ↔ zwak)
+	var a := 0.5
+	if aiming:
+		a = 1.0 if fmod(g.time * 10.0, 1.0) < 0.5 else 0.3
 	var col := Color(1.0, 0.25, 0.22, a)
 	for z: Dictionary in g.mine_zones:
 		var ring: PackedVector3Array = z.ring
