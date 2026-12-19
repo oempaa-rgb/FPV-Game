@@ -21,11 +21,36 @@ Wensenlijst voor als we verder bouwen. Bovenaan staat wat het eerst moet.
 - Missies g5 t/m g9 bouwen.
 - Thomas-finale op de Star Fortress.
 
+## Survival (insect Swarm)
+
+### Wapens en talenten
+- **Rotor Blades flink buffen:** meer range en meer schade.
+  - Nieuw gedrag: ze werken als een **speer** die mobs aan zich **rijgt**.
+  - Zitten er 3 mobs aan, dan **ontploft** de speer met schade in een gebied.
+- **Shield-gen-explosie als talent**, net als de frontflip-explosie.
+- **Backflip wordt een zuig-effect:** mobs worden naar je toe getrokken. Dat moet goed samenwerken met de Rotor Blades/speren en Prop Wash.
+
+### Vijanden
+- **Groen bloed** als insecten doodgaan: kleine spatten en een vlekje op de grond.
+- **Wormen ontploffen** als je in de buurt komt.
+- **Vijanden als leger:** soms (niet altijd) komen ze in **formaties en clusters** op je af, zodat je veel tegelijk kunt neerhalen.
+- **Bosses klimmen** op spinnenwebben en gras.
+
+### Bug-check
+- **Zuurbellen** (`_update_bubbles` / `_pop_bubble` in `scripts/swarm/swarm_game.gd`) doen alleen schade als ze helemaal opgezwollen zijn (`grow >= 1`, na ±1,2 s). Doorvliegen tijdens het groeien doet niets.
+  - Oplossing: ook tijdens het groeien laten knappen.
+  - Schade duidelijker maken: rood flitsje, geluid en de feed-tekst.
+
+### Nieuwe survival-mode: Defend the Town
+- Verdedig een stadje tegen een invasie, in golven (waves).
+
 ## Multiplayer (roadmap 1-2 weken)
 - Build van de tegenstander live in de lobby laten zien.
 - Rematch-knop.
 - Meer arena's voor dogfight en race.
 - Lijst met open rooms (zonder code).
+- **Grotere racemaps** in een sfeer van een snelweg 's nachts.
+- **Trail achter elke drone** in multiplayer, zodat je tegenstander ziet waar je vliegt.
 
 ## Overig
 - Eventueel de projectnaam en de venstertitel hernoemen naar "Final Frequency", zonder dat de save verloren gaat.
