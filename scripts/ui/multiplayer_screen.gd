@@ -21,6 +21,10 @@ var _mode_btns: Dictionary = {}
 var _map_btns: Dictionary = {}
 var _host_btn: Button
 var _waiting := false
+var _build_lbl: Label
+var _saved_opt: OptionButton
+var _name_edit: LineEdit
+var _garage: Control
 
 
 func _ready() -> void:
@@ -81,6 +85,34 @@ func _ready() -> void:
 	_status = UI.label("Your drone from the garage is the one you fly. Dash: full throttle, let go, full throttle again.", 17, Color(0.8, 0.85, 1.0))
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(_status)
+
+	# Loadout: gear kiezen (ook terwijl je op je tegenstander wacht) en builds met een naam bewaren
+	v.add_child(UI.label("LOADOUT", 16, UI.DIM))
+	var lr := UI.hbox(10)
+	_build_lbl = UI.label("", 17, Color(1.0, 0.85, 0.3))
+	_build_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_build_lbl.clip_text = true
+	lr.add_child(_build_lbl)
+	var gb := UI.button("🔧  GARAGE", _open_garage, 18)
+	MainMenu._accent_button(gb, Color(1.0, 0.85, 0.3))
+	lr.add_child(gb)
+	v.add_child(lr)
+	var br := UI.hbox(10)
+	_saved_opt = OptionButton.new()
+	_saved_opt.custom_minimum_size = Vector2(260, 40)
+	_saved_opt.add_theme_font_size_override("font_size", 16)
+	br.add_child(_saved_opt)
+	br.add_child(UI.button("LOAD", _load_build, 16))
+	br.add_child(UI.button("DELETE", _delete_build, 16))
+	_name_edit = LineEdit.new()
+	_name_edit.placeholder_text = "build name"
+	_name_edit.max_length = 20
+	_name_edit.custom_minimum_size = Vector2(220, 40)
+	_name_edit.text_submitted.connect(func(_t: String) -> void: _save_build())
+	br.add_child(_name_edit)
+	br.add_child(UI.button("💾  SAVE BUILD", _save_build, 16))
+	v.add_child(br)
+	_refresh_builds()
 
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -148,6 +180,78 @@ func _set_map(id: String) -> void:
 	map_id = id
 	for k: String in _map_btns:
 		MainMenu._accent_button(_map_btns[k], Color(1.0, 0.85, 0.3), k == id)
+
+
+## Korte samenvatting van je huidige drone.
+func _refresh_builds() -> void:
+	var b := GameState.current_build()
+	var parts: PackedStringArray = []
+	for slot: Variant in GameState.build_ids.keys():
+		var pd := PartsCatalog.get_part(String(GameState.build_ids[slot]))
+		if pd != null:
+			parts.append(pd.display_name)
+	_build_lbl.text = ("Flying: " + " · ".join(parts)) if b.is_valid() else "⚠  Your drone is not complete: open the garage"
+	_saved_opt.clear()
+	var names: Array = GameState.saved_builds.keys()
+	names.sort()
+	if names.is_empty():
+		_saved_opt.add_item("(no saved builds)")
+		_saved_opt.disabled = true
+	else:
+		_saved_opt.disabled = false
+		for n: String in names:
+			_saved_opt.add_item(n)
+
+
+func _sel_name() -> String:
+	if _saved_opt.disabled or _saved_opt.selected < 0:
+		return ""
+	return _saved_opt.get_item_text(_saved_opt.selected)
+
+
+func _save_build() -> void:
+	var n := _name_edit.text.strip_edges()
+	if n == "":
+		_status.text = "Type a name for this build first."
+		return
+	GameState.save_build_as(n)
+	_name_edit.text = ""
+	_refresh_builds()
+	for i in _saved_opt.item_count:
+		if _saved_opt.get_item_text(i) == n.left(20):
+			_saved_opt.select(i)
+	_status.text = "Build saved as \"%s\"." % n.left(20)
+	Sound.play("ding")
+
+
+func _load_build() -> void:
+	var n := _sel_name()
+	if n == "" or not GameState.load_saved_build(n):
+		return
+	_refresh_builds()
+	_status.text = "Loaded build \"%s\"." % n
+	Sound.play("click")
+
+
+func _delete_build() -> void:
+	var n := _sel_name()
+	if n == "":
+		return
+	GameState.delete_saved_build(n)
+	_refresh_builds()
+	_status.text = "Deleted build \"%s\"." % n
+
+
+## De garage als laag over de lobby: de verbinding (en het wachten op je tegenstander) loopt door.
+func _open_garage() -> void:
+	if _garage != null and is_instance_valid(_garage):
+		return
+	_garage = Garage.new()
+	add_child(_garage)
+	_garage.back.connect(func() -> void:
+		_garage.queue_free()
+		_garage = null
+		_refresh_builds())
 
 
 func _my_info() -> Dictionary:

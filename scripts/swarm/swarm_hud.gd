@@ -86,7 +86,7 @@ func _process(delta: float) -> void:
 	var t := int(g.time)
 	info.text = "%s     %d:%02d     %d kills" % [g.hud_head() if g.has_method("hud_head") else "WAVE %d" % g.wave, t / 60, t % 60, g.kills]
 	lvl_label.text = "LV %d" % g.lvl
-	hp_label.text = "ARMOR  %d / %d" % [int(ceil(g.hp)), int(g.max_hp)]
+	hp_label.text = "ARMOR  %d%%" % int(ceil(100.0 * g.hp / maxf(g.max_hp, 1.0)))
 	weap_label.text = "TRICK BOOST!" if g.trick_boost > 0.0 else ""
 	boss_label.text = g.boss.display_name() if g.boss != null else ""
 	if choice_root.visible:

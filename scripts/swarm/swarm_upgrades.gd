@@ -38,8 +38,8 @@ const WEAPONS := {
 		info = "Every few seconds a thick laser beam burns for a moment. Just before it fires it locks on: keep your crosshair close to a bug and the beam follows it.",
 		lv = ["", "burns longer, wider auto-aim", "+50% damage, wider auto-aim", "more often, wider auto-aim", "2 beams in a V, widest auto-aim"]},
 	"cryo": {name = "Lure Mines", color = Color(0.45, 0.9, 1.0), cap = 5,
-		info = "When ready, a red target circle appears on the ground left of your aim. Mines are shot into it: if bugs walk there they blow up on landing, otherwise they stay as a bait minefield.",
-		lv = ["", "+2 mines", "bigger circle, bigger blast, stronger lure", "+60% damage", "+2 mines, more often"]},
+		info = "Lobs one mine ahead, just left of your aim. After 3 seconds it sucks every bug around it in, then explodes, on the ground or still in the air.",
+		lv = ["", "stronger, wider pull", "bigger blast", "+60% damage", "more often, biggest pull and blast"]},
 	"disc": {name = "Boomerang Disc", color = Color(1.0, 0.65, 0.2), cap = 5,
 		info = "Throws a spinning disc forward that cuts through everything and comes back to you. Its spin sucks nearby bugs along, right into your aim.",
 		lv = ["", "+1 disc", "+50% damage", "flies further and faster, sucks harder", "+2 discs"]},
@@ -163,10 +163,11 @@ static func stats(id: String, lv: int) -> Dictionary:
 				interval = 5.5 * (0.7 if lv >= 4 else 1.0), beams = 2 if lv >= 5 else 1, reach = 32.0 + 3.0 * (lv - 1), width = 0.35,
 				aim = 12.0 + 4.0 * (lv - 1)}
 		"cryo":
-			return {count = [2, 3, 3, 3, 4][lv - 1], radius = 3.8 * (1.35 if lv >= 3 else 1.0),
-				slow = 2.5 * (1.5 if lv >= 3 else 1.0), dmg = 8.0 * (1.6 if lv >= 4 else 1.0),
-				interval = 3.4 * (0.75 if lv >= 5 else 1.0), life = 14.0, trigger = 1.3,
-				lure = 10.0 * (1.35 if lv >= 3 else 1.0), pull = 4.5, zone = 2.1 * (1.25 if lv >= 3 else 1.0)}
+			# Eén mijn: lont 3 s, de laatste 0,8 s zuigt hij alles naar zich toe, dan boem
+			return {radius = 4.5 * (1.3 if lv >= 3 else 1.0) * (1.2 if lv >= 5 else 1.0),
+				slow = 2.5 * (1.5 if lv >= 3 else 1.0), dmg = 30.0 * (1.6 if lv >= 4 else 1.0),
+				interval = 4.5 * (0.75 if lv >= 5 else 1.0), fuse = 3.0, pull_t = 0.8,
+				lure = 9.0 * (1.4 if lv >= 2 else 1.0) * (1.2 if lv >= 5 else 1.0), pull = 16.0 * (1.3 if lv >= 2 else 1.0)}
 		"disc":
 			return {count = 1 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 5.0 * (1.5 if lv >= 3 else 1.0),
 				out = 0.8 * (1.3 if lv >= 4 else 1.0), speed = 20.0 * (1.25 if lv >= 4 else 1.0), interval = 2.6, r = 0.35,

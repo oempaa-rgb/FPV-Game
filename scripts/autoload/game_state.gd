@@ -9,6 +9,8 @@ var skip_mode_select := false
 var unlocked_tier: int = 1
 var owned: Array[String] = []
 var build_ids: Dictionary = {}  # slot -> part id
+## Opgeslagen builds met een eigen naam: naam -> build_ids (laden in de garage of multiplayer-lobby)
+var saved_builds: Dictionary = {}
 var best_scores: Dictionary = {}  # level id -> int
 var goals_reached: Dictionary = {}  # level id -> true
 ## Betaflight "Actual rates" (graden/s), gelijk voor roll/pitch/yaw.
@@ -164,6 +166,33 @@ func new_game() -> void:
 
 func current_build() -> DroneBuild:
 	return DroneBuild.from_ids(build_ids)
+
+
+## Huidige build onder een naam bewaren (zelfde naam = overschrijven).
+func save_build_as(name: String) -> void:
+	name = name.strip_edges().left(20)
+	if name == "":
+		return
+	saved_builds[name] = build_ids.duplicate()
+	save_game()
+
+
+## Opgeslagen build weer gebruiken. Onderdelen die je niet (meer) hebt worden overgeslagen.
+func load_saved_build(name: String) -> bool:
+	if not saved_builds.has(name):
+		return false
+	var ids: Dictionary = (saved_builds[name] as Dictionary).duplicate()
+	for slot: Variant in ids.keys():
+		if not owned.has(ids[slot]):
+			ids.erase(slot)
+	build_ids.merge(ids, true)
+	save_game()
+	return true
+
+
+func delete_saved_build(name: String) -> void:
+	saved_builds.erase(name)
+	save_game()
 
 
 ## Camerahoek die echt gebruikt wordt voor deze build.
@@ -352,6 +381,7 @@ func save_game() -> void:
 	cfg.set_value("player", "unlocked_tier", unlocked_tier)
 	cfg.set_value("player", "owned", owned)
 	cfg.set_value("player", "build", build_ids)
+	cfg.set_value("player", "saved_builds", saved_builds)
 	cfg.set_value("player", "best_scores", best_scores)
 	cfg.set_value("player", "goals_reached", goals_reached)
 	cfg.set_value("settings", "rates", rates)
@@ -392,6 +422,7 @@ func load_game() -> bool:
 	unlocked_tier = cfg.get_value("player", "unlocked_tier", 1)
 	owned.assign(cfg.get_value("player", "owned", PartsCatalog.STARTER_PARTS))
 	build_ids = cfg.get_value("player", "build", {})
+	saved_builds = cfg.get_value("player", "saved_builds", {})
 	best_scores = cfg.get_value("player", "best_scores", {})
 	goals_reached = cfg.get_value("player", "goals_reached", {})
 	rates = cfg.get_value("settings", "rates", rates)

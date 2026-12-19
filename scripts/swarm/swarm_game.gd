@@ -2166,6 +2166,10 @@ func _update_proj(dt: float) -> void:
 
 
 ## Cryo-mijn: valt naar de grond, blijft liggen en knippert; komt er iets dichtbij, dan ontploft hij.
+## Lure Mine: één mijn met een lont van 3 s. Hij zoekt zelf niets op: hij vliegt in een boog
+## naar voren (links onder je vizier) en blijft liggen waar hij valt. Het laatste stukje van de lont
+## zuigt hij alle beesten in de buurt naar zich toe (ook vliegers) en dan ontploft hij,
+## ook als hij nog in de lucht hangt.
 func _update_mine(p: Dictionary, dt: float) -> bool:
 	if not bool(p.landed):
 		p.v = (p.v as Vector3) + grav_dir(p.p) * 9.0 * s * dt
@@ -2174,46 +2178,37 @@ func _update_mine(p: Dictionary, dt: float) -> bool:
 			p.landed = true
 			p.v = Vector3.ZERO
 			p.p = ground_point(p.p) + up_at(p.p) * 0.12 * s
-			# Doelovaal: loopt daar iets, dan meteen ontploffen
-			if p.has("zone_c"):
-				var zc: Vector3 = p.zone_c
-				for e: SwarmEnemy in query(zc, float(p.zone_r) + 1.0 * s):
-					if e.hp > 0.0 and e.position.distance_to(zc) < float(p.zone_r) + e.radius:
-						p.life = -1.0
-						p.hot = true
-						break
-	else:
-		# Knipperen: sneller als hij bijna verloopt
-		var blink := 0.5 + 0.5 * sin(float(p.life) * (6.0 if float(p.life) > 3.0 else 16.0))
-		p.col = Color(0.45, 0.9, 1.0).lerp(Color(1, 1, 1), blink * 0.6)
-		# Lokaas: beestjes in de buurt kunnen er niet afblijven en kruipen er actief naartoe
-		_lure(p.p, float(p.get("lure", 0.0)), dt, float(p.get("pull", 5.0 * s)))
+	p.fuse = float(p.fuse) - dt
+	var fuse := float(p.fuse)
+	# Knipperen: steeds sneller naarmate de lont opbrandt
+	var blink := 0.5 + 0.5 * sin(fuse * (8.0 if fuse > 1.0 else 26.0))
+	p.col = Color(0.45, 0.9, 1.0).lerp(Color(1, 1, 1), blink * 0.6)
+	var pull_t := float(p.pull_t)
+	if fuse <= pull_t:
+		# Implosie: alles in de buurt wordt hard naar de mijn gezogen
+		_lure(p.p, float(p.lure), dt, float(p.pull), true)
 		p.pulse = float(p.get("pulse", 0.0)) - dt
-		if float(p.pulse) <= 0.0 and float(p.get("lure", 0.0)) > 0.0:
-			p.pulse = 2.2
-			add_fx(p.p, float(p.lure) * 0.5, 0.3 * s, 0.7, Color(1.0, 0.35, 0.3, 0.1))
-	var trig := false
-	for e: SwarmEnemy in query(p.p, float(p.trigger) + 1.0 * s):
-		if e.hp > 0.0 and e.position.distance_to(p.p) < float(p.trigger) + e.radius:
-			trig = true
-			break
-	if bool(p.get("hot", false)):
-		trig = true
-	if trig or float(p.life) <= 0.0:
-		cryo_blast(p.p, float(p.blast) * (1.0 if trig else 0.6), float(p.dmg), float(p.slow))
-		add_fx(p.p, 0.3 * s, float(p.blast) * 1.1, 0.35, Color(1.0, 0.6, 0.25, 0.6))
-		play_at("boom", p.p, 1.2, -6.0)
-		# Cluster Mines: drie kleine mijnen vliegen eruit en lokken de zwerm opnieuw
-		if perks.has("bomb_lure") and not bool(p.get("mini", false)):
-			for k in 3:
-				var a := TAU * k / 3.0 + rng.randf() * 0.6
-				var side := Vector3(cos(a), 0, sin(a)) * 3.5 * s
-				proj.append({p = (p.p as Vector3) + up_at(p.p) * 0.3 * s, v = side + up_at(p.p) * 4.0 * s, dmg = float(p.dmg) * 0.6,
-					life = 7.0, r = 0.16 * s, col = Color(0.45, 0.9, 1.0), pierce = 0, kind = "mine", blast = float(p.blast) * 0.7,
-					slow = float(p.slow), trigger = float(p.trigger), landed = false, hit = [], mini = true,
-					lure = float(p.get("lure", 0.0)) * 0.7, pull = float(p.get("pull", 4.5 * s)), pulse = 0.0, src = p.get("src", "cryo")})
-		return false
-	return true
+		if float(p.pulse) <= 0.0:
+			p.pulse = 0.18
+			add_fx(p.p, float(p.lure), 0.3 * s, 0.22, Color(0.45, 0.9, 1.0, 0.22))
+			if rng.randf() < 0.6:
+				_spark(p.p, Color(0.6, 0.95, 1.0), 3)
+	if fuse > 0.0:
+		return true
+	cryo_blast(p.p, float(p.blast), float(p.dmg), float(p.slow))
+	add_fx(p.p, 0.3 * s, float(p.blast) * 1.15, 0.35, Color(1.0, 0.6, 0.25, 0.6))
+	play_at("boom", p.p, 1.1, -4.0)
+	shake = maxf(shake, 0.25)
+	# Cluster Mines: drie kleine mijnen vliegen eruit en zuigen de zwerm opnieuw samen
+	if perks.has("bomb_lure") and not bool(p.get("mini", false)):
+		for k in 3:
+			var ang := TAU * k / 3.0 + rng.randf() * 0.6
+			var side := Vector3(cos(ang), 0, sin(ang)) * 3.5 * s
+			proj.append({p = (p.p as Vector3) + up_at(p.p) * 0.3 * s, v = side + up_at(p.p) * 4.0 * s, dmg = float(p.dmg) * 0.4,
+				life = 9.0, r = 0.16 * s, col = Color(0.45, 0.9, 1.0), pierce = 0, kind = "mine", blast = float(p.blast) * 0.6,
+				slow = float(p.slow), landed = false, hit = [], mini = true, fuse = 1.6, pull_t = 0.5,
+				lure = float(p.lure) * 0.6, pull = float(p.pull), pulse = 0.0, src = p.get("src", "cryo")})
+	return false
 
 
 # ================================================================== dag/nacht (survival)
@@ -2375,53 +2370,23 @@ func _mine_target(zone_r: float) -> Vector3:
 
 
 func _mine_tick(dt: float, id: String, st: Dictionary) -> void:
-	# Eén cirkel links van het vizier en wat lager. Hij staat er altijd (half doorzichtig);
-	# vlak voor het gooien gaat hij knipperen.
-	var rx := float(st.zone) * s
-	var rz := rx
+	# Geen doelcirkel meer: elke keer dat hij klaar is gaat er één mijn naar voren
 	mine_zones.clear()
-	var c := _mine_target(rx)
-	mine_zones.append({c = c, ring = _mine_ring(c, rx, rz, 32), rx = rx, rz = rz})
-	if mine_aim_t > 0.0:
-		mine_aim_t -= dt
-		if mine_aim_t <= 0.0:
-			mine_aim_t = 0.0
-			_mine_launch(st)
-		return
 	if _cd(id, dt, float(st.interval)):
-		mine_aim_t = MINE_AIM_TIME
-		_play2d("click", 1.4, -10.0)
+		_mine_launch(st)
 
 
 func _mine_launch(st: Dictionary) -> void:
-	var live := 0
-	for q: Dictionary in proj:
-		if String(q.kind) == "mine":
-			live += 1
-	var room := maxi(0, 18 - live)
 	var g := 9.0 * s
-	for z: Dictionary in mine_zones:
-		var c: Vector3 = z.c
-		var up := up_at(c)
-		var f := cam_fwd - up * cam_fwd.dot(up)
-		f = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
-		var r := f.cross(up).normalized()
-		var n := mini(int(st.count) * 2, room)
-		room -= n
-		for k in n:
-			# Verdeeld binnen het ovaal
-			var a := TAU * (k + rng.randf() * 0.5) / maxf(1.0, n)
-			var rr := 0.0 if k == 0 else rng.randf_range(0.35, 0.8)
-			var tgt := ground_point(c + r * cos(a) * float(z.rx) * rr + f * sin(a) * float(z.rz) * rr) + up_at(c) * 0.12 * s
-			var p0 := dpos + drone.global_basis.x * (0.25 if (tgt - dpos).dot(drone.global_basis.x) > 0.0 else -0.25) * s
-			var T := MINE_FLIGHT + rng.randf_range(-0.08, 0.08)
-			# Ballistische boog: v = verschil / T  minus  zwaartekracht × T / 2
-			var v := (tgt - p0) / T - grav_dir(p0) * g * T * 0.5
-			proj.append({p = p0, v = v, dmg = float(st.dmg), life = float(st.life),
-				r = 0.22 * s, col = Color(0.45, 0.9, 1.0), pierce = 0, kind = "mine", blast = float(st.radius) * s,
-				slow = float(st.slow), trigger = float(st.trigger) * s, landed = false, hit = [],
-				lure = float(st.lure) * s, pull = float(st.pull) * s, pulse = 0.0,
-				zone_c = c, zone_r = float(z.rx)})
+	var tgt := _mine_spot(-12.0, 14.0) + up_at(dpos) * 0.12 * s
+	var p0 := dpos - drone.global_basis.x * 0.25 * s
+	var T := MINE_FLIGHT
+	# Ballistische boog: v = verschil / T  minus  zwaartekracht × T / 2
+	var v := (tgt - p0) / T - grav_dir(p0) * g * T * 0.5
+	proj.append({p = p0, v = v, dmg = float(st.dmg), life = 99.0,
+		r = 0.3 * s, col = Color(0.45, 0.9, 1.0), pierce = 0, kind = "mine", blast = float(st.radius) * s,
+		slow = float(st.slow), landed = false, hit = [], fuse = float(st.fuse), pull_t = float(st.pull_t),
+		lure = float(st.lure) * s, pull = float(st.pull) * s, pulse = 0.0})
 	_play2d("launch", 1.1, -7.0)
 
 
@@ -3737,12 +3702,12 @@ func _biggest_target(from: Vector3, reach: float) -> SwarmEnemy:
 
 
 ## Bait Bombs: grondbeestjes in de buurt naar de bom toe trekken.
-func _lure(p: Vector3, r: float, dt: float, speed: float = -1.0) -> void:
+func _lure(p: Vector3, r: float, dt: float, speed: float = -1.0, air_too := false) -> void:
 	if r <= 0.0:
 		return
 	var sp := 5.0 * s if speed < 0.0 else speed
 	for e: SwarmEnemy in query(p, r):
-		if e.hp <= 0.0 or e.air or e.boss:
+		if e.hp <= 0.0 or (e.air and not air_too) or e.boss:
 			continue
 		var to := p - e.position
 		var d := to.length()

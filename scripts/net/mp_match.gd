@@ -276,6 +276,9 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	# Geen dubbele tekst: de gewone HUD-melding ("Throttle down to arm") wijkt voor de grote MP-tekst
+	if session.hud != null and session.hud.message != null:
+		session.hud.message.visible = _big.text == ""
 	_send_t -= dt
 	if _send_t <= 0.0:
 		_send_t = 1.0 / SEND_RATE

@@ -93,12 +93,14 @@ func _mode_switch_test() -> void:
 	(_current as ModeSelect).starbreaker.emit()
 
 
-## Startscherm: FPV Trick Run (links) of Starbreaker (rechts).
+## Startscherm: Starbreaker, Survival of Freestyle naast elkaar, met bovenin Multiplayer.
 func show_mode_select() -> void:
 	GameState.crumb("startscherm")
 	Sound.play_music_for("menu")
 	var ms := ModeSelect.new()
 	ms.trick_run.connect(show_menu)
+	ms.survival.connect(show_survival)
+	ms.open_multiplayer.connect(show_multiplayer)
 	ms.starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
 	_swap(ms)
 
@@ -136,7 +138,7 @@ func show_multiplayer() -> void:
 	Sound.play_music_for("menu")
 	var mps := MultiplayerScreen.new()
 	mps.start_match.connect(start_mp)
-	mps.back.connect(show_menu)
+	mps.back.connect(show_mode_select)
 	_swap(mps)
 
 
@@ -176,7 +178,7 @@ func show_survival() -> void:
 	var f := FreeFlyScreen.new()
 	f.survival_only = true
 	f.start_map.connect(func(id: String, race: bool) -> void: start_level(id, race))
-	f.back.connect(show_menu)
+	f.back.connect(show_mode_select)
 	_swap(f)
 
 
@@ -832,6 +834,12 @@ func _ui_screenshot_test(dir: String) -> void:
 	show_mode_select()
 	await tree.create_timer(1.5).timeout
 	await save.call("mode_select")
+	show_multiplayer()
+	await tree.create_timer(1.0).timeout
+	await save.call("multiplayer")
+	(_current as MultiplayerScreen)._open_garage()
+	await tree.create_timer(2.0).timeout
+	await save.call("multiplayer_garage")
 	show_menu()
 	await tree.create_timer(1.5).timeout
 	await save.call("menu")
@@ -1478,7 +1486,27 @@ func _swarm_test(dir: String) -> void:
 				get_viewport().get_texture().get_image().save_png("%s/web_%d.png" % [dir, int(t * 10)])
 		var yaw := t * 0.6
 		var ht := 2.5 if map_id == "swarm" else 7.0
-		session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-8.0), yaw, 0)), Vector3(sin(t * 0.2) * 6.0, ht + sin(t * 0.5), cos(t * 0.2) * 6.0) * s)
+		# --opsfly: Star Fortress-operaties; de testpiloot vliegt naar test_point() en (--opskill) sloopt de doelen
+		var ops_tp: Variant = g.test_point() if g is SBMission and OS.get_cmdline_user_args().has("--opsfly") else null
+		if ops_tp != null:
+			var op_p: Vector3 = ops_tp
+			var op_o := session.drone.global_position.move_toward(op_p, dt * 30.0 * s)
+			var op_d := op_p - op_o
+			var op_b := session.drone.global_basis
+			if op_d.length() > 1.0 * s:
+				op_b = Basis.looking_at(op_d.normalized(), g.up_at(op_o))
+			session.drone.global_transform = Transform3D(op_b, op_o)
+			if OS.get_cmdline_user_args().has("--opskill") and op_d.length() < 3.0 * s and fmod(t, 2.0) < dt:
+				for o in (g as SBMission).objectives:
+					if is_instance_valid(o) and (o as SwarmEnemy).hp > 0.0:
+						g.damage(o, (o as SwarmEnemy).hp + 10.0, (o as Node3D).global_position)
+						break
+		elif g is SBMission:
+			pass
+		else:
+			session.drone.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-8.0), yaw, 0)), Vector3(sin(t * 0.2) * 6.0, ht + sin(t * 0.5), cos(t * 0.2) * 6.0) * s)
+		if g is SBMission and t >= next_print:
+			print("    OP %d fase %d %s  doelen %d/%d  %s" % [(g as SBMission).wave, (g as SBMission).phase_i, (g as SBMission).phase.get("type", "-"), (g as SBMission)._alive_objectives(), (g as SBMission).obj_total, (g as SBMission).custom_line()])
 		hp_min = minf(hp_min, g.hp)
 		# --swarmvac: op 10 s een barrel roll; liggen alle bolletjes daarna bij je?
 		if OS.get_cmdline_user_args().has("--swarmvac"):

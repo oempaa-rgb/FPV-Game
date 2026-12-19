@@ -23,7 +23,7 @@ static func get_parts(kind: String) -> Dictionary:
 			d = {body = _fighter(Color(0.42, 0.44, 0.48), Color(0.16, 0.17, 0.2), Color(1.0, 0.25, 0.15), false)}
 		"ace":
 			d = {body = _fighter(Color(0.1, 0.1, 0.12), Color(0.04, 0.04, 0.05), Color(1.0, 0.05, 0.08), true)}
-		"bomber":
+		"bomber", "gunship":
 			d = {body = _bomber()}
 		"cruiser":
 			d = {body = _cruiser()}

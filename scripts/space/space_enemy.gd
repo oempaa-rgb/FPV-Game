@@ -22,8 +22,11 @@ const SPACE := {
 	# Campagne 2 (planeet): interceptors in elementen van 2 tot 4, en hun leider
 	"interceptor": [1.0, 0.85, 21.0, 7.0, 4.0, 3, 60],
 	"talon": [1.2, 1.0, 23.0, 46.0, 5.0, 14, 800],
+	# Eindeloze Star Fortress: zwaar kanonneerschip (bommenwerper-gedrag, veel taaier)
+	"gunship": [2.1, 1.7, 6.5, 70.0, 12.0, 12, 900],
 }
 const SPACE_NAMES := {"ace": "SHADOW ACE", "cruiser": "CRUISER", "carrier": "ESCORT CARRIER"}
+const SPACE_TITLES := {"gunship": "GUNSHIP"}
 const SPACE_DUTCH := {"turret": "turret", "fighter": "fighter", "bomber": "bomber", "interceptor": "interceptor", "talon": "TALON LEAD"}
 
 var head: MeshInstance3D
@@ -65,7 +68,7 @@ func setup_space(k: String, scale_s: float, hp_mult: float, speed_mult: float, d
 	air = k != "turret"
 	anchored = k == "turret"
 	boss = SPACE_NAMES.has(k)
-	turn = {"fighter": 1.7, "bomber": 0.9, "ace": 2.6, "cruiser": 0.25, "carrier": 0.22, "interceptor": 2.3, "talon": 2.7}.get(k, 1.0)
+	turn = {"fighter": 1.7, "bomber": 0.9, "ace": 2.6, "cruiser": 0.25, "carrier": 0.22, "interceptor": 2.3, "talon": 2.7, "gunship": 0.7}.get(k, 1.0)
 	seed_f = randf() * 100.0
 	timer = randf_range(0.5, 2.0)
 	_fire_cd = randf_range(0.8, 2.0)
@@ -80,13 +83,15 @@ func setup_space(k: String, scale_s: float, hp_mult: float, speed_mult: float, d
 		add_child(head)
 	if k == "turret":
 		_rise = 0.0
+	if k == "gunship":
+		_tint(Color(0.6, 0.18, 0.14))
 	scale = Vector3.ONE * size * s
 
 
 func display_name() -> String:
 	if title != "":
 		return title
-	return SPACE_NAMES.get(kind, SPACE_DUTCH.get(kind, kind))
+	return SPACE_NAMES.get(kind, SPACE_TITLES.get(kind, SPACE_DUTCH.get(kind, kind)))
 
 
 func update(dt: float, g: SwarmGame) -> void:
@@ -102,7 +107,7 @@ func update(dt: float, g: SwarmGame) -> void:
 			_turret(dt, g, dp, to, dist)
 		"fighter", "ace":
 			_fighter(dt, g, dp, to, dist)
-		"bomber":
+		"bomber", "gunship":
 			_bomber(dt, g, dp, to, dist)
 		"cruiser", "carrier":
 			_cruiser(dt, g, dp, to, dist)
@@ -286,6 +291,12 @@ func _bomber(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> 
 		var sp := 11.0 * s
 		var d := ((dp + g.dvel * dist / sp * 0.6) - position).normalized()
 		g.enemy_plasma(position + d * radius, d * sp, dmg)
+		if kind == "gunship":
+			# Kanonneerschip: drie bollen in een waaier
+			var sd := d.cross(u).normalized()
+			for k: float in [-1.0, 1.0]:
+				var d2 := (d + sd * 0.12 * k).normalized()
+				g.enemy_plasma(position + d2 * radius, d2 * sp, dmg)
 		g.play_at("launch", position, 0.6, -4.0)
 
 
@@ -360,7 +371,7 @@ func _interceptor(dt: float, g: SwarmGame) -> void:
 	var tvec := tp - position
 	var td := tvec.length()
 	var sp := speed
-	var u := Vector3.UP
+	var u := g.up_at(position)
 	# Eerst in formatie achter de leider aan, tot het gevecht begint
 	if leader != null and is_instance_valid(leader) and leader.hp > 0.0 and state == 0 and td > 75.0 * s:
 		var lf := leader._fwd
@@ -428,5 +439,5 @@ func _interceptor(dt: float, g: SwarmGame) -> void:
 func _guard(g: SwarmGame, want: Vector3) -> Vector3:
 	var a := g.alt(position + _fwd * 6.0 * s)
 	if a < 9.0 * s:
-		want = want.normalized() + Vector3.UP * (9.0 * s - a) / (3.0 * s)
+		want = want.normalized() + g.up_at(position) * (9.0 * s - a) / (3.0 * s)
 	return want

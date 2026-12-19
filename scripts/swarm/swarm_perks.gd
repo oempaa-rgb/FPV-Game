@@ -21,7 +21,7 @@ const PERKS := {
 		unlock = {src = ["missiles"], kills = 300}},
 	# (id blijft "bomb_lure" zodat opgeslagen perks blijven werken)
 	"bomb_lure": {name = "Cluster Mines", weapon = "Lure Mines", color = Color(0.45, 0.9, 1.0),
-		info = "When a Lure Mine blows, it throws out 3 small mines that land around it and lure the swarm in again. Chain reaction!",
+		info = "When a Lure Mine blows, it throws out 3 small mines that suck the swarm in again and blow. Chain reaction!",
 		unlock = {src = ["cryo", "bombs"], kills = 300}},
 	"regen_shield": {name = "Overcharge", weapon = "Nanobots", color = Color(0.4, 1.0, 0.7),
 		info = "With Nanobots: when your HP is full, the repair goes into a blue overshield that takes hits first.",

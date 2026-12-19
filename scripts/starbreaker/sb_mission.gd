@@ -54,10 +54,12 @@ var _turret_up := 0.0
 func setup(sess: FlightSession) -> void:
 	super.setup(sess)
 	orbs_fall = false
-	mission = SBStory.mission(String(sess.level_def.get("sb_id", "m1"))).duplicate(true)
+	mission = _load_mission(sess)
 	# Elke missie eindigt met de stargate: pas als je erdoor bent ben je weg
 	var ph: Array = mission.phases
-	if int(mission.get("campaign", 1)) == 2:
+	if _is_endless():
+		pass
+	elif int(mission.get("campaign", 1)) == 2:
 		# Campagne 2 (op de planeet): je eindigt altijd terug op de landingsplaats
 		# (na een race uit de tunnels ben je al veilig: dan geen terugvlucht)
 		if not (String((ph.back() as Dictionary).type) in ["extract", "outrun"]):
@@ -67,7 +69,7 @@ func setup(sess: FlightSession) -> void:
 		ph.append({type = "gate", chasers = 0 if after_escape else 2, label = "STARGATE",
 			lines = [["kit", "Objective complete. Stargate open: fly through the ring to jump home!"]]})
 	# Moeilijkheid uit het Starbreaker-titelscherm (Easy, Medium, Hard, Insanity)
-	diff = clampi(SBSave.difficulty, 0, 3)
+	diff = _mission_diff()
 	wave = int(mission.level)
 	# Missies: vijanden in golven, schieten wat minder snel en worden minder snel taai
 	enemy_fire_mult = [0.45, 0.6, 0.8, 1.05][diff]
@@ -75,6 +77,19 @@ func setup(sess: FlightSession) -> void:
 	# Geen automatische baas aan het einde van een "golf": de missie bepaalt wanneer.
 	boss_spawned = true
 	_build_start()
+
+
+## Voor subklassen (FortressOps): de missie zelf opbouwen, eindeloos doorgaan, moeilijkheid.
+func _load_mission(sess: FlightSession) -> Dictionary:
+	return SBStory.mission(String(sess.level_def.get("sb_id", "m1"))).duplicate(true)
+
+
+func _is_endless() -> bool:
+	return false
+
+
+func _mission_diff() -> int:
+	return clampi(SBSave.difficulty, 0, 3)
 
 
 ## Start buiten het fort, op het dek van het moederschip. In missie 1 hangen er drie
