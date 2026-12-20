@@ -516,8 +516,10 @@ func has_caterpillars() -> bool:
 ## Halve grootte (in graden) van het richtvierkant van de Pulslaser: alles binnen dat vierkant
 ## wordt automatisch geraakt (met voorhouden).
 func aim_box_deg() -> float:
-	# De oude 9° was door de horizontale camera-FOV bijna tweemaal zo ruim als de HUD.
-	return 5.1 + float(DIFF[diff][5]) * 0.3 + 0.55 * int(passives.get("optics", 0))
+	# Verdrievoudig de breedte en hoogte van het geprojecteerde lock-vierkant.
+	# HUD, targetselectie en voorhouden blijven dezelfde hoek gebruiken.
+	var base := 5.1 + float(DIFF[diff][5]) * 0.3 + 0.55 * int(passives.get("optics", 0))
+	return rad_to_deg(atan(tan(deg_to_rad(base)) * 3.0))
 
 
 # ================================================================== spawnen
