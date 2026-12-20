@@ -177,6 +177,9 @@ var _aa_t := 10.0
 var _aa_sites: Array = []
 var orbit_discs: Array[Dictionary] = []
 var _disc_angle := 0.0
+var _disc_heading := Vector3.ZERO
+var static_charge_t := 0.0
+var _static_fx_t := 0.0
 const MAX_BLOOD_MARKS := 120
 var blood_marks: Array = []
 var mm_blood: MultiMeshInstance3D
@@ -384,6 +387,7 @@ func _process(delta: float) -> void:
 	hurt_flash = maxf(0.0, hurt_flash - dt)
 	trick_boost = maxf(0.0, trick_boost - dt)
 	_update_abilities(dt)
+	_update_static(dt)
 	dmg_src = ""
 	_pickup_snd -= dt
 	_shoot_snd -= dt
@@ -2572,15 +2576,28 @@ func _disc_orbit(dt: float, st: Dictionary) -> void:
 		orbit_discs.pop_back()
 	_disc_angle = fposmod(_disc_angle + float(st.spin) * dt, TAU)
 	var up := up_at(dpos)
-	var ax := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
-	var az := ax.cross(up)
+	# De lange as wijst in de vliegrichting; vloeiende rotatie vermijdt een teleport bij yaw.
+	var desired := cam_fwd - up * cam_fwd.dot(up)
+	var heading := _disc_heading - up * _disc_heading.dot(up)
+	if heading.length_squared() < 0.001:
+		heading = desired if desired.length_squared() > 0.001 else up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD)
+	heading = heading.normalized()
+	if desired.length_squared() > 0.02:
+		desired = desired.normalized()
+		# Een ellips is 180 graden symmetrisch: neem de kortste draai.
+		if desired.dot(heading) < 0.0:
+			desired = -desired
+		heading = heading.lerp(desired, 1.0 - exp(-dt * 5.0)).normalized()
+	_disc_heading = heading
+	var ax := heading.cross(up).normalized()
 	var r := float(st.radius) * s
+	var long_r := float(st.long_radius) * s
 	var hr := float(st.r) * s
 	var dmg := float(st.dmg) * _mult_dmg()
 	for j in count:
 		var disc: Dictionary = orbit_discs[j]
 		var angle := _disc_angle + TAU * j / count
-		var next := keep_above(dpos + (ax * cos(angle) + az * sin(angle)) * r + up * (sin(angle * 2.0) * 0.55 - 0.12) * s, 0.15 * s)
+		var next := keep_above(dpos + ax * cos(angle) * r + heading * sin(angle) * long_r + up * (sin(angle * 2.0) * 0.55 - 0.12) * s, 0.15 * s)
 		var old: Vector3 = disc.p
 		if changed or old.distance_to(next) > 14.0 * s:
 			old = next
@@ -3614,7 +3631,9 @@ func _fire_ability(id: String) -> void:
 			_storm_tick = 0.0
 			Sound.play("zap", 0.6, -2.0)
 		"backdraft":
-			_repulse(st)
+			static_charge_t = float(st.hold)
+			_static_fx_t = 0.0
+			_update_static(0.0)
 		"roll_shield", "flip_shield":
 			if shield_t <= 0.0:
 				shield_pool = 0.0
@@ -3632,41 +3651,55 @@ func _fire_ability(id: String) -> void:
 			Sound.play("levelup", 1.5, -4.0)
 
 
-## Repulse: de strakke backflip stoot alle nabije vijanden weg en verdooft ze kort.
-func _repulse(st: Dictionary) -> void:
-	var radius := float(st.radius) * s
-	var col := Color(0.65, 0.42, 1.0, 0.85)
-	add_fx(dpos, 0.2 * s, radius, 0.3, col)
-	add_fx(dpos, 0.1 * s, radius * 0.6, 0.19, Color(0.85, 0.75, 1.0, 0.95))
-	_blast_rings.append({d = 0.08, r = radius * 1.15, life = 0.4, col = Color(0.65, 0.48, 1.0, 0.45)})
-	for e: SwarmEnemy in enemies.duplicate():
-		if not _weapon_target_valid(e) or e.weak_of != null or e.position.distance_to(dpos) > radius + e.radius:
+## Static: één backflip laadt een eenmalige, krachtige stroomstoot op.
+## Een baas heeft voorrang; anders het grootste maximale leven binnen bereik.
+func _update_static(dt: float) -> void:
+	if static_charge_t <= 0.0:
+		return
+	static_charge_t = maxf(0.0, static_charge_t - dt)
+	if static_charge_t <= 0.0:
+		return
+	var st := SwarmUpgrades.ability_stats("backdraft", int(abilities.get("backdraft", 1)))
+	var reach := float(st.radius) * s
+	var col := Color(0.5, 0.72, 1.0, 0.85)
+	_static_fx_t -= dt
+	if _static_fx_t <= 0.0:
+		_static_fx_t = 0.10
+		add_fx(dpos, 0.2 * s, 1.4 * s, 0.2, col)
+		for k in mini(9, maxi(0, 470 - debris.size())):
+			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
+			debris.append({p = dpos + dir * 0.4 * s, v = dir * 3.0 * s, t = 0.23, life = 0.23, col = Color(0.75, 0.9, 1.0), sz = 0.05 * s, g = 0.0})
+	var target: SwarmEnemy = null
+	var strongest := -INF
+	var closest := INF
+	for e: SwarmEnemy in enemies:
+		if not _weapon_target_valid(e) or e.weak_of != null or e._shield_t > 0.0:
 			continue
-		var to := e.position - dpos
-		if not e.air:
-			var u := up_at(e.position)
-			to -= u * to.dot(u)
-		if to.length_squared() < 0.001:
-			to = Vector3.RIGHT
-		var dir := to.normalized()
-		_release_army_member(e)
-		if not e.anchored and not e.objective:
-			var force := float(st.push) * s * (0.25 if e.boss else 1.0) * (1.0 - 0.35 * clampf(to.length() / radius, 0.0, 1.0))
-			var target := e.position + dir * force
-			if not e.air:
-				target = ground_point(target)
-			else:
-				target = keep_above(target, 0.35 * s)
-			if world_block(e.position, target).is_empty():
-				e.position = target
-			e.vel = dir * force
-		_stun(e, float(st.stun))
-	for k in mini(32, maxi(0, 470 - debris.size())):
-		var a := k * TAU / 32.0
-		var dir := Vector3(cos(a), 0.12, sin(a))
-		debris.append({p = dpos, v = dir * radius * 3.0, t = 0.35, life = 0.35, col = Color(0.74, 0.52, 1.0), sz = 0.1 * s, g = 0.0})
-	hud.show_message("REPULSE", col, 0.65)
-	Sound.play("boom", 1.5, -4.0)
+		var distance := e.position.distance_to(dpos)
+		if distance > reach + e.radius:
+			continue
+		var score := e.max_hp + (1000000.0 if e.boss else 0.0)
+		if score > strongest or (is_equal_approx(score, strongest) and distance < closest):
+			strongest = score
+			closest = distance
+			target = e
+	if target == null:
+		return
+	static_charge_t = 0.0
+	var at := target.position + up_at(target.position) * target.radius * 0.4
+	bolts.append({pts = PackedVector3Array([dpos, at]), t = 0.45, t0 = 0.45, w = 0.18, jit = 0.55, col = Color(0.40, 0.65, 1.0)})
+	bolts.append({pts = PackedVector3Array([dpos, at]), t = 0.28, t0 = 0.28, w = 0.055, jit = 0.25, col = Color.WHITE})
+	for k in 6:
+		var tip := at + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.4, 1), rng.randf_range(-1, 1)) * 1.6 * s
+		bolts.append({pts = PackedVector3Array([at, tip]), t = 0.22, t0 = 0.22, w = 0.04, jit = 0.35, col = col})
+	add_fx(at, 0.1 * s, maxf(2.0 * s, target.radius * 1.8), 0.3, col)
+	var prev_src := dmg_src
+	dmg_src = "backdraft"
+	damage(target, float(st.dmg) * _mult_dmg(), dpos)
+	_stun(target, float(st.stun))
+	dmg_src = prev_src
+	hud.show_message("STATIC ZAP", col, 0.65)
+	Sound.play("zap", 0.9, -3.0)
 
 ## Camera schudden (SBMission heeft een eigen schudder; die neemt het daar over).
 func add_shake(v: float) -> void:

@@ -85,15 +85,12 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 			ci.draw_polyline(sh, col, w * 1.2)
 			ci.draw_arc(c, r * 0.3, PI * 0.2, PI * 1.8, 16, Color(1, 1, 1, col.a), w * 0.8)
 		"backdraft":
-			# Drie naar binnen draaiende armen, naar een licht centrum.
-			for k in 3:
-				var pts := PackedVector2Array()
-				for j in 17:
-					var f := float(j) / 16.0
-					var a := k * TAU / 3.0 + f * 2.6
-					pts.append(c + Vector2.from_angle(a) * r * (0.95 - f * 0.8))
-				ci.draw_polyline(pts, col, w)
-			ci.draw_circle(c, r * 0.13, Color(1.0, 0.9, 1.0, col.a))
+			# Een centrale vonk en één duidelijke bliksemschicht.
+			ci.draw_arc(c, r * 0.88, 0.2 * PI, 1.8 * PI, 24, Color(col, col.a * 0.65), w)
+			var bolt := PackedVector2Array([c + Vector2(0.15, -1.0) * r, c + Vector2(-0.45, 0.08) * r, c + Vector2(-0.02, 0.08) * r,
+				c + Vector2(-0.18, 0.94) * r, c + Vector2(0.52, -0.15) * r, c + Vector2(0.08, -0.15) * r])
+			ci.draw_colored_polygon(bolt, col)
+			ci.draw_circle(c + Vector2(-0.63, -0.58) * r, r * 0.09, Color.WHITE)
 		"overload":
 			# Grote ster met bliksemstralen naar buiten
 			for k in 8:

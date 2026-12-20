@@ -1779,20 +1779,41 @@ func _army_test() -> void:
 	g.shield_t = 0.0
 	g.shield_pool = 0.0
 	g.abilities["backdraft"] = 1
-	var target := g.spawn_enemy("ant", Vector3(6, 0, -3) * g.s)
-	var old_dist := target.position.distance_to(Vector3(0, 0, -2.3) * g.s)
+	var target := g.spawn_enemy("rocket_beetle", Vector3(6, 0, -3) * g.s)
+	target.hp = 500.0
+	target.max_hp = 500.0
+	var nearby := g.spawn_enemy("ant", Vector3(1, 0, -1) * g.s)
+	var nearby_hp := nearby.hp
+	var target_hp := target.hp
+	var far := g.spawn_enemy("queen", Vector3(40, 0, 0) * g.s)
+	far.hp = 1500.0
+	far.max_hp = far.hp
 	g._fire_ability("backdraft")
-	if target.position.distance_to(Vector3(0, 0, -2.3) * g.s) <= old_dist or target.stun_t <= 0.0 or g.shield_pool != 0.0:
-		failures.append("Repulse did not push/stun or granted shield")
+	if target.hp >= target_hp or target.stun_t <= 0.0 or nearby.hp != nearby_hp or far.hp != 1500.0 or g.shield_pool != 0.0 or g.static_charge_t > 0.0:
+		failures.append("Static did not zap/stun strongest nearby enemy only, or granted shield")
 	g.damage_direct(target, target.hp + 1.0, g.dpos)
 	if g.blood_marks.is_empty() or not g.debris.any(func(d: Dictionary) -> bool: return bool(d.get("blood", false))):
 		failures.append("green blood FX missing")
 	if SwarmUpgrades.ability_available("flip_shield", true) or not SwarmUpgrades.ability_available("roll_shield", true) or SwarmUpgrades.ability_available("backdraft", false):
 		failures.append("ability pools are mixed across modes")
-	# De echte Pulslaser: groot doelcentrum net buiten het vierkant mag niet locken.
+	# Een backflip zonder doel bewaart kort lading, en ontlaadt precies één keer.
 	for e: SwarmEnemy in g.enemies:
 		e.queue_free()
 	g.enemies.clear()
+	g._fire_ability("backdraft")
+	if g.static_charge_t <= 0.0:
+		failures.append("Static did not hold charge without a target")
+	var late := g.spawn_enemy("fly", g.dpos + Vector3(2, 0, 0) * g.s)
+	late.hp = 200.0
+	late.max_hp = 200.0
+	g._update_static(0.2)
+	var late_hp := late.hp
+	g._update_static(0.2)
+	if late_hp >= 200.0 or late.hp != late_hp or g.static_charge_t > 0.0:
+		failures.append("Static held charge did not zap exactly once")
+	late.queue_free()
+	g.enemies.clear()
+	# De echte Pulslaser: groot doelcentrum net buiten het vierkant mag niet locken.
 	g.cam_pos = Vector3(0, 5, 0) * g.s
 	g.cam_fwd = Vector3.FORWARD
 	g.drone.camera.global_transform = Transform3D(Basis.IDENTITY, g.cam_pos)
@@ -1903,9 +1924,14 @@ func _army_test() -> void:
 	# Permanente boemerangbaan en echte raakschade.
 	g.weapons = {"disc": 1}
 	g.dmg_src = "disc"
-	g._disc_orbit(1.0 / 60.0, SwarmUpgrades.stats("disc", 1))
-	if g.orbit_discs.size() != 2 or (g.orbit_discs[0].p as Vector3).distance_to(g.dpos) < 4.0 * g.s:
-		failures.append("base boomerang orbit count/radius")
+	g._disc_angle = 0.0
+	g._disc_orbit(0.0, SwarmUpgrades.stats("disc", 1))
+	var minor := (g.orbit_discs[0].p as Vector3).distance_to(g.dpos)
+	g._disc_angle = PI * 0.5
+	g._disc_orbit(0.0, SwarmUpgrades.stats("disc", 1))
+	var major := (g.orbit_discs[0].p as Vector3).distance_to(g.dpos)
+	if g.orbit_discs.size() != 2 or minor < 4.0 * g.s or major < 8.0 * g.s or major < minor * 1.8:
+		failures.append("boomerangs do not follow the extended elliptical orbit")
 	var orbit_target := g.spawn_enemy("fly", g.orbit_discs[0].p)
 	orbit_target.hp = 100.0
 	orbit_target.max_hp = 100.0
@@ -1921,7 +1947,7 @@ func _army_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: squads, elites, AA, shield, Repulse, blood, blaster, boss beam/burn, heated salvo/stun, Overcharge, mine radius, boomerangs")
+		print("ARMY TEST PASS: squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/burn, heated salvo/stun, Overcharge, mine radius, elliptical boomerangs")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

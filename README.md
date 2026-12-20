@@ -10,8 +10,8 @@ Een arcade FPV-dronegame in **Godot 4.6**. Je vliegt door lineaire levels vol ob
 - **Sweep Laser:** 2,5× schade op bazen en automatische boss-lock, ook buiten de camera. Scorched Earth voegt 50% daadwerkelijke laserschade toe als burn over 3 seconden.
 - **Heat-seeking missiles:** alle raketten prioriteren bazen; verhitting door vliegtijd en geraakte doelen geeft tot +60% schade (+100% met Heat Seekers). Als een compleet salvo dezelfde baas direct raakt, stun 2,2 s (minimaal 5 s tussen dergelijke stuns).
 - **Overcharge:** vervangt Rotor Blades en het periodieke Overload-wapen; kill-schild ontlaadt bij breuk in chain lightning. De aparte Roll Shield XP-overload blijft bestaan.
-- **Boomerangs:** permanent 2–6 snel draaiende, dodelijke boemerangs rond de drone (één extra per upgrade), met 4,3 m radius; Harvester verzamelt XP onderweg.
-- **Lure Mines:** 50% minder aantrekbereik; het explosiebereik blijft gelijk. **Repulse** op een strakke backflip duwt en verdooft vijanden kort.
+- **Boomerangs:** permanent 2–6 snel draaiende, dodelijke boemerangs rond de drone (één extra per upgrade), in een ellips van 4,3 m zijwaarts en 8,6 m voor/achter; Harvester verzamelt XP onderweg.
+- **Lure Mines:** 50% minder aantrekbereik; het explosiebereik blijft gelijk. **Static** op een strakke backflip geeft een krachtige stroomstoot aan de sterkste nabije vijand.
 - HP-percentage staat in de levensbalk, hitte onder de boss-balk.
 
 ## Intro
@@ -171,7 +171,7 @@ Een survival-modus zoals de "vampire survivor"-games, maar dan in 3D met je FPV-
   - **Throttle punch** (geen upgrade, altijd beschikbaar): hard gas (>80%), gas los (<25%) en meteen weer hard gas, elke stap binnen 0,6 s, geeft een korte speed boost waarmee je door vijanden ramt (cooldown 2,5 s).
   - **Vacuum** (geen upgrade, altijd beschikbaar): een **Barrel Roll** (of gewone Roll) zuigt 2 seconden lang álle energie op de map naar je toe.
   - **Roll Shield** (barrel roll of roll, alleen insecten-Survival): kies dit talent om 12 / 18 / 25 schild voor 4 / 6 / 8 s te krijgen (cooldown 12 / 10 / 8 s). Zonder dit talent trekt een roll nog wel XP aan, maar geeft geen schild.
-  - **Repulse** (strakke backflip, alleen insecten-Survival): een paarse schokgolf duwt insecten weg en verdooft ze kort (0,75–1,1 s). Bazen krijgen een kleinere duw en stun; vaste kanonnen kunnen wel verdoofd worden maar blijven staan. Geen schild of directe schade.
+  - **Static** (strakke backflip, alleen insecten-Survival): statische elektriciteit ontlaadt op de sterkste vijand in de buurt (baas eerst, anders meeste maximale HP). 35 / 50 / 70 schade, bereik 10 / 13 / 16 m en korte verdoving. Als niemand dichtbij is, blijft de lading 1,5 s klaar. Geen schild.
   - **Flip Shield** (backflip, andere spelmodi): een schild dat 4 tot 8 seconden maximaal **25 schade** opvangt. Je ziet het aan blauwe haken in de hoeken van het beeld en een balk boven je HP (het beeld kleurt niet meer blauw).
   - **Insectenleger:** tussen de baasgolven komen om de circa 10–13 s nieuwe pelotons in linies, vliegende V-formaties en marscolonnes. Een zwaardere raketkever verschijnt vanaf later in de eerste golf of vanaf golf 2 als achterhoede van de grondformatie: twee rugwerpers, meer HP dan gewone insecten, aangekondigd raketsalvo, geen baas.
   - **Vijandelijke bouwploegen:** vanaf ongeveer een minuut of golf 2 komen drie werkmieren met takjes en bladeren naar een bouwplaats. Het luchtafweerkanon wordt zichtbaar opgebouwd naarmate meer mieren aankomen. Schakel de mieren of bouwplaats uit om de bouw te staken; eenmaal klaar schiet het kanon aangekondigde salvo's omhoog.

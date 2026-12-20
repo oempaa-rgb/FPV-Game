@@ -38,7 +38,7 @@ const WEAPONS := {
 		info = "Lobs one mine ahead, just left of your aim. After 3 seconds it sucks every bug around it in, then explodes, on the ground or still in the air.",
 		lv = ["", "stronger, wider pull", "bigger blast", "+60% damage", "more often, biggest pull and blast"]},
 	"disc": {name = "Boomerangs", color = Color(1.0, 0.65, 0.2), cap = 5,
-		info = "Two lethal, permanently orbiting boomerangs swing wide and fast around your drone, cutting through enemy swarms. Every rank adds another boomerang.",
+		info = "Two lethal boomerangs swing in a long, fast ellipse around your drone, reaching far ahead and behind. Every rank adds another boomerang.",
 		lv = ["", "3 boomerangs", "4 boomerangs", "5 boomerangs", "6 boomerangs"]},
 	"wingman": {name = "Wingman Drone", color = Color(0.55, 1.0, 0.6), cap = 5,
 		info = "A tiny helper drone flies with you and shoots the nearest enemy by itself.",
@@ -61,9 +61,9 @@ const ABILITIES := {
 	"roll_shield": {name = "Roll Shield", trick = "Barrel Roll", clean = false, color = Color(0.35, 0.8, 1.0), cap = 3,
 		info = "Roll or barrel roll: gain 12 shield. When Vacuum is active, collected XP also charges it. Above 100 shield: overload!",
 		lv = ["", "18 shield, longer duration", "25 shield, longest duration"]},
-	"backdraft": {name = "Repulse", trick = "Back Flip", clean = true, color = Color(0.65, 0.4, 1.0), cap = 3,
-		info = "One clean backflip releases a radial shockwave that pushes nearby enemies away and briefly stuns them. No shield or direct damage.",
-		lv = ["", "wider, stronger push", "largest shockwave, shorter cooldown"]},
+	"backdraft": {name = "Static", trick = "Back Flip", clean = true, color = Color(0.65, 0.75, 1.0), cap = 3,
+		info = "One clean backflip builds static electricity: a powerful zap strikes the toughest nearby enemy and briefly stuns it. If no target is close, hold the charge for 1.5 s. No shield.",
+		lv = ["", "more damage, wider reach, longer stun", "strongest zap, greater reach, shorter cooldown"]},
 }
 
 
@@ -113,8 +113,8 @@ static func ability_stats(id: String, lv: int) -> Dictionary:
 		"roll_shield":
 			return {time = [4.0, 6.0, 8.0][lv - 1], shield = [12.0, 18.0, 25.0][lv - 1], cd = [12.0, 10.0, 8.0][lv - 1]}
 		"backdraft":
-			return {radius = [9.0, 12.0, 15.0][lv - 1], push = [4.0, 6.0, 8.0][lv - 1],
-				stun = [0.75, 0.9, 1.1][lv - 1], cd = [11.0, 9.0, 7.0][lv - 1]}
+			return {radius = [10.0, 13.0, 16.0][lv - 1], dmg = [35.0, 50.0, 70.0][lv - 1],
+				stun = [1.0, 1.3, 1.6][lv - 1], hold = 1.5, cd = [11.0, 9.0, 7.0][lv - 1]}
 	return {}
 
 
@@ -173,7 +173,7 @@ static func stats(id: String, lv: int) -> Dictionary:
 				interval = 4.5 * (0.75 if lv >= 5 else 1.0), fuse = 3.0, pull_t = 0.8,
 				lure = 4.5 * (1.4 if lv >= 2 else 1.0) * (1.2 if lv >= 5 else 1.0), pull = 16.0 * (1.3 if lv >= 2 else 1.0)}
 		"disc":
-			return {count = lv + 1, dmg = 20.0, radius = 4.3, spin = 8.6, r = 0.75}
+			return {count = lv + 1, dmg = 20.0, radius = 4.3, long_radius = 8.6, spin = 8.6, r = 0.75}
 		"wingman":
 			return {count = 1 + (1 if lv >= 3 else 0) + (1 if lv >= 5 else 0), rate = 2.0 * (1.5 if lv >= 2 else 1.0),
 				dmg = 3.0 * (1.6 if lv >= 4 else 1.0), reach = 26.0, speed = 45.0, pierce = 1 if lv >= 5 else 0}
@@ -240,7 +240,7 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 	return out
 
 
-## De insectenmodus heeft Roll Shield en Backdraft; Starbreaker en ruimte behouden Flip Shield.
+## De insectenmodus heeft Roll Shield en Static; Starbreaker en ruimte behouden Flip Shield.
 static func ability_available(id: String, insect_army: bool) -> bool:
 	if id == "flip_shield":
 		return not insect_army
