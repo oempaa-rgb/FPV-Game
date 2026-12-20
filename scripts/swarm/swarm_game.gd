@@ -165,6 +165,18 @@ const CELL := 4.0
 var rng := RandomNumberGenerator.new()
 var _spawn_acc := 0.0
 var _burst_t := 15.0
+## Insectenleger: geordende aanvalsgolven naast de bestaande baasgolven.
+var army_assault := 0
+var _army_t := 4.0
+var _army_squads: Array = []
+var _aa_t := 10.0
+var _aa_sites: Array = []
+var backdraft_t := 0.0
+var _backdraft_p := Vector3.ZERO
+var _backdraft_fx_t := 0.0
+const MAX_BLOOD_MARKS := 120
+var blood_marks: Array = []
+var mm_blood: MultiMeshInstance3D
 ## Krekels: timer tot de volgende, en treffers op zwakke plekken (voor schade-dubbeltelling).
 var _cricket_t := 8.0
 var _weak_frame := {}  # bron -> frame waarin de neus geraakt werd
@@ -245,6 +257,17 @@ func _ready() -> void:
 	mm_proj = _mm(world, _proj_mesh(), _glow_mm_mat(false), 600)
 	mm_orb = _mm(world, _orb_mesh(), _glow_mm_mat(false), 500)
 	mm_deb = _mm(world, _deb_mesh(), _deb_mat(), 500)
+	if insect_army_enabled():
+		var stain := CylinderMesh.new()
+		stain.top_radius = 0.5
+		stain.bottom_radius = 0.5
+		stain.height = 1.0
+		stain.radial_segments = 8
+		stain.rings = 1
+		var bm := StandardMaterial3D.new()
+		bm.vertex_color_use_as_albedo = true
+		bm.roughness = 0.82
+		mm_blood = _mm(world, stain, bm, MAX_BLOOD_MARKS)
 	mm_fx = _mm(world, _fx_mesh(), _glow_mm_mat(true), 80)
 	mm_disc = _mm(world, _disc_mesh(), null, 24)
 	mm_mine = _mm(world, _mine_mesh(), null, 40)
@@ -292,6 +315,8 @@ func _ready() -> void:
 func _intro() -> void:
 	hud.add_feed("SWARM (%s): arm and fly!" % DIFF[diff][0])
 	hud.add_feed("Weapons fire on their own. Vacuum up the energy.")
+	if insect_army_enabled():
+		hud.add_feed("Watch for marching squads and enemy engineers.")
 	if not perks.is_empty():
 		var names: PackedStringArray = []
 		for id: String in perks:
@@ -317,6 +342,15 @@ func best_key() -> String:
 	return "swarm_best"
 
 
+## De tuin is de enige modus met insectenlegers. De afgeleide SpaceGame/SBMission blijven apart.
+func insect_army_enabled() -> bool:
+	return map != null and session != null and bool(session.level_def.get("survival", false))
+
+
+func hud_head() -> String:
+	return "WAVE %d / ASSAULT %d" % [wave, maxi(1, army_assault)] if insect_army_enabled() else "WAVE %d" % wave
+
+
 # ================================================================== hoofdlus
 
 func _process(delta: float) -> void:
@@ -331,6 +365,7 @@ func _process(delta: float) -> void:
 	_update_daycycle(delta)
 	_update_wings(delta)
 	_update_debris(delta)
+	_update_blood_marks(delta)
 	_update_shake(delta)
 	_update_nums(delta)
 	if over:
@@ -362,10 +397,14 @@ func _process(delta: float) -> void:
 			if oshield >= cap:
 				hud.add_feed("Overshield charged")
 	_spawn(dt)
+	if insect_army_enabled():
+		_update_army_squads(dt)
+		_update_aa_sites(dt)
 	for e: SwarmEnemy in enemies.duplicate():
 		e.update(dt, self)
 		if e.position.distance_to(dpos) > (110.0 if e.kind != "cricket" else 75.0) * s and not e.boss:
 			_relocate(e)
+	_update_backdraft(dt)
 	_rebuild_grid()
 	_separate(dt)
 	_weapons(dt)
@@ -522,6 +561,10 @@ func _pick_kind() -> String:
 func _spawn(dt: float) -> void:
 	var cap := int(minf(48.0 + wave * 26.0, 190.0) * [0.75, 1.0, 1.15, 1.35][diff])
 	var rate := (0.9 + 0.55 * (wave - 1) + wave_time * 0.025) * float(DIFF[diff][4])
+	var army := insect_army_enabled() and force_kinds.is_empty()
+	if army:
+		# Minder losse druppels; budget vrijhouden voor aanvallende pelotons.
+		rate *= 0.58
 	if boss != null:
 		rate *= 0.5
 	_spawn_acc += rate * dt
@@ -533,6 +576,9 @@ func _spawn(dt: float) -> void:
 	_fly_nest(dt, cap)
 	_hives(dt)
 	_stink(dt)
+	if army:
+		_army_spawn(dt, cap)
+		return
 	# Af en toe een hele zwerm vliegen tegelijk
 	_burst_t -= dt
 	if _burst_t <= 0.0:
@@ -543,6 +589,202 @@ func _spawn(dt: float) -> void:
 			if enemies.size() < cap + 20:
 				spawn_enemy(k, c + Vector3(rng.randf_range(-2, 2), rng.randf_range(-1, 2), rng.randf_range(-2, 2)) * s)
 		hud.add_feed("A swarm is coming!")
+
+
+## Eén assault per ~10-13 s: infanterielijnen, vliegende V's en diepe colonnes.
+## De bestaande golf van 60 s + baas blijft werken; assaults zijn de tactische subgolven.
+func _army_spawn(dt: float, cap: int) -> void:
+	_army_t -= dt
+	if _army_t <= 0.0:
+		if cap - enemies.size() < 4:
+			_army_t = 3.0
+		else:
+			_army_t = rng.randf_range(10.0, 13.0) / sqrt(float(DIFF[diff][4]))
+			_spawn_army_squad(cap)
+	if time < 65.0 and wave < 2:
+		return
+	_aa_t -= dt
+	if _aa_t <= 0.0:
+		_aa_t = rng.randf_range(24.0, 34.0) / sqrt(float(DIFF[diff][4]))
+		var cannons := 0
+		for e: SwarmEnemy in enemies:
+			if e.kind == "twig_aa" and e.hp > 0.0:
+				cannons += 1
+		var limit := mini(4, 1 + floori(wave / 2.0))
+		if cannons < limit and enemies.size() <= cap - 4:
+			_spawn_aa_site()
+
+
+func _spawn_army_squad(cap: int) -> void:
+	var room := cap - enemies.size()
+	if room < 4:
+		return
+	army_assault += 1
+	var variant := (army_assault - 1) % 3
+	var air_group := variant == 1
+	var n := mini(room, mini(18, 7 + 2 * wave + diff))
+	var c := _spawn_point(air_group)
+	var f := Vector3(dpos.x - c.x, 0, dpos.z - c.z).normalized()
+	if f.length_squared() < 0.1:
+		f = Vector3.FORWARD
+	var side := Vector3(-f.z, 0, f.x)
+	var members: Array = []
+	var squad_name := "INFANTRY LINE" if variant == 0 else ("AIR WEDGE" if air_group else "MARCHING COLUMN")
+	var elite_count := 0
+	for e: SwarmEnemy in enemies:
+		if e.kind == "rocket_beetle" and e.hp > 0.0:
+			elite_count += 1
+	var elite := not air_group and (wave >= 2 or time > 34.0) and elite_count < mini(4, 1 + floori(wave / 2.0))
+	for i in n:
+		var offset := Vector3.ZERO
+		var k := "ant"
+		if air_group:
+			var rank := floori((i + 1) / 2.0)
+			offset = Vector3(rank * (1.0 if i % 2 == 1 else -1.0) * 1.15, sin(rank * 0.9) * 0.45, -rank * 0.9)
+			k = "wasp" if wave >= 2 and i % 3 == 0 else "fly"
+		else:
+			var cols := 5 if variant == 0 else 3
+			var row := floori(i / float(cols))
+			var col := i % cols
+			offset = Vector3((col - (cols - 1) * 0.5) * 1.4, 0, -row * 1.5)
+			if wave >= 2 and row > 0 and i % 3 == 0:
+				k = "spitter"
+			elif wave >= 3 and i % 5 == 0:
+				k = "jumper"
+			if elite and i == n - 1:
+				k = "rocket_beetle"
+				offset = Vector3(0, 0, -maxf(2.0, (row + 1) * 1.65))
+		offset *= s
+		var pos := c + side * offset.x + f * offset.z + Vector3.UP * offset.y
+		var e := spawn_enemy(k, pos)
+		e.formation_active = true
+		e.formation_target = e.position
+		members.append({e = e, offset = offset})
+	_army_squads.append({members = members, center = c, heading = f, air = air_group, age = 0.0,
+		speed = (3.4 if air_group else (1.6 if elite else 2.4)) * s})
+	hud.add_feed("ASSAULT %d: %s (%d)" % [army_assault, squad_name, n])
+	if elite:
+		hud.add_feed("ELITE ROCKET BEETLE in the rear guard!")
+	Sound.play("boss", 1.8, -14.0)
+
+
+func _release_army_member(e: SwarmEnemy) -> void:
+	e.formation_active = false
+	if e.army_worker:
+		e.set_army_worker(false)
+
+
+func _update_army_squads(dt: float) -> void:
+	var keep: Array = []
+	for sq: Dictionary in _army_squads:
+		var c: Vector3 = sq.center
+		var to := dpos - c
+		var flat := Vector3(to.x, 0, to.z)
+		var heading: Vector3 = sq.heading
+		if flat.length_squared() > 0.25 * s * s:
+			var next := heading.lerp(flat.normalized(), 1.0 - exp(-dt * 1.8))
+			if next.length_squared() > 0.001:
+				heading = next.normalized()
+		sq.heading = heading
+		sq.age = float(sq.age) + dt
+		var gap := to.length() if bool(sq.air) else flat.length()
+		var release := gap < 12.0 * s or float(sq.age) > 11.0
+		c += heading * float(sq.speed) * dt
+		if bool(sq.air):
+			c.y = move_toward(c.y, maxf(1.7 * s, dpos.y), dt * 2.5 * s)
+		sq.center = c
+		var side := Vector3(-heading.z, 0, heading.x)
+		var alive := 0
+		for item: Dictionary in sq.members:
+			if not is_instance_valid(item.e):
+				continue
+			var e: SwarmEnemy = item.e
+			if e.hp <= 0.0 or e.is_queued_for_deletion() or not e.formation_active:
+				continue
+			if release:
+				_release_army_member(e)
+				continue
+			var off: Vector3 = item.offset
+			e.formation_target = c + side * off.x + heading * off.z + Vector3.UP * off.y
+			alive += 1
+		if alive > 0:
+			keep.append(sq)
+	_army_squads = keep
+
+
+## Werkmieren leveren takjes/bladeren. Het kanon is tijdens bouw al raakbaar.
+func _spawn_aa_site() -> void:
+	var p := ground_point(spawn_rel(rng.randf_range(-1.3, 1.3), rng.randf_range(22.0, 34.0) * s, 0.0))
+	for e: SwarmEnemy in enemies:
+		if e.kind == "twig_aa" and e.position.distance_to(p) < 12.0 * s:
+			return
+	var site := spawn_enemy("twig_aa", p)
+	site.set_construction_progress(0.08)
+	var workers: Array = []
+	for i in 3:
+		var a := i * TAU / 3.0
+		var off := Vector3(cos(a), 0, sin(a))
+		var e := spawn_enemy("ant", p + off * (4.0 + rng.randf() * 2.0) * s)
+		e.formation_active = true
+		e.formation_target = p + off * 1.35 * s
+		e.set_army_worker(true)
+		workers.append({e = e, off = off})
+	_aa_sites.append({site = site, workers = workers, age = 0.0})
+	hud.add_feed("ENEMY ENGINEERS: destroy the AA construction!")
+	add_fx(p + Vector3.UP * 0.25 * s, 0.3 * s, 3.0 * s, 0.8, Color(1.0, 0.7, 0.25, 0.65))
+
+
+func _update_aa_sites(dt: float) -> void:
+	var keep: Array = []
+	for entry: Dictionary in _aa_sites:
+		var site: SwarmEnemy = null
+		if is_instance_valid(entry.site):
+			site = entry.site as SwarmEnemy
+		var site_alive := is_instance_valid(site) and site.hp > 0.0 and not site.is_queued_for_deletion()
+		var alive := 0
+		var building := 0
+		var workers: Array = entry.workers
+		for item: Dictionary in workers:
+			if not is_instance_valid(item.e):
+				continue
+			var e: SwarmEnemy = item.e
+			if e.hp <= 0.0 or e.is_queued_for_deletion():
+				continue
+			if not site_alive:
+				_release_army_member(e)
+				continue
+			if not e.army_worker or not e.formation_active:
+				_release_army_member(e)
+				continue
+			alive += 1
+			var off: Vector3 = item.off
+			e.formation_target = site.position + off * 1.35 * s
+			if e.position.distance_to(e.formation_target) < 0.85 * s and e.stun_t <= 0.0:
+				building += 1
+		if not site_alive:
+			continue
+		entry.age = float(entry.age) + dt
+		if alive == 0 or float(entry.age) > 28.0:
+			for item: Dictionary in workers:
+				if is_instance_valid(item.e) and not item.e.is_queued_for_deletion():
+					_release_army_member(item.e)
+			enemies.erase(site)
+			site.queue_free()
+			hud.add_feed("AA construction abandoned")
+			continue
+		if building > 0:
+			site.set_construction_progress(site.construction_progress + dt * building * 0.064)
+		if site.construction_progress >= 1.0:
+			site.timer = 1.6
+			for item: Dictionary in workers:
+				if is_instance_valid(item.e) and not item.e.is_queued_for_deletion():
+					_release_army_member(item.e)
+			hud.add_feed("AA CANNON ONLINE — keep moving!")
+			add_fx(site.position + Vector3.UP * s, 0.3 * s, 3.0 * s, 0.6, Color(1.0, 0.55, 0.12, 0.8))
+			Sound.play("boss", 1.7, -9.0)
+			continue
+		keep.append(entry)
+	_aa_sites = keep
 
 
 ## Alien-korven: komen als doelwit tot leven als je in de buurt bent (raakbaar met alle wapens).
@@ -825,13 +1067,21 @@ func spawn_cricket() -> SwarmEnemy:
 
 ## Krekelraket: vliegt redelijk recht (stuurt een beetje bij) en ontploft in de lucht zodra hij
 ## dichtbij is of zijn lont op is. De knal duwt je weg en doet schade.
-func cricket_rocket(from: Vector3, d: Vector3, dmg: float) -> void:
+func cricket_rocket(from: Vector3, d: Vector3, dmg: float, what := "cricket rocket") -> void:
 	var v := (d + Vector3(0, 0.12, 0)).normalized() * 15.0 * s
-	eproj.append({p = from, v = v, dmg = dmg, life = 3.2, r = 0.2 * s, col = Color(1.0, 0.55, 0.15), g = 0.0, kind = "rocket"})
+	eproj.append({p = from, v = v, dmg = dmg, life = 3.2, r = 0.2 * s, col = Color(1.0, 0.55, 0.15), g = 0.0, kind = "rocket", what = what})
 	play_at("launch", from, 1.5, -2.0)
 
 
-func _rocket_burst(p: Vector3, dmg: float) -> void:
+func army_seed_shot(from: Vector3, dir: Vector3, dmg: float) -> void:
+	if eproj.size() >= 240:
+		return
+	eproj.append({p = from, v = dir * 24.0 * s, dmg = dmg, life = 2.5, r = 0.19 * s,
+		col = Color(1.0, 0.72, 0.22), g = 0.0, kind = "bolt", what = "twig AA cannon"})
+	play_at("launch", from, 1.8, -7.0)
+
+
+func _rocket_burst(p: Vector3, dmg: float, what := "cricket rocket") -> void:
 	var r := 3.4 * s
 	add_fx(p, 0.3 * s, r, 0.35, Color(1.0, 0.55, 0.15, 0.85))
 	add_fx(p, 0.1 * s, r * 0.6, 0.2, Color(1.0, 0.95, 0.6, 0.9))
@@ -846,7 +1096,7 @@ func _rocket_burst(p: Vector3, dmg: float) -> void:
 		# De klap duwt je altijd weg, ook als een schild de schade opvangt
 		drone.apply_central_impulse(away * drone.mass * (2.0 + 4.0 * k) * s)
 		add_shake(0.5 * k + 0.2)
-		hurt(dmg * (0.5 + 0.5 * k), "cricket rocket", away)
+		hurt(dmg * (0.5 + 0.5 * k), what, away)
 
 
 func _spawn_point(force_air: bool) -> Vector3:
@@ -880,7 +1130,9 @@ func spawn_enemy(k: String, p: Vector3) -> SwarmEnemy:
 
 
 func _relocate(e: SwarmEnemy) -> void:
-	if e.kind == "cricket":
+	if e.formation_active or e.army_worker:
+		_release_army_member(e)
+	if e.kind in ["cricket", "twig_aa"]:
 		# Krekel te ver weg: hij verdwijnt (er komt vanzelf een nieuwe op een spriet in de buurt)
 		enemies.erase(e)
 		e.queue_free()
@@ -2497,7 +2749,7 @@ func _update_eproj(dt: float) -> void:
 			var cp := Geometry3D.get_closest_point_to_segment(dpos, old, p.p)
 			if cp.distance_to(dpos) < dr + float(p.r):
 				alive = false
-				hurt(float(p.dmg), "acid" if float(p.g) > 0.0 else ("laser" if String(p.get("kind", "")) == "bolt" else "stinger"), p.v)
+				hurt(float(p.dmg), String(p.get("what", "acid" if float(p.g) > 0.0 else ("laser" if String(p.get("kind", "")) == "bolt" else "stinger"))), p.v)
 				_spark(p.p, p.col, 6)
 		if alive:
 			var wh := world_block(old, p.p)
@@ -2523,7 +2775,7 @@ func _update_rocket(p: Dictionary, dt: float) -> bool:
 	p.col = Color(1.0, 0.55, 0.15) if fmod(float(p.life), 0.2) < 0.1 else Color(1.0, 0.95, 0.5)
 	var near := Geometry3D.get_closest_point_to_segment(dpos, old, p.p).distance_to(dpos) < 2.2 * s
 	if near or float(p.life) <= 0.0 or alt(p.p) <= 0.0 or not world_block(old, p.p).is_empty():
-		_rocket_burst(p.p, float(p.dmg))
+		_rocket_burst(p.p, float(p.dmg), String(p.get("what", "cricket rocket")))
 		return false
 	return true
 
@@ -2595,7 +2847,9 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 	dmg_by[dsrc] = float(dmg_by.get(dsrc, 0.0)) + minf(amount, e.hp)
 	e.hp -= amount
 	e.flash = 0.07
-	if not e.boss:
+	if e.hp > 0.0:
+		_bug_blood(e, false)
+	if not e.boss and e.kind != "twig_aa":
 		var push := (e.position - from)
 		if not e.air:
 			var u := up_at(e.position)
@@ -2625,7 +2879,8 @@ func _kill(e: SwarmEnemy) -> void:
 		var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(0, 1), rng.randf_range(-1, 1)) * (0.3 if not e.boss else 2.0) * s
 		var op := e.position + Vector3(0, e.radius * 0.6, 0) + off
 		orbs.append({p = op, v = off * 2.0, val = per, t = rng.randf() * 6.0})
-	var col := Color(0.4, 1.0, 0.5) if not e.kind in ["fighter", "ace", "bomber", "cruiser", "carrier", "turret"] else Color(1.0, 0.55, 0.2)
+	_bug_blood(e, true)
+	var col := Color(0.4, 1.0, 0.5) if not e.kind in ["fighter", "ace", "bomber", "cruiser", "carrier", "turret", "twig_aa"] else Color(0.85, 0.48, 0.20)
 	for k in (8 if not e.boss else 40):
 		debris.append({p = e.position + Vector3(0, e.radius * 0.5, 0), v = Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.6), rng.randf_range(-1, 1)) * (3.0 if not e.boss else 9.0) * s,
 			t = 1.0, life = 1.0, col = col if k % 2 == 0 else Color(0.25, 0.12, 0.1), sz = (0.08 if not e.boss else 0.12) * e.size * s, g = 9.0})
@@ -2892,6 +3147,8 @@ func _boss_dead(e: SwarmEnemy) -> void:
 	wave += 1
 	wave_time = 0.0
 	boss_spawned = false
+	army_assault = 0
+	_army_t = 3.0
 
 
 ## Ijsbeet (frost mite): korter en lichter dan bevriezen, zelfde ijs op het scherm.
@@ -2958,7 +3215,7 @@ func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void
 func _contacts() -> void:
 	var dr := 0.2 * s
 	for e: SwarmEnemy in query(dpos, 3.5 * s):
-		if e.hp <= 0.0 or e.objective:
+		if e.hp <= 0.0 or e.objective or e.kind == "twig_aa":
 			continue
 		var c := e.position + Vector3(0, e.radius * 0.6, 0)
 		var d := c.distance_to(dpos)
@@ -3003,8 +3260,10 @@ func _on_trick(n: String, _p: int) -> void:
 ## Barrel roll: alle energie op de map komt naar je toe vliegen.
 func _vacuum() -> void:
 	vacuum_t = VACUUM_TIME
-	# Ook nog even na het zuigen: de bolletjes vliegen nog naar je toe
-	_roll_xp_t = VACUUM_TIME + 1.5
+	# In de tuin is XP-schild nu een gekozen Roll Shield-talent, niet meer gratis.
+	# Ruimte en Starbreaker houden de bestaande mechaniek.
+	if not insect_army_enabled():
+		_roll_xp_t = VACUUM_TIME + 1.5
 	if not orbs.is_empty():
 		hud.show_message("VACUUM! %d energy" % orbs.size(), Color(0.4, 1.0, 0.85), 1.2)
 	add_fx(dpos, 0.2 * s, 3.0 * s, 0.4, Color(0.3, 1.0, 0.85, 0.6))
@@ -3026,7 +3285,7 @@ func _ability_trick(n: String) -> void:
 		return
 	for id: String in abilities:
 		var a: Dictionary = SwarmUpgrades.ABILITIES[id]
-		if String(a.trick) != n:
+		if String(a.trick) != n and not (id == "roll_shield" and n == "Roll"):
 			continue
 		if float(ab_cd.get(id, 0.0)) > 0.0:
 			hud.add_feed("%s recharging (%d s)" % [a.name, int(ceil(float(ab_cd[id])))])
@@ -3255,10 +3514,20 @@ func _fire_ability(id: String) -> void:
 			storm_t = float(st.time)
 			_storm_tick = 0.0
 			Sound.play("zap", 0.6, -2.0)
-		"flip_shield":
-			shield_t = float(st.time)
+		"backdraft":
+			backdraft_t = float(st.time)
+			_backdraft_p = keep_above(dpos + cam_fwd * 2.3 * s, 0.4 * s)
+			_backdraft_fx_t = 0.0
+			hud.show_message("BACKDRAFT", Color(0.7, 0.48, 1.0), 0.9)
+			Sound.play("zap", 0.4, -3.0)
+		"roll_shield", "flip_shield":
+			if shield_t <= 0.0:
+				shield_pool = 0.0
+			shield_t = maxf(shield_t, float(st.time))
 			shield_max = shield_t
-			shield_pool = maxf(shield_pool, SHIELD_CAP)
+			shield_pool = maxf(shield_pool, float(st.get("shield", SHIELD_CAP)))
+			if id == "roll_shield" and vacuum_t > 0.0:
+				_roll_xp_t = vacuum_t + 1.5
 			if perks.has("lasting_shield"):
 				# Iron Bubble: blijft staan tot de 25 punten op zijn
 				shield_t = 9999.0
@@ -3266,6 +3535,55 @@ func _fire_ability(id: String) -> void:
 				_shield_hits = 1
 			add_fx(dpos, 0.2 * s, 1.6 * s, 0.3, Color(0.4, 0.8, 1.0, 0.9))
 			Sound.play("levelup", 1.5, -4.0)
+
+
+## Backdraft trekt naar een punt vlak voor je drone (ook luchtbugs), zonder schild.
+## Bazen en verankerde objecten blijven op hun plek. Een propwash/rotors kan de kluit daarna raken.
+func _update_backdraft(dt: float) -> void:
+	if backdraft_t <= 0.0:
+		return
+	var st := SwarmUpgrades.ability_stats("backdraft", int(abilities.get("backdraft", 1)))
+	var r := float(st.radius) * s
+	var desired := keep_above(dpos + cam_fwd * 2.3 * s, 0.4 * s)
+	_backdraft_p = _backdraft_p.lerp(desired, 1.0 - exp(-dt * 7.0))
+	backdraft_t = maxf(0.0, backdraft_t - dt)
+	_backdraft_fx_t -= dt
+	if _backdraft_fx_t <= 0.0:
+		_backdraft_fx_t = 0.16
+		add_fx(_backdraft_p, r * 0.12, r * 0.55, 0.23, Color(0.65, 0.35, 1.0, 0.36))
+		for k in mini(9, maxi(0, 470 - debris.size())):
+			var a := time * 6.0 + k * TAU / 9.0
+			var radial := Vector3(cos(a), sin(a * 1.4) * 0.16, sin(a))
+			var start := _backdraft_p + radial * r * 0.8
+			debris.append({p = start, v = -radial * r * 2.8 + Vector3(-radial.z, 0, radial.x) * r,
+				t = 0.32, life = 0.32, col = Color(0.74, 0.42, 1.0), sz = 0.08 * s, g = 0.0})
+	var old_src := dmg_src
+	for e: SwarmEnemy in enemies.duplicate():
+		if not is_instance_valid(e) or e.hp <= 0.0 or e.boss or e.anchored or e.objective or e.shielded:
+			continue
+		if not e.visible or e.entry_t > 0.0:
+			continue
+		if e.position.distance_to(_backdraft_p) > r + e.radius:
+			continue
+		var target := _backdraft_p if e.air else ground_point(_backdraft_p)
+		var to := target - e.position
+		if not e.air:
+			to.y = 0.0
+		var d := to.length()
+		_release_army_member(e)
+		if d > 0.95 * s:
+			e.position += to / d * minf(d - 0.95 * s, float(st.pull) * s * dt)
+			e.vel *= exp(-dt * 6.0)
+		if d < 2.7 * s:
+			e.stun_t = maxf(e.stun_t, 0.18)
+			if backdraft_t <= 0.0:
+				e.stun_t = maxf(e.stun_t, float(st.stun))
+				dmg_src = "backdraft"
+				damage(e, float(st.dmg) * _mult_dmg(), target)
+	dmg_src = old_src
+	if backdraft_t <= 0.0:
+		add_fx(_backdraft_p, 0.1 * s, 3.0 * s, 0.34, Color(0.65, 0.35, 1.0, 0.8))
+		Sound.play("boom", 1.7, -9.0)
 
 
 ## Camera schudden (SBMission heeft een eigen schudder; die neemt het daar over).
@@ -3414,6 +3732,9 @@ func _xp_shield(add: float) -> void:
 
 
 func _shield_overload() -> void:
+	var previous_src := dmg_src
+	if insect_army_enabled():
+		dmg_src = "roll_shield"
 	var power := maxf(0.25, (shield_pool - SHIELD_CAP) / 100.0)
 	var r := 14.0 * s * sqrt(power)
 	explode(dpos, r, 160.0 * power)
@@ -3430,6 +3751,7 @@ func _shield_overload() -> void:
 	add_shake(0.5 * minf(power, 2.0))
 	_play2d("boom_big", 0.8, 0.0)
 	_play2d("zap", 0.6, -4.0)
+	dmg_src = previous_src
 
 
 ## Is de run al voorbij (missie gehaald)? Dan geen level-up-keuzes meer: die pauzeren het spel.
@@ -3452,7 +3774,7 @@ func _open_choice() -> void:
 	# Tijdens de pauze lopen de wapens niet: geen oude (misschien al vernietigde) doelen bewaren
 	smart_targets.clear()
 	Sound.play("levelup")
-	var ch := SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials)
+	var ch := SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials, insect_army_enabled())
 	if auto_pick:
 		_apply_choice(ch[rng.randi_range(0, ch.size() - 1)])
 		return
@@ -3466,7 +3788,7 @@ func reroll_choice() -> void:
 		return
 	rerolls -= 1
 	Sound.play("levelup", 1.3, -4.0)
-	ui.show_choices(SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials))
+	ui.show_choices(SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials, insect_army_enabled()))
 
 
 ## Wapens die in deze spelvorm niet aangeboden worden.
@@ -3668,7 +3990,7 @@ func _update_fires(dt: float) -> void:
 
 
 func _is_scary(e: SwarmEnemy) -> bool:
-	return e.boss or e.kind in ["jumper", "weaver", "mite"]
+	return e.boss or e.kind in ["jumper", "weaver", "mite", "rocket_beetle", "twig_aa"]
 
 
 ## Monster Hunter: eerst bazen, dan spinnen, anders de dichtstbijzijnde.
@@ -3825,6 +4147,62 @@ func _update_nums(dt: float) -> void:
 	dmg_nums = keep
 
 
+## Hemolymfe: verzadigde groene druppels en donkere vlekjes, met bestaande MultiMesh-debris.
+## Geen losse particle-nodes per vijand; grote kettingreacties blijven begrensd.
+func _bug_blood(e: SwarmEnemy, killed: bool) -> void:
+	if not insect_army_enabled() or e.kind in ["twig_aa", "weakspot", "hive", "rat", "mouse", "squirrel"]:
+		return
+	var count := 24 if killed else 5
+	if e.boss:
+		count = 40 if killed else 8
+	count = mini(count, maxi(0, 470 - debris.size()))
+	var center := e.position + Vector3.UP * e.radius * 0.6
+	var scale0 := clampf(e.size * 0.14, 0.045, 0.35) * s
+	for i in count:
+		var life := rng.randf_range(0.65, 1.4) if killed else rng.randf_range(0.35, 0.7)
+		var v := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.4), rng.randf_range(-1, 1))
+		v *= (rng.randf_range(3.0, 8.0) if killed else rng.randf_range(1.0, 4.0)) * s
+		debris.append({p = center, v = v, t = life, life = life, g = 12.0,
+			col = Color(0.24, 1.0, 0.08) if i % 3 == 0 else Color(0.055, 0.60, 0.035),
+			sz = scale0 * rng.randf_range(0.45, 1.3), blood = i % 4 == 0})
+	if killed:
+		add_fx(center, 0.08 * s, e.radius * 1.85, 0.22, Color(0.24, 1.0, 0.08, 0.6))
+		if alt(e.position) < 1.1 * s:
+			_blood_mark(e.position, clampf(e.radius * 1.5, 0.15 * s, 2.4 * s))
+
+
+func _blood_mark(p: Vector3, radius: float) -> void:
+	if mm_blood == null:
+		return
+	if blood_marks.size() >= MAX_BLOOD_MARKS:
+		blood_marks.pop_front()
+	var life := rng.randf_range(8.0, 14.0)
+	blood_marks.append({p = ground_point(p) + Vector3.UP * 0.025 * s, r = radius, t = life, life = life,
+		rot = rng.randf() * TAU, aspect = rng.randf_range(0.65, 1.5)})
+
+
+func _update_blood_marks(dt: float) -> void:
+	var keep: Array = []
+	for b: Dictionary in blood_marks:
+		b.t = float(b.t) - dt
+		if b.t > 0.0 and (b.p as Vector3).distance_to(dpos) < 100.0 * s:
+			keep.append(b)
+	blood_marks = keep
+
+
+func _render_blood_marks() -> void:
+	if mm_blood == null:
+		return
+	var mm := mm_blood.multimesh
+	for i in blood_marks.size():
+		var b: Dictionary = blood_marks[i]
+		var r := float(b.r) * minf(1.0, float(b.t) / 2.0)
+		var basis0 := Basis(Vector3.UP, float(b.rot)) * Basis.from_scale(Vector3(r * 2.0, 0.016 * s, r * 2.0 * float(b.aspect)))
+		mm.set_instance_transform(i, Transform3D(basis0, b.p))
+		mm.set_instance_color(i, Color(0.065, 0.37, 0.026))
+	mm.visible_instance_count = blood_marks.size()
+
+
 func _update_debris(dt: float) -> void:
 	var keep: Array = []
 	for d: Dictionary in debris:
@@ -3832,6 +4210,9 @@ func _update_debris(dt: float) -> void:
 		d.v = (d.v as Vector3) + grav_dir(d.p) * float(d.g) * s * dt
 		d.p = (d.p as Vector3) + (d.v as Vector3) * dt
 		if alt(d.p) < 0.02 * s:
+			if bool(d.get("blood", false)):
+				_blood_mark(d.p, clampf(float(d.sz) * 2.8, 0.08 * s, 0.8 * s))
+				d.blood = false
 			d.p = keep_above(d.p, 0.02 * s)
 			d.v = (d.v as Vector3) * 0.4
 		if d.t > 0.0:
@@ -3851,6 +4232,7 @@ func _update_bolts(dt: float) -> void:
 
 
 func _render() -> void:
+	_render_blood_marks()
 	# Projectielen
 	var mm := mm_proj.multimesh
 	var n := 0

@@ -81,11 +81,21 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 				var o := Vector2(-0.45 + k * 0.35, 0)
 				ci.draw_polyline(PackedVector2Array([c + (o + Vector2(-0.15, -0.45)) * r, c + (o + Vector2(0.2, 0)) * r, c + (o + Vector2(-0.15, 0.45)) * r]),
 					Color(col, col.a * (0.4 + k * 0.3)), w * 1.3)
-		"flip_shield":
+		"flip_shield", "roll_shield":
 			var sh := PackedVector2Array([c + Vector2(0, -0.85) * r, c + Vector2(0.7, -0.55) * r, c + Vector2(0.6, 0.25) * r,
 				c + Vector2(0, 0.85) * r, c + Vector2(-0.6, 0.25) * r, c + Vector2(-0.7, -0.55) * r, c + Vector2(0, -0.85) * r])
 			ci.draw_polyline(sh, col, w * 1.2)
 			ci.draw_arc(c, r * 0.3, PI * 0.2, PI * 1.8, 16, Color(1, 1, 1, col.a), w * 0.8)
+		"backdraft":
+			# Drie naar binnen draaiende armen, naar een licht centrum.
+			for k in 3:
+				var pts := PackedVector2Array()
+				for j in 17:
+					var f := float(j) / 16.0
+					var a := k * TAU / 3.0 + f * 2.6
+					pts.append(c + Vector2.from_angle(a) * r * (0.95 - f * 0.8))
+				ci.draw_polyline(pts, col, w)
+			ci.draw_circle(c, r * 0.13, Color(1.0, 0.9, 1.0, col.a))
 		"overload":
 			# Grote ster met bliksemstralen naar buiten
 			for k in 8:

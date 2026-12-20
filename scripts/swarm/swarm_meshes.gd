@@ -214,6 +214,10 @@ static func parts(kind: String) -> Dictionary:
 			d = _beetle({c1 = Color(0.1, 0.32, 0.14), c2 = Color(0.05, 0.12, 0.06), g = Color(0.6, 1.0, 0.15), eye = Color(1.0, 0.5, 0.1)}, false)
 		"titan":
 			d = _beetle({c1 = Color(0.12, 0.1, 0.1), c2 = Color(0.05, 0.04, 0.04), g = Color(1.0, 0.45, 0.08), eye = Color(1.0, 0.15, 0.05)}, true)
+		"rocket_beetle":
+			d = _rocket_beetle()
+		"twig_aa":
+			d = _twig_aa()
 		"fly":
 			d = _fly()
 		"wasp":
@@ -371,6 +375,72 @@ static func _beetle(p: Dictionary, boss: bool) -> Dictionary:
 			b.add("box", T(Vector3(randf_range(-0.2, 0.2), y + 0.3, -0.2 + k * 0.15), Vector3(0.18, 0.015, 0.02), Vector3(0, randf_range(-40, 40), 0)), g, true, 3.0)
 	return {body = b.mesh(),
 		legs = _leg_set(y, 0.14, [-0.2, 0.0, 0.2], [-0.55, 0.0, 0.55], 0.6, 0.12, 0.045, c2, c1)}
+
+
+## Takje met blad dat de werkmieren naar de bouwplaats dragen (één gedeelde mesh).
+static func worker_bundle() -> Mesh:
+	if not _cache.has("worker_bundle"):
+		var b := Builder.new()
+		b.seg(Vector3(-0.4, 0.02, 0.18), Vector3(0.42, 0.10, -0.2), 0.075, Color(0.45, 0.28, 0.12))
+		b.add("lowsphere", T(Vector3(0.06, 0.10, -0.02), Vector3(0.42, 0.08, 0.65), Vector3(0, 28, 0)), Color(0.23, 0.57, 0.12))
+		_cache["worker_bundle"] = {body = b.mesh()}
+	return _cache["worker_bundle"].body
+
+
+## Zware kever met twee raketbuizen op zijn pantser, geen baas-model.
+static func _rocket_beetle() -> Dictionary:
+	var p := _beetle({c1 = Color(0.22, 0.25, 0.16), c2 = Color(0.055, 0.085, 0.045), g = Color(1.0, 0.55, 0.15), eye = Color(1.0, 0.3, 0.1)}, false)
+	var b := Builder.new()
+	var dark := Color(0.12, 0.13, 0.10)
+	var brass := Color(0.55, 0.35, 0.13)
+	b.add("box", T(Vector3(0, -0.035, 0.04), Vector3(0.58, 0.13, 0.44)), dark)
+	for sx: float in [-1.0, 1.0]:
+		var x := sx * 0.235
+		b.add("cyl", T(Vector3(x, 0.06, 0.0), Vector3(0.21, 0.64, 0.21), Vector3(-90, 0, 0)), dark)
+		for z: float in [-0.22, 0.18]:
+			b.add("cyl", T(Vector3(x, 0.06, z), Vector3(0.24, 0.075, 0.24), Vector3(-90, 0, 0)), brass)
+		b.add("cyl", T(Vector3(x, 0.06, -0.33), Vector3(0.14, 0.025, 0.14), Vector3(-90, 0, 0)), Color(0.06, 0.03, 0.02))
+		b.add("cone", T(Vector3(x, 0.06, -0.35), Vector3(0.10, 0.09, 0.10), Vector3(-90, 0, 0)), Color(1.0, 0.4, 0.08), true, 2.0)
+		b.add("box", T(Vector3(x, 0.175, 0), Vector3(0.11, 0.025, 0.26)), Color(0.95, 0.57, 0.12))
+	p.cannon = b.mesh()
+	p.cannon_pivot = Vector3(0, 0.62, 0.08)
+	return p
+
+
+## Gebouwd van takjes, bladplaten, zaadjes en vezels; zonder metalen menselijk geschut.
+static func _twig_aa() -> Dictionary:
+	var b := Builder.new()
+	var bark := Color(0.35, 0.18, 0.08)
+	var pale := Color(0.62, 0.40, 0.19)
+	var leaf := Color(0.20, 0.49, 0.11)
+	var leaf2 := Color(0.30, 0.64, 0.16)
+	var hub := Vector3(0, 0.79, 0)
+	# Driehoekige steunen met secundaire diagonalen en vezels om de verbindingen.
+	for i in 4:
+		var a := i * TAU / 4.0 + 0.32
+		var foot := Vector3(cos(a) * 0.62, 0.09, sin(a) * 0.62)
+		var knee := foot * 0.53 + Vector3(0, 0.42, 0)
+		b.seg(foot, knee, 0.105, bark)
+		b.seg(knee, hub, 0.085, pale)
+		b.seg(foot, Vector3(0, 0.23, 0), 0.08, bark)
+		b.add("lowsphere", T(knee, Vector3.ONE * 0.17), pale)
+		var lp := foot * 0.70 + Vector3(0, 0.15, 0)
+		b.add("lowsphere", T(lp, Vector3(0.36, 0.08, 0.65), Vector3(25, rad_to_deg(-a), 0)), leaf if i % 2 == 0 else leaf2)
+	b.add("lowsphere", T(Vector3(0, 0.18, 0), Vector3(0.73, 0.30, 0.73)), Color(0.24, 0.16, 0.07))
+	b.add("cyl", T(Vector3(0, 0.82, 0), Vector3(0.35, 0.16, 0.35)), bark)
+	for j in 3:
+		b.add("cyl", T(Vector3(0, 0.74 + j * 0.045, 0), Vector3(0.33, 0.022, 0.33)), pale)
+	var c := Builder.new()
+	c.add("lowsphere", T(Vector3(0, 0.01, 0.04), Vector3(0.58, 0.26, 0.55)), leaf)
+	# Holle riethalmen en bladkappen. De gloeiende zaadkernen verraden het schot.
+	for sx: float in [-1.0, 1.0]:
+		var x := sx * 0.15
+		c.add("cyl", T(Vector3(x, 0.04, -0.20), Vector3(0.16, 0.68, 0.16), Vector3(-90, 0, 0)), pale)
+		c.add("cyl", T(Vector3(x, 0.04, -0.52), Vector3(0.19, 0.08, 0.19), Vector3(-90, 0, 0)), bark)
+		c.add("lowsphere", T(Vector3(x, 0.04, -0.57), Vector3.ONE * 0.09), Color(1.0, 0.5, 0.15), true, 2.0)
+		c.add("lowsphere", T(Vector3(sx * 0.28, 0.035, -0.09), Vector3(0.10, 0.36, 0.54), Vector3(0, 0, sx * -25.0)), leaf2)
+		c.seg(Vector3(sx * 0.28, 0.09, 0.14), Vector3(sx * 0.28, 0.09, -0.30), 0.025, pale)
+	return {body = b.mesh(), cannon = c.mesh(), cannon_pivot = hub}
 
 
 static func _wing(wlen: float, w: float, side: float, col: Color, angle: float) -> Builder:

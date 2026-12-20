@@ -61,6 +61,12 @@ const ABILITIES := {
 	"flip_shield": {name = "Flip Shield", trick = "Back Flip", clean = true, color = Color(0.35, 0.8, 1.0), cap = 3,
 		info = "Do ONE clean back flip and fly on straight: a shield that absorbs up to 25 damage.",
 		lv = ["", "lasts longer, shorter cooldown", "lasts much longer, shortest cooldown"]},
+	"roll_shield": {name = "Roll Shield", trick = "Barrel Roll", clean = false, color = Color(0.35, 0.8, 1.0), cap = 3,
+		info = "Roll or barrel roll: gain 12 shield. When Vacuum is active, collected XP also charges it. Above 100 shield: overload!",
+		lv = ["", "18 shield, longer duration", "25 shield, longest duration"]},
+	"backdraft": {name = "Backdraft", trick = "Back Flip", clean = true, color = Color(0.65, 0.4, 1.0), cap = 3,
+		info = "One clean backflip creates a vortex in front of you. It pulls nearby bugs together, stuns and lightly crushes them. No shield.",
+		lv = ["", "wider, stronger and longer vortex", "massive pull, longer stun, shorter cooldown"]},
 }
 
 
@@ -107,6 +113,11 @@ static func ability_stats(id: String, lv: int) -> Dictionary:
 				reach = [12.0, 14.0, 17.0][lv - 1], jumps = [2, 3, 4][lv - 1], cd = [10.0, 8.0, 6.0][lv - 1]}
 		"flip_shield":
 			return {time = [4.0, 6.0, 8.0][lv - 1], cd = [12.0, 10.0, 8.0][lv - 1]}
+		"roll_shield":
+			return {time = [4.0, 6.0, 8.0][lv - 1], shield = [12.0, 18.0, 25.0][lv - 1], cd = [12.0, 10.0, 8.0][lv - 1]}
+		"backdraft":
+			return {time = [1.7, 2.1, 2.5][lv - 1], radius = [9.0, 12.0, 15.0][lv - 1], pull = [13.0, 18.0, 23.0][lv - 1],
+				dmg = [6.0, 9.0, 12.0][lv - 1], stun = [0.65, 0.85, 1.15][lv - 1], cd = [11.0, 9.0, 7.0][lv - 1]}
 	return {}
 
 
@@ -187,7 +198,7 @@ const SPECIALS := {
 }
 
 
-static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator, exclude: Array = [], abilities: Dictionary = {}, specials: Dictionary = {}) -> Array:
+static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator, exclude: Array = [], abilities: Dictionary = {}, specials: Dictionary = {}, insect_army := false) -> Array:
 	var pool: Array = []
 	var maxed := 0
 	for id: String in weapons:
@@ -208,6 +219,8 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 			var w := 3.0 if lv == 0 and weapons.size() < 3 else (1.6 if lv > 0 else 1.0)
 			pool.append({kind = "weapon", id = id, lv = lv + 1, w = w})
 	for id: String in ABILITIES:
+		if not ability_available(id, insect_army):
+			continue
 		var lv: int = abilities.get(id, 0)
 		if lv == 0 and abilities.size() >= MAX_ABILITIES:
 			continue
@@ -234,6 +247,15 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 	while out.size() < 3:
 		out.append({kind = "heal", id = "heal", lv = 0, w = 1.0} if out.size() % 2 == 0 else {kind = "score", id = "score", lv = 0, w = 1.0})
 	return out
+
+
+## De insectenmodus heeft Roll Shield en Backdraft; Starbreaker en ruimte behouden Flip Shield.
+static func ability_available(id: String, insect_army: bool) -> bool:
+	if id == "flip_shield":
+		return not insect_army
+	if id in ["roll_shield", "backdraft"]:
+		return insect_army
+	return ABILITIES.has(id)
 
 
 static func title(c: Dictionary) -> String:

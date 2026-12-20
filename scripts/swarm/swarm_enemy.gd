@@ -13,6 +13,8 @@ const STATS := {
 	# size, radius, speed, hp, dmg, xp, punten, lucht
 	"ant": [0.55, 0.3, 4.0, 3.0, 8.0, 1, 10, false],
 	"spitter": [0.85, 0.42, 2.3, 9.0, 8.0, 2, 25, false],
+	"rocket_beetle": [1.50, 0.80, 2.2, 34.0, 12.0, 9, 180, false],
+	"twig_aa": [1.85, 1.05, 0.0, 45.0, 9.0, 10, 250, false],
 	"fly": [0.42, 0.24, 4.8, 2.0, 6.0, 1, 10, true],
 	# Vuurvliegje: door wormen opgeroepen, klein en snel, met een gloeiend achterlijf
 	"firefly": [0.34, 0.22, 5.4, 1.5, 5.0, 1, 10, true],
@@ -42,13 +44,14 @@ const NAMES := {"queen": "QUEEN ANT", "mother": "MOTHER WASP", "titan": "HIVE TI
 	"rat": "GIANT RAT", "mouse": "GIANT MOUSE", "squirrel": "GIANT SQUIRREL", "weakspot": "WEAK SPOT"}
 const DUTCH := {"ant": "ant", "spitter": "spitter beetle", "fly": "fly", "wasp": "wasp", "dragonfly": "dragonfly",
 	"jumper": "jumping spider", "weaver": "web spider", "mite": "frost mite", "acidspitter": "acid spitter",
-	"cricket": "rocket cricket", "firefly": "firefly"}
+	"cricket": "rocket cricket", "firefly": "firefly", "rocket_beetle": "Rocket Beetle · ELITE", "twig_aa": "Twig AA Cannon"}
 ## Varianten gebruiken het model van een bestaande soort, met een eigen kleur
 const MESH_OF := {"mite": "jumper", "acidspitter": "spitter", "firefly": "fly"}
 const TINT_OF := {"mite": Color(0.55, 0.85, 1.0), "acidspitter": Color(0.55, 1.0, 0.2), "firefly": Color(0.35, 0.3, 0.12)}
 ## Pas-snelheid (stappen per seconde × 2π), zwaai en optillen van de poten per soort
 const GAIT := {
 	"ant": [17.0, 0.42, 0.45], "queen": [8.0, 0.35, 0.4], "spitter": [10.0, 0.32, 0.35], "titan": [6.0, 0.3, 0.3],
+	"rocket_beetle": [8.0, 0.28, 0.3],
 	"jumper": [15.0, 0.3, 0.4], "weaver": [7.0, 0.22, 0.3], "mite": [20.0, 0.4, 0.45], "acidspitter": [10.0, 0.32, 0.35],
 	"rat": [9.0, 0.5, 0.4], "mouse": [12.0, 0.5, 0.4], "squirrel": [9.0, 0.55, 0.45],
 }
@@ -82,6 +85,16 @@ var slow_t := 0.0
 var stun_t := 0.0   # verdoofd door de Tesla Coil: staat even stil
 ## Staat vast (geschutskoepel): wordt niet weggeduwd door andere vijanden
 var anchored := false
+## Legerformatie: een toegewezen slot, tot het peloton chargeert of wordt opgebroken.
+var formation_active := false
+var formation_target := Vector3.ZERO
+var army_worker := false
+var worker_bundle: MeshInstance3D
+## Geschut dat nog door werkmieren gebouwd wordt (0..1).
+var construction_progress := 1.0
+var cannon_pivot: Node3D
+var _cannon_base := Vector3.ZERO
+var _aa_burst := 0
 ## Missiedoel (Starbreaker): eigen markering in de HUD, geen "BOSS"-pijltje.
 var objective := false
 ## Afgeschermd (bv. missiedoel met schild): wapens richten er niet op.
@@ -165,6 +178,15 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 	body = MeshInstance3D.new()
 	body.mesh = p.body
 	add_child(body)
+	if p.has("cannon"):
+		cannon_pivot = Node3D.new()
+		_cannon_base = p.cannon_pivot
+		cannon_pivot.position = _cannon_base
+		var cannon := MeshInstance3D.new()
+		cannon.mesh = p.cannon
+		cannon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cannon_pivot.add_child(cannon)
+		add_child(cannon_pivot)
 	if p.has("abdomen"):
 		abdomen = MeshInstance3D.new()
 		abdomen.mesh = p.abdomen
@@ -224,7 +246,7 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 		_tint(TINT_OF[k])
 	if p.has("nose"):
 		nose_local = p.nose
-	if k == "cricket" or k == "weakspot":
+	if k in ["cricket", "weakspot", "twig_aa"]:
 		anchored = true
 	if k == "weakspot":
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -294,6 +316,8 @@ func update(dt: float, g: SwarmGame) -> void:
 		busy = true
 	if busy:
 		pass
+	elif formation_active:
+		_march(dt)
 	else:
 		_ai(dt, g, dp, to, dist, flat, fdist)
 	if air:
@@ -315,6 +339,10 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 			_ground_chaser(dt, g, dp, flat, fdist)
 		"spitter", "titan", "acidspitter":
 			_spitter(dt, g, dp, flat, fdist, dist)
+		"rocket_beetle":
+			_rocket_beetle(dt, g, to, dist, flat, fdist)
+		"twig_aa":
+			_twig_aa(g, dp, dist)
 		"fly", "firefly":
 			var wob := Vector3(sin(anim * 3.1 + seed_f), sin(anim * 2.3 + seed_f * 2.0) * 0.6, cos(anim * 2.7 + seed_f)) * speed * 0.55
 			var want := to / maxf(dist, 0.001) * speed + wob
@@ -334,6 +362,104 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 			_cricket(dt, g, dp, to, dist)
 		"rat", "mouse", "squirrel":
 			_rodent(dt, g, dp, flat, fdist)
+
+
+## Alleen voor de insectenlegermodus. Een vaste plaats in een marcherende formatie.
+func _march(dt: float) -> void:
+	var target := formation_target
+	if army_worker:
+		target += Vector3(sin(anim * 3.2 + seed_f), 0, cos(anim * 3.2 + seed_f)) * 0.15 * s
+	var to := target - position
+	if not air:
+		to.y = 0.0
+	var want := to.limit_length(speed * 0.85) * 2.2
+	want = want.limit_length(speed * 1.35)
+	vel = vel.lerp(want, 1.0 - exp(-dt * 7.0))
+	position += vel * dt
+	if not air:
+		position.y = 0.0
+
+
+func set_army_worker(active: bool) -> void:
+	army_worker = active
+	if active and worker_bundle == null:
+		worker_bundle = MeshInstance3D.new()
+		worker_bundle.mesh = SwarmMeshes.worker_bundle()
+		worker_bundle.position = Vector3(0, 0.55, 0.12)
+		worker_bundle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(worker_bundle)
+	if is_instance_valid(worker_bundle):
+		worker_bundle.visible = active
+
+
+func set_construction_progress(progress: float) -> void:
+	construction_progress = clampf(progress, 0.0, 1.0)
+	var h := lerpf(0.16, 1.0, construction_progress)
+	body.scale = Vector3(1.0, h, 1.0)
+	if is_instance_valid(cannon_pivot):
+		cannon_pivot.visible = construction_progress >= 0.56
+		cannon_pivot.position = Vector3(_cannon_base.x, _cannon_base.y * h, _cannon_base.z)
+
+
+## Mobiele zware kever. Een duidelijke oplichtende salvo-aankondiging, daarna twee raketten.
+func _rocket_beetle(dt: float, g: SwarmGame, to: Vector3, dist: float, flat: Vector3, fdist: float) -> void:
+	var d := flat / maxf(fdist, 0.001)
+	dir = to / maxf(dist, 0.001)
+	var want := Vector3.ZERO
+	if state == 0:
+		if fdist > 19.0 * s:
+			want = d * speed
+		elif fdist < 12.0 * s:
+			want = -d * speed * 0.65
+		if timer <= 0.0 and dist < 42.0 * s and dist > 5.0 * s:
+			state = 1
+			timer2 = 0.9
+			g.add_fx(position + Vector3.UP * 0.9 * s, 0.2 * s, 1.8 * s, 0.7, Color(1.0, 0.5, 0.12, 0.75))
+			g.play_at("zap", position, 1.3, -3.0)
+	else:
+		if timer2 <= 0.0:
+			state = 0
+			timer = randf_range(5.8, 8.0)
+			if dist < 50.0 * s and dist > 3.0 * s:
+				var side := dir.cross(Vector3.UP).normalized()
+				if side.length_squared() < 0.1:
+					side = Vector3.RIGHT
+				for sign_x: float in [-1.0, 1.0]:
+					var mouth := position + Vector3.UP * size * s * 0.8 + side * sign_x * size * s * 0.25
+					g.cricket_rocket(mouth, (dir + side * sign_x * 0.12).normalized(), dmg, "elite beetle rocket")
+				flash = 0.12
+	vel = vel.lerp(want, 1.0 - exp(-dt * 5.0))
+	position += vel * dt
+	position.y = 0.0
+
+
+## Het geschut heeft geen baas-status. Zolang de werkmieren nog bouwen kan het niet schieten.
+func _twig_aa(g: SwarmGame, dp: Vector3, dist: float) -> void:
+	vel = Vector3.ZERO
+	var mouth := position + Vector3.UP * size * s * 0.9
+	var aim := dp + g.dvel * 0.48 - mouth
+	if aim.length_squared() > 0.001:
+		dir = aim.normalized()
+	if construction_progress < 1.0:
+		state = 0
+		_aa_burst = 0
+		return
+	if state == 0:
+		if timer <= 0.0 and dist < 48.0 * s and dp.y > 1.0 * s:
+			state = 1
+			timer2 = 0.72
+			_aa_burst = 3
+			g.add_fx(mouth, 0.15 * s, 1.25 * s, 0.7, Color(1.0, 0.65, 0.15, 0.8))
+			g.play_at("zap", mouth, 1.4, -4.0)
+	elif timer2 <= 0.0:
+		if dist < 55.0 * s and dp.y > 0.6 * s:
+			g.army_seed_shot(mouth, dir, dmg)
+			flash = 0.10
+		_aa_burst -= 1
+		timer2 = 0.19
+		if _aa_burst <= 0:
+			state = 0
+			timer = randf_range(4.0, 6.0)
 
 
 ## Zwakke plek: plakt op de neus van zijn beest en pulseert zachtjes.
@@ -713,7 +839,7 @@ func _orient(dt: float) -> void:
 		return
 	var v := vel
 	if (kind == "wasp" and state == 1) or (kind == "jumper" and state == 2) or (kind == "weaver" and state == 1) \
-			or kind == "cricket" or (kind in RODENTS and state == 1):
+			or kind in ["cricket", "rocket_beetle", "twig_aa"] or (kind in RODENTS and state == 1):
 		v = dir
 	var hl := Vector2(v.x, v.z).length()
 	if hl > 0.02 * s:
@@ -728,6 +854,8 @@ func _orient(dt: float) -> void:
 		target_pitch = 0.6
 	_pitch = lerpf(_pitch, target_pitch, 1.0 - exp(-dt * 6.0))
 	transform.basis = Basis.from_euler(Vector3(_pitch, _yaw, 0)) * Basis.from_scale(Vector3.ONE * size * s)
+	if is_instance_valid(cannon_pivot):
+		cannon_pivot.rotation.x = clampf(atan2(dir.y, maxf(Vector2(dir.x, dir.z).length(), 0.001)), -0.15, 1.25)
 
 
 func _animate(dt: float) -> void:

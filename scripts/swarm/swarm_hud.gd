@@ -431,6 +431,8 @@ func draw_overlay(c: Control) -> void:
 	if g.weapons.has("blaster"):
 		_draw_aim_box(c, cam, font, mid, sz, cc, space)
 	_draw_numbers(c, cam, font)
+	if g.insect_army_enabled():
+		_draw_army_targets(c, cam, font, sz)
 	_draw_beam_lock(c, cam, font)
 	_draw_tesla_lock(c, cam)
 	_draw_mine_zones(c, cam)
@@ -494,6 +496,29 @@ func draw_overlay(c: Control) -> void:
 		if e.boss:
 			c.draw_string(font, edge + Vector2(-20, 26), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 		shown += 1
+
+
+## Kleine, eigen markeringen: geen boss-balk; de speler ziet de elite-HP en bouwstatus.
+func _draw_army_targets(c: Control, cam: Camera3D, font: Font, sz: Vector2) -> void:
+	var g := game
+	for e: SwarmEnemy in g.enemies:
+		if e.kind not in ["rocket_beetle", "twig_aa"] or e.hp <= 0.0:
+			continue
+		var p := e.position + Vector3.UP * e.radius * 1.5
+		if p.distance_to(cam.global_position) > 46.0 * g.s or cam.is_position_behind(p):
+			continue
+		var sp := _to_screen(cam, p)
+		if sp.x < 45 or sp.x > sz.x - 45 or sp.y < 55 or sp.y > sz.y - 30:
+			continue
+		var construction := e.kind == "twig_aa" and e.construction_progress < 1.0
+		var col := Color(1.0, 0.78, 0.25) if construction else Color(1.0, 0.52, 0.16)
+		var title := "ELITE" if e.kind == "rocket_beetle" else ("BUILDING %d%%" % int(e.construction_progress * 100.0) if construction else "AA CANNON")
+		var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		c.draw_string_outline(font, sp + Vector2(-tw * 0.5, -12), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.9))
+		c.draw_string(font, sp + Vector2(-tw * 0.5, -12), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+		var bar := Rect2(sp + Vector2(-24, -6), Vector2(48, 4))
+		c.draw_rect(bar.grow(1), Color(0.02, 0.02, 0.02, 0.9))
+		c.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(e.hp / maxf(e.max_hp, 0.01), 0.0, 1.0), 4)), col)
 
 
 ## Ijs aan de randen van het beeld, in grove pixels: groeit snel aan en smelt weer weg.

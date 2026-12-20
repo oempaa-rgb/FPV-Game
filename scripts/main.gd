@@ -17,6 +17,9 @@ func _ready() -> void:
 	if "--tricktest" in args:
 		_trick_test.call_deferred()
 		return
+	if "--armytest" in args:
+		_army_test.call_deferred()
+		return
 	for a in args:
 		if a.begins_with("--jungletest="):
 			_jungle_test.call_deferred(a.trim_prefix("--jungletest="))
@@ -1558,10 +1561,11 @@ func _swarm_test(dir: String) -> void:
 	var abil := OS.get_cmdline_user_args().has("--swarmabil")
 	# --swarmweb: na 3 s zit je vast in een web (screenshots van het pixel-web en het loskomen)
 	var web_shots := [3.3, 4.3] if OS.get_cmdline_user_args().has("--swarmweb") else []
-	var abil_tricks := [[3.0, "Front Flip"], [6.0, "Trippy Spin"], [9.0, "Back Flip"], [15.0, "Front Flip"], [15.2, "Front Flip"]]
+	var abil_tricks := [[3.0, "Front Flip"], [6.0, "Trippy Spin"], [9.0, "Back Flip"], [12.0, "Barrel Roll"], [15.0, "Front Flip"], [15.2, "Front Flip"]]
 	if abil:
 		for id: String in SwarmUpgrades.ABILITIES:
-			g.abilities[id] = 3
+			if SwarmUpgrades.ability_available(id, g.insect_army_enabled()):
+				g.abilities[id] = 3
 	session.drone.freeze = true
 	session.drone.armed = true
 	var t0 := Time.get_ticks_msec()
@@ -1665,6 +1669,114 @@ func _swarm_test(dir: String) -> void:
 			get_viewport().get_texture().get_image().save_png("%s/swarm_%03d.png" % [dir, int(t)])
 	print("KLAAR: t=%.0f golf %d kills %d lv %d hp %.0f (min %.0f) over=%s, gem. fps %.0f" % [t, g.wave, g.kills, g.lvl, g.hp, hp_min, g.over, frames / maxf(t, 0.01)])
 	tree.quit()
+
+
+## --armytest: korte, deterministische mechaniek-test voor de insectenlegermodus.
+func _army_test() -> void:
+	start_level("swarm")
+	var sess := _current as FlightSession
+	var g := sess.swarm
+	g.set_process(false)
+	g.started = true
+	g.auto_pick = true
+	g.rng.seed = 1907
+	g.wave = 2
+	g.time = 80.0
+	g.dpos = Vector3(0, 3, 0) * g.s
+	g.cam_fwd = Vector3.FORWARD
+	var failures: Array[String] = []
+	if not g.insect_army_enabled():
+		failures.append("garden army mode disabled")
+	g._spawn_army_squad(190)
+	g._spawn_army_squad(190)
+	var elite: SwarmEnemy = null
+	var air_count := 0
+	for e: SwarmEnemy in g.enemies:
+		if e.kind == "rocket_beetle":
+			elite = e
+		if e.air and e.formation_active:
+			air_count += 1
+	if g._army_squads.size() != 2 or air_count < 4:
+		failures.append("missing infantry/air formations")
+	if elite == null or elite.boss or elite.max_hp < 25.0:
+		failures.append("elite must be a tough ordinary unit")
+	else:
+		var old := elite.formation_target
+		g._update_army_squads(0.5)
+		if elite.formation_target.distance_to(old) < 0.1 * g.s:
+			failures.append("formation did not advance")
+		elite.formation_active = false
+		elite.position = Vector3(0, 0, -15) * g.s
+		elite.timer = 0.0
+		elite.update(0.05, g)
+		elite.update(1.1, g)
+		if g.eproj.filter(func(p: Dictionary) -> bool: return p.get("what", "") == "elite beetle rocket").size() != 2:
+			failures.append("elite salvo did not fire twice")
+	g._spawn_aa_site()
+	if g._aa_sites.is_empty():
+		failures.append("no AA construction")
+	else:
+		var entry: Dictionary = g._aa_sites[0]
+		var site: SwarmEnemy = entry.site
+		if site.construction_progress >= 1.0 or not site.anchored or site.boss:
+			failures.append("AA must begin unfinished and non-boss")
+		for worker: Dictionary in entry.workers:
+			var e: SwarmEnemy = worker.e
+			e.position = e.formation_target
+		for i in 6:
+			g._update_aa_sites(1.0)
+		if site.construction_progress < 1.0 or not g._aa_sites.is_empty():
+			failures.append("workers did not finish cannon")
+		else:
+			site.timer = 0.0
+			site.update(0.05, g)
+			site.update(0.8, g)
+			if not g.eproj.any(func(p: Dictionary) -> bool: return p.get("what", "") == "twig AA cannon"):
+				failures.append("finished AA did not fire")
+	g.dpos.x += 60.0 * g.s
+	g._spawn_aa_site()
+	if g._aa_sites.is_empty():
+		failures.append("second AA construction missing")
+	else:
+		var entry: Dictionary = g._aa_sites[0]
+		var unfinished: SwarmEnemy = entry.site
+		for worker: Dictionary in entry.workers:
+			var e: SwarmEnemy = worker.e
+			g.damage_direct(e, e.hp + 1.0, g.dpos)
+		g._update_aa_sites(0.1)
+		if not unfinished.is_queued_for_deletion():
+			failures.append("killing all engineers did not stop construction")
+	g.dpos = Vector3(0, 3, 0) * g.s
+	g._on_trick("Barrel Roll", 0)
+	g.gain_xp(1)
+	if g.shield_pool > 0.0 or g._roll_xp_t > 0.0 or g.vacuum_t <= 0.0:
+		failures.append("roll without talent should only vacuum XP")
+	g.abilities["roll_shield"] = 1
+	g._on_trick("Barrel Roll", 0)
+	g.gain_xp(2)
+	if g.shield_pool < 13.0:
+		failures.append("Roll Shield talent or XP charging failed")
+	g.shield_t = 0.0
+	g.shield_pool = 0.0
+	g.abilities["backdraft"] = 1
+	var target := g.spawn_enemy("ant", Vector3(6, 0, -3) * g.s)
+	var old_dist := target.position.distance_to(Vector3(0, 0, -2.3) * g.s)
+	g._fire_ability("backdraft")
+	g._update_backdraft(0.25)
+	if target.position.distance_to(Vector3(0, 0, -2.3) * g.s) >= old_dist or g.shield_pool != 0.0:
+		failures.append("Backdraft did not pull or granted shield")
+	g.damage_direct(target, target.hp + 1.0, g.dpos)
+	if g.blood_marks.is_empty() or not g.debris.any(func(d: Dictionary) -> bool: return bool(d.get("blood", false))):
+		failures.append("green blood FX missing")
+	if SwarmUpgrades.ability_available("flip_shield", true) or not SwarmUpgrades.ability_available("roll_shield", true) or SwarmUpgrades.ability_available("backdraft", false):
+		failures.append("ability pools are mixed across modes")
+	if failures.is_empty():
+		print("ARMY TEST PASS: formations, elite rockets, AA complete/interrupt/fire, roll shield, backdraft, blood, upgrade isolation")
+		get_tree().quit(0)
+	else:
+		for f: String in failures:
+			push_error("ARMY TEST FAIL: " + f)
+		get_tree().quit(1)
 
 
 # ================================================================== Starbreaker-tests
