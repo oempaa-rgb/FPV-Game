@@ -79,7 +79,11 @@ var dir := Vector3.FORWARD
 var seed_f := 0.0
 var anim := 0.0
 var flash := 0.0
-var blade_cd := 0.0
+## Heat from weapon impacts (0..1) and a cooldown against repeated missile stuns.
+var weapon_heat := 0.0
+var missile_stun_lockout := 0.0
+var disc_hit_until: Dictionary = {}
+var punch_hit_until := 0.0
 ## Bevroren door een cryo-mijn: zolang dit loopt beweegt en valt hij veel trager aan.
 var slow_t := 0.0
 var stun_t := 0.0   # verdoofd door de Tesla Coil: staat even stil

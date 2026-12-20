@@ -53,14 +53,12 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 			ci.draw_colored_polygon(PackedVector2Array([tip, tip - d * r * 0.35 + n * r * 0.2, tip - d * r * 0.35 - n * r * 0.2]), col)
 			ci.draw_colored_polygon(PackedVector2Array([back - d * r * 0.05 + n * r * 0.14, back - d * r * 0.05 - n * r * 0.14, back - d * r * 0.55]), Color(1.0, 0.6, 0.1, col.a))
 		"blades":
-			for k in 3:
-				var a := k * TAU / 3.0 - 0.3
-				var p1 := c + Vector2.from_angle(a) * r * 0.2
-				var p2 := c + Vector2.from_angle(a + 0.35) * r * 1.0
-				var p3 := c + Vector2.from_angle(a - 0.15) * r * 0.95
-				ci.draw_colored_polygon(PackedVector2Array([p1, p2, p3]), col)
-			ci.draw_circle(c, r * 0.24, col.darkened(0.4))
-			ci.draw_circle(c, r * 0.1, Color(1, 1, 1, col.a))
+			var outline := PackedVector2Array([c + Vector2(-0.88, -0.75) * r, c + Vector2(0.88, -0.75) * r, c + Vector2(0.68, 0.35) * r, c + Vector2(0, 1.0) * r, c + Vector2(-0.68, 0.35) * r])
+			ci.draw_colored_polygon(outline, col.darkened(0.62))
+			outline.append(outline[0])
+			ci.draw_polyline(outline, col, w)
+			var bolt := PackedVector2Array([c + Vector2(0.14, -0.65) * r, c + Vector2(-0.38, 0.05) * r, c + Vector2(0.02, 0.05) * r, c + Vector2(-0.13, 0.64) * r, c + Vector2(0.45, -0.13) * r, c + Vector2(0.06, -0.13) * r])
+			ci.draw_colored_polygon(bolt, col)
 		"tesla":
 			var pts := PackedVector2Array([c + Vector2(0.15, -1.0) * r, c + Vector2(-0.45, 0.1) * r, c + Vector2(-0.02, 0.1) * r,
 				c + Vector2(-0.25, 1.0) * r, c + Vector2(0.5, -0.2) * r, c + Vector2(0.06, -0.2) * r])
@@ -222,16 +220,12 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 				var fc := c + Vector2(0, -0.35) * r
 				ci.draw_line(fc - d, fc + d, Color(1, 1, 1, col.a), w * 0.8)
 		"disc":
-			# Schijf met tanden en een pijl die terugkomt
-			var dc := c + Vector2(-0.15, 0.1) * r
-			for k in 8:
-				var d := Vector2.from_angle(k * TAU / 8.0)
-				ci.draw_line(dc + d * r * 0.45, dc + d * r * 0.68, col, w * 1.3)
-			ci.draw_circle(dc, r * 0.48, col)
-			ci.draw_circle(dc, r * 0.16, Color(0.1, 0.08, 0.05, col.a))
-			ci.draw_arc(c, r * 0.95, -PI * 0.9, -PI * 0.1, 16, Color(col, col.a * 0.8), w * 0.8)
-			var tip := c + Vector2.from_angle(-PI * 0.9) * r * 0.95
-			ci.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(0.3, 0.05) * r, tip + Vector2(0.1, -0.3) * r]), col)
+			var shape := PackedVector2Array([c + Vector2(-1.0, -0.75) * r, c + Vector2(-0.15, -0.27) * r,
+				c + Vector2(0.9, -0.65) * r, c + Vector2(0.68, -0.10) * r, c + Vector2(0, 0.48) * r, c + Vector2(-0.68, -0.12) * r])
+			ci.draw_colored_polygon(shape, col)
+			shape.append(shape[0])
+			ci.draw_polyline(shape, Color(1.0, 0.85, 0.45, col.a), w * 0.7)
+			ci.draw_arc(c, 0.93 * r, 0.15 * PI, 0.85 * PI, 16, Color(col, col.a * 0.8), w * 0.65)
 		"wingman":
 			# Klein droneje van boven met vier propjes en een oog
 			ci.draw_line(c + Vector2(-0.55, -0.55) * r, c + Vector2(0.55, 0.55) * r, col, w * 1.2)

@@ -1655,7 +1655,7 @@ func _swarm_test(dir: String) -> void:
 				print("    baas %s hp %.0f/%.0f trucs %s tells %d plassen %d zuur %.1f" % [g.boss.display_name(), g.boss.hp, g.boss.max_hp, g.boss.traits, g.tells.size(), g.pools.size(), g.acid_t])
 			print("t=%4.0f golf %d  hp %3.0f  lv %d  kills %d  vijanden %d  proj %d  orbs %d  fps %d  wapens %s" % [t, g.wave, g.hp, g.lvl, g.kills, g.enemies.size(), g.proj.size(), g.orbs.size(), Engine.get_frames_per_second(), g.weapons])
 			if not g.perks.is_empty():
-				print("      perks: vuur %d  overschild %.0f  windstoten %d  kills %s" % [g.fires.size(), g.oshield, g._gusts, g.kills_by])
+				print("      perks: burning targets %d  overschild %.0f  windstoten %d  kills %s" % [g.burns.size(), g.oshield, g._gusts, g.kills_by])
 				var ncr := 0
 				for e in g.enemies:
 					if e.kind == "cricket":
@@ -1782,9 +1782,8 @@ func _army_test() -> void:
 	var target := g.spawn_enemy("ant", Vector3(6, 0, -3) * g.s)
 	var old_dist := target.position.distance_to(Vector3(0, 0, -2.3) * g.s)
 	g._fire_ability("backdraft")
-	g._update_backdraft(0.25)
-	if target.position.distance_to(Vector3(0, 0, -2.3) * g.s) >= old_dist or g.shield_pool != 0.0:
-		failures.append("Backdraft did not pull or granted shield")
+	if target.position.distance_to(Vector3(0, 0, -2.3) * g.s) <= old_dist or target.stun_t <= 0.0 or g.shield_pool != 0.0:
+		failures.append("Repulse did not push/stun or granted shield")
 	g.damage_direct(target, target.hp + 1.0, g.dpos)
 	if g.blood_marks.is_empty() or not g.debris.any(func(d: Dictionary) -> bool: return bool(d.get("blood", false))):
 		failures.append("green blood FX missing")
@@ -1822,11 +1821,107 @@ func _army_test() -> void:
 		var shot: Vector3 = g.proj[0].v
 		if absf(shot.x / -shot.z) > tan(half) + 0.001:
 			failures.append("lead exceeded lock box")
+	# Boss-lock, werkelijke laser-treffer en exact 50% burn.
+	for e: SwarmEnemy in g.enemies:
+		e.queue_free()
+	g.enemies.clear()
+	g.proj.clear()
+	g.dpos = Vector3(0, 5, 0) * g.s
+	g.cam_pos = g.dpos
+	g.cam_fwd = Vector3.FORWARD
+	var boss_test := g.spawn_enemy("queen", Vector3(0, 0, 18) * g.s)
+	g.boss = boss_test
+	boss_test.hp = 5000.0
+	boss_test.max_hp = boss_test.hp
+	g.perks["burning_beam"] = true
+	g.weapons = {"beam": 1}
+	if g._beam_pick(32.0 * g.s, 12.0) != boss_test or not g._beam_holds(boss_test, 32.0 * g.s, 12.0):
+		failures.append("Sweep Laser did not lock boss behind camera")
+	g.beam_target = boss_test
+	g.beam_t = 1.0
+	g._beam_tick = 0.0
+	g.dmg_src = "beam"
+	var hp0 := boss_test.hp
+	g._sweep_beam(0.1, SwarmUpgrades.stats("beam", 1), Vector3.UP)
+	var dealt := hp0 - boss_test.hp
+	if dealt < 9.5 or g.burns.size() != 1 or boss_test.weapon_heat <= 0.0:
+		failures.append("boss laser damage/heat/burn missing")
+	for k in 12:
+		g._update_burns(0.25)
+	if absf((hp0 - boss_test.hp) - dealt * 1.5) > 0.02 or not g.burns.is_empty():
+		failures.append("Scorched Earth not exact 50% of actual laser damage")
+	# Echte homing-projectielen moeten beide dezelfde baas raken en verdoven.
+	g.weapons = {"missiles": 1}
+	g.proj.clear()
+	g.dmg_src = "missiles"
+	g._launch_salvo(SwarmUpgrades.stats("missiles", 1))
+	if g.proj.size() != 2 or g.proj[0].target != boss_test or g.proj[1].target != boss_test:
+		failures.append("missiles did not auto-target boss")
+	var cold := g._missile_damage({dmg = 8.0, heat = 0.0}, null)
+	var hot := g._missile_damage({dmg = 8.0, heat = 1.0}, null)
+	if hot < cold * 1.59:
+		failures.append("heat did not boost missile damage")
+	var missiles_hp0 := boss_test.hp
+	g._rebuild_grid()
+	for k in 360:
+		g._update_proj(1.0 / 60.0)
+		if g.proj.is_empty():
+			break
+	if boss_test.stun_t < 2.0 or boss_test.hp >= missiles_hp0 or not g.missile_salvos.is_empty():
+		failures.append("real full missile salvo did not hit/stun")
+	boss_test.stun_t = 0.0
+	boss_test.missile_stun_lockout = 0.0
+	g._launch_salvo(SwarmUpgrades.stats("missiles", 1))
+	g._salvo_result(g.proj[0], boss_test)
+	g._salvo_result(g.proj[1], null)
+	if boss_test.stun_t > 0.0:
+		failures.append("missed missile salvo improperly stunned boss")
+	g.proj.clear()
+	g.enemies.erase(boss_test)
+	boss_test.queue_free()
+	g.boss = null
+	# Het schild laadt uitsluitend uit echte kills en ontlaadt op exact breken.
+	g.weapons = {"blades": 1}
+	g.dmg_src = "blaster"
+	for k in 16:
+		var bug := g.spawn_enemy("ant", Vector3(3, 0, 0) * g.s)
+		g.damage_direct(bug, 100.0, g.dpos)
+	if g.overcharge_pool != 10.0 or g.overcharge_kills != 0 or SwarmUpgrades.WEAPONS.has("overload"):
+		failures.append("Overcharge kill threshold, shield or replacement failed")
+	for k in 5:
+		g.spawn_enemy("ant", Vector3(k - 2, 0, -3) * g.s)
+	var old_kills := g.kills
+	g.inv = 0.0
+	g.shield_pool = 0.0
+	g.shield_t = 0.0
+	g.oshield = 0.0
+	g.hurt(10.0, "test")
+	if g.overcharge_pool != 0.0 or g.kills - old_kills < 5 or g.overcharge_kills != 0:
+		failures.append("Overcharge shield break/chain/recharge failed")
+	if not is_equal_approx(float(SwarmUpgrades.stats("cryo", 1).lure), 4.5):
+		failures.append("mine pull radius is not half")
+	# Permanente boemerangbaan en echte raakschade.
+	g.weapons = {"disc": 1}
+	g.dmg_src = "disc"
+	g._disc_orbit(1.0 / 60.0, SwarmUpgrades.stats("disc", 1))
+	if g.orbit_discs.size() != 2 or (g.orbit_discs[0].p as Vector3).distance_to(g.dpos) < 4.0 * g.s:
+		failures.append("base boomerang orbit count/radius")
+	var orbit_target := g.spawn_enemy("fly", g.orbit_discs[0].p)
+	orbit_target.hp = 100.0
+	orbit_target.max_hp = 100.0
+	g._rebuild_grid()
+	g.time += 1.0 / 60.0
+	g._disc_orbit(1.0 / 60.0, SwarmUpgrades.stats("disc", 1))
+	if orbit_target.hp > 80.01:
+		failures.append("orbit boomerang hit too weak or missing")
+	g._disc_orbit(1.0 / 60.0, SwarmUpgrades.stats("disc", 5))
+	if g.orbit_discs.size() != 6:
+		failures.append("max rank does not create six boomerangs")
 	# Laat queue_free en de deferred HUD/audio-updates eerst afhandelen.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: actual squad movement, marching elite/escort fire, charge, AA, roll shield, backdraft, blood, upgrade isolation, blaster bounds")
+		print("ARMY TEST PASS: squads, elites, AA, shield, Repulse, blood, blaster, boss beam/burn, heated salvo/stun, Overcharge, mine radius, boomerangs")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

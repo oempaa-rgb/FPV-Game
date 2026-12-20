@@ -8,7 +8,6 @@ var game: SwarmGame
 var overlay: Overlay
 var info: Label
 var lvl_label: Label
-var hp_label: Label
 var weap_label: Label
 var boss_label: Label
 var choice_root: Control
@@ -57,12 +56,6 @@ func _ready() -> void:
 	lvl_label = UI.label("", 16, Color(0.4, 1.0, 0.85), 4)
 	lvl_label.position = Vector2(14, 12)
 	add_child(lvl_label)
-	hp_label = UI.label("", 16, UI.TEXT, 4)
-	hp_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hp_label.position = Vector2(-200, -112)
-	hp_label.size = Vector2(400, 24)
-	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(hp_label)
 	weap_label = UI.label("", 18, Color(1.0, 0.85, 0.3), 4)
 	weap_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	weap_label.position = Vector2(16, -330)
@@ -86,7 +79,6 @@ func _process(delta: float) -> void:
 	var t := int(g.time)
 	info.text = "%s     %d:%02d     %d kills" % [g.hud_head() if g.has_method("hud_head") else "WAVE %d" % g.wave, t / 60, t % 60, g.kills]
 	lvl_label.text = "LV %d" % g.lvl
-	hp_label.text = "ARMOR  %d%%" % int(ceil(100.0 * g.hp / maxf(g.max_hp, 1.0)))
 	weap_label.text = "TRICK BOOST!" if g.trick_boost > 0.0 else ""
 	boss_label.text = g.boss.display_name() if g.boss != null else ""
 	if choice_root.visible:
@@ -344,12 +336,15 @@ func draw_overlay(c: Control) -> void:
 	c.draw_rect(Rect2(xr.position, Vector2(xr.size.x * clampf(float(g.xp) / g.xp_need, 0.0, 1.0), xr.size.y)), Color(0.3, 1.0, 0.85))
 	c.draw_rect(xr, Color(0.3, 1.0, 0.85, 0.6), false, 1.5)
 	# Pantser (HP) onderaan
-	var hr := Rect2(mid.x - 200, sz.y - 86, 400, 14)
+	var hr := Rect2(mid.x - 200, sz.y - 86, 400, 20)
 	c.draw_rect(hr, Color(0, 0, 0, 0.55))
 	var hk := clampf(g.hp / g.max_hp, 0.0, 1.0)
 	var hc := Color(0.3, 1.0, 0.4).lerp(Color(1.0, 0.2, 0.15), 1.0 - hk)
 	c.draw_rect(Rect2(hr.position, Vector2(hr.size.x * hk, hr.size.y)), hc)
 	c.draw_rect(hr, Color(1, 1, 1, 0.5), false, 1.5)
+	var hp_text := "%d%%" % int(ceil(100.0 * hk))
+	c.draw_string_outline(font, hr.position + Vector2(0, 15), hp_text, HORIZONTAL_ALIGNMENT_CENTER, hr.size.x, 14, 3, Color(0, 0, 0, 0.9))
+	c.draw_string(font, hr.position + Vector2(0, 15), hp_text, HORIZONTAL_ALIGNMENT_CENTER, hr.size.x, 14, Color.WHITE)
 	# Schildbalk (Flip Shield) net boven de HP-balk
 	if g.shield_t > 0.0:
 		# Even lang als 25 HP op je HP-balk: een kwart bij 100 HP
@@ -370,7 +365,7 @@ func draw_overlay(c: Control) -> void:
 			c.draw_line(Vector2(ox, sr.position.y - 3), Vector2(ox, sr.end.y + 3), Color(1, 1, 1, 0.5 + 0.5 * sin(g.time * 12.0)), 2.0)
 		c.draw_string_outline(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
 		c.draw_string(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, scol)
-	# Overschild (Overcharge-perk): balk boven de HP die oploopt + lichtblauwe gloed aan de randen
+	# Nanoshield-perk: apart reparatieschild boven de HP.
 	if g.oshield > 0.0 or (g.perks.has("regen_shield") and g.passives.get("nano", 0) > 0):
 		var ok := clampf(g.oshield / maxf(g.oshield_cap(), 1.0), 0.0, 1.0)
 		var orr := Rect2(hr.position + Vector2(0, -16 if g.shield_t <= 0.0 else -30), Vector2(hr.size.x, 9))
@@ -378,10 +373,30 @@ func draw_overlay(c: Control) -> void:
 		c.draw_rect(orr, Color(0, 0, 0, 0.55))
 		c.draw_rect(Rect2(orr.position, Vector2(orr.size.x * ok, orr.size.y)), ocol)
 		c.draw_rect(orr, Color(0.7, 0.92, 1.0, 0.7), false, 1.5)
-		c.draw_string_outline(font, orr.position + Vector2(-96, 9), "OVERSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
-		c.draw_string(font, orr.position + Vector2(-96, 9), "OVERSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ocol)
+		c.draw_string_outline(font, orr.position + Vector2(-96, 9), "NANOSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+		c.draw_string(font, orr.position + Vector2(-96, 9), "NANOSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ocol)
 		if ok > 0.0:
 			_edge_glow(c, sz, Color(0.55, 0.85, 1.0, 0.1 + 0.22 * ok), 70.0)
+	if g.weapons.has("blades"):
+		var st := g.overcharge_stats()
+		var offset := 16.0
+		if g.shield_t > 0.0:
+			offset += 14.0
+		if g.oshield > 0.0 or (g.perks.has("regen_shield") and g.passives.get("nano", 0) > 0):
+			offset += 14.0
+		var active := g.overcharge_pool > 0.0
+		var ratio := g.overcharge_pool / float(st.shield) if active else float(g.overcharge_kills) / float(st.kills)
+		var bar_w := hr.size.x * float(st.shield) / maxf(g.max_hp, 1.0) if active else 96.0
+		var cr := Rect2(hr.position + Vector2(0, -offset), Vector2(bar_w, 9.0))
+		var cc := Color(0.52, 0.8, 1.0)
+		c.draw_rect(cr, Color(0, 0, 0, 0.65))
+		c.draw_rect(Rect2(cr.position, Vector2(cr.size.x * clampf(ratio, 0.0, 1.0), cr.size.y)), cc)
+		c.draw_rect(cr, Color(0.65, 0.85, 1.0), false, 1.5)
+		var label := "OVERCHARGE %d" % ceili(g.overcharge_pool) if active else "CHARGE %d/%d" % [g.overcharge_kills, int(st.kills)]
+		c.draw_string_outline(font, cr.position + Vector2(cr.size.x + 5.0, 9.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.85))
+		c.draw_string(font, cr.position + Vector2(cr.size.x + 5.0, 9.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, cc)
+		if active:
+			_edge_glow(c, sz, Color(0.52, 0.7, 1.0, 0.14), 50.0)
 	_draw_abilities(c, font, sz)
 	# Baas-balk
 	if g.boss != null:
@@ -389,6 +404,12 @@ func draw_overlay(c: Control) -> void:
 		c.draw_rect(br, Color(0, 0, 0, 0.6))
 		c.draw_rect(Rect2(br.position, Vector2(br.size.x * clampf(g.boss.hp / g.boss.max_hp, 0.0, 1.0), br.size.y)), Color(1.0, 0.25, 0.2))
 		c.draw_rect(br, Color(1.0, 0.5, 0.4), false, 1.5)
+		if g.boss.weapon_heat > 0.01:
+			var heat := Rect2(br.position + Vector2(0, br.size.y + 3), Vector2(br.size.x, 4))
+			c.draw_rect(heat, Color(0, 0, 0, 0.65))
+			c.draw_rect(Rect2(heat.position, Vector2(heat.size.x * g.boss.weapon_heat, heat.size.y)), Color(1.0, 0.66, 0.18))
+			c.draw_string_outline(font, heat.end + Vector2(5, 1), "HEAT %d%%" % roundi(g.boss.weapon_heat * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+			c.draw_string(font, heat.end + Vector2(5, 1), "HEAT %d%%" % roundi(g.boss.weapon_heat * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.7, 0.25))
 	_draw_loadout(c, font, sz)
 	# Munten
 	SwarmIcons.draw(c, "coin", Vector2(24, 76), 9.0, Color.WHITE)

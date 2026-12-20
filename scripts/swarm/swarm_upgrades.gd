@@ -17,17 +17,14 @@ const WEAPONS := {
 		info = "Every few seconds it grabs 2 enemies (preferably ones you can see) and smashes them together. Boom!",
 		lv = ["", "more often", "bigger explosion", "+60% damage", "2 pairs at once"]},
 	"missiles": {name = "Missiles", color = Color(1.0, 0.3, 0.3), cap = 5,
-		info = "Homing missiles that pick their own target, even behind you.",
+		info = "Heat-seeking rockets automatically focus bosses, even behind you. Hotter rockets/targets cause more damage. A full salvo hitting the same boss stuns it.",
 		lv = ["", "+1 missile", "+50% damage", "more often", "+2 missiles"]},
-	"blades": {name = "Rotor Blades", color = Color(0.6, 1.0, 0.4), cap = 5,
-		info = "Big glowing propeller blades that spin around your drone and knock bugs away. Every hit heals you a little. Fly right through the swarm!",
-		lv = ["", "+1 blade", "wider orbit", "+60% damage", "+2 blades, faster"]},
+	"blades": {name = "Overcharge", color = Color(0.55, 0.85, 1.0), cap = 5,
+		info = "16 enemy kills charge a 10-point shield. When it breaks, a huge branching chain lightning strikes nearby enemies. Kills from its own lightning cannot recharge it.",
+		lv = ["", "14 kills, 12 shield, more jumps", "12 kills, 15 shield, more damage", "10 kills, 17 shield, wider chain", "8 kills, 20 shield, massive chain lightning"]},
 	"tesla": {name = "Tesla Coil", color = Color(0.65, 0.55, 1.0), cap = 5,
 		info = "Locks onto bug clusters at the edge of your view (outside the middle circle). The lightning jumps through every locked target and arcs into all bugs close to them (up to 40 hits), stunning them for a moment.",
 		lv = ["", "+1 lock target", "+50% damage", "+1 lock target, more often", "+1 lock target, bigger arcs"]},
-	"overload": {name = "Overload", color = Color(1.0, 0.8, 0.25), cap = 5,
-		info = "Every 10 seconds a HUGE discharge around your drone. Clears the swarm when it gets too much.",
-		lv = ["", "every 8 seconds", "much bigger", "+60% damage", "every 6 s, gigantic and stronger"]},
 	"nova": {name = "Shockwave", color = Color(1.0, 0.5, 0.9), cap = 5,
 		info = "A shockwave around your drone that pushes everything away.",
 		lv = ["", "bigger", "+50% damage", "more often", "much bigger and stronger"]},
@@ -35,14 +32,14 @@ const WEAPONS := {
 		info = "Two huge wings slap down around your drone: hurts and blows away everything around you, and every slap gives you a bit of shield (up to 25).",
 		lv = ["", "bigger reach, more shield", "+60% damage, more shield", "more often, more shield", "double push, most shield"]},
 	"beam": {name = "Sweep Laser", color = Color(1.0, 0.25, 0.35), cap = 5,
-		info = "Every few seconds a thick laser beam burns for a moment. Just before it fires it locks on: keep your crosshair close to a bug and the beam follows it.",
+		info = "Boss killer: locks onto bosses automatically regardless of where you look, deals 2.5x boss damage and heats its targets. Otherwise locks onto enemies in the red circle.",
 		lv = ["", "burns longer, wider auto-aim", "+50% damage, wider auto-aim", "more often, wider auto-aim", "2 beams in a V, widest auto-aim"]},
 	"cryo": {name = "Lure Mines", color = Color(0.45, 0.9, 1.0), cap = 5,
 		info = "Lobs one mine ahead, just left of your aim. After 3 seconds it sucks every bug around it in, then explodes, on the ground or still in the air.",
 		lv = ["", "stronger, wider pull", "bigger blast", "+60% damage", "more often, biggest pull and blast"]},
-	"disc": {name = "Boomerang Disc", color = Color(1.0, 0.65, 0.2), cap = 5,
-		info = "Throws a spinning disc forward that cuts through everything and comes back to you. Its spin sucks nearby bugs along, right into your aim.",
-		lv = ["", "+1 disc", "+50% damage", "flies further and faster, sucks harder", "+2 discs"]},
+	"disc": {name = "Boomerangs", color = Color(1.0, 0.65, 0.2), cap = 5,
+		info = "Two lethal, permanently orbiting boomerangs swing wide and fast around your drone, cutting through enemy swarms. Every rank adds another boomerang.",
+		lv = ["", "3 boomerangs", "4 boomerangs", "5 boomerangs", "6 boomerangs"]},
 	"wingman": {name = "Wingman Drone", color = Color(0.55, 1.0, 0.6), cap = 5,
 		info = "A tiny helper drone flies with you and shoots the nearest enemy by itself.",
 		lv = ["", "shoots faster", "a second wingman", "+60% damage", "3 wingmen, shots pierce"]},
@@ -64,9 +61,9 @@ const ABILITIES := {
 	"roll_shield": {name = "Roll Shield", trick = "Barrel Roll", clean = false, color = Color(0.35, 0.8, 1.0), cap = 3,
 		info = "Roll or barrel roll: gain 12 shield. When Vacuum is active, collected XP also charges it. Above 100 shield: overload!",
 		lv = ["", "18 shield, longer duration", "25 shield, longest duration"]},
-	"backdraft": {name = "Backdraft", trick = "Back Flip", clean = true, color = Color(0.65, 0.4, 1.0), cap = 3,
-		info = "One clean backflip creates a vortex in front of you. It pulls nearby bugs together, stuns and lightly crushes them. No shield.",
-		lv = ["", "wider, stronger and longer vortex", "massive pull, longer stun, shorter cooldown"]},
+	"backdraft": {name = "Repulse", trick = "Back Flip", clean = true, color = Color(0.65, 0.4, 1.0), cap = 3,
+		info = "One clean backflip releases a radial shockwave that pushes nearby enemies away and briefly stuns them. No shield or direct damage.",
+		lv = ["", "wider, stronger push", "largest shockwave, shorter cooldown"]},
 }
 
 
@@ -116,8 +113,8 @@ static func ability_stats(id: String, lv: int) -> Dictionary:
 		"roll_shield":
 			return {time = [4.0, 6.0, 8.0][lv - 1], shield = [12.0, 18.0, 25.0][lv - 1], cd = [12.0, 10.0, 8.0][lv - 1]}
 		"backdraft":
-			return {time = [1.7, 2.1, 2.5][lv - 1], radius = [9.0, 12.0, 15.0][lv - 1], pull = [13.0, 18.0, 23.0][lv - 1],
-				dmg = [6.0, 9.0, 12.0][lv - 1], stun = [0.65, 0.85, 1.15][lv - 1], cd = [11.0, 9.0, 7.0][lv - 1]}
+			return {radius = [9.0, 12.0, 15.0][lv - 1], push = [4.0, 6.0, 8.0][lv - 1],
+				stun = [0.75, 0.9, 1.1][lv - 1], cd = [11.0, 9.0, 7.0][lv - 1]}
 	return {}
 
 
@@ -147,21 +144,17 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {interval = 3.4 * (0.7 if lv >= 2 else 1.0), radius = 3.0 * (1.4 if lv >= 3 else 1.0),
 				dmg = 16.0 * (1.6 if lv >= 4 else 1.0), pairs = 2 if lv >= 5 else 1, cone = 22.0, reach = 70.0, pull = 18.0}
 		"missiles":
-			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 7.0 * (1.5 if lv >= 3 else 1.0),
-				interval = 3.2 * (0.7 if lv >= 4 else 1.0), radius = 1.8, speed = 22.0}
+			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 8.0 * (1.5 if lv >= 3 else 1.0),
+				interval = 3.2 * (0.7 if lv >= 4 else 1.0), radius = 1.8, speed = 24.0}
 		"blades":
-			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), radius = 1.8 * (1.4 if lv >= 3 else 1.0),
-				dmg = 7.0 * (1.6 if lv >= 4 else 1.0), spin = 5.0 * (1.4 if lv >= 5 else 1.0),
-				lifesteal = 0.4 + 0.1 * (lv - 1)}
+			return {kills = [16, 14, 12, 10, 8][lv - 1], shield = [10.0, 12.0, 15.0, 17.0, 20.0][lv - 1],
+				dmg = [14.0, 18.0, 24.0, 30.0, 40.0][lv - 1], reach = [12.0, 14.0, 16.0, 19.0, 22.0][lv - 1],
+				hop = [7.0, 8.0, 9.0, 10.0, 12.0][lv - 1], hits = [12, 16, 20, 24, 32][lv - 1]}
 		"tesla":
 			return {locks = [2, 3, 3, 4, 5][lv - 1], dmg = 7.0 * (1.5 if lv >= 3 else 1.0),
 				interval = 2.6 * (0.75 if lv >= 4 else 1.0), reach = 45.0 * (1.2 if lv >= 5 else 1.0),
 				splash = 5.0 * (1.35 if lv >= 5 else 1.0), max_hits = 40, inner = 16.0,
 				stun = 1.2 + 0.2 * (lv - 1)}
-		"overload":
-			return {interval = 10.0 * (0.8 if lv >= 2 else 1.0) * (0.75 if lv >= 5 else 1.0),
-				radius = 13.0 * (1.35 if lv >= 3 else 1.0) * (1.3 if lv >= 5 else 1.0),
-				dmg = 28.0 * (1.6 if lv >= 4 else 1.0) * (1.4 if lv >= 5 else 1.0)}
 		"nova":
 			return {radius = 7.0 * (1.3 if lv >= 2 else 1.0) * (1.4 if lv >= 5 else 1.0),
 				dmg = 10.0 * (1.5 if lv >= 3 else 1.0) * (1.5 if lv >= 5 else 1.0), interval = 4.5 * (0.7 if lv >= 4 else 1.0)}
@@ -178,11 +171,9 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {radius = 4.5 * (1.3 if lv >= 3 else 1.0) * (1.2 if lv >= 5 else 1.0),
 				slow = 2.5 * (1.5 if lv >= 3 else 1.0), dmg = 30.0 * (1.6 if lv >= 4 else 1.0),
 				interval = 4.5 * (0.75 if lv >= 5 else 1.0), fuse = 3.0, pull_t = 0.8,
-				lure = 9.0 * (1.4 if lv >= 2 else 1.0) * (1.2 if lv >= 5 else 1.0), pull = 16.0 * (1.3 if lv >= 2 else 1.0)}
+				lure = 4.5 * (1.4 if lv >= 2 else 1.0) * (1.2 if lv >= 5 else 1.0), pull = 16.0 * (1.3 if lv >= 2 else 1.0)}
 		"disc":
-			return {count = 1 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 5.0 * (1.5 if lv >= 3 else 1.0),
-				out = 0.8 * (1.3 if lv >= 4 else 1.0), speed = 20.0 * (1.25 if lv >= 4 else 1.0), interval = 2.6, r = 0.35,
-				suck = 3.2 * (1.3 if lv >= 4 else 1.0)}
+			return {count = lv + 1, dmg = 20.0, radius = 4.3, spin = 8.6, r = 0.75}
 		"wingman":
 			return {count = 1 + (1 if lv >= 3 else 0) + (1 if lv >= 5 else 0), rate = 2.0 * (1.5 if lv >= 2 else 1.0),
 				dmg = 3.0 * (1.6 if lv >= 4 else 1.0), reach = 26.0, speed = 45.0, pierce = 1 if lv >= 5 else 0}
