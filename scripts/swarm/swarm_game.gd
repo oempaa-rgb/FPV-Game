@@ -515,7 +515,8 @@ func has_caterpillars() -> bool:
 ## Halve grootte (in graden) van het richtvierkant van de Pulslaser: alles binnen dat vierkant
 ## wordt automatisch geraakt (met voorhouden).
 func aim_box_deg() -> float:
-	return 9.0 + float(DIFF[diff][5]) * 0.6 + 1.0 * int(passives.get("optics", 0))
+	# De oude 9° was door de horizontale camera-FOV bijna tweemaal zo ruim als de HUD.
+	return 5.1 + float(DIFF[diff][5]) * 0.3 + 0.55 * int(passives.get("optics", 0))
 
 
 # ================================================================== spawnen
@@ -647,7 +648,7 @@ func _spawn_army_squad(cap: int) -> void:
 			var row := floori(i / float(cols))
 			var col := i % cols
 			offset = Vector3((col - (cols - 1) * 0.5) * 1.4, 0, -row * 1.5)
-			if wave >= 2 and row > 0 and i % 3 == 0:
+			if (wave >= 2 or elite) and row > 0 and i % 3 == 0:
 				k = "spitter"
 			elif wave >= 3 and i % 5 == 0:
 				k = "jumper"
@@ -661,7 +662,7 @@ func _spawn_army_squad(cap: int) -> void:
 		e.formation_target = e.position
 		members.append({e = e, offset = offset})
 	_army_squads.append({members = members, center = c, heading = f, air = air_group, age = 0.0,
-		speed = (3.4 if air_group else (1.6 if elite else 2.4)) * s})
+		speed = (4.4 if air_group else 3.1) * s * float(DIFF[diff][1])})
 	hud.add_feed("ASSAULT %d: %s (%d)" % [army_assault, squad_name, n])
 	if elite:
 		hud.add_feed("ELITE ROCKET BEETLE in the rear guard!")
@@ -688,7 +689,8 @@ func _update_army_squads(dt: float) -> void:
 		sq.heading = heading
 		sq.age = float(sq.age) + dt
 		var gap := to.length() if bool(sq.air) else flat.length()
-		var release := gap < 12.0 * s or float(sq.age) > 11.0
+		# Een korte mars gaat snel over in een individuele charge; geen passieve wachtende groep.
+		var release := gap < 14.0 * s or float(sq.age) >= 6.0
 		c += heading * float(sq.speed) * dt
 		if bool(sq.air):
 			c.y = move_toward(c.y, maxf(1.7 * s, dpos.y), dt * 2.5 * s)
@@ -1285,12 +1287,12 @@ func _weapons(dt: float) -> void:
 		match id:
 			"blaster":
 				# Richtvierkant: elk frame bijwerken (de HUD tekent het slot erop)
-				var tg := find_target_box(origin, drone.camera.global_basis, deg_to_rad(aim_box_deg()), float(st.reach) * s)
+				var tg := find_target_box(cam_pos, drone.camera.global_basis, deg_to_rad(aim_box_deg()), float(st.reach) * s)
 				aim_target = tg
 				if _cd(id, dt, 1.0 / float(st.rate)):
 					var d := cam_fwd
 					if tg != null:
-						d = (_lead(tg, origin, float(st.speed) * s * _mult_speed()) - origin).normalized()
+						d = _blaster_dir(tg, origin, drone.camera.global_basis, float(st.speed) * s * _mult_speed())
 					var n: int = st.count
 					for k in n:
 						var off := (k - (n - 1) * 0.5) * deg_to_rad(2.5)
@@ -1787,14 +1789,25 @@ func _lead(e: SwarmEnemy, from: Vector3, sp: float) -> Vector3:
 	return e.position + e.vel * t * 0.8 + up_at(e.position) * e.radius * 0.3
 
 
-## Vijand binnen het richtvierkant (half = halve hoek) die het dichtst bij het midden zit.
+## Voorhouden mag de laser niet voorbij de rand van zijn lock-vierkant laten sturen.
+func _blaster_dir(target: SwarmEnemy, origin: Vector3, cb: Basis, speed: float) -> Vector3:
+	var l := cb.inverse() * (_lead(target, origin, speed) - origin)
+	if l.z >= -0.01:
+		return -cb.z.normalized()
+	var edge := -l.z * tan(deg_to_rad(aim_box_deg()))
+	l.x = clampf(l.x, -edge, edge)
+	l.y = clampf(l.y, -edge, edge)
+	return (cb * l).normalized()
+
+
+## Alleen het doelpunt binnen het zichtbare richtvierkant (half = halve hoek) telt.
 func find_target_box(origin: Vector3, cb: Basis, half: float, reach: float) -> SwarmEnemy:
 	var best: SwarmEnemy = null
 	var best_a := 99.0
 	var th := tan(half)
 	var inv := cb.inverse()
 	for e in enemies:
-		if e.hp <= 0.0 or e.shielded:
+		if e.hp <= 0.0 or e.shielded or not e.visible or e.entry_t > 0.0:
 			continue
 		var to := e.position + up_at(e.position) * e.radius * 0.3 - origin
 		var d := to.length()
@@ -1803,13 +1816,11 @@ func find_target_box(origin: Vector3, cb: Basis, half: float, reach: float) -> S
 		var l := inv * to
 		if l.z > -0.01:
 			continue
-		# Grote vijanden vallen eerder in het vierkant (hun rand telt)
-		var grow := e.radius / d
 		var ax := absf(l.x / -l.z)
 		var ay := absf(l.y / -l.z)
-		if ax > th + grow or ay > th + grow:
+		if ax > th or ay > th:
 			continue
-		var a := maxf(ax, ay) - grow * 0.5
+		var a := maxf(ax, ay)
 		if a < best_a:
 			best_a = a
 			best = e

@@ -13,7 +13,7 @@ const STATS := {
 	# size, radius, speed, hp, dmg, xp, punten, lucht
 	"ant": [0.55, 0.3, 4.0, 3.0, 8.0, 1, 10, false],
 	"spitter": [0.85, 0.42, 2.3, 9.0, 8.0, 2, 25, false],
-	"rocket_beetle": [1.50, 0.80, 2.2, 34.0, 12.0, 9, 180, false],
+	"rocket_beetle": [1.50, 0.80, 3.2, 34.0, 12.0, 9, 180, false],
 	"twig_aa": [1.85, 1.05, 0.0, 45.0, 9.0, 10, 250, false],
 	"fly": [0.42, 0.24, 4.8, 2.0, 6.0, 1, 10, true],
 	# Vuurvliegje: door wormen opgeroepen, klein en snel, met een gloeiend achterlijf
@@ -317,7 +317,14 @@ func update(dt: float, g: SwarmGame) -> void:
 	if busy:
 		pass
 	elif formation_active:
+		# Bewegingsslot en aanval zijn onafhankelijk: de achterhoede vuurt ook tijdens de mars.
 		_march(dt)
+		if not army_worker:
+			match kind:
+				"rocket_beetle":
+					_rocket_attack(g, g.dpos - position, position.distance_to(g.dpos))
+				"spitter", "acidspitter":
+					_spitter_attack(g, dp, flat / maxf(fdist, 0.001), fdist, dist)
 	else:
 		_ai(dt, g, dp, to, dist, flat, fdist)
 	if air:
@@ -402,35 +409,43 @@ func set_construction_progress(progress: float) -> void:
 
 
 ## Mobiele zware kever. Een duidelijke oplichtende salvo-aankondiging, daarna twee raketten.
-func _rocket_beetle(dt: float, g: SwarmGame, to: Vector3, dist: float, flat: Vector3, fdist: float) -> void:
+func _rocket_beetle(dt: float, g: SwarmGame, _to: Vector3, _dist: float, flat: Vector3, fdist: float) -> void:
 	var d := flat / maxf(fdist, 0.001)
-	dir = to / maxf(dist, 0.001)
 	var want := Vector3.ZERO
+	if fdist > 19.0 * s:
+		want = d * speed
+	elif fdist < 12.0 * s:
+		want = -d * speed * 0.65
+	else:
+		# Ook binnen de gewenste schootsafstand blijft de elite zijwaarts bewegen.
+		want = Vector3(-d.z, 0, d.x) * speed * 0.6 * signf(sin(seed_f + anim * 0.35))
+	vel = vel.lerp(want, 1.0 - exp(-dt * 5.0))
+	position += vel * dt
+	position.y = 0.0
+	_rocket_attack(g, g.dpos - position, position.distance_to(g.dpos))
+
+
+## Een salvo kan afgaan terwijl de kever marcheert, nadert of op afstand blijft.
+func _rocket_attack(g: SwarmGame, to: Vector3, dist: float) -> void:
+	dir = to / maxf(dist, 0.001)
 	if state == 0:
-		if fdist > 19.0 * s:
-			want = d * speed
-		elif fdist < 12.0 * s:
-			want = -d * speed * 0.65
-		if timer <= 0.0 and dist < 42.0 * s and dist > 5.0 * s:
+		if timer <= 0.0 and dist < 46.0 * s and dist > 3.0 * s:
 			state = 1
 			timer2 = 0.9
 			g.add_fx(position + Vector3.UP * 0.9 * s, 0.2 * s, 1.8 * s, 0.7, Color(1.0, 0.5, 0.12, 0.75))
 			g.play_at("zap", position, 1.3, -3.0)
-	else:
-		if timer2 <= 0.0:
-			state = 0
-			timer = randf_range(5.8, 8.0)
-			if dist < 50.0 * s and dist > 3.0 * s:
-				var side := dir.cross(Vector3.UP).normalized()
-				if side.length_squared() < 0.1:
-					side = Vector3.RIGHT
-				for sign_x: float in [-1.0, 1.0]:
-					var mouth := position + Vector3.UP * size * s * 0.8 + side * sign_x * size * s * 0.25
-					g.cricket_rocket(mouth, (dir + side * sign_x * 0.12).normalized(), dmg, "elite beetle rocket")
-				flash = 0.12
-	vel = vel.lerp(want, 1.0 - exp(-dt * 5.0))
-	position += vel * dt
-	position.y = 0.0
+	elif timer2 <= 0.0:
+		state = 0
+		timer = randf_range(4.5, 6.0)
+		if dist < 50.0 * s and dist > 2.0 * s:
+			var side := dir.cross(Vector3.UP).normalized()
+			if side.length_squared() < 0.1:
+				side = Vector3.RIGHT
+			for sign_x: float in [-1.0, 1.0]:
+				var mouth := position + Vector3.UP * size * s * 0.8 + side * sign_x * size * s * 0.25
+				var shot := (g.dpos - mouth).normalized()
+				g.cricket_rocket(mouth, (shot + side * sign_x * 0.07).normalized(), dmg, "elite beetle rocket")
+			flash = 0.12
 
 
 ## Het geschut heeft geen baas-status. Zolang de werkmieren nog bouwen kan het niet schieten.
@@ -590,6 +605,10 @@ func _spitter(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float,
 	position.y = 0.0
 	if not eyes.is_empty():
 		_look_eyes(g, dt)
+	_spitter_attack(g, dp, d, fdist, dist)
+
+
+func _spitter_attack(g: SwarmGame, dp: Vector3, d: Vector3, fdist: float, dist: float) -> void:
 	if timer <= 0.0 and dist < 40.0 * s:
 		var mouth := position + Vector3(0, 0.5 * size * s, 0) + d * 0.5 * size * s
 		if kind == "spitter":

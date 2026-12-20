@@ -843,9 +843,9 @@ func _draw_numbers(c: Control, cam: Camera3D, font: Font) -> void:
 func _draw_aim_box(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: Vector2, cc: Color, space: bool) -> void:
 	var g := game
 	var half_v := deg_to_rad(cam.fov) * 0.5
-	var h0 := tan(deg_to_rad(g.aim_box_deg())) / tan(half_v) * sz.y * 0.5
-	# Met fisheye wordt het midden vergroot: het vierkant op het scherm groeit mee
-	var corner := GameState.fisheye_point(mid + Vector2(h0, h0), sz) - mid
+	# Projecteer exact dezelfde camerahoek als find_target_box, onafhankelijk van FOV/beeldverhouding.
+	var slope := tan(deg_to_rad(g.aim_box_deg()))
+	var corner := _to_screen(cam, cam.global_transform * Vector3(slope, -slope, -1.0)) - mid
 	var h := corner.y
 	var hx := corner.x
 	var tg: SwarmEnemy = null

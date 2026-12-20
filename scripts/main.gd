@@ -1701,17 +1701,37 @@ func _army_test() -> void:
 	if elite == null or elite.boss or elite.max_hp < 25.0:
 		failures.append("elite must be a tough ordinary unit")
 	else:
-		var old := elite.formation_target
-		g._update_army_squads(0.5)
-		if elite.formation_target.distance_to(old) < 0.1 * g.s:
-			failures.append("formation did not advance")
-		elite.formation_active = false
-		elite.position = Vector3(0, 0, -15) * g.s
-		elite.timer = 0.0
-		elite.update(0.05, g)
-		elite.update(1.1, g)
-		if g.eproj.filter(func(p: Dictionary) -> bool: return p.get("what", "") == "elite beetle rocket").size() != 2:
-			failures.append("elite salvo did not fire twice")
+		# Laat werkelijk gespawnde leden lopen en aanvallen; zet de formatie niet handmatig uit.
+		var old := elite.position
+		var initial: Dictionary = {}
+		var rocket_while_marching := false
+		var ranged_while_marching := false
+		for e: SwarmEnemy in g.enemies:
+			initial[e] = e.position
+			e.timer = 0.1
+		for frame in 420:
+			var dt := 1.0 / 60.0
+			g._update_army_squads(dt)
+			for e: SwarmEnemy in g.enemies.duplicate():
+				var count := g.eproj.size()
+				e.update(dt, g)
+				if e.formation_active and g.eproj.size() > count:
+					if e.kind == "rocket_beetle":
+						rocket_while_marching = true
+					elif e.kind == "spitter":
+						ranged_while_marching = true
+			if frame == 179:
+				for e: SwarmEnemy in initial:
+					if e.position.distance_to(initial[e]) < 0.8 * g.s:
+						failures.append("stationary squad member: " + e.kind)
+		if elite.position.distance_to(old) < 2.0 * g.s:
+			failures.append("elite did not move")
+		if not rocket_while_marching or g.eproj.filter(func(p: Dictionary) -> bool: return p.get("what", "") == "elite beetle rocket").size() < 2:
+			failures.append("elite did not fire a salvo while marching")
+		if not ranged_while_marching:
+			failures.append("ranged escorts did not fire while marching")
+		if not g._army_squads.is_empty() or elite.formation_active:
+			failures.append("formation did not release to attacking AI")
 	g._spawn_aa_site()
 	if g._aa_sites.is_empty():
 		failures.append("no AA construction")
@@ -1770,8 +1790,43 @@ func _army_test() -> void:
 		failures.append("green blood FX missing")
 	if SwarmUpgrades.ability_available("flip_shield", true) or not SwarmUpgrades.ability_available("roll_shield", true) or SwarmUpgrades.ability_available("backdraft", false):
 		failures.append("ability pools are mixed across modes")
+	# De echte Pulslaser: groot doelcentrum net buiten het vierkant mag niet locken.
+	for e: SwarmEnemy in g.enemies:
+		e.queue_free()
+	g.enemies.clear()
+	g.cam_pos = Vector3(0, 5, 0) * g.s
+	g.cam_fwd = Vector3.FORWARD
+	g.drone.camera.global_transform = Transform3D(Basis.IDENTITY, g.cam_pos)
+	var half := deg_to_rad(g.aim_box_deg())
+	var edge := tan(half) * 12.0 * g.s
+	var aim_bug := g.spawn_enemy("fly", g.cam_pos + Vector3(0, 0, -12.0 * g.s))
+	aim_bug.radius = 2.0 * g.s # zelfs grote insecten vergroten de lock-zone niet
+	aim_bug.position = g.cam_pos + Vector3(edge * 1.08, -aim_bug.radius * 0.3, -12.0 * g.s)
+	g.weapons = {"blaster": 1}
+	g.cds.clear()
+	g.proj.clear()
+	g._weapons(0.2)
+	if g.aim_target != null or g.proj.is_empty() or (g.proj[0].v as Vector3).normalized().dot(Vector3.FORWARD) < 0.999:
+		failures.append("blaster locked outside horizontal reticle")
+	aim_bug.position = g.cam_pos + Vector3(0, edge * 1.08 - aim_bug.radius * 0.3, -12.0 * g.s)
+	if g.find_target_box(g.cam_pos, Basis.IDENTITY, half, 40.0 * g.s) != null:
+		failures.append("blaster locked outside vertical reticle")
+	aim_bug.position = g.cam_pos + Vector3(edge * 0.90, -aim_bug.radius * 0.3, -12.0 * g.s)
+	aim_bug.vel = Vector3.RIGHT * 18.0 * g.s
+	g.cds.clear()
+	g.proj.clear()
+	g._weapons(0.2)
+	if g.aim_target != aim_bug or g.proj.is_empty():
+		failures.append("blaster did not lock inside reticle")
+	else:
+		var shot: Vector3 = g.proj[0].v
+		if absf(shot.x / -shot.z) > tan(half) + 0.001:
+			failures.append("lead exceeded lock box")
+	# Laat queue_free en de deferred HUD/audio-updates eerst afhandelen.
+	await get_tree().process_frame
+	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: formations, elite rockets, AA complete/interrupt/fire, roll shield, backdraft, blood, upgrade isolation")
+		print("ARMY TEST PASS: actual squad movement, marching elite/escort fire, charge, AA, roll shield, backdraft, blood, upgrade isolation, blaster bounds")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:
