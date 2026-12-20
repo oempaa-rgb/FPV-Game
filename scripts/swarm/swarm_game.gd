@@ -70,6 +70,8 @@ var overcharge_kills := 0
 var _overcharge_releasing := false
 var _salvo_serial := 0
 var missile_salvos: Dictionary = {}
+const MISSILE_BOSS_SALVO_CAP := 0.40
+var _active_missile_salvo: Dictionary = {}
 var burns: Dictionary = {}
 var _shield_hits := 0     # Iron Bubble: hoeveel klappen het schild nog opvangt (0 = gewoon op tijd)
 var _gusts := 0           # Hurricane: elke 3e Prop Wash
@@ -210,6 +212,7 @@ var beam_t := 0.0
 ## dan klikt de lock vast en volgt de straal dat doelwit (zolang het binnen ~16° blijft).
 var beam_lock_t := 0.0
 var beam_target: SwarmEnemy = null
+var beam_cluster_anchor := Vector3.INF # vaste positie van het eerste lock-doel
 const BEAM_LOCK_TIME := 0.75
 var beam_aim_deg := 12.0   # auto-aim-kegel van de Sweep Laser (groeit met upgrades)
 var beam_seek := false     # laser is klaar maar zoekt nog een doelwit
@@ -520,10 +523,10 @@ func has_caterpillars() -> bool:
 ## Halve grootte (in graden) van het richtvierkant van de Pulslaser: alles binnen dat vierkant
 ## wordt automatisch geraakt (met voorhouden).
 func aim_box_deg() -> float:
-	# Verdrievoudig de breedte en hoogte van het geprojecteerde lock-vierkant.
+	# Het geprojecteerde lock-vierkant is 20% kleiner dan de vorige 3×-versie.
 	# HUD, targetselectie en voorhouden blijven dezelfde hoek gebruiken.
 	var base := 5.1 + float(DIFF[diff][5]) * 0.3 + 0.55 * int(passives.get("optics", 0))
-	return rad_to_deg(atan(tan(deg_to_rad(base)) * 3.0))
+	return rad_to_deg(atan(tan(deg_to_rad(base)) * 2.4))
 
 
 # ================================================================== spawnen
@@ -1343,12 +1346,11 @@ func _weapons(dt: float) -> void:
 			"beam":
 				beam_aim_deg = float(st.aim)
 				var breach := float(st.reach) * s
-				# Verschijnt een baas tijdens een gewone lock/straal, dan gaat de straal naar hem.
+				# Bazen krijgen voorrang tijdens het locken, niet tijdens een al afgevuurde straal.
 				var bt := _boss_target(INF)
-				if bt != null and beam_target != bt and (beam_lock_t > 0.0 or beam_t > 0.0):
+				if bt != null and beam_target != bt and beam_lock_t > 0.0:
 					beam_target = bt
-					if beam_lock_t > 0.0:
-						beam_lock_t = BEAM_LOCK_TIME
+					beam_lock_t = BEAM_LOCK_TIME
 				if beam_t <= 0.0 and beam_lock_t <= 0.0 and not beam_seek and _cd(id, dt, float(st.interval)):
 					beam_seek = true
 					beam_target = null
@@ -1377,6 +1379,8 @@ func _weapons(dt: float) -> void:
 						if beam_lock_t <= 0.0:
 							beam_lock_t = 0.0
 							beam_t = float(st.time)
+							beam_cluster_anchor = beam_target.position
+							_beam_tick = 0.0
 							_play2d("zap", 0.45, -4.0)
 							_play2d("click", 3.0, -2.0)
 				if beam_t > 0.0:
@@ -1558,24 +1562,42 @@ func beam_aim_point() -> Variant:
 	return beam_target.position + up_at(beam_target.position) * beam_target.radius * 0.4
 
 
+## Na een kill zoekt de straal alleen rond de oorspronkelijke lock-positie.
+func _beam_cluster_target(reach: float) -> SwarmEnemy:
+	var best: SwarmEnemy = null
+	var best_d := reach
+	if beam_cluster_anchor == Vector3.INF:
+		return null
+	for e: SwarmEnemy in enemies:
+		if not _weapon_target_valid(e) or e.weak_of != null:
+			continue
+		var d := e.position.distance_to(beam_cluster_anchor)
+		if d <= best_d:
+			best_d = d
+			best = e
+	return best
+
+
 func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 	beam_t -= dt
+	if beam_cluster_anchor == Vector3.INF and _weapon_target_valid(beam_target):
+		beam_cluster_anchor = beam_target.position
+	if not _weapon_target_valid(beam_target):
+		beam_target = _beam_cluster_target(float(st.chain_range) * s)
+		if beam_target == null:
+			beam_t = 0.0
+			beam_cluster_anchor = Vector3.INF
+			return
 	var reach := float(st.reach) * s
-	# Van onder je beeld (net onder de camera, waar de drone zit) schuin omhoog naar het vizier
+	# Eenmaal afgevuurd blijft de straal zijn lock volgen, ook buiten beeld.
 	var origin := cam_pos + cam_fwd * 0.5 * s - cam_up * 0.45 * s
-	var aim := cam_fwd
-	var tp: Variant = beam_aim_point()
-	var lock_end := Vector3.INF
-	if tp != null:
-		# Eenmaal aan het schieten volgt de straal het doelwit, waar het ook heen vliegt
-		var td := (tp as Vector3) - origin
-		if td.length() < reach * 1.6 or beam_target.boss:
-			aim = td.normalized()
-			reach = maxf(reach, td.length() + 2.0 * s)
-			# De straal eindigt precies op het doelwit (ook als het laag in beeld zit)
-			lock_end = (tp as Vector3) + aim * (beam_target.radius * 0.5 if beam_target != null else 0.0)
-		else:
-			beam_target = null
+	var tp: Vector3 = beam_aim_point()
+	var td := tp - origin
+	var aim := td.normalized()
+	if td.length_squared() < 0.000001:
+		aim = cam_fwd
+	reach = maxf(reach, td.length() + 2.0 * s)
+	var lock_end := tp + aim * beam_target.radius * 0.5
 	var dirs: Array[Vector3] = [aim]
 	if int(st.beams) >= 2:
 		# Lv 5: de eerste straal blijft op het doelwit, de tweede waaiert uit
@@ -1617,6 +1639,7 @@ func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 	if beam_t <= 0.0:
 		beam_t = 0.0
 		beam_target = null
+		beam_cluster_anchor = Vector3.INF
 
 
 ## Wingman Drones: vliegen schuin voor je (zodat je ze ziet) en schieten zelf op de dichtstbijzijnde vijand.
@@ -2667,7 +2690,7 @@ func _launch_salvo(st: Dictionary) -> void:
 	var speed := float(st.speed) * s * _mult_speed()
 	var life := maxf(6.0, dpos.distance_to(tg.position) / maxf(speed, 0.01) + 3.0)
 	life = minf(life, 18.0)
-	missile_salvos[_salvo_serial] = {pending = count, total = count, hits = 0, target_id = 0, failed = false, ttl = life + 1.0}
+	missile_salvos[_salvo_serial] = {pending = count, total = count, hits = 0, target_id = 0, failed = false, ttl = life + 1.0, boss_damage = {}}
 	for k in count:
 		var v0 := (Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.2, 1), rng.randf_range(-1, 1)) * 0.6 + up_at(dpos)).normalized() * 8.0 * s + dvel
 		proj.append({p = dpos + up_at(dpos) * 0.15 * s, v = v0, dmg = float(st.dmg), life = life, r = 0.2 * s,
@@ -2716,8 +2739,12 @@ func _missile_impact(p: Dictionary, at: Vector3, target: SwarmEnemy = null) -> v
 	if is_instance_valid(target) and is_instance_valid(target.weak_of):
 		hit_boss = target.weak_of
 	var dmg := _missile_damage(p, hit_boss)
+	# Bewaar de gedeelde salvoruimte ook voor de laatste raket (die het salvo wist).
+	var previous_salvo := _active_missile_salvo
+	_active_missile_salvo = missile_salvos.get(int(p.get("salvo", -1)), {})
 	_salvo_result(p, hit_boss)
-	explode(at, float(p.blast), dmg, 2.6, target)
+	explode(at, float(p.blast), dmg, 1.65, target)
+	_active_missile_salvo = previous_salvo
 
 
 ## Het doel en de motor verhitten een raket; warmte verhoogt schade en snelheid.
@@ -2803,7 +2830,7 @@ func explode(p: Vector3, r: float, dmg: float, boss_x := 1.0, direct: SwarmEnemy
 			continue
 		var d := e.position.distance_to(p)
 		if d < r + e.radius:
-			# boss_x: raketten doen 2× schade op bazen
+			# boss_x: wapens kunnen een aparte schadebonus op bazen hebben.
 			damage(e, dmg * _mult_dmg() * (1.0 - 0.4 * clampf(d / r, 0.0, 1.0)) * (boss_x if (e.boss or e.weak_of != null) else 1.0), p)
 	webs.blast(p, r, dmg * 2.0)
 	loot.blast(p, r * 0.6)
@@ -2927,10 +2954,21 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 		if rng.randf() < 0.3:
 			add_fx(e.position + up_at(e.position) * e.radius * 0.6, 0.1 * s, e.radius * 1.3, 0.15, Color(0.4, 0.8, 1.0, 0.6))
 		return
-	e.on_hit()
 	var crit := not dot and rng.randf() < crit_chance()
 	if crit:
 		amount *= crit_mult()
+	# Begrens daadwerkelijke boss-schade van alle treffers en splash in hetzelfde salvo,
+	# inclusief hitte, crits, power en zwakke plekken.
+	if e.boss and dmg_src == "missiles" and not _active_missile_salvo.is_empty():
+		var budget: Dictionary = _active_missile_salvo.boss_damage
+		var eid := e.get_instance_id()
+		var used := float(budget.get(eid, 0.0))
+		amount = minf(amount, maxf(0.0, e.max_hp * MISSILE_BOSS_SALVO_CAP - used))
+		if amount <= 0.0:
+			return
+		budget[eid] = used + minf(amount, e.hp)
+	e.on_hit()
+	if crit:
 		crits += 1
 		var hp0 := e.position + up_at(e.position) * e.radius * 0.6
 		add_fx(hp0, 0.05 * s, (0.6 + e.radius * 0.6), 0.16, Color(1.0, 0.85, 0.3, 0.8))

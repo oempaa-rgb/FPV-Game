@@ -17,7 +17,7 @@ const WEAPONS := {
 		info = "Every few seconds it grabs 2 enemies (preferably ones you can see) and smashes them together. Boom!",
 		lv = ["", "more often", "bigger explosion", "+60% damage", "2 pairs at once"]},
 	"missiles": {name = "Missiles", color = Color(1.0, 0.3, 0.3), cap = 5,
-		info = "Heat-seeking rockets automatically focus bosses, even behind you. Hotter rockets/targets cause more damage. A full salvo hitting the same boss stuns it.",
+		info = "Heat-seeking rockets automatically focus bosses, even behind you. Hotter rockets/targets cause more damage. A full salvo hitting the same boss stuns it. Each salvo deals up to 40% of a boss\'s maximum HP.",
 		lv = ["", "+1 missile", "+50% damage", "more often", "+2 missiles"]},
 	"blades": {name = "Overcharge", color = Color(0.55, 0.85, 1.0), cap = 5,
 		info = "16 enemy kills charge a 10-point shield. When it breaks, a huge branching chain lightning strikes nearby enemies. Kills from its own lightning cannot recharge it.",
@@ -32,7 +32,7 @@ const WEAPONS := {
 		info = "Two huge wings slap down around your drone: hurts and blows away everything around you, and every slap gives you a bit of shield (up to 25).",
 		lv = ["", "bigger reach, more shield", "+60% damage, more shield", "more often, more shield", "double push, most shield"]},
 	"beam": {name = "Sweep Laser", color = Color(1.0, 0.25, 0.35), cap = 5,
-		info = "Boss killer: locks onto bosses automatically regardless of where you look, deals 2.5x boss damage and heats its targets. Otherwise locks onto enemies in the red circle.",
+		info = "Boss killer: locks onto bosses automatically regardless of where you look, deals 2.5x boss damage and heats its targets. Otherwise locks onto enemies in the red circle. After a kill it follows nearby enemies for the remaining beam duration.",
 		lv = ["", "burns longer, wider auto-aim", "+50% damage, wider auto-aim", "more often, wider auto-aim", "2 beams in a V, widest auto-aim"]},
 	"cryo": {name = "Lure Mines", color = Color(0.45, 0.9, 1.0), cap = 5,
 		info = "Lobs one mine ahead, just left of your aim. After 3 seconds it sucks every bug around it in, then explodes, on the ground or still in the air.",
@@ -144,7 +144,7 @@ static func stats(id: String, lv: int) -> Dictionary:
 			return {interval = 3.4 * (0.7 if lv >= 2 else 1.0), radius = 3.0 * (1.4 if lv >= 3 else 1.0),
 				dmg = 16.0 * (1.6 if lv >= 4 else 1.0), pairs = 2 if lv >= 5 else 1, cone = 22.0, reach = 70.0, pull = 18.0}
 		"missiles":
-			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 8.0 * (1.5 if lv >= 3 else 1.0),
+			return {count = 2 + (1 if lv >= 2 else 0) + (2 if lv >= 5 else 0), dmg = 6.0 * (1.5 if lv >= 3 else 1.0),
 				interval = 3.2 * (0.7 if lv >= 4 else 1.0), radius = 1.8, speed = 24.0}
 		"blades":
 			return {kills = [16, 14, 12, 10, 8][lv - 1], shield = [10.0, 12.0, 15.0, 17.0, 20.0][lv - 1],
@@ -165,7 +165,7 @@ static func stats(id: String, lv: int) -> Dictionary:
 		"beam":
 			return {time = 1.2 * (1.6 if lv >= 2 else 1.0), dps = 32.0 * (1.5 if lv >= 3 else 1.0),
 				interval = 5.5 * (0.7 if lv >= 4 else 1.0), beams = 2 if lv >= 5 else 1, reach = 32.0 + 3.0 * (lv - 1), width = 0.35,
-				aim = 12.0 + 4.0 * (lv - 1)}
+				aim = 12.0 + 4.0 * (lv - 1), chain_range = 10.0 + 1.5 * (lv - 1)}
 		"cryo":
 			# Eén mijn: lont 3 s, de laatste 0,8 s zuigt hij alles naar zich toe, dan boem
 			return {radius = 4.5 * (1.3 if lv >= 3 else 1.0) * (1.2 if lv >= 5 else 1.0),

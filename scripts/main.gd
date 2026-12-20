@@ -1871,6 +1871,33 @@ func _army_test() -> void:
 		g._update_burns(0.25)
 	if absf((hp0 - boss_test.hp) - dealt * 1.5) > 0.02 or not g.burns.is_empty():
 		failures.append("Scorched Earth not exact 50% of actual laser damage")
+	# De actieve straal schakelt na een kill over op een vijand bij de oorspronkelijke lock,
+	# niet op een sterkere vijand die verder weg is of op een baas buiten die groep.
+	var anchor := Vector3(0, 5, -12) * g.s
+	var first := g.spawn_enemy("fly", anchor)
+	var near := g.spawn_enemy("fly", anchor + Vector3(3, 0, 0) * g.s)
+	var cluster_far := g.spawn_enemy("fly", anchor + Vector3(0, 0, -15) * g.s)
+	near.hp = 100.0
+	near.max_hp = 100.0
+	cluster_far.hp = 1000.0
+	cluster_far.max_hp = 1000.0
+	g.beam_target = first
+	g.beam_cluster_anchor = anchor
+	g.beam_t = 0.8
+	g.enemies.erase(first)
+	first.queue_free()
+	g._beam_tick = 0.0
+	g._sweep_beam(0.1, SwarmUpgrades.stats("beam", 1), Vector3.UP)
+	if g.beam_target != near or near.hp >= 100.0 or cluster_far.hp != 1000.0 or g.beam_cluster_anchor != anchor or not is_equal_approx(g.beam_t, 0.7):
+		failures.append("Sweep Laser did not retarget original enemy cluster")
+	g.enemies.erase(near)
+	near.queue_free()
+	g.burns.clear()
+	g._sweep_beam(0.1, SwarmUpgrades.stats("beam", 1), Vector3.UP)
+	if g.beam_t != 0.0 or g.beam_target != null:
+		failures.append("Sweep Laser jumped outside original enemy cluster")
+	g.enemies.erase(cluster_far)
+	cluster_far.queue_free()
 	# Echte homing-projectielen moeten beide dezelfde baas raken en verdoven.
 	g.weapons = {"missiles": 1}
 	g.proj.clear()
@@ -1897,6 +1924,22 @@ func _army_test() -> void:
 	g._salvo_result(g.proj[1], null)
 	if boss_test.stun_t > 0.0:
 		failures.append("missed missile salvo improperly stunned boss")
+	g.proj.clear()
+	# Een max-level heet salvo, zelfs met power en crits, mag een volle baas niet one-shotten.
+	boss_test.hp = 200.0
+	boss_test.max_hp = 200.0
+	g.perks["heat_seekers"] = true
+	var saved_passives := g.passives.duplicate()
+	g.passives["power"] = 5
+	g.passives["crit"] = 5
+	g._launch_salvo(SwarmUpgrades.stats("missiles", 5))
+	for missile: Dictionary in g.proj:
+		missile.heat = 1.0
+		g._missile_impact(missile, boss_test.position, boss_test)
+	if absf(boss_test.hp - 120.0) > 0.01 or boss_test.stun_t <= 0.0 or not g.missile_salvos.is_empty():
+		failures.append("max-level missile salvo damage cap/stun failed")
+	g.passives = saved_passives
+	g.perks.erase("heat_seekers")
 	g.proj.clear()
 	g.enemies.erase(boss_test)
 	boss_test.queue_free()
@@ -1947,7 +1990,7 @@ func _army_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/burn, heated salvo/stun, Overcharge, mine radius, elliptical boomerangs")
+		print("ARMY TEST PASS: squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/burn/cluster retarget, heated salvo/stun/damage cap, Overcharge, mine radius, elliptical boomerangs")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:
