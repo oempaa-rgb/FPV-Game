@@ -19,7 +19,7 @@ static var _pending: Dictionary = {}
 
 ## Mag er gesproken worden? (instelling aan, project staat het toe, en er is een Engelse stem)
 static func available() -> bool:
-	if not GameState.lore_voice or DisplayServer.get_name() == "headless":
+	if GameState.diagnostic_no_tts or not GameState.lore_voice or DisplayServer.get_name() == "headless":
 		return false
 	if not ProjectSettings.get_setting("audio/general/text_to_speech", false):
 		return false

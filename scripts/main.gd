@@ -11,6 +11,10 @@ var _last_level: String = ""
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	# Diagnostische opties mogen niet het bestaande scherm-/testselectiemechanisme activeren.
+	for flag: String in GameState.DIAGNOSTIC_FLAGS:
+		while args.has(flag):
+			args.remove_at(args.find(flag))
 	if "--smoke" in args:
 		_smoke_test.call_deferred()
 		return
@@ -93,7 +97,7 @@ func _ready() -> void:
 				show_multiplayer()
 			_:
 				show_menu()
-	elif GameState.intro_enabled:
+	elif GameState.intro_enabled and not GameState.diagnostic_skip_intro:
 		show_intro()
 	else:
 		show_mode_select()
@@ -133,7 +137,11 @@ func _swap(node: Node) -> void:
 	if _current != null:
 		_current.queue_free()
 	_current = node
+	var screen_script := node.get_script() as Script
+	var screen_name := screen_script.resource_path if screen_script != null else node.get_class()
+	GameState.diagnostic_trace("screen: %s building" % screen_name)
 	add_child(node)
+	GameState.diagnostic_trace("screen: %s ready" % screen_name)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 

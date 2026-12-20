@@ -136,7 +136,7 @@ func _ready() -> void:
 	_vp = SubViewport.new()
 	_vp.own_world_3d = true
 	_vp.transparent_bg = true
-	_vp.msaa_3d = Viewport.MSAA_4X if pixel_res <= 0 else Viewport.MSAA_DISABLED
+	_vp.msaa_3d = Viewport.MSAA_4X if pixel_res <= 0 and not GameState.diagnostic_low_fx else Viewport.MSAA_DISABLED
 	box.add_child(_vp)
 	_pix_box = box
 	if pixel_res > 0:

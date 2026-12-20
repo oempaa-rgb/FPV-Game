@@ -154,6 +154,7 @@ func once(key: String, at: float) -> bool:
 
 
 func _start_shot(i: int) -> void:
+	GameState.diagnostic_trace("intro: shot %d building" % i)
 	shot = i
 	st = 0.0
 	_fired = {}
@@ -175,6 +176,7 @@ func _start_shot(i: int) -> void:
 		4:
 			_build_world()
 			_build_finale()
+	GameState.diagnostic_trace("intro: shot %d ready" % i)
 
 
 func _build_world() -> void:
@@ -236,7 +238,7 @@ func _env(kind: String) -> void:
 			sun.light_color = Color(1.0, 0.86, 0.68)
 			sun.light_energy = 1.8
 			sun.directional_shadow_max_distance = 60.0
-			env.ssao_enabled = true
+			env.ssao_enabled = GameState.forward_plus_effects_allowed()
 			env.ssao_radius = 0.6
 		"night":
 			sm.sky_top_color = Color(0.02, 0.02, 0.07)
@@ -254,7 +256,7 @@ func _env(kind: String) -> void:
 			env.fog_light_color = Color(0.2, 0.06, 0.22)
 			env.fog_light_energy = 1.0
 			env.fog_density = 0.012
-			env.ssr_enabled = true
+			env.ssr_enabled = GameState.forward_plus_effects_allowed()
 			env.ssr_max_steps = 48
 			sun.rotation_degrees = Vector3(-50.0, 25.0, 0.0)
 			sun.light_color = Color(0.55, 0.6, 1.0)
@@ -885,7 +887,7 @@ func _build_race() -> void:
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_light_color = (th.fog as Color).lerp(Color(0.12, 0.07, 0.05), 0.2)
 	env.fog_density = 0.03
-	env.ssr_enabled = true
+	env.ssr_enabled = GameState.forward_plus_effects_allowed()
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)

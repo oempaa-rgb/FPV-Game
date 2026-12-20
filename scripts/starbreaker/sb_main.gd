@@ -35,7 +35,9 @@ func _swap(node: Node) -> void:
 	if _current != null:
 		_current.queue_free()
 	_current = node
+	GameState.diagnostic_trace("Starbreaker screen: %s building" % node.get_class())
 	add_child(node)
+	GameState.diagnostic_trace("Starbreaker screen: %s ready" % node.get_class())
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 

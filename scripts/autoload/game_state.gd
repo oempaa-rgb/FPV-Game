@@ -108,10 +108,44 @@ var _crumbs: PackedStringArray = []
 ## Wat er bij de vorige keer als laatste gebeurde, als die niet netjes werd afgesloten ("" = wel netjes).
 var last_crash := ""
 
+## Alleen voor deze sessie; diagnostische opties komen nooit in save.cfg terecht.
+const DIAGNOSTIC_FLAGS := ["--mac-safe", "--diagnostics", "--no-tts", "--skip-intro", "--low-fx"]
+var diagnostics_enabled := false
+var diagnostic_no_tts := false
+var diagnostic_skip_intro := false
+var diagnostic_low_fx := false
+
+
+func _setup_diagnostics() -> void:
+	var args := OS.get_cmdline_user_args()
+	var safe := args.has("--mac-safe")
+	diagnostic_no_tts = safe or args.has("--no-tts")
+	diagnostic_skip_intro = safe or args.has("--skip-intro")
+	diagnostic_low_fx = safe or args.has("--low-fx")
+	diagnostics_enabled = OS.get_name() == "macOS" or args.has("--diagnostics") or diagnostic_no_tts or diagnostic_skip_intro or diagnostic_low_fx
+	if diagnostic_low_fx:
+		Engine.max_fps = 60
+		get_tree().root.msaa_3d = Viewport.MSAA_DISABLED
+
+
+## SDFGI, SSAO en SSR zijn Forward+-effecten; laat ze ook weg bij een low-FX-test.
+func forward_plus_effects_allowed() -> bool:
+	return not diagnostic_low_fx and RenderingServer.get_current_rendering_method() == "forward_plus"
+
+
+func diagnostic_trace(step: String) -> void:
+	if not diagnostics_enabled:
+		return
+	crumb("%s [nodes=%d, GPU=%.1f MiB]" % [step,
+		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+
 
 func crumb(step: String) -> void:
 	var line := "%7.1f s  %s" % [Time.get_ticks_msec() / 1000.0, step]
 	_crumbs.append(line)
+	if diagnostics_enabled:
+		print("[diagnostics] ", line)
 	if _crumbs.size() > 25:
 		_crumbs.remove_at(0)
 	var f := FileAccess.open(CRUMB_FILE, FileAccess.WRITE)
@@ -140,8 +174,16 @@ func _notification(what: int) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_diagnostics()
 	_read_old_crumbs()
 	crumb("spel gestart")
+	if diagnostics_enabled:
+		# Het echte driver-/rendererresultaat kan verschillen van de projectinstellingen.
+		crumb("Godot %s | %s %s | CPU %s | GPU %s | %s / %s" % [
+			Engine.get_version_info().get("string", "?"), OS.get_name(), OS.get_version(),
+			OS.get_processor_name(), RenderingServer.get_video_adapter_name(),
+			RenderingServer.get_current_rendering_method(), RenderingServer.get_current_rendering_driver_name()])
+		crumb("diagnostics: no-tts=%s skip-intro=%s low-fx=%s" % [diagnostic_no_tts, diagnostic_skip_intro, diagnostic_low_fx])
 	UI.use_pixel_font()
 	if not load_game():
 		new_game()

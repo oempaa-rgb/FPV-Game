@@ -96,12 +96,16 @@ func setup(def: Dictionary, b: DroneBuild, the_lesson: Dictionary = {}) -> void:
 
 
 func _ready() -> void:
+	var diag_level := String(level_def.get("id", level_def.get("map", "?")))
+	GameState.diagnostic_trace("flight %s: viewport + environment" % diag_level)
 	_build_viewport()
 	_build_environment()
+	GameState.diagnostic_trace("flight %s: level build" % diag_level)
 
 	level = Level.new()
 	world.add_child(level)
 	level.build(level_def)
+	GameState.diagnostic_trace("flight %s: level built, drone setup" % diag_level)
 	level.finished.connect(_on_finished)
 	level.gap_cleared.connect(_on_gap)
 	level.checkpoint_reached.connect(func(_i: int) -> void:
@@ -125,6 +129,7 @@ func _ready() -> void:
 		batt_left = batt_budget
 		drone.infinite_battery = true
 
+	GameState.diagnostic_trace("flight %s: dust + HUD" % diag_level)
 	_build_dust()
 
 	combo = ComboSystem.new()
@@ -168,6 +173,7 @@ func _ready() -> void:
 		coach = TrickCoach.new()
 		coach.setup(self, trick_path)
 		add_child(coach)
+	GameState.diagnostic_trace("flight %s: mode setup" % diag_level)
 	if free_mode:
 		hud.set_time_visible(race_mode)
 		if race_mode:
@@ -215,6 +221,7 @@ func _ready() -> void:
 		add_child(mp)
 	if not build.is_valid():
 		hud.show_message(build.validate(), UI.BAD, 0.0)
+	GameState.diagnostic_trace("flight %s: ready" % diag_level)
 
 
 func _physics_process(delta: float) -> void:
@@ -877,7 +884,7 @@ func _build_environment() -> void:
 		sun.directional_shadow_max_distance = 140.0 * s
 	# Global illumination: licht (ook van neon) kaatst door de wereld. Niet op de grote
 	# planeetkaart: daar levert het weinig op en kost het veel als je snel over het land vliegt.
-	if GameState.gi_enabled and not tod.begins_with("planet"):
+	if GameState.gi_enabled and GameState.forward_plus_effects_allowed() and not tod.begins_with("planet"):
 		env.sdfgi_enabled = true
 		env.sdfgi_use_occlusion = true
 		env.sdfgi_cascades = 4
@@ -905,6 +912,8 @@ func _build_dust() -> void:
 	var s: float = level.s
 	dust = GPUParticles3D.new()
 	dust.amount = 120 if is_day else 450
+	if GameState.diagnostic_low_fx:
+		dust.amount = mini(dust.amount, 60)
 	dust.lifetime = 5.0
 	dust.preprocess = 5.0
 	dust.local_coords = false
@@ -919,7 +928,7 @@ func _build_dust() -> void:
 	pm.initial_velocity_min = 0.02 * s
 	pm.initial_velocity_max = 0.12 * s
 	pm.gravity = Vector3(0, 0.04 * s, 0)  # stof stijgt langzaam op, als vonken
-	pm.turbulence_enabled = true
+	pm.turbulence_enabled = not GameState.diagnostic_low_fx
 	pm.turbulence_noise_strength = 1.0
 	pm.turbulence_noise_scale = 2.0
 	pm.turbulence_influence_min = 0.02
@@ -982,11 +991,11 @@ func _jungle_insects(pm: ParticleProcessMaterial, quad: QuadMesh) -> void:
 	gt.gradient = g
 	pm.color_initial_ramp = gt
 	quad.size = Vector2.ONE * 0.028 * s
-	dust.amount = 700
+	dust.amount = 100 if GameState.diagnostic_low_fx else 700
 
 	# Libellen: klein meshje (lijfje + vleugels) dat met z'n lijf in de vliegrichting staat.
 	insects = GPUParticles3D.new()
-	insects.amount = 70
+	insects.amount = 15 if GameState.diagnostic_low_fx else 70
 	insects.lifetime = 6.0
 	insects.preprocess = 6.0
 	insects.local_coords = false
@@ -1000,7 +1009,7 @@ func _jungle_insects(pm: ParticleProcessMaterial, quad: QuadMesh) -> void:
 	ip.initial_velocity_max = 6.0 * s
 	ip.gravity = Vector3.ZERO
 	ip.particle_flag_align_y = true
-	ip.turbulence_enabled = true
+	ip.turbulence_enabled = not GameState.diagnostic_low_fx
 	ip.turbulence_noise_strength = 2.0
 	ip.turbulence_noise_scale = 1.5
 	ip.turbulence_influence_min = 0.05

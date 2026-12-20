@@ -22,7 +22,7 @@ func _ready() -> void:
 	_vp.own_world_3d = true
 	_vp.transparent_bg = true
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_vp.msaa_3d = Viewport.MSAA_4X
+	_vp.msaa_3d = Viewport.MSAA_DISABLED if GameState.diagnostic_low_fx else Viewport.MSAA_4X
 	add_child(_vp)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
@@ -76,11 +76,13 @@ func _run() -> void:
 		await RenderingServer.frame_post_draw
 		if not is_inside_tree():
 			return
+		GameState.diagnostic_trace("garage: thumbnail %s GPU readback" % id)
 		var img := _vp.get_texture().get_image()
 		if img == null or img.is_empty():
 			continue
 		var tex := ImageTexture.create_from_image(img)
 		cache[id] = tex
+		GameState.diagnostic_trace("garage: thumbnail %s ready" % id)
 		thumb_ready.emit(id, tex)
 	_running = false
 

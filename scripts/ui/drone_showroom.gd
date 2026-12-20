@@ -148,7 +148,7 @@ func _build_scene() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.03, 0.03, 0.08)
 	env.fog_density = 0.12
-	env.ssr_enabled = true
+	env.ssr_enabled = GameState.forward_plus_effects_allowed()
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
@@ -246,7 +246,7 @@ func set_day(on: bool) -> void:
 
 func _dust() -> void:
 	var p := GPUParticles3D.new()
-	p.amount = 160
+	p.amount = 40 if GameState.diagnostic_low_fx else 160
 	p.lifetime = 6.0
 	p.preprocess = 6.0
 	p.position = Vector3(0, 0.8, -0.3)
@@ -257,7 +257,7 @@ func _dust() -> void:
 	pm.initial_velocity_min = 0.01
 	pm.initial_velocity_max = 0.05
 	pm.spread = 180.0
-	pm.turbulence_enabled = true
+	pm.turbulence_enabled = not GameState.diagnostic_low_fx
 	pm.turbulence_influence_max = 0.05
 	var g := Gradient.new()
 	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
