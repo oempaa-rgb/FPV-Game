@@ -3982,7 +3982,7 @@ func _cb_owner(cb: Callable) -> Variant:
 
 
 ## Streep (baan van een dash of bliksem) die volloopt van a naar b; dan gaat cb af.
-func warn_line(a: Vector3, b: Vector3, w: float, life: float, col: Color, cb: Callable = Callable()) -> void:
+func warn_line(a: Vector3, b: Vector3, w: float, life: float, col: Color, cb: Callable = Callable(), tag := "") -> void:
 	var root := Node3D.new()
 	level.get_parent().add_child(root)
 	var L := maxf(a.distance_to(b), 0.01)
@@ -4010,12 +4010,43 @@ func warn_line(a: Vector3, b: Vector3, w: float, life: float, col: Color, cb: Ca
 	if absf(fwd.dot(upv)) > 0.95:
 		upv = Vector3.FORWARD
 	root.global_transform = Transform3D(Basis.looking_at(fwd, upv), a)
-	tells.append({node = root, fill = fill, t = 0.0, life = life, cb = cb, src = _cb_owner(cb), follow = null, line = true, L = L, w = w})
+	tells.append({node = root, fill = fill, t = 0.0, life = life, cb = cb, src = _cb_owner(cb), follow = null, line = true, L = L, w = w, tag = tag, a = a, b = b})
+
+
+func _siege_tell_alive(w: Dictionary) -> bool:
+	var src: Variant = w.get("src")
+	if not src is WeakRef:
+		return false
+	var source: Variant = (src as WeakRef).get_ref()
+	return is_instance_valid(source) and source is SwarmEnemy and source.hp > 0.0 and not source.is_queued_for_deletion() and source.state == 1
+
+
+## HUD and actual laser share the same telegraph, not two independent clocks.
+func siege_lock_warning() -> Dictionary:
+	var best := {}
+	var shortest := INF
+	for w: Dictionary in tells:
+		if String(w.get("tag", "")) != "siege_laser" or not _siege_tell_alive(w):
+			continue
+		var remaining := maxf(0.0, float(w.life) - float(w.t))
+		if remaining >= shortest:
+			continue
+		shortest = remaining
+		var a: Vector3 = w.a
+		var b: Vector3 = w.b
+		var danger := Geometry3D.get_closest_point_to_segment(dpos, a, b).distance_to(dpos) <= float(w.w) * 0.5
+		best = {remaining = remaining, charge = clampf(float(w.t) / maxf(float(w.life), 0.001), 0.0, 1.0), danger = danger, origin = a}
+	return best
 
 
 func _update_tells(dt: float) -> void:
 	var keep: Array = []
 	for w: Dictionary in tells:
+		# A destroyed siege cannon cannot leave a phantom lock or beam warning.
+		if String(w.get("tag", "")) == "siege_laser" and not _siege_tell_alive(w):
+			if is_instance_valid(w.node):
+				w.node.queue_free()
+			continue
 		w.t = float(w.t) + dt
 		var k := clampf(float(w.t) / float(w.life), 0.0, 1.0)
 		var node := w.node as Node3D

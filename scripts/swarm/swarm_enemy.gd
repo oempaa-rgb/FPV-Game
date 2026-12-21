@@ -512,7 +512,7 @@ func _siege_laser(g: SwarmGame) -> void:
 		state = 1
 		var origin := pivot + dir * 1.15 * size * s
 		var end := pivot + dir * 90.0 * s
-		g.warn_line(origin, end, 2.2 * s, 2.4, Color(1.0, 0.23, 0.08), Callable(self, "_fire_siege_laser").bind(g, origin, end))
+		g.warn_line(origin, end, 2.2 * s, 2.4, Color(1.0, 0.23, 0.08), Callable(self, "_fire_siege_laser").bind(g, origin, end), "siege_laser")
 		g.add_fx(origin, 0.3 * s, 2.2 * s, 2.3, Color(1.0, 0.36, 0.12, 0.7))
 		g.play_at("zap", pivot, 0.55, -2.0)
 		g.hud.add_feed("SIEGE LASER CHARGING - EVADE!")

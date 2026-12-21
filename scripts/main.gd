@@ -2536,7 +2536,7 @@ func _army_test() -> void:
 		g._update_aa_sites(29.0)
 		siege.timer = 0.0
 		siege._siege_laser(g)
-		if siege.kind != "siege_laser" or siege.construction_progress >= 1.0 or siege.state != 0 or not g.tells.is_empty():
+		if siege.kind != "siege_laser" or siege.construction_progress >= 1.0 or siege.state != 0 or not g.tells.is_empty() or not g.siege_lock_warning().is_empty():
 			failures.append("siege laser became operational before 30 seconds")
 		g._update_aa_sites(1.05)
 		if siege.construction_progress < 1.0 or not g._aa_sites.is_empty():
@@ -2547,11 +2547,21 @@ func _army_test() -> void:
 		if siege.state != 1 or g.tells.is_empty():
 			failures.append("siege laser did not telegraph its shot")
 		else:
+			var lock := g.siege_lock_warning()
+			if lock.is_empty() or not bool(lock.danger) or not is_equal_approx(float(lock.remaining), 2.4):
+				failures.append("siege laser lock HUD did not begin with real cannon charge")
+			g._update_tells(1.2)
+			var half_lock := g.siege_lock_warning()
+			if half_lock.is_empty() or not is_equal_approx(float(half_lock.charge), 0.5):
+				failures.append("siege lock HUD not synchronized with cannon")
 			var last_bolts := g.bolts.size()
 			g.dpos += Vector3.RIGHT * 8.0 * g.s
+			var safe_lock := g.siege_lock_warning()
+			if safe_lock.is_empty() or bool(safe_lock.danger):
+				failures.append("siege lock failed to recognize that drone moved out of beam")
 			var before_dodge := g.dmg_taken
-			g._update_tells(2.5)
-			if g.bolts.size() <= last_bolts or g.dmg_taken != before_dodge:
+			g._update_tells(1.3)
+			if g.bolts.size() <= last_bolts or g.dmg_taken != before_dodge or not g.siege_lock_warning().is_empty():
 				failures.append("siege laser did not fire or punished evasive flight")
 			g.inv = 0.0
 			g.hp = g.max_hp
@@ -2563,6 +2573,16 @@ func _army_test() -> void:
 			g.siege_laser_fire(g.dpos - Vector3.FORWARD * 5.0 * g.s, g.dpos + Vector3.FORWARD * 5.0 * g.s, 10.0)
 			if g.hp >= before_hit:
 				failures.append("siege laser did not damage drone on beam")
+			siege.timer = 0.0
+			siege._siege_laser(g)
+			if g.siege_lock_warning().is_empty():
+				failures.append("second siege lock warning missing")
+			g.enemies.erase(siege)
+			siege.queue_free()
+			var cancelled_bolts := g.bolts.size()
+			g._update_tells(2.5)
+			if not g.siege_lock_warning().is_empty() or g.bolts.size() != cancelled_bolts:
+				failures.append("destroyed siege laser left phantom target lock or fired")
 	if is_instance_valid(g.boss):
 		var queen := g.boss
 		g.damage_direct(queen, queen.hp + 1.0, g.dpos, true)

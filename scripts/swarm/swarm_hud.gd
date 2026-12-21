@@ -470,6 +470,7 @@ func draw_overlay(c: Control) -> void:
 	_draw_numbers(c, cam, font)
 	if g.insect_army_enabled():
 		_draw_army_targets(c, cam, font, sz)
+		_draw_siege_lock(c, font, mid, sz)
 	_draw_beam_lock(c, cam, font)
 	_draw_tesla_lock(c, cam)
 	_draw_mine_zones(c, cam)
@@ -659,6 +660,48 @@ func _draw_overcharge(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: V
 
 
 ## Kleine, eigen markeringen: geen boss-balk; de speler ziet de elite-HP en bouwstatus.
+## Enemy target computer: brackets close around the FPV crosshair as the real
+## cannon charges. The aim point itself stays unobstructed.
+func _draw_siege_lock(c: Control, font: Font, mid: Vector2, sz: Vector2) -> void:
+	var lock := game.siege_lock_warning()
+	if lock.is_empty():
+		return
+	var charge := float(lock.charge)
+	var remaining := float(lock.remaining)
+	var danger := bool(lock.danger)
+	var outer := clampf(sz.y * 0.15, 85.0, 145.0)
+	var inner := clampf(sz.y * 0.065, 42.0, 64.0)
+	var radius := lerpf(outer, inner, smoothstep(0.0, 1.0, charge))
+	var col := Color(1.0, 0.20, 0.10) if danger else Color(1.0, 0.72, 0.22)
+	var imminent := danger and remaining <= 0.38
+	var flash := imminent and fmod(game.time, 0.18) < 0.09
+	var bright := Color.WHITE if flash else col
+	# Four independent diagonal clamps pull toward the centre; no full-screen flash.
+	for i in 4:
+		var angle := PI * 0.25 + float(i) * PI * 0.5
+		var axis := Vector2(cos(angle), sin(angle))
+		var tangent := Vector2(-axis.y, axis.x)
+		var tip := mid + axis * radius
+		var length := lerpf(21.0, 13.0, charge)
+		var left := tip + axis * length + tangent * length
+		var right := tip + axis * length - tangent * length
+		var pts := PackedVector2Array([left, tip, right])
+		c.draw_polyline(pts, Color(0.0, 0.0, 0.0, 0.7), 5.0, true)
+		c.draw_polyline(pts, bright, 2.5, true)
+	# Eight arc sectors fill from the top in perfect sync with the cannon.
+	for i in 8:
+		var a0 := -PI * 0.5 + float(i) * TAU / 8.0 + 0.055
+		var a1 := a0 + TAU / 8.0 - 0.11
+		var fill := clampf(charge * 8.0 - float(i), 0.0, 1.0)
+		c.draw_arc(mid, radius - 7.0, a0, a1, 10, Color(col, 0.25), 2.0, true)
+		if fill > 0.0:
+			c.draw_arc(mid, radius - 7.0, a0, lerpf(a0, a1, fill), 10, Color(bright, 0.95), 3.0, true)
+	var label := ("LASER LOCK  %.1fs" if danger else "OUT OF BEAM  %.1fs") % remaining
+	var at := mid + Vector2(-110.0, -outer - 21.0)
+	c.draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_CENTER, 220.0, 16, 5, Color(0, 0, 0, 0.9))
+	c.draw_string(font, at, label, HORIZONTAL_ALIGNMENT_CENTER, 220.0, 16, bright)
+
+
 func _draw_army_targets(c: Control, cam: Camera3D, font: Font, sz: Vector2) -> void:
 	var g := game
 	for e: SwarmEnemy in g.enemies:
