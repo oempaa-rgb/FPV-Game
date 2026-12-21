@@ -1778,6 +1778,13 @@ func _army_test() -> void:
 		failures.append("Roll Shield talent or XP charging failed")
 	g.shield_t = 0.0
 	g.shield_pool = 0.0
+	g._roll_xp_t = 0.0
+	# Ook een oud of direct geïnjecteerd talent mag bij een backflip geen schild geven.
+	g.abilities["flip_shield"] = 1
+	g._fire_ability("flip_shield")
+	g._ability_trick("Back Flip")
+	if g.shield_pool > 0.0 or g.shield_t > 0.0 or not g._ab_pending.is_empty():
+		failures.append("legacy backflip shield can still activate in insects")
 	g.abilities["backdraft"] = 1
 	var target := g.spawn_enemy("rocket_beetle", Vector3(6, 0, -3) * g.s)
 	target.hp = 500.0
@@ -1788,7 +1795,10 @@ func _army_test() -> void:
 	var far := g.spawn_enemy("queen", Vector3(40, 0, 0) * g.s)
 	far.hp = 1500.0
 	far.max_hp = far.hp
-	g._fire_ability("backdraft")
+	g.drone.angular_velocity = Vector3.ZERO
+	g._ability_trick("Back Flip")
+	g._update_abilities(0.31)
+	g.abilities.erase("flip_shield")
 	if target.hp >= target_hp or target.stun_t <= 0.0 or nearby.hp != nearby_hp or far.hp != 1500.0 or g.shield_pool != 0.0 or g.static_charge_t > 0.0:
 		failures.append("Static did not zap/stun strongest nearby enemy only, or granted shield")
 	g.damage_direct(target, target.hp + 1.0, g.dpos)
@@ -1871,6 +1881,29 @@ func _army_test() -> void:
 		g._update_burns(0.25)
 	if absf((hp0 - boss_test.hp) - dealt * 1.5) > 0.02 or not g.burns.is_empty():
 		failures.append("Scorched Earth not exact 50% of actual laser damage")
+	# Lv 3 heeft dezelfde directe DPS; voegt 50% van de werkelijke hit pas daarna toe.
+	var beam1 := SwarmUpgrades.stats("beam", 1)
+	var beam3 := SwarmUpgrades.stats("beam", 3)
+	if beam3.dps != beam1.dps or beam3.burn != 0.5:
+		failures.append("Sweep Laser rank 3 still boosts direct damage")
+	g.weapons = {"beam": 3}
+	g.perks.erase("burning_beam")
+	var rankhp := boss_test.hp
+	g.damage_direct(boss_test, 10.0, g.dpos)
+	var rankhit := rankhp - boss_test.hp
+	for k in 12:
+		g._update_burns(0.25)
+	if absf((rankhp - boss_test.hp) - rankhit * 1.5) > 0.02:
+		failures.append("rank 3 laser is not 50% extra DOT without perk")
+	g.perks["burning_beam"] = true
+	rankhp = boss_test.hp
+	g.damage_direct(boss_test, 10.0, g.dpos)
+	rankhit = rankhp - boss_test.hp
+	for k in 12:
+		g._update_burns(0.25)
+	if absf((rankhp - boss_test.hp) - rankhit * 2.0) > 0.02:
+		failures.append("rank 3 burn and Scorched Earth do not stack")
+	g.weapons = {"beam": 1}
 	# De actieve straal schakelt na een kill over op een vijand bij de oorspronkelijke lock,
 	# niet op een sterkere vijand die verder weg is of op een baas buiten die groep.
 	var anchor := Vector3(0, 5, -12) * g.s
@@ -1905,6 +1938,9 @@ func _army_test() -> void:
 	g._launch_salvo(SwarmUpgrades.stats("missiles", 1))
 	if g.proj.size() != 2 or g.proj[0].target != boss_test or g.proj[1].target != boss_test:
 		failures.append("missiles did not auto-target boss")
+	g._render()
+	if g.mm_rocket.multimesh.visible_instance_count < 2 or g.mm_rocket_flame.multimesh.visible_instance_count < 2:
+		failures.append("missile models or flame instances missing")
 	var cold := g._missile_damage({dmg = 8.0, heat = 0.0}, null)
 	var hot := g._missile_damage({dmg = 8.0, heat = 1.0}, null)
 	if hot < cold * 1.59:
@@ -1986,11 +2022,51 @@ func _army_test() -> void:
 	g._disc_orbit(1.0 / 60.0, SwarmUpgrades.stats("disc", 5))
 	if g.orbit_discs.size() != 6:
 		failures.append("max rank does not create six boomerangs")
+	# De Shockwave-indicator volgt de echte cooldown en flitst bij elke daadwerkelijke pulse.
+	g.weapons = {"nova": 1}
+	g.cds.clear()
+	g._weapons(0.001)
+	var interval := float(SwarmUpgrades.stats("nova", 1).interval)
+	if g.nova_flash_t <= 0.0 or g.shockwave_charge() > 0.01:
+		failures.append("Shockwave did not fire/reset on full charge")
+	g.nova_flash_t = 0.0
+	g._weapons(interval * 0.5 / g._mult_rate())
+	if absf(g.shockwave_charge() - 0.5) > 0.01 or g.nova_flash_t > 0.0:
+		failures.append("Shockwave charge does not match cooldown")
+	g._weapons(interval * 0.51 / g._mult_rate())
+	if g.nova_flash_t <= 0.0 or g.shockwave_charge() > 0.02:
+		failures.append("Shockwave did not flash/fire when charge filled")
+	# Een snelle vlucht dwars door een gifbel moet raken, ook als beide eindpunten erbuiten liggen.
+	g.shield_t = 0.0
+	g.shield_pool = 0.0
+	g.oshield = 0.0
+	g.overcharge_pool = 0.0
+	g.inv = 0.0
+	g.hp = g.max_hp
+	g.acid_t = 0.0
+	g._bubble_prev_dpos = Vector3.INF
+	var bubble_base := Vector3(0, 3, 0) * g.s
+	g._spawn_bubble(bubble_base)
+	var bubble: Dictionary = g.acid_bubbles.back()
+	bubble.grow = 1.0
+	bubble.y = 2.0 * g.s
+	bubble.r = 0.65 * g.s
+	bubble.h = 10.0 * g.s
+	g.dpos = bubble_base + Vector3(-5, 2.65, 0) * g.s
+	g._update_bubbles(0.0)
+	g.dpos = bubble_base + Vector3(5, 2.65, 0) * g.s
+	var bubble_hp := g.hp
+	g._update_bubbles(0.016)
+	if g.acid_bubbles.has(bubble) or absf(g.hp - (bubble_hp - 8.0)) > 0.01 or g.acid_t <= 0.0:
+		failures.append("fast poison bubble collision did not explode/damage")
+	g._update_pools(0.5)
+	if g.hp >= bubble_hp - 8.0:
+		failures.append("poison bubble did not apply damage over time")
 	# Laat queue_free en de deferred HUD/audio-updates eerst afhandelen.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/burn/cluster retarget, heated salvo/stun/damage cap, Overcharge, mine radius, elliptical boomerangs")
+		print("ARMY TEST PASS: squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/stun/damage cap, Overcharge, mine radius, elliptical boomerangs, Shockwave charge, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

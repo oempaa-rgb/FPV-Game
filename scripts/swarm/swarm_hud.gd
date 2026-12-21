@@ -451,6 +451,8 @@ func draw_overlay(c: Control) -> void:
 	c.draw_circle(mid, 1.5, cc)
 	if g.weapons.has("blaster"):
 		_draw_aim_box(c, cam, font, mid, sz, cc, space)
+	if g.weapons.has("nova"):
+		_draw_shockwave_charge(c, cam, mid, sz)
 	_draw_numbers(c, cam, font)
 	if g.insect_army_enabled():
 		_draw_army_targets(c, cam, font, sz)
@@ -517,6 +519,33 @@ func draw_overlay(c: Control) -> void:
 		if e.boss:
 			c.draw_string(font, edge + Vector2(-20, 26), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 		shown += 1
+
+
+## Zes laadblokjes, direct rechts naast het lock-vierkant. Dezelfde timer stuurt het wapen.
+func _draw_shockwave_charge(c: Control, cam: Camera3D, mid: Vector2, sz: Vector2) -> void:
+	var g := game
+	var col := Color(1.0, 0.5, 0.9)
+	var edge := 22.0
+	if g.weapons.has("blaster"):
+		var slope := tan(deg_to_rad(g.aim_box_deg()))
+		edge = absf(_to_screen(cam, cam.global_transform * Vector3(slope, 0, -1.0)).x - mid.x)
+	var x := minf(mid.x + edge + 20.0, sz.x - 100.0)
+	var charge := g.shockwave_charge()
+	var fired := g.nova_flash_t > 0.0
+	var block := Vector2(10.0, 11.0)
+	SwarmIcons.draw(c, "nova", Vector2(x, mid.y - 56.0), 10.0, col)
+	for k in 6:
+		var rect := Rect2(Vector2(x - block.x * 0.5, mid.y + 35.0 - k * 15.0), block)
+		c.draw_rect(rect.grow(2.0), Color(0.018, 0.012, 0.035, 0.8))
+		var amount := 1.0 if fired else clampf(charge * 6.0 - k, 0.0, 1.0)
+		c.draw_rect(rect, Color(col, 0.15))
+		c.draw_rect(rect, Color(col, 0.55), false, 1.0)
+		if amount > 0.0:
+			var fill := Rect2(rect.position + Vector2(1.0, block.y - 1.0 - (block.y - 2.0) * amount), Vector2(block.x - 2.0, (block.y - 2.0) * amount))
+			c.draw_rect(fill, Color(1.0, 0.93, 1.0) if fired else col)
+	if fired:
+		var pulse := clampf(g.nova_flash_t / 0.18, 0.0, 1.0)
+		c.draw_arc(Vector2(x, mid.y - 56.0), 10.0 + 13.0 * (1.0 - pulse), 0, TAU, 24, Color(col, pulse), 2.0)
 
 
 ## Kleine, eigen markeringen: geen boss-balk; de speler ziet de elite-HP en bouwstatus.
@@ -929,6 +958,8 @@ func _draw_abilities(c: Control, font: Font, sz: Vector2) -> void:
 	# [pictogram, kleur, cooldown 0..1, klaar, trick, status]
 	var items: Array = []
 	for id: String in g.abilities:
+		if not SwarmUpgrades.ability_available(id, g.insect_army_enabled()):
+			continue
 		var a: Dictionary = SwarmUpgrades.ABILITIES[id]
 		var st := SwarmUpgrades.ability_stats(id, int(g.abilities[id]))
 		var cd := float(g.ab_cd.get(id, 0.0))

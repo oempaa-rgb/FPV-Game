@@ -180,6 +180,7 @@ var _aa_sites: Array = []
 var orbit_discs: Array[Dictionary] = []
 var _disc_angle := 0.0
 var _disc_heading := Vector3.ZERO
+var nova_flash_t := 0.0 # kort HUD-signaal zodra Shockwave pulseert
 var static_charge_t := 0.0
 var _static_fx_t := 0.0
 const MAX_BLOOD_MARKS := 120
@@ -197,6 +198,8 @@ var _shoot_snd := 0.0
 var _regen_acc := 0.0
 
 var mm_proj: MultiMeshInstance3D
+var mm_rocket: MultiMeshInstance3D
+var mm_rocket_flame: MultiMeshInstance3D
 var mm_orb: MultiMeshInstance3D
 var mm_deb: MultiMeshInstance3D
 var mm_fx: MultiMeshInstance3D
@@ -235,6 +238,7 @@ var tells: Array = []
 var pools: Array = []
 ## Zuurbellen die uit de plassen opstijgen en in de lucht ploffen.
 var acid_bubbles: Array = []
+var _bubble_prev_dpos := Vector3.INF
 var acid_t := 0.0
 var _acid_tick := 0.0
 var _players: Array[AudioStreamPlayer3D] = []
@@ -261,6 +265,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	var world := level.get_parent() as Node3D
 	mm_proj = _mm(world, _proj_mesh(), _glow_mm_mat(false), 600)
+	mm_rocket = _mm(world, _rocket_mesh(), null, 300)
+	mm_rocket_flame = _mm(world, _rocket_flame_mesh(), _glow_mm_mat(false), 300)
 	mm_orb = _mm(world, _orb_mesh(), _glow_mm_mat(false), 500)
 	mm_deb = _mm(world, _deb_mesh(), _deb_mat(), 500)
 	if insect_army_enabled():
@@ -389,6 +395,7 @@ func _process(delta: float) -> void:
 	inv = maxf(0.0, inv - dt)
 	hurt_flash = maxf(0.0, hurt_flash - dt)
 	trick_boost = maxf(0.0, trick_boost - dt)
+	nova_flash_t = maxf(0.0, nova_flash_t - dt)
 	_update_abilities(dt)
 	_update_static(dt)
 	dmg_src = ""
@@ -1339,6 +1346,7 @@ func _weapons(dt: float) -> void:
 				_tesla_tick(dt, id, st)
 			"nova":
 				if _cd(id, dt, float(st.interval)):
+					nova_flash_t = 0.18
 					shockwave_player(float(st.radius) * s, float(st.dmg))
 			"gust":
 				if _cd(id, dt, float(st.interval)):
@@ -2245,6 +2253,14 @@ func _tesla_events_tick(dt: float) -> void:
 			add_shake(0.25)
 
 
+## Exacte laadfractie van Shockwave, inclusief Cooling en trick-boost via _cd.
+func shockwave_charge() -> float:
+	if not weapons.has("nova"):
+		return 0.0
+	var st := SwarmUpgrades.stats("nova", int(weapons.nova))
+	return clampf(1.0 - float(cds.get("nova", 0.0)) / maxf(float(st.interval), 0.01), 0.0, 1.0)
+
+
 func shockwave_player(r: float, dmg: float) -> void:
 	for e: SwarmEnemy in enemies.duplicate():
 		var to := e.position - dpos
@@ -2804,9 +2820,14 @@ func _update_player_missile(p: Dictionary, dt: float) -> bool:
 		_missile_impact(p, end, direct)
 		return false
 	p.p = next
-	if rng.randf() < 0.5 and debris.size() < 470:
-		debris.append({p = old, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.5 * s,
-			t = 0.35, life = 0.35, col = p.col, sz = 0.12 * s, g = 0.0})
+	# Kort heet uitlaatspoor gevolgd door een wat langere donkere rookpluim.
+	p.trail_t = float(p.get("trail_t", 0.0)) - dt
+	if float(p.trail_t) <= 0.0 and debris.size() < 466:
+		p.trail_t = 0.045
+		var back := -(p.v as Vector3).normalized()
+		var tail := next + back * 0.52 * s
+		debris.append({p = tail, v = back * 3.2 * s, t = 0.20, life = 0.20, col = p.col, sz = 0.11 * s, g = 0.0})
+		debris.append({p = tail + back * 0.16 * s, v = back * 1.2 * s + up_at(tail) * 0.3 * s, t = 0.55, life = 0.55, col = Color(0.42, 0.39, 0.38), sz = 0.16 * s, g = -0.3})
 	if float(p.life) <= 0.0:
 		_missile_impact(p, next)
 		return false
@@ -2983,8 +3004,12 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 	e.hp -= amount
 	if dsrc in ["beam", "missiles"] and actual > 0.0:
 		e.weapon_heat = clampf(e.weapon_heat + actual / 45.0, 0.0, 1.0)
-	if not dot and dsrc == "beam" and perks.has("burning_beam") and actual > 0.0 and e.hp > 0.0:
-		_ignite(e, actual * 0.5)
+	if not dot and dsrc == "beam" and actual > 0.0 and e.hp > 0.0:
+		var burn_ratio := float(SwarmUpgrades.stats("beam", clampi(int(weapons.get("beam", 1)), 1, 5)).burn)
+		if perks.has("burning_beam"):
+			burn_ratio += 0.5
+		if burn_ratio > 0.0:
+			_ignite(e, actual * burn_ratio)
 	if not dot:
 		e.flash = 0.07
 		if e.hp > 0.0:
@@ -3438,6 +3463,8 @@ func _ability_trick(n: String) -> void:
 		_ab_pending = {}
 		return
 	for id: String in abilities:
+		if not SwarmUpgrades.ability_available(id, insect_army_enabled()):
+			continue
 		var a: Dictionary = SwarmUpgrades.ABILITIES[id]
 		if String(a.trick) != n and not (id == "roll_shield" and n == "Roll"):
 			continue
@@ -3616,6 +3643,9 @@ func _flip_blast_fx(r: float) -> void:
 
 
 func _fire_ability(id: String) -> void:
+	# Ook oude/geforceerde ability-IDs mogen nooit een Flip Shield activeren in de tuin.
+	if not SwarmUpgrades.ability_available(id, insect_army_enabled()):
+		return
 	dmg_src = id
 	var lv := int(abilities.get(id, 1))
 	var st := SwarmUpgrades.ability_stats(id, lv)
@@ -3671,6 +3701,7 @@ func _fire_ability(id: String) -> void:
 		"backdraft":
 			static_charge_t = float(st.hold)
 			_static_fx_t = 0.0
+			_play2d("zap", 1.65, -12.0)
 			_update_static(0.0)
 		"roll_shield", "flip_shield":
 			if shield_t <= 0.0:
@@ -3702,11 +3733,16 @@ func _update_static(dt: float) -> void:
 	var col := Color(0.5, 0.72, 1.0, 0.85)
 	_static_fx_t -= dt
 	if _static_fx_t <= 0.0:
-		_static_fx_t = 0.10
-		add_fx(dpos, 0.2 * s, 1.4 * s, 0.2, col)
-		for k in mini(9, maxi(0, 470 - debris.size())):
+		_static_fx_t = 0.08
+		# Knetterende losse stroomboogjes, geen blauwe bol die op een schild lijkt.
+		for k in 3:
 			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
-			debris.append({p = dpos + dir * 0.4 * s, v = dir * 3.0 * s, t = 0.23, life = 0.23, col = Color(0.75, 0.9, 1.0), sz = 0.05 * s, g = 0.0})
+			var origin := dpos + dir * 0.25 * s
+			var tip := dpos + dir * rng.randf_range(0.65, 1.1) * s
+			bolts.append({pts = PackedVector3Array([origin, tip]), t = 0.13, t0 = 0.13, w = 0.032, jit = 0.12, col = Color(0.65, 0.85, 1.0)})
+		for k in mini(8, maxi(0, 470 - debris.size())):
+			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
+			debris.append({p = dpos + dir * 0.4 * s, v = dir * 4.0 * s, t = 0.20, life = 0.20, col = Color(0.75, 0.9, 1.0), sz = 0.045 * s, g = 0.0})
 	var target: SwarmEnemy = null
 	var strongest := -INF
 	var closest := INF
@@ -3725,19 +3761,31 @@ func _update_static(dt: float) -> void:
 		return
 	static_charge_t = 0.0
 	var at := target.position + up_at(target.position) * target.radius * 0.4
-	bolts.append({pts = PackedVector3Array([dpos, at]), t = 0.45, t0 = 0.45, w = 0.18, jit = 0.55, col = Color(0.40, 0.65, 1.0)})
-	bolts.append({pts = PackedVector3Array([dpos, at]), t = 0.28, t0 = 0.28, w = 0.055, jit = 0.25, col = Color.WHITE})
-	for k in 6:
-		var tip := at + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.4, 1), rng.randf_range(-1, 1)) * 1.6 * s
-		bolts.append({pts = PackedVector3Array([at, tip]), t = 0.22, t0 = 0.22, w = 0.04, jit = 0.35, col = col})
-	add_fx(at, 0.1 * s, maxf(2.0 * s, target.radius * 1.8), 0.3, col)
+	# Eén dikke inslag met een wit centrum, twee dunne vertakkingen en een sterrenregen.
+	var from := dpos + cam_fwd * 0.35 * s
+	var line := PackedVector3Array([from, from.lerp(at, 0.28), from.lerp(at, 0.66), at])
+	bolts.append({pts = line, t = 0.52, t0 = 0.52, w = 0.22, jit = 0.38, col = Color(0.30, 0.56, 1.0)})
+	for k in 3:
+		var bend := from.lerp(at, 0.3 + k * 0.19) + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.8 * s
+		bolts.append({pts = PackedVector3Array([from, bend, at]), t = 0.30, t0 = 0.30, w = 0.055, jit = 0.22, col = Color(0.68, 0.86, 1.0)})
+	for k in 9:
+		var tip := at + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.4, 1), rng.randf_range(-1, 1)).normalized() * maxf(1.3 * s, target.radius) * rng.randf_range(0.7, 1.8)
+		bolts.append({pts = PackedVector3Array([at, tip]), t = 0.32, t0 = 0.32, w = 0.05, jit = 0.24, col = col})
+	add_fx(at, 0.08 * s, maxf(1.1 * s, target.radius), 0.14, Color(0.9, 0.98, 1.0, 1.0))
+	add_fx(at, 0.2 * s, maxf(2.2 * s, target.radius * 2.0), 0.4, Color(0.4, 0.65, 1.0, 0.48))
+	for k in mini(32, maxi(0, 470 - debris.size())):
+		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.55, 1), rng.randf_range(-1, 1)).normalized()
+		var life := rng.randf_range(0.25, 0.7)
+		debris.append({p = at, v = dir * rng.randf_range(5.0, 12.0) * s, t = life, life = life, col = Color(0.85, 0.96, 1.0) if k % 3 == 0 else Color(0.3, 0.58, 1.0), sz = rng.randf_range(0.045, 0.12) * s, g = 1.0})
+	add_shake(0.35)
 	var prev_src := dmg_src
 	dmg_src = "backdraft"
 	damage(target, float(st.dmg) * _mult_dmg(), dpos)
 	_stun(target, float(st.stun))
 	dmg_src = prev_src
 	hud.show_message("STATIC ZAP", col, 0.65)
-	Sound.play("zap", 0.9, -3.0)
+	Sound.play("zap", 0.75, -1.0)
+	play_at("hit", at, 1.25, -5.0)
 
 ## Camera schudden (SBMission heeft een eigen schudder; die neemt het daar over).
 func add_shake(v: float) -> void:
@@ -3967,9 +4015,10 @@ func _apply_choice(c: Dictionary) -> void:
 				hp = minf(max_hp, hp + 25.0)
 			hud.add_feed("%s  lv %d" % [SwarmUpgrades.PASSIVES[c.id].name, int(c.lv)])
 		"ability":
-			abilities[c.id] = int(c.lv)
-			var a: Dictionary = SwarmUpgrades.ABILITIES[c.id]
-			hud.add_feed("%s  lv %d: %s" % [a.name, int(c.lv), a.trick])
+			if SwarmUpgrades.ability_available(String(c.id), insect_army_enabled()):
+				abilities[c.id] = int(c.lv)
+				var a: Dictionary = SwarmUpgrades.ABILITIES[c.id]
+				hud.add_feed("%s  lv %d: %s" % [a.name, int(c.lv), a.trick])
 		"heal":
 			hp = minf(max_hp, hp + 50.0)
 		"special":
@@ -4107,7 +4156,7 @@ func _hurricane(r: float, dmg: float) -> void:
 	_play2d("rustle", 0.4, 0.0)
 
 
-## Scorched Earth: sla exact 50% van werkelijk geraakte laser-HP op in een burn.
+## Sweep Laser lv 3 en Scorched Earth stapelen elk +50% werkelijk geraakte HP als burn.
 ## Meerdere treffers stapelen hun resterende schade; een nieuwe hit ververst de drie seconden.
 func _ignite(e: SwarmEnemy, extra: float) -> void:
 	var id := e.get_instance_id()
@@ -4401,7 +4450,11 @@ func _render() -> void:
 	var n := 0
 	var discs: Array = []
 	var mines: Array = []
+	var rockets: Array = []
 	for p: Dictionary in orbit_discs + proj + eproj:
+		if String(p.get("kind", "")) in ["missile", "rocket"]:
+			rockets.append(p)
+			continue
 		if n >= mm.instance_count:
 			break
 		if p.has("kind") and String(p.kind) == "disc":
@@ -4431,6 +4484,27 @@ func _render() -> void:
 		mm.set_instance_color(n, p.col)
 		n += 1
 	mm.visible_instance_count = n
+	# Raketten hebben een echt silhouet: romp, neus, vinnen en een bewegende uitlaatvlam.
+	var rm := mm_rocket.multimesh
+	var fm := mm_rocket_flame.multimesh
+	var rn := 0
+	for p: Dictionary in rockets:
+		if rn >= rm.instance_count:
+			break
+		var v: Vector3 = p.v
+		var dir := v.normalized() if v.length_squared() > 0.00001 else Vector3.UP
+		var basis := Basis(Quaternion(Vector3.UP, dir))
+		var pos: Vector3 = p.p
+		var size := float(p.r) * 2.0 * clampf(pos.distance_to(cam_pos) / (1.5 * s), 0.12, 1.0)
+		var enemy := String(p.kind) == "rocket"
+		rm.set_instance_transform(rn, Transform3D(basis.scaled(Vector3.ONE * size), pos))
+		rm.set_instance_color(rn, Color(1.0, 0.75, 0.55) if enemy else Color.WHITE)
+		var flame_len := 0.95 + 0.22 * sin(time * 48.0 + pos.x * 17.0)
+		fm.set_instance_transform(rn, Transform3D(basis.scaled(Vector3(0.55, flame_len, 0.55) * size), pos - dir * (1.17 + flame_len * 0.5) * size))
+		fm.set_instance_color(rn, Color(1.0, 0.3, 0.07).lerp(Color(1.0, 0.98, 0.62), clampf(float(p.get("heat", 0.25)), 0.0, 1.0)))
+		rn += 1
+	rm.visible_instance_count = rn
+	fm.visible_instance_count = rn
 	# Boemerangschijven: plat, liggend in de vliegrichting, en ze tollen snel rond
 	var dm := mm_disc.multimesh
 	var dn := 0
@@ -4633,6 +4707,32 @@ func _mine_mesh() -> Mesh:
 	return b.mesh()
 
 
+## Low-poly raket met spitse neus, metallic romp, roodgekleurde band en vier staartvinnen.
+## +Y is de vliegrichting; de uitlaat zit aan -Y.
+func _rocket_mesh() -> Mesh:
+	var b := SwarmMeshes.Builder.new()
+	var T := SwarmMeshes.T
+	b.add("cyl", T.call(Vector3(0, 0.0, 0), Vector3(0.72, 1.75, 0.72)), Color(0.79, 0.84, 0.88))
+	b.add("cone", T.call(Vector3(0, 1.16, 0), Vector3(0.72, 0.67, 0.72)), Color(0.92, 0.19, 0.10))
+	b.add("cyl", T.call(Vector3(0, -0.65, 0), Vector3(0.76, 0.22, 0.76)), Color(0.95, 0.30, 0.12))
+	b.add("cyl", T.call(Vector3(0, -1.02, 0), Vector3(0.60, 0.35, 0.60)), Color(0.16, 0.18, 0.23))
+	b.add("cyl", T.call(Vector3(0, -1.20, 0), Vector3(0.40, 0.10, 0.40)), Color(1.0, 0.55, 0.10), true, 2.2)
+	for k in 4:
+		var a := k * PI * 0.5
+		var edge := Vector3(cos(a), 0, sin(a))
+		b.add("box", T.call(edge * 0.46 + Vector3(0, -0.73, 0), Vector3(0.35, 0.61, 0.09), Vector3(0, -rad_to_deg(a), 0)), Color(0.28, 0.31, 0.36))
+	return b.mesh()
+
+
+func _rocket_flame_mesh() -> Mesh:
+	var m := CylinderMesh.new()
+	m.top_radius = 0.5
+	m.bottom_radius = 0.0
+	m.height = 1.0
+	m.radial_segments = 8
+	return m
+
+
 func _proj_mesh() -> Mesh:
 	var m := SphereMesh.new()
 	m.radius = 0.5
@@ -4665,7 +4765,7 @@ func _fx_mesh() -> Mesh:
 
 
 ## Zuurbel: zwelt op aan de plas, drijft wiebelend omhoog en plooft op 4-12 m hoogte.
-## Raak je hem (of zit je in de plof), dan zit er zuur op je drone.
+## Raak je hem (ook tussen frames), dan explodeert hij direct met schade en zuur.
 func _spawn_bubble(p: Vector3) -> void:
 	var mi := MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -4684,6 +4784,8 @@ func _spawn_bubble(p: Vector3) -> void:
 
 
 func _update_bubbles(dt: float) -> void:
+	var prev_drone := dpos if _bubble_prev_dpos == Vector3.INF else _bubble_prev_dpos
+	_bubble_prev_dpos = dpos
 	var keep: Array = []
 	for b: Dictionary in acid_bubbles:
 		var mi := b.node as MeshInstance3D
@@ -4702,25 +4804,35 @@ func _update_bubbles(dt: float) -> void:
 		var wob := Vector3(sin(time * 2.0 + float(b.ph)), 0, cos(time * 1.7 + float(b.ph))) * 0.25 * s * minf(1.0, float(b.y) / (2.0 * s))
 		var pos: Vector3 = (b.p as Vector3) + up * (r * float(b.grow) + float(b.y)) + wob
 		var sq := 1.0 + 0.06 * sin(time * 9.0 + float(b.ph))
+		var old_pos := mi.global_position
+		var visible_r := r * maxf(0.05, float(b.grow))
 		mi.global_position = pos
-		mi.scale = Vector3(sq, 2.0 - sq, sq) * r * maxf(0.05, float(b.grow))
-		if float(b.grow) >= 1.0 and dpos.distance_to(pos) < r + 0.35 * s:
-			pop = true
-		if pop:
-			_pop_bubble(pos, r)
+		mi.scale = Vector3(sq, 2.0 - sq, sq) * visible_r
+		# Sweep de relatieve beweging van drone én bel; ook bij hoge FPV-snelheid.
+		var closest := Geometry3D.get_closest_point_to_segment(Vector3.ZERO, prev_drone - old_pos, dpos - pos)
+		var contact := float(b.grow) >= 0.15 and closest.length() <= visible_r + 0.35 * s
+		if pop or contact:
+			_pop_bubble(pos, visible_r, contact)
 			mi.queue_free()
 			continue
 		keep.append(b)
 	acid_bubbles = keep
 
 
-func _pop_bubble(p: Vector3, r: float) -> void:
-	for k in 6:
+func _pop_bubble(p: Vector3, r: float, contact := false) -> void:
+	add_fx(p, r * 0.15, r * 2.6, 0.30, Color(0.6, 1.0, 0.12, 0.95))
+	for k in 5:
 		var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
-		add_fx(p + d * r * 0.6, 0.08 * s, r * 1.4, 0.45, Color(0.5, 1.0, 0.2, 0.75))
-	play_at("hit", p, 1.6, -6.0)
-	if dpos.distance_to(p) < r * 2.6 and not over:
+		add_fx(p + d * r * 0.6, 0.08 * s, r * 1.4, 0.42, Color(0.4, 0.95, 0.12, 0.65))
+	for k in mini(24, maxi(0, 470 - debris.size())):
+		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.45, 1), rng.randf_range(-1, 1)).normalized()
+		var life := rng.randf_range(0.3, 0.7)
+		debris.append({p = p, v = dir * rng.randf_range(3.0, 8.0) * s, t = life, life = life, col = Color(0.65, 1.0, 0.12) if k % 3 == 0 else Color(0.15, 0.72, 0.08), sz = rng.randf_range(0.07, 0.15) * s, g = 4.0})
+	play_at("boom", p, 1.7, -7.0)
+	if (contact or dpos.distance_to(p) < maxf(r * 2.6, 0.5 * s)) and not over:
 		if acid_t <= 0.0:
-			hud.add_feed("Acid bubble! It burns")
+			hud.add_feed("Poison bubble! It burns")
+			_acid_tick = 0.0
 		acid_t = maxf(acid_t, 2.5)
-		hurt(4.0, "acid")
+		hurt(8.0 if contact else 4.0, "poison bubble")
+		add_shake(0.23)

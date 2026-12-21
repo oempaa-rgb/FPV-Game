@@ -36,7 +36,7 @@ const PERKS := {
 		info = "Roll Shield (insects) or Flip Shield (space) does not fade: it stays until the shield points are used up.",
 		unlock = {wave = 10}},
 	"burning_beam": {name = "Scorched Earth", weapon = "Sweep Laser", color = Color(1.0, 0.25, 0.35),
-		info = "Enemies hit by Sweep Laser burn for an extra 50% of the actual damage dealt over 3 seconds. Burns stack and heat up the target for missiles.",
+		info = "Enemies hit by Sweep Laser burn for an extra 50% of the actual damage dealt over 3 seconds. Stacks with the rank 3 burn (+100% total) and heats up targets for missiles.",
 		unlock = {src = ["beam"], kills = 300}},
 	"wingman_hunter": {name = "Monster Hunter", weapon = "Wingman Drone", color = Color(0.55, 1.0, 0.6),
 		info = "Wingmen hunt spiders and bosses first, see twice as far and fly out on their own to chase them.",

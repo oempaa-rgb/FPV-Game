@@ -91,13 +91,6 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 				c + Vector2(-0.18, 0.94) * r, c + Vector2(0.52, -0.15) * r, c + Vector2(0.08, -0.15) * r])
 			ci.draw_colored_polygon(bolt, col)
 			ci.draw_circle(c + Vector2(-0.63, -0.58) * r, r * 0.09, Color.WHITE)
-		"overload":
-			# Grote ster met bliksemstralen naar buiten
-			for k in 8:
-				var d := Vector2.from_angle(k * PI / 4.0)
-				ci.draw_line(c + d * r * 0.35, c + d * r * 0.95, col, w * (1.4 if k % 2 == 0 else 0.8))
-			ci.draw_arc(c, r * 0.95, 0, TAU, 32, Color(col, col.a * 0.6), w * 0.7)
-			_star(ci, c, r * 0.42, 6, Color(1, 1, 1, col.a))
 		"nova":
 			for k in 3:
 				ci.draw_arc(c, r * (0.35 + k * 0.3), 0, TAU, 32, Color(col.r, col.g, col.b, col.a * (1.0 - k * 0.28)), w * (1.2 - k * 0.25))
