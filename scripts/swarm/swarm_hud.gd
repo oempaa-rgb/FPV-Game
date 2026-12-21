@@ -442,9 +442,9 @@ func draw_overlay(c: Control) -> void:
 				c.draw_string_outline(font, sp + Vector2(-tw * 0.5, -rr - 10), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.85))
 				c.draw_string(font, sp + Vector2(-tw * 0.5, -rr - 10), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, pk)
 	# Richtkruis + richtvierkant van de Pulslaser: alles binnen het vierkant wordt automatisch geraakt
-	# De wereldring blijft de hoofdanimatie; een dunne FPV-puls maakt hem vanuit elke hoek leesbaar.
+	# De wereldring blijft de hoofdanimatie; een roze horizontale flits geeft de Shockwave aan.
 	if g.nova_burst_t > 0.0:
-		_draw_fpv_pulse(c, mid, sz, g.nova_burst_t / 0.5, 0.7)
+		_draw_shockwave_line(c, mid, sz, g.nova_burst_t / 0.5)
 	if g.overcharge_burst_t > 0.0:
 		_draw_fpv_pulse(c, mid, sz, g.overcharge_burst_t / 0.6, 1.0)
 	var space := g is SpaceGame
@@ -526,6 +526,21 @@ func draw_overlay(c: Control) -> void:
 		shown += 1
 
 
+## Een roze puls trekt horizontaal vanaf het vizier naar buiten; het richtpunt blijft vrij.
+func _draw_shockwave_line(c: Control, mid: Vector2, sz: Vector2, remaining: float) -> void:
+	var k := 1.0 - clampf(remaining, 0.0, 1.0)
+	var reach := lerpf(30.0, sz.x * 0.46, 1.0 - pow(1.0 - k, 2.0))
+	var gap := lerpf(16.0, reach * 0.58, k)
+	var alpha := pow(1.0 - k, 1.35)
+	for side: float in [-1.0, 1.0]:
+		var inner := mid + Vector2(gap * side, 0.0)
+		var outer := mid + Vector2(reach * side, 0.0)
+		c.draw_line(inner, outer, Color(1.0, 0.12, 0.63, alpha * 0.22), 9.0, true)
+		c.draw_line(inner, outer, Color(1.0, 0.4, 0.81, alpha * 0.92), 2.5, true)
+		var tip := outer.lerp(inner, 0.12)
+		c.draw_line(tip, outer, Color(1.0, 0.83, 0.95, alpha), 3.0, true)
+
+
 ## Dunne, transparante paarse cirkel die vanuit de camera naar de beeldrand uitwaaiert.
 func _draw_fpv_pulse(c: Control, mid: Vector2, sz: Vector2, remaining: float, intensity: float) -> void:
 	var k := 1.0 - clampf(remaining, 0.0, 1.0)
@@ -577,7 +592,9 @@ func _draw_overcharge(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: V
 	var active := g.overcharge_pool > 0.0
 	var burst := g.overcharge_burst_t > 0.0
 	var ratio := clampf(g.overcharge_t / g.OVERCHARGE_SHIELD_TIME if active else g.overcharge_visual_charge, 0.0, 1.0)
-	var hilite := (active and g.overcharge_t <= 0.85 and fmod(g.time, 0.15) < 0.075) or burst
+	# Vanaf de halve schildtijd wit knipperen, steeds sneller naarmate de ontlading nadert.
+	var blink_period := lerpf(0.12, 0.30, clampf(g.overcharge_t / (g.OVERCHARGE_SHIELD_TIME * 0.5), 0.0, 1.0))
+	var hilite := (g.overcharge_warning() and fmod(g.time, blink_period) < blink_period * 0.5) or burst
 	var bar_col := Color.WHITE if hilite else col.lerp(Color(0.96, 0.8, 1.0), clampf(g.overcharge_soul_flash_t / 0.22, 0.0, 1.0) * 0.75)
 	var rect := Rect2(Vector2(x - 6, mid.y - 43), Vector2(12, 89))
 	c.draw_rect(rect, Color(col, 0.13))

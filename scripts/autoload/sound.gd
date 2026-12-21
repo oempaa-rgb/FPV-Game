@@ -199,6 +199,7 @@ func _make_sfx() -> void:
 	_sfx["shoot"] = _wav(_sweep(1500.0, 520.0, 0.07, 0.18))
 	_sfx["zap"] = _wav(_zap())
 	_sfx["boom"] = _wav(_boom(0.55))
+	_sfx["shockwave"] = _wav(_shockwave_sfx())
 	_sfx["boom_big"] = _wav(_boom(1.3))
 	_sfx["hit"] = _wav(_tone([[220.0, 0.0, 0.05]], "pulse", 0.22, 0.001, 50.0))
 	_sfx["hurt"] = _wav(_sweep(520.0, 110.0, 0.28, 0.4))
@@ -672,6 +673,30 @@ func _zap() -> PackedFloat32Array:
 		var t := float(i) / RATE
 		var gate := 1.0 if fmod(t * 90.0, 1.0) < 0.6 else 0.2
 		buf[i] = randf_range(-1.0, 1.0) * 0.35 * gate * (1.0 - t / dur) + sin(TAU * 140.0 * t) * 0.15 * (1.0 - t / dur)
+	return buf
+
+
+## Korte, lichte energiepuls: een zachte bas-klap met neerwaartse toon en een luchtstoot.
+## Geen langdurig explosiegeluid; hoorbaar naast het motor- en wapengeluid.
+func _shockwave_sfx() -> PackedFloat32Array:
+	var dur := 0.23
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * RATE))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1987
+	var phase := 0.0
+	var lp := 0.0
+	var hp := 0.0
+	for i in buf.size():
+		var t := float(i) / RATE
+		var k := t / dur
+		phase += lerpf(245.0, 76.0, 1.0 - pow(1.0 - k, 2.0)) / RATE
+		var env := minf(1.0, t / 0.008) * exp(-t * 15.0) * minf(1.0, (dur - t) / 0.035)
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.18)
+		hp = lerpf(hp, lp, 0.05)
+		var pulse := sin(TAU * phase) * 0.47 + sin(TAU * phase * 2.0) * 0.12
+		var air := (lp - hp) * 0.32 * exp(-t * 9.0)
+		buf[i] = (pulse + air) * env
 	return buf
 
 

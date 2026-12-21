@@ -2105,7 +2105,13 @@ func _army_test() -> void:
 	var timeout_target := g.spawn_enemy("fly", g.dpos + Vector3(2, 0, 0) * g.s)
 	timeout_target.hp = 150.0
 	timeout_target.max_hp = 150.0
-	g._update_overcharge(4.9)
+	g._update_overcharge(2.4)
+	if g.overcharge_warning():
+		failures.append("Overcharge warning started before half of shield time")
+	g._update_overcharge(0.11)
+	if not g.overcharge_warning():
+		failures.append("Overcharge warning not active at half shield time")
+	g._update_overcharge(2.39)
 	if g.overcharge_pool <= 0.0 or g.overcharge_t <= 0.0 or timeout_target.hp != 150.0:
 		failures.append("Overcharge shield expired too early")
 	g._update_overcharge(0.11)
@@ -2148,6 +2154,10 @@ func _army_test() -> void:
 	g._weapons(0.001)
 	if g.pulse_rings.size() != 3 or g.nova_burst_t <= 0.0:
 		failures.append("Shockwave did not create its purple circular pulse")
+	var pulse_sfx := Sound.stream("shockwave") as AudioStreamWAV
+	var sfx_played := Sound._players.any(func(player: AudioStreamPlayer) -> bool: return player.stream == pulse_sfx)
+	if pulse_sfx == null or pulse_sfx.get_length() < 0.19 or pulse_sfx.get_length() > 0.26 or not sfx_played:
+		failures.append("Shockwave short pulse sound not generated/played")
 	var interval := float(SwarmUpgrades.stats("nova", 1).interval)
 	if g.nova_flash_t <= 0.0 or g.shockwave_charge() > 0.01:
 		failures.append("Shockwave did not fire/reset on full charge")

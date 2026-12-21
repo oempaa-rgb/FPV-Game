@@ -1938,6 +1938,11 @@ func _charge_overcharge(src: String, at: Vector3) -> void:
 		_play2d("zap", 1.5, -9.0)
 
 
+## HUD-waarschuwing begint als de helft van de actieve schildtijd op is.
+func overcharge_warning() -> bool:
+	return overcharge_pool > 0.0 and overcharge_t > 0.0 and overcharge_t <= OVERCHARGE_SHIELD_TIME * 0.5
+
+
 ## De vijf seconden lopen alleen tijdens actieve gameplay (geen level-up/pausetijd).
 func _update_overcharge(dt: float) -> void:
 	overcharge_burst_t = maxf(0.0, overcharge_burst_t - dt)
@@ -2369,9 +2374,10 @@ func shockwave_player(r: float, dmg: float) -> void:
 			var dir := drone.global_basis.x.rotated(axis, TAU * k / 32.0).normalized()
 			var life := rng.randf_range(0.25, 0.5)
 			debris.append({p = dpos + dir * 0.3 * s, v = dir * r * rng.randf_range(1.8, 2.7), t = life, life = life, col = Color(0.8, 0.3, 1.0) if k % 3 else Color(0.96, 0.8, 1.0), sz = 0.08 * s, g = 0.0})
+		_play2d("shockwave", 1.0, -5.0)
 	else:
 		add_fx(dpos, 0.4 * s, r, 0.35, Color(1.0, 0.5, 0.9, 0.5))
-	_play2d("boom", 1.5, -8.0)
+		_play2d("boom", 1.5, -8.0)
 
 
 # ================================================================== projectielen
