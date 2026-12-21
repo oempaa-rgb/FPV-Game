@@ -110,22 +110,29 @@ func _draw_beam_lock(c: Control, cam: Camera3D, _font: Font) -> void:
 	var mid := c.size * 0.5
 	var t := Time.get_ticks_msec() * 0.001
 	var red := Color(1.0, 0.22, 0.2)
-	# Straal van de auto-aim-kegel op het scherm
-	var ar := tan(deg_to_rad(g.beam_aim_deg)) / tan(deg_to_rad(cam.fov * 0.5)) * c.size.y * 0.5
-	if g.beam_seek:
-		var pulse := 0.3 + 0.2 * sin(t * 6.0)
+	# Project the exact central cone, including the game's fisheye mapping.
+	var slope := tan(deg_to_rad(float(SwarmUpgrades.stats("beam", int(g.weapons.beam)).aim)))
+	if g.beam_seek or g.beam_lock_t > 0.0:
+		var pulse := (0.3 + 0.2 * sin(t * 6.0)) if g.beam_seek else 0.24
 		var segs := 18
 		for i in segs:
 			var a0 := TAU * i / segs + t * 0.8
-			c.draw_arc(mid, ar, a0, a0 + TAU / segs * 0.55, 4, Color(red, pulse), 1.5)
-		# Drie kleine runen-pijltjes die naar binnen wijzen
-		for q in 3:
-			var an := t * -1.3 + q * TAU / 3.0
-			var d := Vector2(cos(an), sin(an))
-			var tv := Vector2(-d.y, d.x)
-			var p := mid + d * (ar + 7.0)
-			c.draw_colored_polygon(PackedVector2Array([p - d * 6.0, p + tv * 3.5, p + d * 1.5, p - tv * 3.5]), Color(red, pulse + 0.25))
-		return
+			var pts := PackedVector2Array()
+			for j in 5:
+				var a := a0 + TAU / segs * 0.55 * j / 4.0
+				var edge := cam.global_transform * Vector3(cos(a) * slope, sin(a) * slope, -1.0)
+				pts.append(_to_screen(cam, edge))
+			c.draw_polyline(pts, Color(red, pulse), 1.5, true)
+		if g.beam_seek:
+			for q in 3:
+				var an := t * -1.3 + q * TAU / 3.0
+				var edge := cam.global_transform * Vector3(cos(an) * slope, sin(an) * slope, -1.0)
+				var sp := _to_screen(cam, edge)
+				var d := (sp - mid).normalized()
+				var tv := Vector2(-d.y, d.x)
+				var p := sp + d * 7.0
+				c.draw_colored_polygon(PackedVector2Array([p - d * 6.0, p + tv * 3.5, p + d * 1.5, p - tv * 3.5]), Color(red, pulse + 0.25))
+			return
 	if g.beam_lock_t <= 0.0 and g.beam_t <= 0.0:
 		return
 	var tp: Variant = g.beam_aim_point()
@@ -538,7 +545,7 @@ func draw_overlay(c: Control) -> void:
 ## Een roze puls trekt horizontaal vanaf het vizier naar buiten; het richtpunt blijft vrij.
 func _draw_shockwave_line(c: Control, mid: Vector2, sz: Vector2, remaining: float) -> void:
 	var k := 1.0 - clampf(remaining, 0.0, 1.0)
-	var reach := lerpf(20.0, minf(sz.x * 0.15, 145.0), 1.0 - pow(1.0 - k, 2.0))
+	var reach := lerpf(30.0, sz.x * 0.46, 1.0 - pow(1.0 - k, 2.0))
 	var gap := lerpf(16.0, reach * 0.58, k)
 	var alpha := pow(1.0 - k, 1.35)
 	for side: float in [-1.0, 1.0]:

@@ -251,7 +251,7 @@ var beam_sweep_from := Vector3.INF
 var beam_sweep_elapsed := 0.0
 var beam_sweep_duration := 0.0
 const BEAM_LOCK_TIME := 0.75
-var beam_aim_deg := 12.0   # auto-aim-kegel van de Sweep Laser (groeit met upgrades)
+var beam_aim_deg := 10.0   # compacte centrale auto-aim-kegel (10–16 graden)
 var beam_seek := false     # laser is klaar maar zoekt nog een doelwit
 var _beam_tick := 0.0
 # Wingman Drones: kleine hulpdrones die met je meevliegen
@@ -1579,18 +1579,13 @@ func _weapons(dt: float) -> void:
 				if _cd(id, dt, float(st.interval)):
 					nova_flash_t = 0.18
 					nova_burst_t = 0.5
-					_shockwave_cone(float(st.radius) * s, float(st.dmg))
+					shockwave_player(float(st.radius) * s, float(st.dmg))
 			"gust":
 				if _cd(id, dt, float(st.interval)):
 					_gust(st)
 			"beam":
 				beam_aim_deg = float(st.aim)
 				var breach := float(st.reach) * s
-				# Bazen krijgen voorrang tijdens het locken, niet tijdens een al afgevuurde straal.
-				var bt := _boss_target(INF)
-				if bt != null and beam_target != bt and beam_lock_t > 0.0:
-					beam_target = bt
-					beam_lock_t = BEAM_LOCK_TIME
 				if beam_t <= 0.0 and beam_lock_t <= 0.0 and not beam_seek and _cd(id, dt, float(st.interval)):
 					beam_seek = true
 					beam_target = null
@@ -1606,7 +1601,7 @@ func _weapons(dt: float) -> void:
 					# dan zoekt de laser opnieuw.
 					var prev := beam_lock_t
 					beam_lock_t -= dt
-					if beam_target == null or not is_instance_valid(beam_target) or beam_target.hp <= 0.0 or not _beam_holds(beam_target, breach * 1.15, beam_aim_deg + 5.0):
+					if beam_target == null or not is_instance_valid(beam_target) or beam_target.hp <= 0.0 or not _beam_holds(beam_target, breach, beam_aim_deg):
 						beam_target = null
 						beam_lock_t = 0.0
 						beam_seek = true
@@ -1768,37 +1763,27 @@ func _update_wings(dt: float) -> void:
 	wings = keep
 
 
-## Sweep Laser: de straal volgt je camera. Elk tikje schade aan alles op de lijn.
-## Vijand die het dichtst bij het vizier zit (binnen max_deg en bereik), of null.
+## Bosses get priority only if their centre lies within the same central cone.
 func _beam_pick(reach: float, max_deg: float) -> SwarmEnemy:
-	var bt := _boss_target(INF)
-	if bt != null:
-		return bt
-	# Zonder baas: binnen de auto-aim-cirkel krijgt het insect met de meeste HP voorrang
 	var best: SwarmEnemy = null
-	var best_hp := -1.0
-	var lim := deg_to_rad(max_deg)
 	for e: SwarmEnemy in enemies:
-		if not _weapon_target_valid(e) or e.weak_of != null:
+		if not _weapon_target_valid(e) or e.weak_of != null or not _beam_holds(e, reach, max_deg):
 			continue
-		var c := e.position + up_at(e.position) * e.radius * 0.4
-		var d := c - cam_pos
-		if d.length() > reach or cam_fwd.angle_to(d) >= lim:
-			continue
-		if e.hp > best_hp:
-			best_hp = e.hp
+		if best == null or (e.boss and not best.boss) or (e.boss == best.boss and e.hp > best.hp):
 			best = e
 	return best
 
 
-## Zit e nog in het vizier (binnen max_deg en bereik)?
+## The same angular limit applies to all targets, including bosses.
+func _beam_point_in_cone(p: Vector3, reach: float, max_deg: float) -> bool:
+	var d := p - cam_pos
+	return d.length_squared() > 0.000001 and d.length() <= reach and cam_fwd.dot(d.normalized()) >= cos(deg_to_rad(max_deg))
+
+
 func _beam_holds(e: SwarmEnemy, reach: float, max_deg: float) -> bool:
 	if not _weapon_target_valid(e):
 		return false
-	if e.boss:
-		return true
-	var d := e.position + up_at(e.position) * e.radius * 0.4 - cam_pos
-	return d.length() < reach and cam_fwd.angle_to(d) < deg_to_rad(max_deg)
+	return _beam_point_in_cone(e.position + up_at(e.position) * e.radius * 0.4, reach, max_deg)
 
 
 func beam_aim_point() -> Variant:
@@ -1810,7 +1795,7 @@ func beam_aim_point() -> Variant:
 
 
 ## Na een kill zoekt de straal alleen rond de oorspronkelijke lock-positie.
-func _beam_cluster_target(reach: float) -> SwarmEnemy:
+func _beam_cluster_target(reach: float, beam_reach: float, max_deg: float) -> SwarmEnemy:
 	var best: SwarmEnemy = null
 	var best_d := INF
 	if beam_cluster_anchor == Vector3.INF:
@@ -1818,7 +1803,7 @@ func _beam_cluster_target(reach: float) -> SwarmEnemy:
 	# Zoek nog steeds rond het oorspronkelijke doel, maar kies de kortste volgende streek.
 	var from := beam_cluster_anchor if beam_point == Vector3.INF else beam_point
 	for e: SwarmEnemy in enemies:
-		if not _weapon_target_valid(e) or e.weak_of != null or e.position.distance_to(beam_cluster_anchor) > reach:
+		if not _weapon_target_valid(e) or e.weak_of != null or e.position.distance_to(beam_cluster_anchor) > reach or not _beam_holds(e, beam_reach, max_deg):
 			continue
 		var d := e.position.distance_to(from)
 		if d < best_d:
@@ -1843,14 +1828,24 @@ func _stop_sweep_beam() -> void:
 
 func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 	beam_t -= dt
+	var lock_reach := float(st.reach) * s
+	var lock_deg := float(st.aim)
+	# A live target leaving the central circle breaks the shot. Do not bend it off-screen.
+	if _weapon_target_valid(beam_target) and not _beam_holds(beam_target, lock_reach, lock_deg):
+		_stop_sweep_beam()
+		return
 	if beam_cluster_anchor == Vector3.INF and _weapon_target_valid(beam_target):
 		beam_cluster_anchor = beam_target.position
 	if not _weapon_target_valid(beam_target):
 		# Houd het laatste straalpunt vast en sleep het vloeiend naar het volgende lokale doel.
 		if beam_point == Vector3.INF:
 			beam_point = beam_cluster_anchor
-		beam_target = _beam_cluster_target(float(st.chain_range) * s)
+		beam_target = _beam_cluster_target(float(st.chain_range) * s, lock_reach, lock_deg)
 		if beam_target == null:
+			_stop_sweep_beam()
+			return
+		# The old point may have moved outside the cone if the player turned after the kill.
+		if not _beam_point_in_cone(beam_point, lock_reach, lock_deg):
 			_stop_sweep_beam()
 			return
 		beam_sweep_from = beam_point
@@ -1865,16 +1860,26 @@ func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 			beam_sweep_from = Vector3.INF
 	else:
 		beam_point = target_point
+	if not _beam_point_in_cone(beam_point, lock_reach, lock_deg):
+		_stop_sweep_beam()
+		return
 	var origin := cam_pos + cam_fwd * 0.5 * s - cam_up * 0.45 * s
 	var td := beam_point - origin
 	var aim := td.normalized() if td.length_squared() >= 0.000001 else cam_fwd
-	var reach := maxf(float(st.reach) * s, td.length() + 2.0 * s)
 	var end0 := beam_point + aim * beam_target.radius * 0.5
 	if beam_sweep_from != Vector3.INF:
 		end0 = beam_point + aim * 0.2 * s
-	var dirs: Array[Vector3] = [aim]
+	var ends: Array[Vector3] = [end0]
 	if int(st.beams) >= 2:
-		dirs = [aim, aim.rotated(cam_up, deg_to_rad(-12.0))]
+		# The second beam is also directed inside the central area, even at its edges.
+		var ray := (beam_point - cam_pos).normalized()
+		var side_ray := ray.rotated(cam_up, deg_to_rad(-12.0))
+		if cam_fwd.dot(side_ray) < cos(deg_to_rad(lock_deg)):
+			side_ray = ray.rotated(cam_up, deg_to_rad(12.0))
+		if cam_fwd.dot(side_ray) < cos(deg_to_rad(lock_deg)):
+			var side_angle := cam_fwd.angle_to(side_ray)
+			side_ray = cam_fwd.slerp(side_ray, deg_to_rad(lock_deg) / maxf(side_angle, 0.001)).normalized()
+		ends.append(cam_pos + side_ray * lock_reach)
 	# Verwijder vorige frame-stralen: er is steeds exact één zichtbare, doorgaande stroke.
 	for bolt: Dictionary in bolts.duplicate():
 		if bool(bolt.get("sweep_visual", false)):
@@ -1883,10 +1888,9 @@ func _sweep_beam(dt: float, st: Dictionary, cam_up: Vector3) -> void:
 	var tick := _beam_tick <= 0.0
 	if tick:
 		_beam_tick = 0.12
-	var previous := beam_trace_point if beam_trace_point != Vector3.INF else beam_point
-	for di in dirs.size():
-		var d: Vector3 = dirs[di]
-		var end := end0 if di == 0 else origin + d * reach
+	var previous := beam_trace_point if beam_trace_point != Vector3.INF and _beam_point_in_cone(beam_trace_point, lock_reach, lock_deg) else beam_point
+	for di in ends.size():
+		var end: Vector3 = ends[di]
 		if di != 0:
 			var wh := world_block(origin, end)
 			if not wh.is_empty():
@@ -2802,51 +2806,30 @@ func shockwave_charge() -> float:
 	return clampf(1.0 - float(cds.get("nova", 0.0)) / maxf(float(st.interval), 0.01), 0.0, 1.0)
 
 
-## Forward cone: a target's surface may overlap the cone even if its centre sits just outside.
-func _shockwave_contains(p: Vector3, radius: float, at: Vector3, axis: Vector3, reach: float) -> bool:
-	var off := p - at
-	var depth := off.dot(axis)
-	if depth <= 0.0 or depth > reach + radius:
-		return false
-	return (off - axis * depth).length() <= depth * tan(deg_to_rad(40.0)) + radius
-
-
-func _shockwave_cone(r: float, dmg: float) -> void:
-	var at := cam_pos + cam_fwd * 0.35 * s
-	var axis := cam_fwd.normalized()
-	var reach := r * 1.5
-	for e: SwarmEnemy in enemies.duplicate():
-		if not is_instance_valid(e) or e.hp <= 0.0 or not _shockwave_contains(e.position, e.radius, at, axis, reach):
-			continue
-		damage(e, dmg * _mult_dmg(), at)
-		if is_instance_valid(e) and e.hp > 0.0 and not e.boss and not e.anchored:
-			var push := (axis + (e.position - at).normalized() * 0.5).normalized()
-			e.vel += push * 10.0 * s
-			e.position += push * 0.8 * s
-	for w: Dictionary in webs.webs.duplicate():
-		if float(w.grow) >= 0.3 and _shockwave_contains(w.c, float(w.r) * 0.8, at, axis, reach):
-			webs.damage(w, dmg * 2.0, w.c)
-	# Three expanding discs travel along the frozen camera axis, tracing the cone.
-	for k in 3:
-		var delay := k * 0.075
-		_pulse_ring(reach * tan(deg_to_rad(40.0)), 0.44, Color(0.90, 0.35 + k * 0.12, 1.0, 0.95 - k * 0.18), delay, axis, at, reach)
-	_play2d("shockwave", 1.0, -5.0)
-
-
-## Separate radial blast used by Hurricane; mine Implosion also retains its local blast.
 func shockwave_player(r: float, dmg: float) -> void:
 	for e: SwarmEnemy in enemies.duplicate():
-		if not is_instance_valid(e) or e.hp <= 0.0:
-			continue
 		var to := e.position - dpos
-		if to.length() < r + e.radius:
+		var d := to.length()
+		if d < r + e.radius:
 			damage(e, dmg * _mult_dmg(), dpos)
-			if is_instance_valid(e) and e.hp > 0.0 and not e.boss:
+			if not e.boss:
 				e.vel += to.normalized() * 10.0 * s
 				e.position += to.normalized() * 0.8 * s
 	webs.blast(dpos, r, dmg * 2.0)
-	add_fx(dpos, 0.4 * s, r, 0.35, Color(1.0, 0.5, 0.9, 0.5))
-	_play2d("boom", 1.5, -8.0)
+	if dmg_src == "nova":
+		# Shockwave heeft dezelfde leesbare radiale puls als Overcharge, zonder extra schade.
+		_pulse_ring(r * 1.04, 0.60, Color(0.83, 0.30, 1.0, 1.0))
+		_pulse_ring(r * 0.88, 0.46, Color(0.95, 0.52, 1.0, 0.80), 0.08)
+		_pulse_ring(r * 0.63, 0.38, Color(0.68, 0.22, 1.0, 0.54), 0.16)
+		var axis := drone.global_basis.y.normalized()
+		for k in mini(32, maxi(0, 470 - debris.size())):
+			var dir := drone.global_basis.x.rotated(axis, TAU * k / 32.0).normalized()
+			var life := rng.randf_range(0.25, 0.5)
+			debris.append({p = dpos + dir * 0.3 * s, v = dir * r * rng.randf_range(1.8, 2.7), t = life, life = life, col = Color(0.8, 0.3, 1.0) if k % 3 else Color(0.96, 0.8, 1.0), sz = 0.08 * s, g = 0.0})
+		_play2d("shockwave", 1.0, -5.0)
+	else:
+		add_fx(dpos, 0.4 * s, r, 0.35, Color(1.0, 0.5, 0.9, 0.5))
+		_play2d("boom", 1.5, -8.0)
 
 
 # ================================================================== projectielen
@@ -5058,11 +5041,11 @@ func _spark(p: Vector3, col: Color, n: int) -> void:
 
 
 ## Bevries middelpunt en oriëntatie op het afvuurmoment; de puls verplaatst zich naar buiten.
-func _pulse_ring(radius: float, life: float, col: Color, delay := 0.0, custom_axis := Vector3.ZERO, center := Vector3.INF, travel := 0.0) -> void:
+func _pulse_ring(radius: float, life: float, col: Color, delay := 0.0, custom_axis := Vector3.ZERO, center := Vector3.INF) -> void:
 	if pulse_rings.size() >= 24:
 		pulse_rings.pop_front()
 	var axis := drone.global_basis.y.normalized() if custom_axis == Vector3.ZERO else custom_axis.normalized()
-	pulse_rings.append({p = dpos if center == Vector3.INF else center, axis = axis, r0 = (0.05 if travel > 0.0 else 0.4) * s, r1 = radius, t = -delay, life = life, col = col, travel = travel})
+	pulse_rings.append({p = dpos if center == Vector3.INF else center, axis = axis, r0 = 0.4 * s, r1 = radius, t = -delay, life = life, col = col})
 
 
 func _update_fx(dt: float) -> void:
@@ -5213,11 +5196,10 @@ func _render_pulse_rings() -> void:
 		if float(ring.t) < 0.0 or n >= glow.instance_count:
 			continue
 		var k := clampf(float(ring.t) / maxf(float(ring.life), 0.001), 0.0, 1.0)
-		var travel := float(ring.get("travel", 0.0))
-		var radius := lerpf(float(ring.r0), float(ring.r1), pow(k, 1.15) if travel > 0.0 else 1.0 - pow(1.0 - k, 1.6))
+		var radius := lerpf(float(ring.r0), float(ring.r1), 1.0 - pow(1.0 - k, 1.6))
 		var axis: Vector3 = ring.axis
 		var basis := Basis(Quaternion(Vector3.UP, axis)) * Basis.from_scale(Vector3(radius, radius * 0.62, radius))
-		var tr := Transform3D(basis, (ring.p as Vector3) + axis * travel * k)
+		var tr := Transform3D(basis, ring.p)
 		var col: Color = ring.col
 		var alpha := pow(1.0 - k, 0.8) * col.a
 		glow.set_instance_transform(n, tr)

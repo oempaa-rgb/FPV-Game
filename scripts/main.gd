@@ -1961,7 +1961,7 @@ func _army_test() -> void:
 		var shot: Vector3 = g.proj[0].v
 		if absf(shot.x / -shot.z) > tan(half) + 0.001:
 			failures.append("lead exceeded lock box")
-	# Boss-lock, werkelijke laser-treffer en exact 50% burn.
+	# Central-only boss lock, actual laser hit and exactly 50% burn.
 	for e: SwarmEnemy in g.enemies:
 		e.queue_free()
 	g.enemies.clear()
@@ -1975,8 +1975,20 @@ func _army_test() -> void:
 	boss_test.max_hp = boss_test.hp
 	g.perks["burning_beam"] = true
 	g.weapons = {"beam": 1}
-	if g._beam_pick(32.0 * g.s, 12.0) != boss_test or not g._beam_holds(boss_test, 32.0 * g.s, 12.0):
-		failures.append("Sweep Laser did not lock boss behind camera")
+	var aim_deg := float(SwarmUpgrades.stats("beam", 1).aim)
+	if g._beam_pick(32.0 * g.s, aim_deg) != null or g._beam_holds(boss_test, 32.0 * g.s, aim_deg):
+		failures.append("Sweep Laser locked boss behind camera")
+	boss_test.position = g.cam_pos + Vector3(8, 0, -18) * g.s - Vector3.UP * boss_test.radius * 0.4
+	if g._beam_pick(32.0 * g.s, aim_deg) != null:
+		failures.append("Sweep Laser locked boss outside central circle")
+	g.beam_target = boss_test
+	g.beam_t = 0.5
+	g._sweep_beam(0.1, SwarmUpgrades.stats("beam", 1), Vector3.UP)
+	if g.beam_t != 0.0 or g.beam_target != null:
+		failures.append("Sweep Laser kept firing outside the central circle")
+	boss_test.position = g.cam_pos + Vector3(0, 0, -18) * g.s - Vector3.UP * boss_test.radius * 0.4
+	if g._beam_pick(32.0 * g.s, aim_deg) != boss_test or not g._beam_holds(boss_test, 32.0 * g.s, aim_deg):
+		failures.append("Sweep Laser did not prioritize boss inside central circle")
 	g.beam_target = boss_test
 	g.beam_t = 1.0
 	g._beam_tick = 0.0
@@ -2013,11 +2025,13 @@ func _army_test() -> void:
 	if absf((rankhp - boss_test.hp) - rankhit * 2.0) > 0.02:
 		failures.append("rank 3 burn and Scorched Earth do not stack")
 	g.weapons = {"beam": 1}
+	boss_test.position = Vector3(0, 0, 18) * g.s
 	# De actieve straal schakelt na een kill over op een vijand bij de oorspronkelijke lock,
 	# niet op een sterkere vijand die verder weg is of op een baas buiten die groep.
 	var anchor := Vector3(0, 5, -12) * g.s
 	var first := g.spawn_enemy("fly", anchor)
-	var near := g.spawn_enemy("fly", anchor + Vector3(3, 0, 0) * g.s)
+	var near := g.spawn_enemy("fly", anchor + Vector3(1.7, 0, 0) * g.s)
+	var off_center := g.spawn_enemy("fly", anchor + Vector3(4, 0, 0) * g.s)
 	var cluster_far := g.spawn_enemy("fly", anchor + Vector3(0, 0, -15) * g.s)
 	near.hp = 100.0
 	near.max_hp = 100.0
@@ -2051,6 +2065,8 @@ func _army_test() -> void:
 		failures.append("Sweep Laser jumped outside original enemy cluster")
 	g.enemies.erase(cluster_far)
 	cluster_far.queue_free()
+	g.enemies.erase(off_center)
+	off_center.queue_free()
 	# Echte homing-projectielen moeten beide dezelfde baas raken en verdoven.
 	g.weapons = {"missiles": 1}
 	g.proj.clear()
@@ -2235,16 +2251,8 @@ func _army_test() -> void:
 	g.weapons = {"nova": 1}
 	g.cds.clear()
 	g._weapons(0.001)
-	if g.pulse_rings.size() != 3 or g.nova_burst_t <= 0.0 or float(g.pulse_rings.back().get("travel", 0.0)) <= 0.0 or (g.pulse_rings.back().axis as Vector3).dot(g.cam_fwd) < 0.99:
-		failures.append("Shockwave did not create three forward cone rings")
-	var cone_at := g.cam_pos + g.cam_fwd * 0.35 * g.s
-	var cone_front := g.spawn_enemy("fly", cone_at + g.cam_fwd * 5.0 * g.s)
-	var cone_back := g.spawn_enemy("fly", cone_at - g.cam_fwd * 5.0 * g.s)
-	cone_front.hp = 100.0
-	cone_back.hp = 100.0
-	g._shockwave_cone(7.0 * g.s, 10.0)
-	if cone_front.hp >= 100.0 or cone_back.hp != 100.0:
-		failures.append("Shockwave must only damage in the forward cone")
+	if g.pulse_rings.size() != 3 or g.nova_burst_t <= 0.0:
+		failures.append("Shockwave did not create its purple circular pulse")
 	var pulse_sfx := Sound.stream("shockwave") as AudioStreamWAV
 	var sfx_played := Sound._players.any(func(player: AudioStreamPlayer) -> bool: return player.stream == pulse_sfx)
 	if pulse_sfx == null or pulse_sfx.get_length() < 0.19 or pulse_sfx.get_length() > 0.26 or not sfx_played:
@@ -2461,7 +2469,7 @@ func _army_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave forward cone/charge, Seeker interception, poison bubble collision")
+		print("ARMY TEST PASS: GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, central boss beam/rank 3 DOT/center-only cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, Seeker interception, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

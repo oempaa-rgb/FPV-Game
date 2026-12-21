@@ -26,13 +26,13 @@ const WEAPONS := {
 		info = "Locks onto bug clusters at the edge of your view (outside the middle circle). The lightning jumps through every locked target and arcs into all bugs close to them (up to 40 hits), stunning them for a moment.",
 		lv = ["", "+1 lock target", "+50% damage", "+1 lock target, more often", "+1 lock target, bigger arcs"]},
 	"nova": {name = "Shockwave", color = Color(1.0, 0.5, 0.9), cap = 5,
-		info = "Fires expanding purple rings straight out of your crosshair. The forward cone damages and pushes enemies away.",
-		lv = ["", "longer cone", "+50% damage", "more often", "much longer cone and stronger"]},
+		info = "An expanding purple ring around your drone that damages and pushes nearby enemies away.",
+		lv = ["", "bigger", "+50% damage", "more often", "much bigger and stronger"]},
 	"gust": {name = "Prop Wash", color = Color(0.75, 0.95, 1.0), cap = 5,
 		info = "Two huge wings slap down around your drone: hurts and blows away everything around you, and every slap gives you a bit of shield (up to 25).",
 		lv = ["", "bigger reach, more shield", "+60% damage, more shield", "more often, more shield", "double push, most shield"]},
 	"beam": {name = "Sweep Laser", color = Color(1.0, 0.25, 0.35), cap = 5,
-		info = "Boss killer: locks onto bosses automatically regardless of where you look, deals 2.5x boss damage and heats its targets. Otherwise locks onto enemies in the red circle. After a kill it smoothly sweeps through the nearest original cluster for the remaining beam duration. Rank 3 adds a 50% burn over 3s.",
+		info = "Boss killer: prioritizes bosses inside the central red lock circle, deals 2.5x boss damage and heats its targets. After a kill it smoothly sweeps through nearby enemies from the original cluster, inside the circle. Leaving the circle ends the shot. Rank 3 adds a 50% burn over 3s.",
 		lv = ["", "burns longer, wider auto-aim", "+50% damage as burn over 3s, wider auto-aim", "more often, wider auto-aim", "2 beams in a V, widest auto-aim"]},
 	"cryo": {name = "Lure Mines", color = Color(0.45, 0.9, 1.0), cap = 5,
 		info = "Lobs one mine ahead, just left of your aim. After 3 seconds it sucks every bug around it in, then explodes, on the ground or still in the air.",
@@ -174,7 +174,7 @@ static func stats(id: String, lv: int) -> Dictionary:
 		"beam":
 			return {time = 1.2 * (1.6 if lv >= 2 else 1.0), dps = 32.0, burn = 0.5 if lv >= 3 else 0.0,
 				interval = 5.5 * (0.7 if lv >= 4 else 1.0), beams = 2 if lv >= 5 else 1, reach = 32.0 + 3.0 * (lv - 1), width = 0.35,
-				aim = 12.0 + 4.0 * (lv - 1), chain_range = 10.0 + 1.5 * (lv - 1)}
+				aim = 10.0 + 1.5 * (lv - 1), chain_range = 10.0 + 1.5 * (lv - 1)}
 		"cryo":
 			# Eén mijn: lont 3 s, de laatste 0,8 s zuigt hij alles naar zich toe, dan boem
 			return {radius = 4.5 * (1.3 if lv >= 3 else 1.0) * (1.2 if lv >= 5 else 1.0),
