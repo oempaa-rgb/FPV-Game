@@ -74,6 +74,10 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 			ci.draw_arc(c, r * 0.75, 0, PI * 1.5, 24, col, w * 0.8)
 			var zz := PackedVector2Array([c + Vector2(0.1, -0.7) * r, c + Vector2(-0.25, 0.0) * r, c + Vector2(0.15, 0.0) * r, c + Vector2(-0.15, 0.7) * r])
 			ci.draw_polyline(zz, Color(1, 1, 1, col.a), w * 1.3)
+		"momentum":
+			for k in 3:
+				var x := -0.65 + k * 0.46
+				ci.draw_line(c + Vector2(x, 0.55) * r, c + Vector2(x + 0.22, 0.15 - k * 0.35) * r, Color(col, 0.65 + k * 0.15), w * 1.7)
 		"afterimage":
 			# Zelfde groene dubbele dash-pijl, met een transparante zijwaartse afdruk.
 			for dx: float in [-0.36, 0.20]:

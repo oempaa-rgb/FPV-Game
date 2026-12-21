@@ -2235,8 +2235,16 @@ func _army_test() -> void:
 	g.weapons = {"nova": 1}
 	g.cds.clear()
 	g._weapons(0.001)
-	if g.pulse_rings.size() != 3 or g.nova_burst_t <= 0.0:
-		failures.append("Shockwave did not create its purple circular pulse")
+	if g.pulse_rings.size() != 3 or g.nova_burst_t <= 0.0 or float(g.pulse_rings.back().get("travel", 0.0)) <= 0.0 or (g.pulse_rings.back().axis as Vector3).dot(g.cam_fwd) < 0.99:
+		failures.append("Shockwave did not create three forward cone rings")
+	var cone_at := g.cam_pos + g.cam_fwd * 0.35 * g.s
+	var cone_front := g.spawn_enemy("fly", cone_at + g.cam_fwd * 5.0 * g.s)
+	var cone_back := g.spawn_enemy("fly", cone_at - g.cam_fwd * 5.0 * g.s)
+	cone_front.hp = 100.0
+	cone_back.hp = 100.0
+	g._shockwave_cone(7.0 * g.s, 10.0)
+	if cone_front.hp >= 100.0 or cone_back.hp != 100.0:
+		failures.append("Shockwave must only damage in the forward cone")
 	var pulse_sfx := Sound.stream("shockwave") as AudioStreamWAV
 	var sfx_played := Sound._players.any(func(player: AudioStreamPlayer) -> bool: return player.stream == pulse_sfx)
 	if pulse_sfx == null or pulse_sfx.get_length() < 0.19 or pulse_sfx.get_length() > 0.26 or not sfx_played:
@@ -2251,6 +2259,25 @@ func _army_test() -> void:
 	g._weapons(interval * 0.51 / g._mult_rate())
 	if g.nova_flash_t <= 0.0 or g.shockwave_charge() > 0.02:
 		failures.append("Shockwave did not flash/fire when charge filled")
+	# Seeker locks onto an incoming bolt, fires a real projectile, and destroys it without damage to the drone.
+	g.weapons = {"smart": 1}
+	g.cds.clear()
+	g.proj.clear()
+	g.eproj.clear()
+	g.dvel = Vector3.ZERO
+	var from := g.cam_pos + g.cam_fwd * 8.0 * g.s
+	g.enemy_shot(from, -g.cam_fwd * 10.0 * g.s, 10.0, 0.2 * g.s)
+	g._weapons(0.001)
+	if g.smart_projectile_targets.size() != 1 or g.proj.is_empty() or not g.proj.back().has("intercept"):
+		failures.append("Seeker did not prioritize the incoming projectile")
+	for k in 16:
+		g._update_proj(1.0 / 60.0)
+		g._update_eproj(1.0 / 60.0)
+		if g.eproj.is_empty():
+			break
+	if not g.eproj.is_empty():
+		failures.append("Seeker shot did not intercept the incoming projectile")
+	g.eproj.clear()
 	# Een snelle vlucht dwars door een gifbel moet raken, ook als beide eindpunten erbuiten liggen.
 	g.shield_t = 0.0
 	g.shield_pool = 0.0
@@ -2347,16 +2374,27 @@ func _army_test() -> void:
 	g._army_squads.clear()
 	g._aa_sites.clear()
 	g.eproj.clear()
-	g.passives = {"momentum": 2, "afterimage": 1}
+	g.passives = {"momentum": 2}
+	if SwarmUpgrades.PASSIVES.has("afterimage") or not SwarmUpgrades.ability_available("afterimage", true) or SwarmUpgrades.ability_available("afterimage", false):
+		failures.append("Afterimage must be an insect-only trick")
+	g.abilities["afterimage"] = 1
 	g.dvel = Vector3(8, 0, 0) * g.s
 	g._update_expansion_buffs(10.0)
-	if not is_equal_approx(g._mult_dmg(), 1.30):
+	if not is_equal_approx(g._mult_dmg(), 1.30) or g.momentum_flash_t <= 0.0:
 		failures.append("Momentum damage ramp wrong")
+	g.dvel = Vector3.ZERO
+	g._update_expansion_buffs(1.0)
+	if not is_equal_approx(g.momentum_charge, 0.65):
+		failures.append("Momentum did not drain on slowdown")
 	g.inv = 1.0
 	g._on_crash(1.0)
-	if g.momentum_charge != 0.0:
+	if g.momentum_charge != 0.0 or g.momentum_flash_t != 0.0:
 		failures.append("Momentum did not reset after crash")
-	g._spawn_afterimage()
+	g.punch_charges = 1
+	g.punch_cd = 0.0
+	g._throttle_punch()
+	if g.punch_charges != 0 or g.punch_cd <= 0.0:
+		failures.append("Afterimage should use normal dash charges")
 	var aerial := g.spawn_enemy("fly", g.dpos + Vector3(3, 5, 0) * g.s)
 	g.dpos += Vector3(10, 0, 0) * g.s
 	if g.afterimage_t <= 0.0 or g.enemy_aim_point(aerial) != g.afterimage_pos:
@@ -2423,7 +2461,7 @@ func _army_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, poison bubble collision")
+		print("ARMY TEST PASS: GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave forward cone/charge, Seeker interception, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

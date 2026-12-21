@@ -11,7 +11,7 @@ const WEAPONS := {
 		info = "Fires straight ahead, where your camera looks. A little aim assist.",
 		lv = ["", "+1 damage", "2 lasers at once", "+35% fire rate", "3 lasers, shots pierce 1 enemy"]},
 	"smart": {name = "Seeker (auto-aim)", color = Color(1.0, 0.85, 0.2), cap = 5,
-		info = "Aims by itself at enemies inside the yellow circle and shoots them.",
+		info = "Auto-aims inside the yellow circle. Incoming enemy projectiles take priority and can be shot down.",
 		lv = ["", "+30% fire rate", "bigger aim circle", "+2 damage", "2 targets at once, even bigger circle"]},
 	"tractor": {name = "Magnet Clamp", color = Color(0.35, 0.75, 1.0), cap = 5,
 		info = "Every few seconds it grabs 2 enemies (preferably ones you can see) and smashes them together. Boom!",
@@ -26,8 +26,8 @@ const WEAPONS := {
 		info = "Locks onto bug clusters at the edge of your view (outside the middle circle). The lightning jumps through every locked target and arcs into all bugs close to them (up to 40 hits), stunning them for a moment.",
 		lv = ["", "+1 lock target", "+50% damage", "+1 lock target, more often", "+1 lock target, bigger arcs"]},
 	"nova": {name = "Shockwave", color = Color(1.0, 0.5, 0.9), cap = 5,
-		info = "An expanding purple ring around your drone that damages and pushes nearby enemies away.",
-		lv = ["", "bigger", "+50% damage", "more often", "much bigger and stronger"]},
+		info = "Fires expanding purple rings straight out of your crosshair. The forward cone damages and pushes enemies away.",
+		lv = ["", "longer cone", "+50% damage", "more often", "much longer cone and stronger"]},
 	"gust": {name = "Prop Wash", color = Color(0.75, 0.95, 1.0), cap = 5,
 		info = "Two huge wings slap down around your drone: hurts and blows away everything around you, and every slap gives you a bit of shield (up to 25).",
 		lv = ["", "bigger reach, more shield", "+60% damage, more shield", "more often, more shield", "double push, most shield"]},
@@ -61,6 +61,8 @@ const ABILITIES := {
 	"roll_shield": {name = "Roll Shield", trick = "Barrel Roll", clean = false, color = Color(0.35, 0.8, 1.0), cap = 3,
 		info = "Roll or barrel roll: gain 12 shield. When Vacuum is active, collected XP also charges it. Above 100 shield: overload!",
 		lv = ["", "18 shield, longer duration", "25 shield, longest duration"]},
+	"afterimage": {name = "Dash Afterimage", trick = "Throttle Punch", clean = false, color = Color(0.4, 1.0, 0.6), cap = 1,
+		info = "Throttle Punch sends a green hologram left or right for 2s. It distracts nearby enemies and fires 4 short shots.", lv = [""]},
 	"backdraft": {name = "Static", trick = "Back Flip", clean = true, color = Color(0.65, 0.75, 1.0), cap = 3,
 		info = "One clean backflip builds static electricity: a powerful zap strikes the toughest nearby enemy and briefly stuns it. If no target is close, hold the charge for 1.5 s. No shield.",
 		lv = ["", "+30 damage, wider reach, longer stun", "+40 damage, greater reach, shorter cooldown"]},
@@ -114,6 +116,8 @@ static func ability_stats(id: String, lv: int) -> Dictionary:
 				reach = [12.0, 14.0, 17.0][lv - 1], jumps = [2, 3, 4][lv - 1], cd = [10.0, 8.0, 6.0][lv - 1]}
 		"flip_shield":
 			return {time = [4.0, 6.0, 8.0][lv - 1], cd = [12.0, 10.0, 8.0][lv - 1]}
+		"afterimage":
+			return {cd = 2.5}
 		"roll_shield":
 			return {time = [4.0, 6.0, 8.0][lv - 1], shield = [12.0, 18.0, 25.0][lv - 1], cd = [12.0, 10.0, 8.0][lv - 1]}
 		"backdraft":
@@ -131,7 +135,6 @@ const PASSIVES := {
 	"optics": {name = "Optics", info = "+20% projectile speed and more aim assist", cap = 4},
 	"crit": {name = "Critical", info = "+7% critical hit chance and +35% critical damage", cap = 5},
 	"momentum": {name = "Momentum", info = "Keep flying above 5 m/s without crashing. Builds up to +15% damage per rank over 10s; crashes reset it.", cap = 3},
-	"afterimage": {name = "Dash Afterimage", info = "Throttle Punch sends a green hologram left or right for 2s. It distracts nearby enemies and fires 4 short shots.", cap = 1},
 }
 
 
@@ -232,7 +235,7 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 		if lv < int(ABILITIES[id].cap):
 			pool.append({kind = "ability", id = id, lv = lv + 1, w = 1.4 if lv == 0 else 1.2})
 	for id: String in PASSIVES:
-		if id in ["momentum", "afterimage"] and not insect_army:
+		if id == "momentum" and not insect_army:
 			continue
 		var lv: int = passives.get(id, 0)
 		if lv == 0 and passives.size() >= MAX_PASSIVES:
@@ -278,7 +281,7 @@ static func evolution_ready(id: String, weapons: Dictionary, abilities: Dictiona
 static func ability_available(id: String, insect_army: bool) -> bool:
 	if id in ["flip_shield", "spin_storm"]:
 		return not insect_army
-	if id in ["roll_shield", "backdraft"]:
+	if id in ["roll_shield", "backdraft", "afterimage"]:
 		return insect_army
 	return ABILITIES.has(id)
 
@@ -308,6 +311,8 @@ static func describe(c: Dictionary) -> String:
 		"ability":
 			# Altijd de cooldown erbij, en bij een upgrade hoeveel korter hij wordt
 			var a: Dictionary = ABILITIES[c.id]
+			if String(c.id) == "afterimage":
+				return "%s Uses your dash charges." % a.info
 			var lv := int(c.lv)
 			var cd := float(ability_stats(c.id, lv).cd)
 			if lv == 1:
@@ -330,7 +335,7 @@ static func color(c: Dictionary) -> Color:
 	if String(c.kind) == "weapon":
 		return WEAPONS[c.id].color
 	if String(c.kind) == "passive":
-		return Color(0.4, 1.0, 0.6) if String(c.id) == "afterimage" else Color(0.6, 0.85, 1.0)
+		return Color(0.6, 0.85, 1.0)
 	if String(c.kind) == "ability":
 		return ABILITIES[c.id].color
 	if String(c.kind) == "special":

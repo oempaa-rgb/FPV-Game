@@ -125,6 +125,7 @@ var double_dash := false
 ## Gekozen speciale perks (SwarmUpgrades.SPECIALS)
 var specials := {}
 var momentum_charge := 0.0
+var momentum_flash_t := 0.0
 var afterimage_t := 0.0
 var afterimage_node: Node3D
 var afterimage_pos := Vector3.ZERO
@@ -181,6 +182,7 @@ var enemy_fire_mult := 1.0
 ## Extra vijand-hp per golf
 var hp_per_wave := 0.3
 var smart_targets: Array = []
+var smart_projectile_targets: Array = []
 ## Doelwit binnen het richtvierkant (voor de HUD)
 var aim_target: SwarmEnemy = null
 var bolt_col := Color(0.3, 0.9, 1.0)
@@ -1517,6 +1519,7 @@ func _weapons(dt: float) -> void:
 	var origin := cam_pos + cam_fwd * 0.12 * s
 	var cam_up := drone.camera.global_basis.y
 	smart_targets.clear()
+	smart_projectile_targets.clear()
 	for id: String in weapons:
 		var lv: int = weapons[id]
 		var st := SwarmUpgrades.stats(id, lv)
@@ -1542,18 +1545,25 @@ func _weapons(dt: float) -> void:
 						_play2d("shoot", rng.randf_range(0.95, 1.08), -13.0)
 			"smart":
 				var cone := deg_to_rad(float(st.cone) + 4.0 * int(passives.get("optics", 0)) + float(DIFF[diff][5]))
+				var reach := float(st.reach) * s
+				var threats := _smart_projectiles(origin, cam_fwd, cone, reach, int(st.targets))
 				var ex: Array = []
-				for k in int(st.targets):
-					var tg := find_target(origin, cam_fwd, cone, float(st.reach) * s, ex)
+				for k in int(st.targets) - threats.size():
+					var tg := find_target(origin, cam_fwd, cone, reach, ex)
 					if tg == null:
 						break
 					ex.append(tg)
 				smart_targets = ex
-				if not ex.is_empty() and _cd(id, dt, 1.0 / float(st.rate)):
+				smart_projectile_targets = threats
+				if (not ex.is_empty() or not threats.is_empty()) and _cd(id, dt, 1.0 / float(st.rate)):
+					var sp := float(st.speed) * s * _mult_speed()
+					for shot: Dictionary in threats:
+						var d := (_lead_projectile(shot, origin, sp) - origin).normalized()
+						_fire(origin, d * sp, float(st.dmg), reach * 1.3, Color(1.0, 0.85, 0.2), 0, "bolt")
+						proj.back().intercept = shot
 					for tg: SwarmEnemy in ex:
-						var sp := float(st.speed) * s * _mult_speed()
 						var d := (_lead(tg, origin, sp) - origin).normalized()
-						_fire(origin, d * sp, float(st.dmg), float(st.reach) * s * 1.3, Color(1.0, 0.85, 0.2), 0, "bolt")
+						_fire(origin, d * sp, float(st.dmg), reach * 1.3, Color(1.0, 0.85, 0.2), 0, "bolt")
 					_play2d("shoot", 0.7, -11.0)
 			"tractor":
 				if _cd(id, dt, float(st.interval)):
@@ -1569,7 +1579,7 @@ func _weapons(dt: float) -> void:
 				if _cd(id, dt, float(st.interval)):
 					nova_flash_t = 0.18
 					nova_burst_t = 0.5
-					shockwave_player(float(st.radius) * s, float(st.dmg))
+					_shockwave_cone(float(st.radius) * s, float(st.dmg))
 			"gust":
 				if _cd(id, dt, float(st.interval)):
 					_gust(st)
@@ -2113,6 +2123,58 @@ func find_target_box(origin: Vector3, cb: Basis, half: float, reach: float) -> S
 	return best
 
 
+## Nearest incoming projectiles take priority over enemies inside the same aim cone.
+func _smart_projectiles(origin: Vector3, axis: Vector3, cone: float, reach: float, count: int) -> Array:
+	var near: Array = []
+	var cos_c := cos(cone)
+	for shot: Dictionary in eproj:
+		var to: Vector3 = shot.p - origin
+		var dist := to.length()
+		if dist > reach or dist < 0.01 or axis.dot(to / dist) < cos_c or float(shot.life) <= 0.0:
+			continue
+		if String(shot.get("kind", "")) != "rocket" and (dpos - (shot.p as Vector3)).dot((shot.v as Vector3) - dvel) <= 0.0:
+			continue
+		near.append(shot)
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return origin.distance_squared_to(a.p) < origin.distance_squared_to(b.p))
+	return near.slice(0, mini(count, near.size()))
+
+
+func _lead_projectile(shot: Dictionary, origin: Vector3, speed: float) -> Vector3:
+	var at: Vector3 = shot.p
+	var vel: Vector3 = shot.v
+	var acceleration := grav_dir(at) * float(shot.g)
+	var aim := at
+	for k in 5:
+		var t := origin.distance_to(aim) / maxf(speed, 0.001)
+		aim = at + vel * t + acceleration * 0.5 * t * t
+	return aim
+
+
+## Relative swept-sphere test: bullet and enemy projectile move during the same physics tick.
+func _intercept_projectile(old: Vector3, next: Vector3, radius: float, dt: float) -> bool:
+	var best: Dictionary = {}
+	var best_dist := INF
+	for shot: Dictionary in eproj:
+		var ep: Vector3 = shot.p
+		var ev: Vector3 = shot.v
+		var end := ep + (ev + grav_dir(ep) * float(shot.g) * dt) * dt
+		var near := Geometry3D.get_closest_point_to_segment(Vector3.ZERO, old - ep, next - end)
+		if near.length() > radius + float(shot.r) + 0.10 * s:
+			continue
+		var dist := old.distance_squared_to(ep)
+		if dist < best_dist:
+			best_dist = dist
+			best = shot
+	if best.is_empty():
+		return false
+	var at: Vector3 = best.p
+	eproj.erase(best)
+	_spark(at, Color(1.0, 0.88, 0.42), 8)
+	add_fx(at, 0.05 * s, 0.65 * s, 0.18, Color(1.0, 0.84, 0.28, 0.9))
+	_play2d("hit", 1.6, -12.0)
+	return true
+
+
 ## Vijand die het dichtst bij het midden van je beeld zit, binnen de kegel.
 func find_target(origin: Vector3, axis: Vector3, cone: float, reach: float, exclude: Array) -> SwarmEnemy:
 	var best: SwarmEnemy = null
@@ -2355,10 +2417,15 @@ func _make_storm_cloud(at: Vector3) -> void:
 
 
 func _update_expansion_buffs(dt: float) -> void:
+	momentum_flash_t = maxf(0.0, momentum_flash_t - dt)
 	if passives.has("momentum"):
+		var before := momentum_charge
 		momentum_charge = move_toward(momentum_charge, 1.0 if dvel.length() >= 5.0 * s else 0.0, dt * (0.1 if dvel.length() >= 5.0 * s else 0.35))
+		if (before <= 0.0 and momentum_charge > 0.0) or (before < 1.0 and momentum_charge >= 1.0):
+			momentum_flash_t = 0.65
 	else:
 		momentum_charge = 0.0
+		momentum_flash_t = 0.0
 	if afterimage_t > 0.0:
 		afterimage_t = maxf(0.0, afterimage_t - dt)
 		if is_instance_valid(afterimage_node):
@@ -2735,30 +2802,51 @@ func shockwave_charge() -> float:
 	return clampf(1.0 - float(cds.get("nova", 0.0)) / maxf(float(st.interval), 0.01), 0.0, 1.0)
 
 
+## Forward cone: a target's surface may overlap the cone even if its centre sits just outside.
+func _shockwave_contains(p: Vector3, radius: float, at: Vector3, axis: Vector3, reach: float) -> bool:
+	var off := p - at
+	var depth := off.dot(axis)
+	if depth <= 0.0 or depth > reach + radius:
+		return false
+	return (off - axis * depth).length() <= depth * tan(deg_to_rad(40.0)) + radius
+
+
+func _shockwave_cone(r: float, dmg: float) -> void:
+	var at := cam_pos + cam_fwd * 0.35 * s
+	var axis := cam_fwd.normalized()
+	var reach := r * 1.5
+	for e: SwarmEnemy in enemies.duplicate():
+		if not is_instance_valid(e) or e.hp <= 0.0 or not _shockwave_contains(e.position, e.radius, at, axis, reach):
+			continue
+		damage(e, dmg * _mult_dmg(), at)
+		if is_instance_valid(e) and e.hp > 0.0 and not e.boss and not e.anchored:
+			var push := (axis + (e.position - at).normalized() * 0.5).normalized()
+			e.vel += push * 10.0 * s
+			e.position += push * 0.8 * s
+	for w: Dictionary in webs.webs.duplicate():
+		if float(w.grow) >= 0.3 and _shockwave_contains(w.c, float(w.r) * 0.8, at, axis, reach):
+			webs.damage(w, dmg * 2.0, w.c)
+	# Three expanding discs travel along the frozen camera axis, tracing the cone.
+	for k in 3:
+		var delay := k * 0.075
+		_pulse_ring(reach * tan(deg_to_rad(40.0)), 0.44, Color(0.90, 0.35 + k * 0.12, 1.0, 0.95 - k * 0.18), delay, axis, at, reach)
+	_play2d("shockwave", 1.0, -5.0)
+
+
+## Separate radial blast used by Hurricane; mine Implosion also retains its local blast.
 func shockwave_player(r: float, dmg: float) -> void:
 	for e: SwarmEnemy in enemies.duplicate():
+		if not is_instance_valid(e) or e.hp <= 0.0:
+			continue
 		var to := e.position - dpos
-		var d := to.length()
-		if d < r + e.radius:
+		if to.length() < r + e.radius:
 			damage(e, dmg * _mult_dmg(), dpos)
-			if not e.boss:
+			if is_instance_valid(e) and e.hp > 0.0 and not e.boss:
 				e.vel += to.normalized() * 10.0 * s
 				e.position += to.normalized() * 0.8 * s
 	webs.blast(dpos, r, dmg * 2.0)
-	if dmg_src == "nova":
-		# Shockwave heeft dezelfde leesbare radiale puls als Overcharge, zonder extra schade.
-		_pulse_ring(r * 1.04, 0.60, Color(0.83, 0.30, 1.0, 1.0))
-		_pulse_ring(r * 0.88, 0.46, Color(0.95, 0.52, 1.0, 0.80), 0.08)
-		_pulse_ring(r * 0.63, 0.38, Color(0.68, 0.22, 1.0, 0.54), 0.16)
-		var axis := drone.global_basis.y.normalized()
-		for k in mini(32, maxi(0, 470 - debris.size())):
-			var dir := drone.global_basis.x.rotated(axis, TAU * k / 32.0).normalized()
-			var life := rng.randf_range(0.25, 0.5)
-			debris.append({p = dpos + dir * 0.3 * s, v = dir * r * rng.randf_range(1.8, 2.7), t = life, life = life, col = Color(0.8, 0.3, 1.0) if k % 3 else Color(0.96, 0.8, 1.0), sz = 0.08 * s, g = 0.0})
-		_play2d("shockwave", 1.0, -5.0)
-	else:
-		add_fx(dpos, 0.4 * s, r, 0.35, Color(1.0, 0.5, 0.9, 0.5))
-		_play2d("boom", 1.5, -8.0)
+	add_fx(dpos, 0.4 * s, r, 0.35, Color(1.0, 0.5, 0.9, 0.5))
+	_play2d("boom", 1.5, -8.0)
 
 
 # ================================================================== projectielen
@@ -2796,6 +2884,11 @@ func _update_proj(dt: float) -> void:
 		if kind == "bomb":
 			p.v = (p.v as Vector3) + grav_dir(p.p) * 9.0 * s * dt
 		var old: Vector3 = p.p
+		# Mild guidance only for interception shots, to account for steering rockets.
+		if p.has("intercept") and p.intercept in eproj:
+			var speed := (p.v as Vector3).length()
+			var want := (_lead_projectile(p.intercept, old, speed) - old).normalized() * speed
+			p.v = (p.v as Vector3).lerp(want, 1.0 - exp(-dt * 14.0)).normalized() * speed
 		p.p = old + (p.v as Vector3) * dt
 		var alive: bool = p.life > 0.0
 		# Grond
@@ -2820,6 +2913,9 @@ func _update_proj(dt: float) -> void:
 			alive = false
 			if kind == "bomb" or kind == "missile":
 				explode(p.p, float(p.blast), float(p.dmg), 2.0 if kind == "missile" else 1.0)
+		# Enemy projectiles can be physically intercepted by Seeker shots.
+		if alive and dmg_src == "smart" and _intercept_projectile(old, p.p, float(p.r), dt):
+			alive = false
 		# Vijanden (veegtest langs het stuk dat het projectiel aflegde)
 		if alive:
 			var mid: Vector3 = (old + (p.p as Vector3)) * 0.5
@@ -4029,6 +4125,7 @@ func shockwave(p: Vector3, r: float, dmg: float) -> void:
 
 func _on_crash(_impact: float) -> void:
 	momentum_charge = 0.0
+	momentum_flash_t = 0.0
 	if started and not over:
 		hurt(8.0, "crash")
 
@@ -4073,7 +4170,7 @@ func _ability_trick(n: String) -> void:
 		_ab_pending = {}
 		return
 	for id: String in abilities:
-		if not SwarmUpgrades.ability_available(id, insect_army_enabled()):
+		if id == "afterimage" or not SwarmUpgrades.ability_available(id, insect_army_enabled()):
 			continue
 		var a: Dictionary = SwarmUpgrades.ABILITIES[id]
 		if String(a.trick) != n and not (id == "roll_shield" and n == "Roll"):
@@ -4213,8 +4310,9 @@ func _throttle_punch() -> void:
 	punches += 1
 	boost_t = PUNCH_TIME
 	_boost_dir = cam_fwd
-	if insect_army_enabled() and passives.has("afterimage"):
+	if insect_army_enabled() and abilities.has("afterimage"):
 		_spawn_afterimage()
+		abilities_fired += 1
 	# I-frames: heel even onkwetsbaar
 	inv = maxf(inv, 0.35)
 	if stuck > 0.0 and perks.has("web_dash"):
@@ -4258,6 +4356,9 @@ func _flip_blast_fx(r: float) -> void:
 
 
 func _fire_ability(id: String) -> void:
+	# Afterimage gebruikt uitsluitend de echte dash-charges.
+	if id == "afterimage":
+		return
 	# Ook oude/geforceerde ability-IDs mogen nooit een Flip Shield activeren in de tuin.
 	if not SwarmUpgrades.ability_available(id, insect_army_enabled()):
 		return
@@ -4591,6 +4692,7 @@ func _open_choice() -> void:
 	choosing = true
 	# Tijdens de pauze lopen de wapens niet: geen oude (misschien al vernietigde) doelen bewaren
 	smart_targets.clear()
+	smart_projectile_targets.clear()
 	Sound.play("levelup")
 	var ch := SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials, insect_army_enabled())
 	if auto_pick:
@@ -4956,11 +5058,11 @@ func _spark(p: Vector3, col: Color, n: int) -> void:
 
 
 ## Bevries middelpunt en oriëntatie op het afvuurmoment; de puls verplaatst zich naar buiten.
-func _pulse_ring(radius: float, life: float, col: Color, delay := 0.0, custom_axis := Vector3.ZERO, center := Vector3.INF) -> void:
+func _pulse_ring(radius: float, life: float, col: Color, delay := 0.0, custom_axis := Vector3.ZERO, center := Vector3.INF, travel := 0.0) -> void:
 	if pulse_rings.size() >= 24:
 		pulse_rings.pop_front()
 	var axis := drone.global_basis.y.normalized() if custom_axis == Vector3.ZERO else custom_axis.normalized()
-	pulse_rings.append({p = dpos if center == Vector3.INF else center, axis = axis, r0 = 0.4 * s, r1 = radius, t = -delay, life = life, col = col})
+	pulse_rings.append({p = dpos if center == Vector3.INF else center, axis = axis, r0 = (0.05 if travel > 0.0 else 0.4) * s, r1 = radius, t = -delay, life = life, col = col, travel = travel})
 
 
 func _update_fx(dt: float) -> void:
@@ -5111,10 +5213,11 @@ func _render_pulse_rings() -> void:
 		if float(ring.t) < 0.0 or n >= glow.instance_count:
 			continue
 		var k := clampf(float(ring.t) / maxf(float(ring.life), 0.001), 0.0, 1.0)
-		var radius := lerpf(float(ring.r0), float(ring.r1), 1.0 - pow(1.0 - k, 1.6))
+		var travel := float(ring.get("travel", 0.0))
+		var radius := lerpf(float(ring.r0), float(ring.r1), pow(k, 1.15) if travel > 0.0 else 1.0 - pow(1.0 - k, 1.6))
 		var axis: Vector3 = ring.axis
 		var basis := Basis(Quaternion(Vector3.UP, axis)) * Basis.from_scale(Vector3(radius, radius * 0.62, radius))
-		var tr := Transform3D(basis, ring.p)
+		var tr := Transform3D(basis, (ring.p as Vector3) + axis * travel * k)
 		var col: Color = ring.col
 		var alpha := pow(1.0 - k, 0.8) * col.a
 		glow.set_instance_transform(n, tr)

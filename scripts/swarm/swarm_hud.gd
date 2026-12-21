@@ -458,6 +458,8 @@ func draw_overlay(c: Control) -> void:
 		_draw_shockwave_charge(c, cam, mid, sz)
 	if g.weapons.has("blades"):
 		_draw_overcharge(c, cam, font, mid, sz)
+	if g.passives.has("momentum"):
+		_draw_momentum(c, font, mid, sz)
 	_draw_numbers(c, cam, font)
 	if g.insect_army_enabled():
 		_draw_army_targets(c, cam, font, sz)
@@ -483,6 +485,13 @@ func draw_overlay(c: Control) -> void:
 				var sp := _to_screen(cam, e.position + g.up_at(e.position) * e.radius * 0.4)
 				var h := 14.0
 				c.draw_rect(Rect2(sp - Vector2(h, h), Vector2(h, h) * 2.0), Color(1.0, 0.85, 0.2), false, 2.0)
+		for shot: Dictionary in g.smart_projectile_targets:
+			if shot not in g.eproj or cam.is_position_behind(shot.p):
+				continue
+			var sp := _to_screen(cam, shot.p)
+			var rr := 10.0
+			var shape := PackedVector2Array([sp + Vector2(0, -rr), sp + Vector2(rr, 0), sp + Vector2(0, rr), sp + Vector2(-rr, 0), sp + Vector2(0, -rr)])
+			c.draw_polyline(shape, Color(1.0, 0.85, 0.2), 2.0)
 	# Ruimte: rode hoekjes om vijanden die je ziet, zodat je ze tegen het station terugvindt
 	var warn_r := 11.0 * g.s
 	if space:
@@ -529,7 +538,7 @@ func draw_overlay(c: Control) -> void:
 ## Een roze puls trekt horizontaal vanaf het vizier naar buiten; het richtpunt blijft vrij.
 func _draw_shockwave_line(c: Control, mid: Vector2, sz: Vector2, remaining: float) -> void:
 	var k := 1.0 - clampf(remaining, 0.0, 1.0)
-	var reach := lerpf(30.0, sz.x * 0.46, 1.0 - pow(1.0 - k, 2.0))
+	var reach := lerpf(20.0, minf(sz.x * 0.15, 145.0), 1.0 - pow(1.0 - k, 2.0))
 	var gap := lerpf(16.0, reach * 0.58, k)
 	var alpha := pow(1.0 - k, 1.35)
 	for side: float in [-1.0, 1.0]:
@@ -550,6 +559,35 @@ func _draw_fpv_pulse(c: Control, mid: Vector2, sz: Vector2, remaining: float, in
 	c.draw_arc(mid, radius, 0, TAU, 96, Color(0.88, 0.47, 1.0, alpha * 0.65), 2.0, true)
 	if k > 0.12:
 		c.draw_arc(mid, radius * 0.82, 0, TAU, 80, Color(0.72, 0.3, 1.0, alpha * 0.32), 1.5, true)
+
+
+## Momentum: actual damage ramp, subtly animated just below the crosshair.
+func _draw_momentum(c: Control, font: Font, mid: Vector2, sz: Vector2) -> void:
+	var g := game
+	var charge := g.momentum_charge
+	var col := Color(0.45, 0.88, 1.0)
+	var pos := mid + Vector2(0, clampf(sz.y * 0.12, 72.0, 110.0))
+	var flash := clampf(g.momentum_flash_t / 0.65, 0.0, 1.0)
+	var full := charge >= 1.0
+	var label := "MOMENTUM +%d%%" % roundi(charge * 15.0 * int(g.passives["momentum"]))
+	var label_col := col.lerp(Color.WHITE, 0.85 * flash) if charge > 0.0 else Color(col, 0.5)
+	if full:
+		label_col = col.lerp(Color.WHITE, 0.35 + flash * 0.65)
+	var txt_at := pos + Vector2(-85, -8)
+	c.draw_string_outline(font, txt_at, label, HORIZONTAL_ALIGNMENT_CENTER, 170, 13, 3, Color(0, 0, 0, 0.8))
+	c.draw_string(font, txt_at, label, HORIZONTAL_ALIGNMENT_CENTER, 170, 13, label_col)
+	for k in 10:
+		var rect := Rect2(pos + Vector2(-78.5 + k * 16.0, 0.0), Vector2(13.0, 6.0))
+		var amount := clampf(charge * 10.0 - k, 0.0, 1.0)
+		c.draw_rect(rect, Color(col, 0.14))
+		c.draw_rect(rect, Color(col, 0.45), false, 1.0)
+		if amount > 0.0:
+			var sweep := maxf(0.0, 1.0 - absf(fmod(g.time * 2.5, 1.4) * 10.0 - k) * 0.6) if full else 0.0
+			var tint := col.lerp(Color.WHITE, maxf(flash * 0.8, sweep * 0.6))
+			c.draw_rect(Rect2(rect.position + Vector2(1, 1), Vector2((rect.size.x - 2.0) * amount, 4.0)), tint)
+	if flash > 0.0:
+		var grow := (1.0 - flash) * 9.0
+		c.draw_rect(Rect2(pos + Vector2(-80.5, -2.0), Vector2(161, 10)).grow(grow), Color(col, flash * 0.55), false, 1.5)
 
 
 ## Zes laadblokjes, direct rechts naast het lock-vierkant. Dezelfde timer stuurt het wapen.
@@ -1029,7 +1067,7 @@ func _draw_abilities(c: Control, font: Font, sz: Vector2) -> void:
 	# [pictogram, kleur, cooldown 0..1, klaar, trick, status]
 	var items: Array = []
 	for id: String in g.abilities:
-		if not SwarmUpgrades.ability_available(id, g.insect_army_enabled()):
+		if id == "afterimage" or not SwarmUpgrades.ability_available(id, g.insect_army_enabled()):
 			continue
 		var a: Dictionary = SwarmUpgrades.ABILITIES[id]
 		var st := SwarmUpgrades.ability_stats(id, int(g.abilities[id]))
@@ -1041,8 +1079,9 @@ func _draw_abilities(c: Control, font: Font, sz: Vector2) -> void:
 	# Throttle punch: altijd beschikbaar
 	var pready: bool = g.punch_charges > 0
 	var ptxt := ("READY ×%d" % g.punch_charges if g.punch_charges > 1 else "READY") if pready else "%.0f" % ceil(g.punch_cd)
-	items.append(["punch", Color(0.4, 1.0, 0.6), clampf(g.punch_cd / g.PUNCH_CD, 0.0, 1.0) if not pready else 0.0, pready,
-		"THROTTLE PUNCH", ptxt])
+	var decoy := g.insect_army_enabled() and g.abilities.has("afterimage")
+	items.append(["afterimage" if decoy else "punch", Color(0.4, 1.0, 0.6), clampf(g.punch_cd / g.PUNCH_CD, 0.0, 1.0) if not pready else 0.0, pready,
+		"DASH AFTERIMAGE" if decoy else "THROTTLE PUNCH", ptxt])
 	# Barrel Roll-stofzuiger: kleine cooldown, onder de dash
 	items.append(["vacuum", Color(0.3, 1.0, 0.85), clampf(g.vacuum_cd / g.vacuum_cd_max(), 0.0, 1.0), g.vacuum_cd <= 0.0,
 		"BARREL ROLL", "READY" if g.vacuum_cd <= 0.0 else "%.0f" % ceil(g.vacuum_cd)])
@@ -1052,7 +1091,7 @@ func _draw_abilities(c: Control, font: Font, sz: Vector2) -> void:
 		var k: float = it[2]
 		var ready: bool = it[3]
 		var ctr := Vector2(sz.x - 52, y)
-		var R := 26.0 if not (String(it[0]) in ["punch", "vacuum"]) else 20.0
+		var R := 26.0 if not (String(it[0]) in ["punch", "afterimage", "vacuum"]) else 20.0
 		if ready:
 			c.draw_circle(ctr, R + 6.0 + sin(g.time * 4.0) * 2.0, Color(col, 0.18))
 		c.draw_circle(ctr, R, Color(0, 0, 0, 0.6))
