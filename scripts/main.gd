@@ -1687,6 +1687,43 @@ func _army_test() -> void:
 	var failures: Array[String] = []
 	if not g.insect_army_enabled():
 		failures.append("garden army mode disabled")
+	# Echte physics-test: gekanteld en snel naar y=0, zonder gas en zonder reset.
+	if not g.drone.garden_ground_bounce or sess.tricks.allow_trippy_spin:
+		failures.append("garden ground-bounce or Trippy Spin restriction missing")
+	g.drone.stick_override = {"throttle": 0.0, "yaw": 0.0, "pitch": 0.0, "roll": 0.0}
+	g.drone.armed = true
+	g.drone.global_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(100.0)), Vector3(0, 0.22, 0) * g.s)
+	g.drone.linear_velocity = Vector3(2, -8, 0) * g.s
+	var bounced := false
+	var camera_clear := true
+	for k in 9:
+		await get_tree().physics_frame
+		if g.drone.linear_velocity.y > 0.5 * g.s:
+			bounced = true
+		if g.drone.camera.global_position.y < 0.0:
+			camera_clear = false
+	if not bounced or not camera_clear or g.drone.global_position.y <= 0.0:
+		failures.append("ground collision did not bounce above the camera plane")
+	await get_tree().process_frame
+	g.drone.global_transform = sess.level.spawn_transform
+	g.drone.linear_velocity = Vector3.ZERO
+	g.drone.angular_velocity = Vector3.ZERO
+	g.drone.recovering = 0.0
+	g.drone.armed = false
+	g.drone.stick_override.clear()
+	g.hp = g.max_hp
+	g.inv = 0.0
+	g.dpos = Vector3(0, 3, 0) * g.s
+	# Geen oude Spin Storm-trigger of trick-event meer in de tuin; andere modi behouden het.
+	g.abilities["spin_storm"] = 1
+	var old_tricks := g.tricks_done
+	g._on_trick("Trippy Spin", 0)
+	g._fire_ability("spin_storm")
+	var old_entries := sess.combo.entries.size()
+	sess.tricks._give("Trippy Spin")
+	if g.storm_t > 0.0 or g.tricks_done != old_tricks or sess.combo.entries.size() != old_entries or SwarmUpgrades.ability_available("spin_storm", true) or not SwarmUpgrades.ability_available("spin_storm", false):
+		failures.append("Trippy Spin still activates in insect Survival")
+	g.abilities.erase("spin_storm")
 	g._spawn_army_squad(190)
 	g._spawn_army_squad(190)
 	var elite: SwarmEnemy = null
@@ -2023,11 +2060,14 @@ func _army_test() -> void:
 	for k in 16:
 		var bug := g.spawn_enemy("ant", Vector3(3, 0, 0) * g.s)
 		g.damage_direct(bug, 100.0, g.dpos)
-	if g.overcharge_pool != 10.0 or g.overcharge_kills != 0 or SwarmUpgrades.WEAPONS.has("overload"):
-		failures.append("Overcharge kill threshold, shield or replacement failed")
-	if g.pulse_rings.size() != 2:
-		failures.append("Overcharge shield charge animation missing")
-	g._update_fx(0.7)
+	if g.overcharge_pool != 10.0 or g.overcharge_kills != 0 or not is_equal_approx(g.overcharge_t, 5.0) or SwarmUpgrades.WEAPONS.has("overload"):
+		failures.append("Overcharge kill threshold, shield, 5s timer or replacement failed")
+	if g.pulse_rings.size() != 2 or g.overcharge_souls.size() != 16:
+		failures.append("Overcharge shield charge animation or souls missing")
+	g._render()
+	if g.mm_souls.multimesh.visible_instance_count != 16:
+		failures.append("Overcharge souls not rendered")
+	g._update_fx(0.8)
 	if not g.pulse_rings.is_empty():
 		failures.append("Overcharge charge rings did not expire")
 	for k in 5:
@@ -2040,12 +2080,13 @@ func _army_test() -> void:
 	g.hurt(10.0, "test")
 	if g.overcharge_pool != 0.0 or g.kills - old_kills < 5 or g.overcharge_kills != 0:
 		failures.append("Overcharge shield break/chain/recharge failed")
-	if g.pulse_rings.size() != 3:
-		failures.append("Overcharge shield break shockwaves missing")
+	# Eén korte impactring plus vijf explosieringen.
+	if g.pulse_rings.size() != 6 or g.overcharge_t != 0.0 or g.overcharge_burst_t <= 0.0:
+		failures.append("Overcharge shield break shockwaves/timer missing")
 	else:
-		var outer: Dictionary = g.pulse_rings[0]
+		var outer: Dictionary = g.pulse_rings[1]
 		var col: Color = outer.col
-		if col.b <= col.r or col.r <= col.g or not is_equal_approx(float(outer.r1), float(g.overcharge_stats().reach) * g.s):
+		if col.b <= col.r or col.r <= col.g or not is_equal_approx(float(outer.r1), float(g.overcharge_stats().reach) * g.s * 1.12):
 			failures.append("Overcharge ring is not purple or does not expand to its reach")
 		g._update_fx(0.15)
 		g._render()
@@ -2054,6 +2095,29 @@ func _army_test() -> void:
 		g._update_fx(1.0)
 		if not g.pulse_rings.is_empty():
 			failures.append("Overcharge discharge animation never expired")
+	# Schild dat nooit geraakt wordt moet na precies 5 actieve seconden eenmalig ontladen.
+	g.overcharge_kills = 0
+	g.overcharge_pool = 0.0
+	g.dmg_src = "blaster"
+	for k in 16:
+		var bug := g.spawn_enemy("ant", Vector3(3, 0, 0) * g.s)
+		g.damage_direct(bug, 100.0, g.dpos)
+	var timeout_target := g.spawn_enemy("fly", g.dpos + Vector3(2, 0, 0) * g.s)
+	timeout_target.hp = 150.0
+	timeout_target.max_hp = 150.0
+	g._update_overcharge(4.9)
+	if g.overcharge_pool <= 0.0 or g.overcharge_t <= 0.0 or timeout_target.hp != 150.0:
+		failures.append("Overcharge shield expired too early")
+	g._update_overcharge(0.11)
+	var timeout_hp := timeout_target.hp
+	if g.overcharge_pool != 0.0 or g.overcharge_t != 0.0 or timeout_hp >= 150.0 or g.overcharge_burst_t <= 0.0:
+		failures.append("Overcharge timeout did not discharge")
+	g._update_overcharge(0.1)
+	if timeout_target.hp != timeout_hp:
+		failures.append("Overcharge timeout discharged more than once")
+	g.enemies.erase(timeout_target)
+	timeout_target.queue_free()
+	g._update_fx(1.0)
 	if not is_equal_approx(float(SwarmUpgrades.stats("cryo", 1).lure), 4.5):
 		failures.append("mine pull radius is not half")
 	# Permanente boemerangbaan en echte raakschade.
@@ -2082,7 +2146,7 @@ func _army_test() -> void:
 	g.weapons = {"nova": 1}
 	g.cds.clear()
 	g._weapons(0.001)
-	if g.pulse_rings.size() != 2:
+	if g.pulse_rings.size() != 3 or g.nova_burst_t <= 0.0:
 		failures.append("Shockwave did not create its purple circular pulse")
 	var interval := float(SwarmUpgrades.stats("nova", 1).interval)
 	if g.nova_flash_t <= 0.0 or g.shockwave_charge() > 0.01:
@@ -2124,7 +2188,7 @@ func _army_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, poison bubble collision")
+		print("ARMY TEST PASS: floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

@@ -29,6 +29,8 @@ var camera: Camera3D
 var touching: bool = false
 var recovering: float = 0.0
 var crash_recovery: bool = true
+var garden_ground_bounce: bool = false # alleen de vlakke insecten-Survival
+var _floor_bounce_cd := 0.0
 var _turtle_time: float = 0.0
 
 var _max_thrust: float
@@ -124,6 +126,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			if crash_recovery:
 				recovering = RECOVERY_TIME
 			crashed.emit.call_deferred(impact)
+	if garden_ground_bounce:
+		_recover_garden_ground(state, dt)
 
 	# --- Input ---
 	if not stick_override.is_empty():
@@ -199,6 +203,47 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	_prev_velocity = state.linear_velocity + (state.transform.basis.y * thrust / mass
 		- v * v.length() * _drag / mass) * dt + state.total_gravity * dt
+
+
+## De tuin heeft een oneindig vlak op y=0. Houd zowel het gekantelde frame als de
+## FPV-camera boven dat vlak, ook als een snelle duik tussen twee physics-ticks doorschiet.
+## Bewaar horizontale snelheid; geef alleen een kleine veer omhoog en zo nodig crash recovery.
+func _recover_garden_ground(state: PhysicsDirectBodyState3D, dt: float) -> void:
+	_floor_bounce_cd = maxf(0.0, _floor_bounce_cd - dt)
+	var tr := state.transform
+	var size := build.size_m()
+	var b := tr.basis
+	# Steunhoogte van het echte BoxShape, rekening houdend met pitch/roll.
+	var half_height := size * 0.5 * (absf(b.x.y) * 0.85 + absf(b.y.y) * 0.30 + absf(b.z.y) * 0.85)
+	var cam_offset := (b * camera.position).y
+	var cam_clearance := camera.near * 1.5 - cam_offset
+	var floor_y := maxf(half_height + size * 0.04, cam_clearance)
+	var vel := state.linear_velocity
+	if tr.origin.y > floor_y and tr.origin.y + minf(vel.y, 0.0) * dt > floor_y:
+		return
+	var down := maxf(0.0, maxf(-vel.y, -_prev_velocity.y))
+	# Geen teleport naar een checkpoint: corrigeer uitsluitend de hoogte bij contact.
+	tr.origin.y = maxf(tr.origin.y, floor_y + size * 0.12)
+	state.transform = tr
+	if not armed:
+		state.linear_velocity.y = maxf(0.0, vel.y)
+		return
+	if _floor_bounce_cd <= 0.0 and (down > 0.12 or vel.y <= 0.0):
+		_floor_bounce_cd = 0.20
+		var scale0 := sqrt(size / 0.085)
+		vel.x *= 0.90
+		vel.z *= 0.90
+		vel.y = maxf(vel.y, clampf(down * 0.32, 1.8 * scale0, 4.5 * scale0))
+		state.linear_velocity = vel
+		# Bij een harde klap blijft de normale crash-schade gelden, ook bij een swept recovery.
+		if down > _crash_speed and _crash_cooldown <= 0.0:
+			_crash_cooldown = 1.0
+			crashed.emit.call_deferred(down)
+		if b.y.dot(Vector3.UP) < 0.35 or (crash_recovery and down > _crash_speed):
+			recovering = maxf(recovering, 0.28)
+			state.angular_velocity *= 0.35
+	elif vel.y < 0.0:
+		state.linear_velocity.y = 0.0
 
 
 ## Geraakt door iets dat beweegt (steen van een aap…): telt als crash, met een duw.

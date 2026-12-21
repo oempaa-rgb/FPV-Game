@@ -67,6 +67,13 @@ var _perks_done := false
 var oshield := 0.0        # Nanoshield: extra schild uit de reparatie bij volle HP
 var overcharge_pool := 0.0
 var overcharge_kills := 0
+const OVERCHARGE_SHIELD_TIME := 5.0
+var overcharge_t := 0.0
+var overcharge_burst_t := 0.0
+var overcharge_soul_flash_t := 0.0
+var overcharge_visual_charge := 0.0
+var _overcharge_fx_cd := 0.0
+var overcharge_souls: Array = []
 var _overcharge_releasing := false
 var _salvo_serial := 0
 var missile_salvos: Dictionary = {}
@@ -183,6 +190,7 @@ var orbit_discs: Array[Dictionary] = []
 var _disc_angle := 0.0
 var _disc_heading := Vector3.ZERO
 var nova_flash_t := 0.0 # kort HUD-signaal zodra Shockwave pulseert
+var nova_burst_t := 0.0 # aanvullende FPV-puls bij de 3D-ring
 var static_charge_t := 0.0
 var _static_fx_t := 0.0
 const MAX_BLOOD_MARKS := 120
@@ -206,6 +214,7 @@ var mm_orb: MultiMeshInstance3D
 var mm_deb: MultiMeshInstance3D
 var mm_fx: MultiMeshInstance3D
 var mm_pulse_glow: MultiMeshInstance3D
+var mm_souls: MultiMeshInstance3D
 var mm_pulse_core: MultiMeshInstance3D
 var mm_disc: MultiMeshInstance3D
 var mm_mine: MultiMeshInstance3D
@@ -259,6 +268,9 @@ func setup(sess: FlightSession) -> void:
 	s = level.s
 	diff = clampi(GameState.swarm_difficulty, 0, 2)
 	rng.seed = int(Time.get_ticks_usec())
+	if insect_army_enabled():
+		drone.garden_ground_bounce = true
+		sess.tricks.allow_trippy_spin = false
 	if sess.level_def.get("survival", false):
 		for id: String in GameState.perks_on:
 			if SwarmPerks.unlocked(id) and SwarmPerks.PERKS.has(id):
@@ -286,7 +298,8 @@ func _ready() -> void:
 		mm_blood = _mm(world, stain, bm, MAX_BLOOD_MARKS)
 	mm_fx = _mm(world, _fx_mesh(), _glow_mm_mat(true), 80)
 	var ring_mat := _pulse_ring_mat()
-	mm_pulse_glow = _mm(world, _pulse_ring_mesh(0.84), ring_mat, 24)
+	mm_pulse_glow = _mm(world, _pulse_ring_mesh(0.80), ring_mat, 24)
+	mm_souls = _mm(world, _orb_mesh(), _glow_mm_mat(false), 48)
 	mm_pulse_core = _mm(world, _pulse_ring_mesh(0.965), ring_mat, 24)
 	mm_disc = _mm(world, _disc_mesh(), null, 24)
 	mm_mine = _mm(world, _mine_mesh(), null, 40)
@@ -403,6 +416,8 @@ func _process(delta: float) -> void:
 	hurt_flash = maxf(0.0, hurt_flash - dt)
 	trick_boost = maxf(0.0, trick_boost - dt)
 	nova_flash_t = maxf(0.0, nova_flash_t - dt)
+	nova_burst_t = maxf(0.0, nova_burst_t - dt)
+	_update_overcharge(dt)
 	_update_abilities(dt)
 	_update_static(dt)
 	dmg_src = ""
@@ -1354,6 +1369,7 @@ func _weapons(dt: float) -> void:
 			"nova":
 				if _cd(id, dt, float(st.interval)):
 					nova_flash_t = 0.18
+					nova_burst_t = 0.5
 					shockwave_player(float(st.radius) * s, float(st.dmg))
 			"gust":
 				if _cd(id, dt, float(st.interval)):
@@ -1897,14 +1913,23 @@ func overcharge_stats() -> Dictionary:
 
 
 ## Alleen kills met andere wapens laden het schild; geen oneindige kettingreactie.
-func _charge_overcharge(src: String) -> void:
+func _charge_overcharge(src: String, at: Vector3) -> void:
 	if not weapons.has("blades") or overcharge_pool > 0.0 or _overcharge_releasing or src == "blades":
 		return
+	# De kill telt direct; de paarse ziel vliegt zichtbaar en gegarandeerd naar de drone.
+	if overcharge_souls.size() >= 48:
+		overcharge_souls.pop_front()
+	var life := clampf(at.distance_to(dpos) / (28.0 * s), 0.18, 0.75)
+	overcharge_souls.append({start = at, p = at, v = Vector3.ZERO, t = 0.0, life = life, side = drone.global_basis.x.normalized() * rng.randf_range(-1.0, 1.0) * s})
+	overcharge_soul_flash_t = 0.22
 	overcharge_kills += 1
 	var st := overcharge_stats()
 	if overcharge_kills >= int(st.kills):
 		overcharge_kills = 0
 		overcharge_pool = float(st.shield)
+		overcharge_t = OVERCHARGE_SHIELD_TIME
+		_overcharge_fx_cd = 0.0
+		overcharge_visual_charge = 1.0
 		# Korte violette laadpuls rond de eigen as (geen schermvullende schildbol).
 		_pulse_ring(2.4 * s, 0.42, Color(0.65, 0.32, 1.0, 0.85))
 		_pulse_ring(1.7 * s, 0.35, Color(0.85, 0.65, 1.0, 0.55), 0.09)
@@ -1913,11 +1938,46 @@ func _charge_overcharge(src: String) -> void:
 		_play2d("zap", 1.5, -9.0)
 
 
-## Schildbreuk: drie bliksempaden springen door verschillende clusters.
+## De vijf seconden lopen alleen tijdens actieve gameplay (geen level-up/pausetijd).
+func _update_overcharge(dt: float) -> void:
+	overcharge_burst_t = maxf(0.0, overcharge_burst_t - dt)
+	overcharge_soul_flash_t = maxf(0.0, overcharge_soul_flash_t - dt)
+	if not weapons.has("blades"):
+		overcharge_pool = 0.0
+		overcharge_t = 0.0
+		return
+	if overcharge_pool <= 0.0:
+		overcharge_t = 0.0
+		var ratio := float(overcharge_kills) / maxf(float(overcharge_stats().kills), 1.0)
+		overcharge_visual_charge = move_toward(overcharge_visual_charge, ratio, dt * 4.0)
+		return
+	overcharge_t = maxf(0.0, overcharge_t - dt)
+	if overcharge_t <= 0.0:
+		_discharge_overcharge()
+		return
+	# Naarmate de timer afloopt trekken de energieboogjes sneller rond het frame.
+	_overcharge_fx_cd -= dt
+	if _overcharge_fx_cd <= 0.0:
+		_overcharge_fx_cd = lerpf(0.055, 0.24, overcharge_t / OVERCHARGE_SHIELD_TIME)
+		var axis := drone.global_basis.y.normalized()
+		for k in 3:
+			var dir := drone.global_basis.x.rotated(axis, time * 8.0 + k * TAU / 3.0).normalized()
+			var origin := dpos + dir * 0.25 * s
+			var tip := dpos + dir.rotated(axis, 0.85) * 0.8 * s + axis * 0.22 * s
+			bolts.append({pts = PackedVector3Array([origin, tip]), t = 0.15, t0 = 0.15, w = 0.045, jit = 0.13, col = Color(0.7, 0.3, 1.0)})
+		if overcharge_t < 1.0:
+			_pulse_ring(1.3 * s, 0.17, Color(0.82, 0.32, 1.0, 0.7))
+
+
+## Schildbreuk of timer afgelopen: drie bliksempaden springen door verschillende clusters.
 func _discharge_overcharge() -> void:
 	if not weapons.has("blades") or _overcharge_releasing:
 		return
 	_overcharge_releasing = true
+	overcharge_pool = 0.0
+	overcharge_t = 0.0
+	overcharge_burst_t = 0.6
+	overcharge_visual_charge = 0.0
 	var st := overcharge_stats()
 	var prev_src := dmg_src
 	dmg_src = "blades"
@@ -1928,17 +1988,25 @@ func _discharge_overcharge() -> void:
 	var max_hits := int(st.hits)
 	var strikes := 0
 	# De schildbreuk maakt een echte uitbreidende ring met een felle kern en nagolf.
-	_pulse_ring(reach, 0.62, Color(0.64, 0.19, 1.0, 1.0))
-	_pulse_ring(reach * 0.8, 0.55, Color(0.88, 0.43, 1.0, 0.65), 0.11)
-	_pulse_ring(reach * 0.58, 0.42, Color(0.73, 0.28, 1.0, 0.40), 0.23)
 	var axis := drone.global_basis.y.normalized()
 	var right := drone.global_basis.x.normalized()
 	var front := axis.cross(right).normalized()
-	for k in mini(32, maxi(0, 470 - debris.size())):
-		var a := TAU * k / 32.0
+	# Een felle voorflits plus vier ringen, waaronder twee schuin over de drone.
+	_pulse_ring(reach * 1.12, 0.72, Color(0.78, 0.25, 1.0, 1.0))
+	_pulse_ring(reach * 0.87, 0.62, Color(0.97, 0.56, 1.0, 0.9), 0.09)
+	_pulse_ring(reach * 0.72, 0.56, Color(0.68, 0.22, 1.0, 0.85), 0.16, axis.rotated(front, 0.48))
+	_pulse_ring(reach * 0.63, 0.54, Color(0.92, 0.4, 1.0, 0.7), 0.23, axis.rotated(right, -0.55))
+	_pulse_ring(reach * 0.48, 0.4, Color(0.82, 0.42, 1.0, 0.65), 0.31)
+	for k in mini(64, maxi(0, 470 - debris.size())):
+		var a := TAU * k / 64.0
 		var dir := right * cos(a) + front * sin(a)
-		var life := rng.randf_range(0.35, 0.75)
-		debris.append({p = dpos + dir * 0.4 * s, v = dir * reach * rng.randf_range(1.1, 2.3) + axis * rng.randf_range(-1, 1) * s, t = life, life = life, col = Color(0.92, 0.72, 1.0) if k % 3 == 0 else Color(0.62, 0.24, 1.0), sz = 0.10 * s, g = 0.0})
+		var life := rng.randf_range(0.35, 0.9)
+		debris.append({p = dpos + dir * 0.4 * s, v = dir * reach * rng.randf_range(1.1, 2.3) + axis * rng.randf_range(-2, 2) * s, t = life, life = life, col = Color(0.97, 0.82, 1.0) if k % 3 == 0 else Color(0.67, 0.22, 1.0), sz = rng.randf_range(0.09, 0.16) * s, g = 0.0})
+	for k in 10:
+		var a := TAU * k / 10.0
+		var dir := right * cos(a) + front * sin(a)
+		var end := dpos + dir * reach * rng.randf_range(0.27, 0.62) + axis * rng.randf_range(-1.5, 1.5) * s
+		bolts.append({pts = PackedVector3Array([dpos + dir * 0.25 * s, end]), t = 0.33, t0 = 0.33, w = 0.075, jit = 0.36, col = Color(0.76, 0.29, 1.0)})
 	for n in max_hits:
 		var branch := n % endpoints.size()
 		var from := endpoints[branch]
@@ -1968,7 +2036,7 @@ func _discharge_overcharge() -> void:
 	_overcharge_releasing = false
 	_play2d("boom_big", 1.25, -5.0)
 	_play2d("zap", 0.75, -2.0)
-	add_shake(0.45)
+	add_shake(0.68)
 	hud.add_feed("OVERCHARGE DISCHARGE: %d hits!" % strikes)
 
 ## Magneetklem: om de paar seconden pakt hij vanzelf twee vijanden en trekt ze naar elkaar toe.
@@ -2293,8 +2361,14 @@ func shockwave_player(r: float, dmg: float) -> void:
 	webs.blast(dpos, r, dmg * 2.0)
 	if dmg_src == "nova":
 		# Shockwave heeft dezelfde leesbare radiale puls als Overcharge, zonder extra schade.
-		_pulse_ring(r, 0.48, Color(0.75, 0.24, 1.0, 0.95))
-		_pulse_ring(r * 0.86, 0.38, Color(0.95, 0.55, 1.0, 0.45), 0.08)
+		_pulse_ring(r * 1.04, 0.60, Color(0.83, 0.30, 1.0, 1.0))
+		_pulse_ring(r * 0.88, 0.46, Color(0.95, 0.52, 1.0, 0.80), 0.08)
+		_pulse_ring(r * 0.63, 0.38, Color(0.68, 0.22, 1.0, 0.54), 0.16)
+		var axis := drone.global_basis.y.normalized()
+		for k in mini(32, maxi(0, 470 - debris.size())):
+			var dir := drone.global_basis.x.rotated(axis, TAU * k / 32.0).normalized()
+			var life := rng.randf_range(0.25, 0.5)
+			debris.append({p = dpos + dir * 0.3 * s, v = dir * r * rng.randf_range(1.8, 2.7), t = life, life = life, col = Color(0.8, 0.3, 1.0) if k % 3 else Color(0.96, 0.8, 1.0), sz = 0.08 * s, g = 0.0})
 	else:
 		add_fx(dpos, 0.4 * s, r, 0.35, Color(1.0, 0.5, 0.9, 0.5))
 	_play2d("boom", 1.5, -8.0)
@@ -3113,7 +3187,7 @@ func _kill(e: SwarmEnemy) -> void:
 	kills_by[src] = int(kills_by.get(src, 0)) + 1
 	burns.erase(e.get_instance_id())
 	if not e.objective:
-		_charge_overcharge(src)
+		_charge_overcharge(src, e.position + up_at(e.position) * e.radius * 0.5)
 	if e == boss:
 		bosses_killed += 1
 	combo.add_bonus(e.points)
@@ -3424,7 +3498,7 @@ func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void
 		var took := minf(overcharge_pool, amount)
 		overcharge_pool -= took
 		amount -= took
-		add_fx(dpos, 0.2 * s, 1.4 * s, 0.2, Color(0.55, 0.8, 1.0, 0.9))
+		_pulse_ring(1.15 * s, 0.18, Color(0.72, 0.35, 1.0, 0.65))
 		if overcharge_pool <= 0.0:
 			_discharge_overcharge()
 		if amount <= 0.0:
@@ -3500,7 +3574,7 @@ func _on_crash(_impact: float) -> void:
 
 
 func _on_trick(n: String, _p: int) -> void:
-	if not started or over or n.begins_with("Gap"):
+	if not started or over or n.begins_with("Gap") or (insect_army_enabled() and n == "Trippy Spin"):
 		return
 	trick_boost = 2.5
 	tricks_done += 1
@@ -3583,6 +3657,9 @@ func _update_abilities(dt: float) -> void:
 	elif _shield_mesh != null:
 		# Overcharge kleurt niet meer het hele beeld: de HUD toont een blauwe rand en een balk
 		_shield_mesh.visible = false
+	# Oude Spin Storm-state kan in insecten-Survival nooit actief worden.
+	if insect_army_enabled():
+		storm_t = 0.0
 	# Bliksemstorm: om de zoveel tijd een kettingbliksem in een willekeurige richting
 	if storm_t > 0.0:
 		storm_t -= dt
@@ -4402,13 +4479,30 @@ func _spark(p: Vector3, col: Color, n: int) -> void:
 
 
 ## Bevries middelpunt en oriëntatie op het afvuurmoment; de puls verplaatst zich naar buiten.
-func _pulse_ring(radius: float, life: float, col: Color, delay := 0.0) -> void:
+func _pulse_ring(radius: float, life: float, col: Color, delay := 0.0, custom_axis := Vector3.ZERO) -> void:
 	if pulse_rings.size() >= 24:
 		pulse_rings.pop_front()
-	pulse_rings.append({p = dpos, axis = drone.global_basis.y.normalized(), r0 = 0.4 * s, r1 = radius, t = -delay, life = life, col = col})
+	var axis := drone.global_basis.y.normalized() if custom_axis == Vector3.ZERO else custom_axis.normalized()
+	pulse_rings.append({p = dpos, axis = axis, r0 = 0.4 * s, r1 = radius, t = -delay, life = life, col = col})
 
 
 func _update_fx(dt: float) -> void:
+	# Souls bewegen naar de huidige dronepositie, ook als jij doorvliegt.
+	var souls: Array = []
+	for soul: Dictionary in overcharge_souls:
+		soul.t = float(soul.t) + dt
+		var k := clampf(float(soul.t) / float(soul.life), 0.0, 1.0)
+		var old: Vector3 = soul.p
+		var aim := dpos + up_at(dpos) * 0.15 * s
+		var pos := (soul.start as Vector3).lerp(aim, k * k) + (soul.side as Vector3) * sin(PI * k) + up_at(aim) * sin(PI * k) * 0.7 * s
+		soul.p = pos
+		soul.v = (pos - old) / maxf(dt, 0.001)
+		if k < 1.0:
+			souls.append(soul)
+		else:
+			overcharge_soul_flash_t = 0.18
+			_spark(aim, Color(0.8, 0.4, 1.0), 2)
+	overcharge_souls = souls
 	var rings: Array = []
 	for ring: Dictionary in pulse_rings:
 		ring.t = float(ring.t) + dt
@@ -4547,17 +4641,30 @@ func _render_pulse_rings() -> void:
 		var col: Color = ring.col
 		var alpha := pow(1.0 - k, 0.8) * col.a
 		glow.set_instance_transform(n, tr)
-		glow.set_instance_color(n, Color(col, alpha * 0.42))
+		glow.set_instance_color(n, Color(col, alpha * 0.60))
 		core.set_instance_transform(n, tr)
-		core.set_instance_color(n, Color(col.lerp(Color(0.97, 0.87, 1.0), 0.45), alpha * 0.9))
+		core.set_instance_color(n, Color(col.lerp(Color(0.97, 0.87, 1.0), 0.58), alpha))
 		n += 1
 	glow.visible_instance_count = n
 	core.visible_instance_count = n
 
 
+func _render_souls() -> void:
+	var mm := mm_souls.multimesh
+	for i in overcharge_souls.size():
+		var soul: Dictionary = overcharge_souls[i]
+		var v: Vector3 = soul.v
+		var b := Basis(Quaternion(Vector3.UP, v.normalized())) if v.length_squared() > 0.0001 else Basis.IDENTITY
+		var sc := 0.24 * s * clampf((soul.p as Vector3).distance_to(cam_pos) / (0.8 * s), 0.15, 1.0)
+		mm.set_instance_transform(i, Transform3D(b * Basis.from_scale(Vector3(sc, sc * 2.5, sc)), soul.p))
+		mm.set_instance_color(i, Color(0.72, 0.25, 1.0))
+	mm.visible_instance_count = overcharge_souls.size()
+
+
 func _render() -> void:
 	_render_blood_marks()
 	_render_pulse_rings()
+	_render_souls()
 	# Projectielen
 	var mm := mm_proj.multimesh
 	var n := 0

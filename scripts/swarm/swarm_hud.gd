@@ -377,26 +377,24 @@ func draw_overlay(c: Control) -> void:
 		c.draw_string(font, orr.position + Vector2(-96, 9), "NANOSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ocol)
 		if ok > 0.0:
 			_edge_glow(c, sz, Color(0.55, 0.85, 1.0, 0.1 + 0.22 * ok), 70.0)
-	if g.weapons.has("blades"):
+	# De kill-count staat bij het vizier; boven HP alleen het echte, resterende schild.
+	if g.weapons.has("blades") and g.overcharge_pool > 0.0:
 		var st := g.overcharge_stats()
 		var offset := 16.0
 		if g.shield_t > 0.0:
 			offset += 14.0
 		if g.oshield > 0.0 or (g.perks.has("regen_shield") and g.passives.get("nano", 0) > 0):
 			offset += 14.0
-		var active := g.overcharge_pool > 0.0
-		var ratio := g.overcharge_pool / float(st.shield) if active else float(g.overcharge_kills) / float(st.kills)
-		var bar_w := hr.size.x * float(st.shield) / maxf(g.max_hp, 1.0) if active else 96.0
+		var ratio := g.overcharge_pool / float(st.shield)
+		var bar_w := hr.size.x * float(st.shield) / maxf(g.max_hp, 1.0)
 		var cr := Rect2(hr.position + Vector2(0, -offset), Vector2(bar_w, 9.0))
-		var cc := Color(0.52, 0.8, 1.0)
-		c.draw_rect(cr, Color(0, 0, 0, 0.65))
+		var cc := Color(0.79, 0.43, 1.0)
+		c.draw_rect(cr, Color(0, 0, 0, 0.55))
 		c.draw_rect(Rect2(cr.position, Vector2(cr.size.x * clampf(ratio, 0.0, 1.0), cr.size.y)), cc)
-		c.draw_rect(cr, Color(0.65, 0.85, 1.0), false, 1.5)
-		var label := "OVERCHARGE %d" % ceili(g.overcharge_pool) if active else "CHARGE %d/%d" % [g.overcharge_kills, int(st.kills)]
+		c.draw_rect(cr, Color(0.85, 0.60, 1.0), false, 1.5)
+		var label := "OVERCHARGE %d" % ceili(g.overcharge_pool)
 		c.draw_string_outline(font, cr.position + Vector2(cr.size.x + 5.0, 9.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.85))
 		c.draw_string(font, cr.position + Vector2(cr.size.x + 5.0, 9.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, cc)
-		if active:
-			_edge_glow(c, sz, Color(0.52, 0.7, 1.0, 0.14), 50.0)
 	_draw_abilities(c, font, sz)
 	# Baas-balk
 	if g.boss != null:
@@ -444,6 +442,11 @@ func draw_overlay(c: Control) -> void:
 				c.draw_string_outline(font, sp + Vector2(-tw * 0.5, -rr - 10), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.85))
 				c.draw_string(font, sp + Vector2(-tw * 0.5, -rr - 10), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, pk)
 	# Richtkruis + richtvierkant van de Pulslaser: alles binnen het vierkant wordt automatisch geraakt
+	# De wereldring blijft de hoofdanimatie; een dunne FPV-puls maakt hem vanuit elke hoek leesbaar.
+	if g.nova_burst_t > 0.0:
+		_draw_fpv_pulse(c, mid, sz, g.nova_burst_t / 0.5, 0.7)
+	if g.overcharge_burst_t > 0.0:
+		_draw_fpv_pulse(c, mid, sz, g.overcharge_burst_t / 0.6, 1.0)
 	var space := g is SpaceGame
 	var cc := Color(1.0, 0.25, 0.22, 0.95) if not space else Color(1.0, 0.62, 0.2, 0.95)
 	for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
@@ -453,6 +456,8 @@ func draw_overlay(c: Control) -> void:
 		_draw_aim_box(c, cam, font, mid, sz, cc, space)
 	if g.weapons.has("nova"):
 		_draw_shockwave_charge(c, cam, mid, sz)
+	if g.weapons.has("blades"):
+		_draw_overcharge(c, cam, font, mid, sz)
 	_draw_numbers(c, cam, font)
 	if g.insect_army_enabled():
 		_draw_army_targets(c, cam, font, sz)
@@ -521,6 +526,17 @@ func draw_overlay(c: Control) -> void:
 		shown += 1
 
 
+## Dunne, transparante paarse cirkel die vanuit de camera naar de beeldrand uitwaaiert.
+func _draw_fpv_pulse(c: Control, mid: Vector2, sz: Vector2, remaining: float, intensity: float) -> void:
+	var k := 1.0 - clampf(remaining, 0.0, 1.0)
+	var radius := lerpf(22.0, sz.y * 0.59, 1.0 - pow(1.0 - k, 1.5))
+	var alpha := pow(1.0 - k, 1.4) * intensity
+	c.draw_arc(mid, radius, 0, TAU, 96, Color(0.68, 0.2, 1.0, alpha * 0.20), 8.0, true)
+	c.draw_arc(mid, radius, 0, TAU, 96, Color(0.88, 0.47, 1.0, alpha * 0.65), 2.0, true)
+	if k > 0.12:
+		c.draw_arc(mid, radius * 0.82, 0, TAU, 80, Color(0.72, 0.3, 1.0, alpha * 0.32), 1.5, true)
+
+
 ## Zes laadblokjes, direct rechts naast het lock-vierkant. Dezelfde timer stuurt het wapen.
 func _draw_shockwave_charge(c: Control, cam: Camera3D, mid: Vector2, sz: Vector2) -> void:
 	var g := game
@@ -532,20 +548,52 @@ func _draw_shockwave_charge(c: Control, cam: Camera3D, mid: Vector2, sz: Vector2
 	var x := minf(mid.x + edge + 20.0, sz.x - 100.0)
 	var charge := g.shockwave_charge()
 	var fired := g.nova_flash_t > 0.0
+	var blink := (charge >= 0.9 or fired) and fmod(g.time, 0.12) < 0.06
 	var block := Vector2(10.0, 11.0)
 	SwarmIcons.draw(c, "nova", Vector2(x, mid.y - 56.0), 10.0, col)
 	for k in 6:
 		var rect := Rect2(Vector2(x - block.x * 0.5, mid.y + 35.0 - k * 15.0), block)
-		c.draw_rect(rect.grow(2.0), Color(0.018, 0.012, 0.035, 0.8))
+		# Alleen paarse blokjes; transparante leegte in plaats van een zwarte achtergrond.
 		var amount := 1.0 if fired else clampf(charge * 6.0 - k, 0.0, 1.0)
-		c.draw_rect(rect, Color(col, 0.15))
-		c.draw_rect(rect, Color(col, 0.55), false, 1.0)
+		c.draw_rect(rect, Color(col, 0.12))
+		c.draw_rect(rect, Color(col, 0.65), false, 1.0)
 		if amount > 0.0:
 			var fill := Rect2(rect.position + Vector2(1.0, block.y - 1.0 - (block.y - 2.0) * amount), Vector2(block.x - 2.0, (block.y - 2.0) * amount))
-			c.draw_rect(fill, Color(1.0, 0.93, 1.0) if fired else col)
+			c.draw_rect(fill, Color.WHITE if blink else col)
 	if fired:
 		var pulse := clampf(g.nova_flash_t / 0.18, 0.0, 1.0)
 		c.draw_arc(Vector2(x, mid.y - 56.0), 10.0 + 13.0 * (1.0 - pulse), 0, TAU, 24, Color(col, pulse), 2.0)
+
+
+## Links van het vizier: gestage souls-charge, daarna een echte 5s aftelbalk.
+func _draw_overcharge(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: Vector2) -> void:
+	var g := game
+	var col := Color(0.75, 0.38, 1.0)
+	var edge := 22.0
+	if g.weapons.has("blaster"):
+		var slope := tan(deg_to_rad(g.aim_box_deg()))
+		edge = absf(_to_screen(cam, cam.global_transform * Vector3(slope, 0, -1.0)).x - mid.x)
+	var x := maxf(mid.x - edge - 24.0, 75.0)
+	var active := g.overcharge_pool > 0.0
+	var burst := g.overcharge_burst_t > 0.0
+	var ratio := clampf(g.overcharge_t / g.OVERCHARGE_SHIELD_TIME if active else g.overcharge_visual_charge, 0.0, 1.0)
+	var hilite := (active and g.overcharge_t <= 0.85 and fmod(g.time, 0.15) < 0.075) or burst
+	var bar_col := Color.WHITE if hilite else col.lerp(Color(0.96, 0.8, 1.0), clampf(g.overcharge_soul_flash_t / 0.22, 0.0, 1.0) * 0.75)
+	var rect := Rect2(Vector2(x - 6, mid.y - 43), Vector2(12, 89))
+	c.draw_rect(rect, Color(col, 0.13))
+	c.draw_rect(rect, Color(col, 0.75), false, 1.5)
+	var fill := Rect2(Vector2(rect.position.x + 2, rect.end.y - 2 - (rect.size.y - 4.0) * ratio), Vector2(rect.size.x - 4, (rect.size.y - 4.0) * ratio))
+	if ratio > 0.0:
+		c.draw_rect(fill, bar_col)
+	if burst:
+		var k := 1.0 - g.overcharge_burst_t / 0.6
+		c.draw_rect(rect.grow(3.0 + k * 12.0), Color(col, 1.0 - k), false, 2.0)
+	SwarmIcons.draw(c, "blades", Vector2(x, mid.y - 57.0), 10.0, bar_col)
+	var st := g.overcharge_stats()
+	var txt := "BURST!" if burst else ("%.1fs" % g.overcharge_t if active else "%d/%d SOULS" % [g.overcharge_kills, int(st.kills)])
+	var at := Vector2(x - 51, mid.y + 65)
+	c.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_CENTER, 102, 12, 3, Color(0, 0, 0, 0.75))
+	c.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_CENTER, 102, 12, bar_col)
 
 
 ## Kleine, eigen markeringen: geen boss-balk; de speler ziet de elite-HP en bouwstatus.

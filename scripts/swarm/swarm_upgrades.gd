@@ -20,7 +20,7 @@ const WEAPONS := {
 		info = "Heat-seeking rockets automatically focus bosses, even behind you. Hotter rockets/targets cause more damage. Each missile has a 20% chance to veer off and miss. A full salvo hitting the same boss stuns it. Each salvo deals up to 40% of a boss\'s maximum HP.",
 		lv = ["", "+1 missile", "+50% damage", "more often", "+2 missiles"]},
 	"blades": {name = "Overcharge", color = Color(0.55, 0.85, 1.0), cap = 5,
-		info = "16 enemy kills charge a 10-point shield. When it breaks, a purple shockwave ring and huge branching chain lightning erupt around your drone. Kills from its own lightning cannot recharge it.",
+		info = "16 enemy souls charge a 10-point shield for 5 seconds. When it breaks or expires, purple shockwaves and huge branching chain lightning erupt. Its own lightning cannot recharge it.",
 		lv = ["", "14 kills, 12 shield, more jumps", "12 kills, 15 shield, more damage", "10 kills, 17 shield, wider chain", "8 kills, 20 shield, massive chain lightning"]},
 	"tesla": {name = "Tesla Coil", color = Color(0.65, 0.55, 1.0), cap = 5,
 		info = "Locks onto bug clusters at the edge of your view (outside the middle circle). The lightning jumps through every locked target and arcs into all bugs close to them (up to 40 hits), stunning them for a moment.",
@@ -209,11 +209,15 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 			# Nieuwe wapens wat vaker aanbieden zolang je er weinig hebt
 			var w := 3.0 if lv == 0 and weapons.size() < 3 else (1.6 if lv > 0 else 1.0)
 			pool.append({kind = "weapon", id = id, lv = lv + 1, w = w})
+	var valid_abilities := 0
+	for acquired: String in abilities:
+		if ability_available(acquired, insect_army):
+			valid_abilities += 1
 	for id: String in ABILITIES:
 		if not ability_available(id, insect_army):
 			continue
 		var lv: int = abilities.get(id, 0)
-		if lv == 0 and abilities.size() >= MAX_ABILITIES:
+		if lv == 0 and valid_abilities >= MAX_ABILITIES:
 			continue
 		if lv < int(ABILITIES[id].cap):
 			pool.append({kind = "ability", id = id, lv = lv + 1, w = 1.4 if lv == 0 else 1.2})
@@ -240,9 +244,9 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 	return out
 
 
-## De insectenmodus heeft Roll Shield en Static; Starbreaker en ruimte behouden Flip Shield.
+## De tuin heeft Roll Shield, Static en Flip Blast; Spin Storm/Flip Shield blijven voor andere modi.
 static func ability_available(id: String, insect_army: bool) -> bool:
-	if id == "flip_shield":
+	if id in ["flip_shield", "spin_storm"]:
 		return not insect_army
 	if id in ["roll_shield", "backdraft"]:
 		return insect_army

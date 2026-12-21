@@ -31,6 +31,7 @@ const QUARTER_TURN := PI * 0.5 * 0.8
 
 var drone: Drone
 var combo: ComboSystem
+var allow_trippy_spin := true
 
 var _acc := Vector3.ZERO
 var _idle := Vector3.ZERO
@@ -159,6 +160,8 @@ func _physics_process(dt: float) -> void:
 
 
 func _give(trick: String) -> void:
+	if trick == "Trippy Spin" and not allow_trippy_spin:
+		return
 	combo.add_trick(trick, POINTS[trick])
 
 
