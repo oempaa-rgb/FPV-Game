@@ -1724,6 +1724,44 @@ func _army_test() -> void:
 	if g.storm_t > 0.0 or g.tricks_done != old_tricks or sess.combo.entries.size() != old_entries or SwarmUpgrades.ability_available("spin_storm", true) or not SwarmUpgrades.ability_available("spin_storm", false):
 		failures.append("Trippy Spin still activates in insect Survival")
 	g.abilities.erase("spin_storm")
+	# Mierentoren: dezelfde eenheid en zweepaanval, zichtbaar laag voor laag opgebouwd.
+	var tower := g.spawn_enemy("ant_tower", Vector3.ZERO) as SwarmWorm
+	if tower == null or tower.kind != "ant_tower" or tower.display_name() != "Ant Tower":
+		failures.append("ant tower spawn or label incorrect")
+	else:
+		tower.visible = true
+		tower.state = 1
+		tower.timer = 1.2
+		tower.rise = 0.5
+		tower._pose()
+		var count := 0
+		for ant: MeshInstance3D in tower.segs:
+			if ant.visible:
+				count += 1
+		if tower.segs.size() != SwarmWorm.SEG or count != SwarmWorm.SEG / 2 or tower.segs[0].mesh.get_surface_count() < 1:
+			failures.append("ant tower did not assemble from individual ant meshes")
+		tower.rise = 1.0
+		tower.bend = 1.0
+		tower._pose()
+		var tower_pts := tower._seg_points()
+		if not tower.segs.back().visible or tower.segs.back().position.distance_to(tower_pts.back() - tower.position) > 0.01 * g.s:
+			failures.append("ant tower pose did not follow original whip")
+		var hp_before_tower := g.hp
+		var dmg_before_tower := g.dmg_taken
+		var old_dpos := g.dpos
+		g.drone.linear_velocity = Vector3.ZERO
+		g.dpos = tower_pts[SwarmWorm.SEG - 2]
+		tower._check_hit(g)
+		if not tower._hit_done or not is_equal_approx(hp_before_tower - g.hp, tower.dmg) or g.drone.linear_velocity.y >= -2.0 * g.s:
+			failures.append("ant tower did not preserve whip damage and downward knockback")
+		g.hp = hp_before_tower
+		g.dmg_taken = dmg_before_tower
+		g.inv = 0.0
+		g.hurt_flash = 0.0
+		g.dpos = old_dpos
+		g.drone.linear_velocity = Vector3.ZERO
+		g.enemies.erase(tower)
+		tower.queue_free()
 	g._spawn_army_squad(190)
 	g._spawn_army_squad(190)
 	var elite: SwarmEnemy = null
@@ -2207,7 +2245,7 @@ func _army_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, poison bubble collision")
+		print("ARMY TEST PASS: ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

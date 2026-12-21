@@ -1,8 +1,9 @@
 class_name SwarmWorm
 extends SwarmEnemy
-## Worm uit de grond (vanaf golf 4 in de tuin). Kruipt onzichtbaar onder de grond naar je toe
-## (stofspoor), komt omhoog, heft zich op (aankondiging) en slaat dan als een zweep naar je.
-## Na een paar slagen gaat hij weer onder de grond en duikt ergens anders op.
+## Levende mierentoren (vanaf golf 4 in de tuin). De klasse behoudt de oude interne
+## naam voor compatibiliteit, maar er wordt geen worm-model meer gebruikt.
+## Mieren stapelen zich op, buigen achterover en slaan gezamenlijk naar de drone.
+## Timing, schade, bereik en terugtrekken zijn identiek aan de oude zweepaanval.
 
 const SEG := 12
 var segs: Array[MeshInstance3D] = []
@@ -14,11 +15,12 @@ var L := 4.0
 var _hit_done := false
 var _whips := 0
 var _bend_from := 0.0
-static var _mats := {}
+static var _ant_mesh: ArrayMesh
 
 
-func init_worm(p: Vector3, scale_s: float, hp_mult: float, dmg_mult: float) -> void:
-	kind = "worm"
+func init_ant_tower(p: Vector3, scale_s: float, hp_mult: float, dmg_mult: float) -> void:
+	kind = "ant_tower"
+	title = "Ant Tower"
 	s = scale_s
 	size = 1.0
 	radius = 0.5 * s
@@ -35,50 +37,48 @@ func init_worm(p: Vector3, scale_s: float, hp_mult: float, dmg_mult: float) -> v
 	position = base
 	body = MeshInstance3D.new()
 	add_child(body)
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	sm.radial_segments = 12
-	sm.rings = 6
+	# Eén gedeelde, samengestelde mierenmesh per laag: geen extra AI of rendernodes per poot.
+	var mesh := _tower_ant_mesh()
 	for i in SEG:
 		var mi := MeshInstance3D.new()
-		mi.mesh = sm
-		var key := "head" if i == SEG - 1 else ("band" if i == 4 or i == 5 else ("ring" if i % 3 == 0 else "skin"))
-		mi.material_override = _mat(key)
-		var r := (0.42 - 0.012 * i) * s
-		if key == "band":
-			r *= 1.12
-		mi.scale = Vector3(r, r * 0.9, r) * 2.0
+		mi.mesh = mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		segs.append(mi)
-	# Bek: gloeiende ring tanden op de kop
-	var mouth := MeshInstance3D.new()
-	mouth.mesh = sm
-	mouth.material_override = _mat("mouth")
-	mouth.scale = Vector3.ONE * 0.3 * s
-	add_child(mouth)
-	segs.append(mouth)
 	state = 0
 	timer = 3.0
 	visible = false
 
 
-static func _mat(key: String) -> StandardMaterial3D:
-	if not _mats.has(key):
-		var m := StandardMaterial3D.new()
-		m.roughness = 0.45
-		match key:
-			"skin": m.albedo_color = Color(0.72, 0.38, 0.4)
-			"ring": m.albedo_color = Color(0.5, 0.24, 0.27)
-			"band": m.albedo_color = Color(0.85, 0.45, 0.35)
-			"head": m.albedo_color = Color(0.35, 0.14, 0.16)
-			"mouth":
-				m.albedo_color = Color(1.0, 0.5, 0.2)
-				m.emission_enabled = true
-				m.emission = Color(1.0, 0.4, 0.1)
-				m.emission_energy_multiplier = 3.0
-		_mats[key] = m
-	return _mats[key]
+## Hergebruik alle echte mierenonderdelen (kop, achterlijf, zes poten en kaken).
+## Combineer oppervlakken met hetzelfde materiaal tot één gecachte ArrayMesh.
+static func _tower_ant_mesh() -> ArrayMesh:
+	if _ant_mesh != null:
+		return _ant_mesh
+	var parts := SwarmMeshes.parts("ant")
+	var center := Vector3(0, -0.28, 0)
+	var pieces: Array = [[parts.body, center], [parts.abdomen, center + parts.abd_pivot]]
+	for leg: Dictionary in parts.legs:
+		pieces.append([leg.mesh, center + leg.pos])
+	for jaw: Dictionary in parts.jaws:
+		pieces.append([jaw.mesh, center + jaw.pos])
+	var surfaces := {}
+	for piece: Array in pieces:
+		var mesh: Mesh = piece[0]
+		var xf := Transform3D(Basis.IDENTITY, piece[1])
+		for i in mesh.get_surface_count():
+			var mat := mesh.surface_get_material(i)
+			if not surfaces.has(mat):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				st.set_material(mat)
+				surfaces[mat] = st
+			var st: SurfaceTool = surfaces[mat]
+			st.append_from(mesh, i, xf)
+	_ant_mesh = ArrayMesh.new()
+	for st: SurfaceTool in surfaces.values():
+		st.commit(_ant_mesh)
+	return _ant_mesh
 
 
 func update(dt: float, g: SwarmGame) -> void:
@@ -108,7 +108,7 @@ func update(dt: float, g: SwarmGame) -> void:
 				visible = true
 				g.boss_blast_fx(base, 1.6 * s)
 				g.play_at("boom", base, 1.6, -6.0)
-				# Komt hij boven, dan zwermen er vuurvliegjes uit het gat
+				# Bij het opbouwen blijft de bestaande vuurvliegjes-aanval behouden.
 				if g.enemies.size() < 140:
 					for i in 3:
 						var a := randf() * TAU
@@ -170,14 +170,39 @@ func _seg_points() -> Array:
 
 func _pose() -> void:
 	var pts := _seg_points()
-	var head: Vector3 = pts[SEG - 1]
 	position = base + Vector3.UP * L * s * 0.45 * rise
+	# Gebruik de oude slaglijn, maar bouw de mieren nu van onder naar boven op.
+	var build_offset := Vector3.UP * (1.0 - rise) * L * s * 0.9
+	var step := L * s / SEG
 	for i in SEG:
-		segs[i].position = (pts[i] as Vector3) - position
-		segs[i].visible = (pts[i] as Vector3).y > -0.2 * s
-	var tip: Vector3 = pts[SEG - 1] - pts[SEG - 2]
-	segs[SEG].position = head + tip.normalized() * 0.3 * s - position
-
+		var assembled := clampf(rise * SEG - float(i), 0.0, 1.0)
+		var mi := segs[i]
+		mi.visible = assembled > 0.01
+		if not mi.visible:
+			continue
+		var point: Vector3 = pts[i]
+		var before: Vector3 = pts[maxi(0, i - 1)]
+		var after: Vector3 = pts[mini(SEG - 1, i + 1)]
+		var tangent := (after - before).normalized()
+		# Elke mier staat rechtop tegen de volgende en grijpt de laag erboven vast.
+		var outward := lean - tangent * lean.dot(tangent)
+		if outward.length_squared() < 0.01:
+			outward = tangent.cross(Vector3.RIGHT) if absf(tangent.dot(Vector3.RIGHT)) < 0.8 else tangent.cross(Vector3.FORWARD)
+		var twist := (0.32 if i % 2 == 0 else -0.32) + 0.07 * sin(anim * 5.0 + float(i) * 0.8)
+		var basis := Basis(tangent, twist) * Basis.looking_at(tangent, outward.normalized())
+		# De losse mieren schuiven op hun plek en blijven herkenbaar tijdens de slag.
+		mi.position = point + build_offset - position - tangent * step * (1.0 - assembled)
+		var ant_scale := step * lerpf(1.55, 1.35, float(i) / float(SEG - 1)) * lerpf(0.65, 1.0, assembled)
+		if i == 0:
+			# De onderste mier staat met zes poten op de grond en draagt de kolom.
+			basis = Basis.looking_at(lean, Vector3.UP)
+			mi.position = base - position + Vector3.UP * 0.28 * ant_scale
+		elif i < SEG - 1:
+			# Kleine afwisselende verspringing: losse mieren, geen starre rups.
+			mi.position += lean.cross(Vector3.UP).normalized() * step * 0.14 * (1.0 if i % 2 == 0 else -1.0)
+			# Sluit de ruimte boven de horizontale draagmier aan; top blijft op het slagpunt.
+			mi.position -= tangent * step * 0.42 * (1.0 - float(i - 1) / float(SEG - 2))
+		mi.basis = basis.scaled(Vector3.ONE * ant_scale)
 
 func _check_hit(g: SwarmGame) -> void:
 	var pts := _seg_points()
@@ -185,8 +210,8 @@ func _check_hit(g: SwarmGame) -> void:
 		var cp := Geometry3D.get_closest_point_to_segment(g.dpos, pts[i], pts[i + 1])
 		if cp.distance_to(g.dpos) < 0.55 * s:
 			_hit_done = true
-			g.hurt(dmg, "worm whip", lean)
+			g.hurt(dmg, "ant tower strike", lean)
 			g.drone.linear_velocity += lean * 9.0 * s + Vector3.DOWN * 3.0 * s
-			g.hud.show_message("WHIPPED!", Color(1.0, 0.5, 0.3), 0.8)
+			g.hud.show_message("ANT TOWER STRIKE!", Color(1.0, 0.5, 0.3), 0.8)
 			g.add_shake(0.4)
 			return

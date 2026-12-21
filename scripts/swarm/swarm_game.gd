@@ -578,14 +578,14 @@ func _wave_kinds() -> Dictionary:
 
 
 func _pick_kind() -> String:
-	# Wormen uit de grond (tuin, vanaf golf 4), niet te veel tegelijk
+	# Levende mierentorens (tuin, vanaf golf 4), niet te veel tegelijk
 	if wave >= 4 and force_kinds.is_empty() and has_caterpillars() and rng.randf() < 0.04:
 		var n := 0
 		for e in enemies:
 			if e is SwarmWorm:
 				n += 1
 		if n < 3 + wave / 6:
-			return "worm"
+			return "ant_tower"
 	var w := _wave_kinds()
 	var total := 0.0
 	for k: String in w:
@@ -1152,9 +1152,9 @@ func _spawn_point(force_air: bool) -> Vector3:
 
 func spawn_enemy(k: String, p: Vector3) -> SwarmEnemy:
 	var hpm := (1.0 + 0.42 * (wave - 1)) * float(DIFF[diff][3])
-	if k == "worm":
+	if k in ["ant_tower", "worm"]:  # oude interne spawn-key blijft compatibel
 		var w := SwarmWorm.new()
-		w.init_worm(p, s, hpm, float(DIFF[diff][2]))
+		w.init_ant_tower(p, s, hpm, float(DIFF[diff][2]))
 		level.get_parent().add_child(w)
 		enemies.append(w)
 		return w
