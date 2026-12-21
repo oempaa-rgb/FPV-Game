@@ -226,8 +226,7 @@ static func parts(kind: String) -> Dictionary:
 		"brood_carrier", "baby_beetle":
 			d = _flying_beetle(kind == "brood_carrier")
 		"sniper_spider":
-			d = _weaver()
-			d.hut = _spider_hut()
+			d = _sniper_cocoon()
 		"fly":
 			d = _fly()
 		"wasp":
@@ -484,18 +483,32 @@ static func _ant_catapult() -> Dictionary:
 	return {body = b.mesh(), cannon = arm.mesh(), cannon_pivot = Vector3(0, 0.75, 0)}
 
 
-static func _spider_hut() -> Mesh:
+## Een gesloten blad-zijdecocon met een beweegbare biologische schietbuis.
+static func _sniper_cocoon() -> Dictionary:
 	var h := Builder.new()
-	var bark := Color(0.37, 0.22, 0.10)
-	var leaf := Color(0.22, 0.43, 0.13)
+	var silk := Color(0.74, 0.71, 0.48)
+	var dark := Color(0.38, 0.35, 0.20)
+	var leaf := Color(0.35, 0.49, 0.19)
+	# De voet van de cocon zit tegen de grasspriet, geen losse poten of zichtbare spin.
+	h.add("lowsphere", T(Vector3(0, 0.10, 0.06), Vector3(1.05, 0.26, 1.65)), dark)
+	h.add("sphere", T(Vector3(0, 0.55, 0.03), Vector3(1.15, 1.15, 1.70)), silk)
+	h.add("lowsphere", T(Vector3(0, 0.56, 0.53), Vector3(0.98, 1.08, 0.75)), leaf)
+	# Gesponnen vezels sluiten het omhulsel rond de kern.
+	for k in 7:
+		var z := -0.62 + float(k) * 0.20
+		var rr := sqrt(maxf(0.22, 1.0 - pow(z / 0.88, 2.0)))
+		h.add("lowsphere", T(Vector3(0, 0.55, z), Vector3(1.17 * rr, 1.19 * rr, 0.10), Vector3(0, 0, float(k % 2) * 11.0)), dark.lerp(silk, 0.45))
+	# Kleine wortel-/bladklemmen verankeren de cocon op de spriet.
 	for side: float in [-1.0, 1.0]:
-		h.seg(Vector3(side * 0.75, -0.1, 0.65), Vector3(side * 0.75, 0.95, 0.65), 0.10, bark)
-		h.seg(Vector3(side * 0.75, 0.95, 0.65), Vector3(0, 1.25, 0.1), 0.09, bark)
-		h.add("lowsphere", T(Vector3(side * 0.38, 1.1, 0.30), Vector3(0.96, 0.12, 1.28), Vector3(0, 0, side * -22)), leaf)
-	h.add("box", T(Vector3(0, -0.05, 0.28), Vector3(1.75, 0.12, 1.35)), bark)
-	h.add("lowsphere", T(Vector3(0, 0.6, 0.95), Vector3(1.5, 1.0, 0.20)), leaf)
-	return h.mesh()
-
+		h.seg(Vector3(side * 0.64, -0.02, -0.52), Vector3(side * 0.38, 0.38, -0.23), 0.11, leaf)
+		h.seg(Vector3(side * 0.65, -0.02, 0.54), Vector3(side * 0.38, 0.40, 0.27), 0.11, leaf)
+	# Donkere draaikraag en lange organische naaldloop met gloeiend richtoog.
+	var cannon := Builder.new()
+	cannon.add("sphere", T(Vector3.ZERO, Vector3(0.46, 0.40, 0.48)), dark)
+	cannon.add("cyl", T(Vector3(0, 0, -0.40), Vector3(0.22, 0.82, 0.22), Vector3(-90, 0, 0)), leaf)
+	cannon.add("cyl", T(Vector3(0, 0, -0.78), Vector3(0.29, 0.14, 0.29), Vector3(-90, 0, 0)), dark)
+	cannon.add("lowsphere", T(Vector3(0, 0, -0.87), Vector3(0.13, 0.13, 0.13)), Color(1.0, 0.16, 0.05), true, 3.5)
+	return {body = h.mesh(), cannon = cannon.mesh(), cannon_pivot = Vector3(0, 1.08, -0.20)}
 
 static func _flying_beetle(large: bool) -> Dictionary:
 	var d := _beetle({c1 = Color(0.22, 0.30, 0.13), c2 = Color(0.07, 0.14, 0.06), g = Color(0.8, 1.0, 0.25), eye = Color(1.0, 0.45, 0.12)}, false)

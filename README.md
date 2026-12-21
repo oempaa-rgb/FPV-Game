@@ -356,7 +356,7 @@ De parkeergarage- en bando-levels voelen als een nachtrit: **lantaarnpalen aan h
 
 ## Dag/nacht, licht en glas
 - In het hoofdmenu kies je **☀ DAG** of **☾ NACHT** (wordt bewaard). Overdag: blauwe lucht, zon met schaduwen, minder vuurvliegjes.
-- **Global illumination (SDFGI)** + ambient occlusion: licht kaatst af op muren en vloeren, alles is warmer en minder donker (uit te zetten in Instellingen als je pc het zwaar vindt).
+- Dynamische **Global illumination (SDFGI)**, SSIL en de gekoppelde ambient-occlusionpass zijn verwijderd vanwege GPU/drivercrashes. De verlichting, schaduwen en glow blijven behouden; oude GI-instellingen worden genegeerd.
 - **Glas**: ruiten in de ramen (soms gebroken, met scherven), een glazen doolhof als obstakel en glazen tafels.
 
 ## Beginscherm: je drone reageert op je sticks
@@ -518,9 +518,11 @@ scripts/
 
 
 ### Insect Army — levende constructies, elites en evoluties
-- **Shield Wall (wave 2+)**: voorste mieren dragen bladeren; reguliere grondtroepen direct erachter krijgen 75% minder directe schade zolang de schildmier niet verdoofd is. Flankeer ze of vernietig de schildmier.
-- **Ant Catapult (wave 2+)**: werkmieren bouwen afwisselend een AA-kanon of takjeskatapult. De katapult werpt ballistische, explosieve zaden na een korte aankondiging.
-- **Brood Carrier (wave 3+)**: vliegende elitekever brengt vijf kleine duikkevers in V-formatie voort. **Sharpshooter Spider (wave 3+)**: elite in een bladeren/takjes-hut op een grasspriet met een rode richtlijn voor zijn snelle projectiel.
-- **Spider Traps (wave 3+)**: twee spinnen op verschillende grassprieten bouwen een groot, versterkt en verankerd web. Boomerangs versnipperen elk web dat de drone vangt onmiddellijk in 100 stukjes, zonder vertraging of webschade.
-- **Momentum** (3 ranks): na 10 seconden vliegen boven 5 whoop-eenheden/s tot +15% damage per rank; stopt het tempo dan neemt de bonus af, een crash reset de bonus. **Dash Afterimage**: optionele upgrade; Throttle Punch laat twee seconden een lokdrone achter voor gewone vijanden binnen 14 m.
+- **Shield Wall (Normaal wave 3+, Easy wave 4+)**: voorste mieren dragen bladeren; reguliere grondtroepen direct erachter krijgen 75% minder directe schade zolang de schildmier niet verdoofd is. Flankeer ze of vernietig de schildmier.
+- **Ant Catapult (Normaal wave 5+, Easy wave 6+)**: werkmieren bouwen afwisselend een AA-kanon of takjeskatapult. De katapult werpt ballistische, explosieve zaden na een korte aankondiging.
+- **Brood Carrier (Normaal wave 4+, Easy wave 5+)**: vliegende elitekever brengt vijf kleine duikkevers in V-formatie voort. **Sharpshooter Cocoon**: gesloten organische turret op een grasspriet met rode richtlijn en beweegbare naaldloop, verschijnt pas na vijf verslagen hoofdbazen.
+- **Spider Traps (Normaal wave 5+, Easy wave 6+)**: twee spinnen op verschillende grassprieten bouwen een groot, versterkt en verankerd web. Boomerangs versnipperen elk web dat de drone vangt onmiddellijk in 100 stukjes, zonder vertraging of webschade.
+- **Momentum** (3 ranks): na 10 seconden vliegen boven 5 whoop-eenheden/s tot +15% damage per rank; stopt het tempo dan neemt de bonus af, een crash reset de bonus. **Dash Afterimage**: optionele upgrade; Throttle Punch laat twee seconden een groen hologram naar links of rechts uitwijken, lokt gewone vijanden binnen 14 m en vuurt vier korte schoten.
 - **Evoluties** verschijnen als extra level-upkeuze zodra de recepten klaar zijn, zonder extra wapenslot: Solar Flare (Seeker 5 + Sweep Laser 5: Pulse Laser/Seeker-schoten doen +50% burn in 3 s); EMP Salvo (Missiles 5 + Static 3: succesvolle explosies stunnen gewone insecten 1,5 s en laten vliegers vallen; misses en de speciale boss-salvostun blijven ongewijzigd); Implosion (Lure Mines 5 + Shockwave 5: na het aantrekken en ontploffen komt een plaatselijke Shockwave); Thunderstorm (Tesla Coil 5 + Overcharge 5: vijf seconden blijvende wolk met herhaalde blikseminslagen).
+
+**Geleidelijke Survival-balans.** Early waves beginnen met mieren en vliegen; latere soorten/constructies komen stapsgewijs. Easy heeft 125 HP, minder vijanden, kleinere en minder frequente formaties, lagere gezondheid/snelheid/schade van vijanden, minder ontvangen schade bij botsingen, goedkopere upgrades en extra herstel na een baas. Sweep Laser sleept zijn straal vloeiend naar het dichtstbijzijnde volgende doel rond de oorspronkelijke lock; hij snijdt onderweg door vijanden, met dezelfde tickschade en boss-multiplier.

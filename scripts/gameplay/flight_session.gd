@@ -875,18 +875,11 @@ func _build_environment() -> void:
 			sun.light_color = Color(0.55, 0.65, 1.0)
 			sun.light_energy = 0.45
 		sun.directional_shadow_max_distance = 140.0 * s
-	# Global illumination: licht (ook van neon) kaatst door de wereld. Niet op de grote
-	# planeetkaart: daar levert het weinig op en kost het veel als je snel over het land vliegt.
-	if GameState.gi_enabled and not tod.begins_with("planet"):
-		env.sdfgi_enabled = true
-		env.sdfgi_use_occlusion = true
-		env.sdfgi_cascades = 4
-		env.sdfgi_min_cell_size = 0.15 * s
-		env.sdfgi_energy = 1.2
-		env.sdfgi_bounce_feedback = 0.6
-		env.ssao_enabled = true
-		env.ssao_radius = 0.6 * s
-		env.ssao_intensity = 1.2
+	# Dynamic global illumination is disabled on every map for GPU/driver stability.
+	# Also remove the expensive AO pass previously coupled to the GI toggle.
+	env.sdfgi_enabled = false
+	env.ssil_enabled = false
+	env.ssao_enabled = false
 	# Survival: lucht met dagverloop (de SwarmGame zet de kleuren elke paar tellen bij)
 	if level_def.get("daycycle", false):
 		day_sky = ShaderMaterial.new()

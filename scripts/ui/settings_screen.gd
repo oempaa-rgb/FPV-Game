@@ -145,7 +145,6 @@ func _ready() -> void:
 		["hd", "Digital HD – crisp, blocky/stuttering with a bad signal"],
 		["analog", "Analog – noise and snow behind walls and at range"],
 		["clean", "Clean – no interference"]])
-	_check(g3, "Global illumination", "gi_enabled", "Nicer, warmer light (heavier on the graphics card)")
 	_check(g3, "Day mode", "day_mode", "Day instead of night (also in the main menu)")
 	_check(g3, "Narration voice", "lore_voice", "Read radio and story lines aloud on the island and in Starbreaker (uses a Windows English voice). Turn off if the game crashes when a character starts talking.")
 	_check(g3, "Ghost", "ghost_enabled", "Your best run flies along as a ghost drone")

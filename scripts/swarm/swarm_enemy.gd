@@ -191,7 +191,7 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 		"ant_catapult": title = "Ant Catapult"
 		"brood_carrier": title = "Brood Carrier - ELITE"
 		"baby_beetle": title = "Baby Beetle"
-		"sniper_spider": title = "Sharpshooter Spider - ELITE"
+		"sniper_spider": title = "Sharpshooter Cocoon - ELITE"
 		"trap_spider": title = "Trap Weaver"
 	var p := SwarmMeshes.parts(MESH_OF.get(k, k))
 	body = MeshInstance3D.new()
@@ -571,11 +571,15 @@ func _sniper_spider(g: SwarmGame, dp: Vector3, dist: float) -> void:
 	vel = Vector3.ZERO
 	if perch != Vector3.INF:
 		position = perch + perch_n * 0.03 * s
-	var mouth := position + (perch_n if perch_n != Vector3.ZERO else Vector3.UP) * 0.65 * s
+	var pivot := position + (perch_n if perch_n != Vector3.ZERO else Vector3.UP) * 1.08 * size * s
+	if perch != Vector3.INF:
+		pivot += perch_t.normalized() * 0.20 * size * s
+	var mouth := pivot + dir * 0.83 * size * s
 	if state == 0 and timer <= 0.0 and dist < 65.0 * s:
 		state = 1
 		timer2 = 1.1
-		dir = (dp + g.dvel * 0.20 - mouth).normalized()
+		dir = (dp + g.dvel * 0.20 - pivot).normalized()
+		mouth = pivot + dir * 0.83 * size * s
 		g.warn_line(mouth, mouth + dir * 65.0 * s, 0.12 * s, 1.1, Color(1.0, 0.15, 0.10))
 		g.play_at("zap", position, 1.4, -5.0)
 	elif state == 1 and timer2 <= 0.0:
@@ -963,6 +967,11 @@ func _orient(dt: float) -> void:
 		var zax := -(perch_t - yax * perch_t.dot(yax)).normalized()
 		var xax := yax.cross(zax).normalized()
 		transform.basis = Basis(xax, yax, zax) * Basis.from_scale(Vector3.ONE * size * s)
+		if kind == "sniper_spider" and is_instance_valid(cannon_pivot):
+			var local_dir := (transform.basis.inverse() * dir).normalized()
+			if local_dir.length_squared() > 0.01:
+				var up := Vector3.RIGHT if absf(local_dir.dot(Vector3.UP)) > 0.95 else Vector3.UP
+				cannon_pivot.basis = Basis.looking_at(local_dir, up)
 		return
 	var v := vel
 	if (kind == "wasp" and state == 1) or (kind == "jumper" and state == 2) or (kind == "weaver" and state == 1) \

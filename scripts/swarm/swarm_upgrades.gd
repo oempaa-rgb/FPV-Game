@@ -32,7 +32,7 @@ const WEAPONS := {
 		info = "Two huge wings slap down around your drone: hurts and blows away everything around you, and every slap gives you a bit of shield (up to 25).",
 		lv = ["", "bigger reach, more shield", "+60% damage, more shield", "more often, more shield", "double push, most shield"]},
 	"beam": {name = "Sweep Laser", color = Color(1.0, 0.25, 0.35), cap = 5,
-		info = "Boss killer: locks onto bosses automatically regardless of where you look, deals 2.5x boss damage and heats its targets. Otherwise locks onto enemies in the red circle. After a kill it follows nearby enemies for the remaining beam duration. Rank 3 adds a 50% burn over 3s.",
+		info = "Boss killer: locks onto bosses automatically regardless of where you look, deals 2.5x boss damage and heats its targets. Otherwise locks onto enemies in the red circle. After a kill it smoothly sweeps through the nearest original cluster for the remaining beam duration. Rank 3 adds a 50% burn over 3s.",
 		lv = ["", "burns longer, wider auto-aim", "+50% damage as burn over 3s, wider auto-aim", "more often, wider auto-aim", "2 beams in a V, widest auto-aim"]},
 	"cryo": {name = "Lure Mines", color = Color(0.45, 0.9, 1.0), cap = 5,
 		info = "Lobs one mine ahead, just left of your aim. After 3 seconds it sucks every bug around it in, then explodes, on the ground or still in the air.",
@@ -81,6 +81,8 @@ static func src_name(id: String) -> String:
 	match id:
 		"punch":
 			return "Throttle Punch"
+		"afterimage":
+			return "Dash Afterimage"
 	return "Other"
 
 
@@ -129,7 +131,7 @@ const PASSIVES := {
 	"optics": {name = "Optics", info = "+20% projectile speed and more aim assist", cap = 4},
 	"crit": {name = "Critical", info = "+7% critical hit chance and +35% critical damage", cap = 5},
 	"momentum": {name = "Momentum", info = "Keep flying above 5 m/s without crashing. Builds up to +15% damage per rank over 10s; crashes reset it.", cap = 3},
-	"afterimage": {name = "Dash Afterimage", info = "Throttle Punch leaves a holographic drone for 2s, distracting nearby regular enemies.", cap = 1},
+	"afterimage": {name = "Dash Afterimage", info = "Throttle Punch sends a green hologram left or right for 2s. It distracts nearby enemies and fires 4 short shots.", cap = 1},
 }
 
 
@@ -328,7 +330,7 @@ static func color(c: Dictionary) -> Color:
 	if String(c.kind) == "weapon":
 		return WEAPONS[c.id].color
 	if String(c.kind) == "passive":
-		return Color(0.6, 0.85, 1.0)
+		return Color(0.4, 1.0, 0.6) if String(c.id) == "afterimage" else Color(0.6, 0.85, 1.0)
 	if String(c.kind) == "ability":
 		return ABILITIES[c.id].color
 	if String(c.kind) == "special":

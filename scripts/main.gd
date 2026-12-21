@@ -1680,6 +1680,7 @@ func _army_test() -> void:
 	g.started = true
 	g.auto_pick = true
 	g.rng.seed = 1907
+	g.diff = 1
 	g.wave = 2
 	g.time = 80.0
 	g.dpos = Vector3(0, 3, 0) * g.s
@@ -1687,6 +1688,29 @@ func _army_test() -> void:
 	var failures: Array[String] = []
 	if not g.insect_army_enabled():
 		failures.append("garden army mode disabled")
+	# Echte omgeving: oude GI-setting kan geen dure GI/AO-passes meer activeren.
+	var world_envs := sess.level.get_parent().find_children("*", "WorldEnvironment", true, false)
+	if world_envs.is_empty():
+		failures.append("world environment missing from GI regression test")
+	for we: Node in world_envs:
+		var environment: Environment = (we as WorldEnvironment).environment
+		if environment != null and (environment.sdfgi_enabled or environment.ssil_enabled or environment.ssao_enabled):
+			failures.append("GI or linked AO still enabled")
+	var normal_cap := g._enemy_cap()
+	var normal_rate := g._enemy_rate()
+	var normal_hp := g._enemy_health_mult()
+	var normal_damage := g._enemy_damage_mult()
+	g.diff = 0
+	if g._enemy_cap() >= normal_cap or g._enemy_rate() >= normal_rate or g._enemy_health_mult() >= normal_hp or g._enemy_damage_mult() >= normal_damage:
+		failures.append("Easy survival difficulty is not gentler")
+	g.diff = 1
+	g.bosses_killed = 4
+	if g._sniper_unlocked():
+		failures.append("sniper unlocked before five boss kills")
+	g.bosses_killed = 5
+	if not g._sniper_unlocked():
+		failures.append("sniper not unlocked after five boss kills")
+	g.bosses_killed = 0
 	# Echte physics-test: gekanteld en snel naar y=0, zonder gas en zonder reset.
 	if not g.drone.garden_ground_bounce or sess.tricks.allow_trippy_spin:
 		failures.append("garden ground-bounce or Trippy Spin restriction missing")
@@ -1762,6 +1786,7 @@ func _army_test() -> void:
 		g.drone.linear_velocity = Vector3.ZERO
 		g.enemies.erase(tower)
 		tower.queue_free()
+	g.wave = 3
 	g._spawn_army_squad(190)
 	g._spawn_army_squad(190)
 	var elite: SwarmEnemy = null
@@ -2000,13 +2025,24 @@ func _army_test() -> void:
 	cluster_far.max_hp = 1000.0
 	g.beam_target = first
 	g.beam_cluster_anchor = anchor
+	g.beam_point = anchor
+	g.beam_trace_point = anchor
+	g.beam_sweep_from = Vector3.INF
 	g.beam_t = 0.8
 	g.enemies.erase(first)
 	first.queue_free()
 	g._beam_tick = 0.0
 	g._sweep_beam(0.1, SwarmUpgrades.stats("beam", 1), Vector3.UP)
-	if g.beam_target != near or near.hp >= 100.0 or cluster_far.hp != 1000.0 or g.beam_cluster_anchor != anchor or not is_equal_approx(g.beam_t, 0.7):
-		failures.append("Sweep Laser did not retarget original enemy cluster")
+	var aim_after_step := g.beam_point
+	if g.beam_target != near or aim_after_step.distance_to(anchor) < 0.1 * g.s or aim_after_step.distance_to(near.position) < 0.1 * g.s or cluster_far.hp != 1000.0 or g.beam_cluster_anchor != anchor:
+		failures.append("Sweep Laser snapped or did not sweep toward local target")
+	for k in 4:
+		g._sweep_beam(0.06, SwarmUpgrades.stats("beam", 1), Vector3.UP)
+	if near.hp >= 100.0 or g.beam_point.distance_to(near.position) > near.radius or cluster_far.hp != 1000.0:
+		failures.append("Sweep Laser did not finish stroke / damage cluster")
+	var visual_count := g.bolts.filter(func(b: Dictionary) -> bool: return bool(b.get("sweep_visual", false))).size()
+	if visual_count != 1:
+		failures.append("Sweep Laser created multiple stale visual beams")
 	g.enemies.erase(near)
 	near.queue_free()
 	g.burns.clear()
@@ -2289,7 +2325,7 @@ func _army_test() -> void:
 	var sniper_aim := sniper.dir
 	sniper.timer2 = 0.0
 	sniper._sniper_spider(g, g.dpos, 15.0 * g.s)
-	if sniper.boss or sniper.dir != sniper_aim or not g.eproj.any(func(a: Dictionary) -> bool: return (a.v as Vector3).length() > 60.0 * g.s):
+	if sniper.boss or not sniper.legs.is_empty() or sniper.cannon_pivot == null or sniper.dir != sniper_aim or not g.eproj.any(func(a: Dictionary) -> bool: return (a.v as Vector3).length() > 60.0 * g.s):
 		failures.append("sniper hut did not telegraph and fire")
 	var spider_a := g._spawn_perched("trap_spider", {p = Vector3(-3, 5, 0) * g.s, n = Vector3.RIGHT, t = Vector3.UP})
 	var spider_b := g._spawn_perched("trap_spider", {p = Vector3(3, 5, 0) * g.s, n = Vector3.LEFT, t = Vector3.UP})
@@ -2325,6 +2361,13 @@ func _army_test() -> void:
 	g.dpos += Vector3(10, 0, 0) * g.s
 	if g.afterimage_t <= 0.0 or g.enemy_aim_point(aerial) != g.afterimage_pos:
 		failures.append("afterimage failed to distract")
+	var image_start := g.afterimage_pos
+	for k in 5:
+		g._update_expansion_buffs(0.2)
+	var image_delta := g.afterimage_pos - image_start
+	var image_shots := g.proj.filter(func(a: Dictionary) -> bool: return a.get("src") == "afterimage").size()
+	if image_delta.length() < 4.5 * g.s or image_shots != 4:
+		failures.append("Afterimage did not sidestep or fire four shots")
 	g._update_expansion_buffs(2.1)
 	if g.afterimage_t > 0.0 or g.enemy_aim_point(aerial) != g.dpos:
 		failures.append("afterimage failed to expire")
@@ -2380,7 +2423,7 @@ func _army_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, poison bubble collision")
+		print("ARMY TEST PASS: GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

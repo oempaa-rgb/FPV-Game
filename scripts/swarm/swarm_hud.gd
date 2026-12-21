@@ -1003,7 +1003,7 @@ func _draw_loadout(c: Control, font: Font, sz: Vector2) -> void:
 		var name := String(SwarmUpgrades.PASSIVES[id].name)
 		if id == "momentum":
 			name += " +%d%%" % roundi(g.momentum_charge * 15.0 * int(g.passives[id]))
-		rows.append([id, name, int(g.passives[id]), int(SwarmUpgrades.PASSIVES[id].cap), Color(0.6, 0.85, 1.0)])
+		rows.append([id, name, int(g.passives[id]), int(SwarmUpgrades.PASSIVES[id].cap), SwarmUpgrades.color({kind = "passive", id = id})])
 	for id: String in g.specials:
 		if bool(SwarmUpgrades.SPECIALS[id].get("evolution", false)):
 			rows.append([SwarmUpgrades.SPECIALS[id].icon, SwarmUpgrades.SPECIALS[id].name, 1, 1, Color(1.0, 0.85, 0.3)])
@@ -1446,4 +1446,6 @@ class SlotBar:
 				return SwarmUpgrades.WEAPONS[id].color
 			"ability":
 				return SwarmUpgrades.ABILITIES[id].color
+			"passive":
+				return SwarmUpgrades.color({kind = "passive", id = id})
 		return Color(0.6, 0.85, 1.0)

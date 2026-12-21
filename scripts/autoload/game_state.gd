@@ -65,8 +65,6 @@ var lessons_done: Dictionary = {}
 var coach_done: Dictionary = {}
 ## Dag of nacht (keuze in het hoofdmenu).
 var day_mode: bool = false
-## Global illumination (mooier licht, kost wat meer van de videokaart).
-var gi_enabled: bool = true
 var lore_voice: bool = true
 ## Zwerm-survival: gekozen moeilijkheid (0 makkelijk, 1 normaal, 2 zwaar) en beste run.
 var swarm_difficulty: int = 1
@@ -406,7 +404,6 @@ func save_game() -> void:
 	cfg.set_value("player", "spots_done", spots_done)
 	cfg.set_value("player", "race_times", race_times)
 	cfg.set_value("settings", "day_mode", day_mode)
-	cfg.set_value("settings", "gi_enabled", gi_enabled)
 	cfg.set_value("settings", "lore_voice", lore_voice)
 	cfg.set_value("settings", "swarm_difficulty", swarm_difficulty)
 	cfg.set_value("progress", "swarm_best", swarm_best)
@@ -450,7 +447,6 @@ func load_game() -> bool:
 	spots_done = cfg.get_value("player", "spots_done", {})
 	race_times = cfg.get_value("player", "race_times", {})
 	day_mode = cfg.get_value("settings", "day_mode", false)
-	gi_enabled = cfg.get_value("settings", "gi_enabled", true)
 	lore_voice = cfg.get_value("settings", "lore_voice", true)
 	swarm_difficulty = cfg.get_value("settings", "swarm_difficulty", 1)
 	swarm_best = cfg.get_value("progress", "swarm_best", {})
