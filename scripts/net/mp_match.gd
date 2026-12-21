@@ -343,7 +343,7 @@ func _update_top() -> void:
 	if mode == "coop":
 		var role := "BLUE" if host else "GOLD"
 		var count := CoopRelayMap.STAGE_COUNT
-		_top.text = "%s  ·  %d/%d   %s %s   %s" % [role, mini(coop_stage + 1, count), "●" if coop_blue else "○", "●" if coop_gold else "○", "OPEN" if coop_open else "HOLD BOTH NODES"]
+		_top.text = "%s  ·  %d/%d   %s %s   %s" % [role, mini(coop_stage + 1, count), count, "●" if coop_blue else "○", "●" if coop_gold else "○", "OPEN" if coop_open else "HOLD BOTH NODES"]
 		_top.add_theme_color_override("font_color", CoopRelayMap.BLUE_ROLE if host else CoopRelayMap.GOLD_ROLE)
 	elif mode == "dogfight":
 		_top.text = "YOU  %d  -  %d  RIVAL    ·    first to %d    ·    ping %d ms" % [kills, deaths, KILLS_TO_WIN, Net.ping_ms]
