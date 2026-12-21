@@ -27,6 +27,16 @@ const DASH_CD := 2.5
 
 var session: FlightSession
 var mode := "dogfight"
+
+# Cooperative mission state: host evaluates both occupied nodes from local/remote poses
+# and sends one authoritative state to the guest. Stage transitions are monotonic.
+var coop_stage := 0
+var coop_open := false
+var coop_blue := false
+var coop_gold := false
+var coop_charge := 0.0
+var _coop_send_t := 0.0
+const COOP_HOLD := 0.55
 var host := true
 var s := 1.0
 var size := 0.1
@@ -101,7 +111,7 @@ func _ready() -> void:
 	_shot_mat = _glow(Color(0.4, 1.0, 1.0))
 	_opp_shot_mat = _glow(Color(1.0, 0.3, 0.25))
 	Net.send({t = "ready"})
-	_set_big("WAITING FOR YOUR RIVAL…", Color(0.8, 0.85, 1.0))
+	_set_big("WAITING FOR YOUR PARTNER…" if mode == "coop" else "WAITING FOR YOUR RIVAL…", Color(0.8, 0.85, 1.0))
 
 
 func _glow(c: Color) -> StandardMaterial3D:
@@ -128,13 +138,16 @@ func _build_proxy() -> void:
 	box.size = Vector3(sz * 0.85, sz * 0.3, sz * 0.85)
 	cs.shape = box
 	proxy.add_child(cs)
+	if mode == "coop":
+		proxy.collision_layer = 0
+		proxy.collision_mask = 0
 	proxy.add_child(DroneModel.build(b))
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.outer_radius = sz * 0.75
 	tm.inner_radius = sz * 0.7
 	ring.mesh = tm
-	ring.material_override = _glow(Color(1.0, 0.25, 0.2))
+	ring.material_override = _glow((CoopRelayMap.GOLD_ROLE if host else CoopRelayMap.BLUE_ROLE) if mode == "coop" else Color(1.0, 0.25, 0.2))
 	proxy.add_child(ring)
 	_tag = Label3D.new()
 	_tag.text = String(Net.peer_info.get("name", "RIVAL"))
@@ -143,7 +156,7 @@ func _build_proxy() -> void:
 	_tag.pixel_size = 0.0012
 	_tag.font_size = 22
 	_tag.outline_size = 6
-	_tag.modulate = Color(1.0, 0.35, 0.3)
+	_tag.modulate = (CoopRelayMap.GOLD_ROLE if host else CoopRelayMap.BLUE_ROLE) if mode == "coop" else Color(1.0, 0.35, 0.3)
 	_tag.no_depth_test = true
 	_tag.position = Vector3(0, sz * 1.2, 0)
 	proxy.add_child(_tag)
@@ -211,8 +224,11 @@ func _on_msg(m: Dictionary) -> void:
 		"go":
 			if not started and count_t < 0.0:
 				_start_count()
+		"coop_state":
+			if mode == "coop" and not host and not over:
+				_apply_coop_snapshot(m)
 		"gate":
-			opp_gate = int(m.n)
+			opp_gate = clampi(int(m.n), opp_gate, session.race_total()) if mode == "race" else 0
 		"fin":
 			opp_finished = float(m.time)
 			if my_finish < 0.0:
@@ -247,6 +263,12 @@ func _start_count() -> void:
 func _on_peer_left() -> void:
 	opp_gone = true
 	if not over:
+		if mode == "coop":
+			_end(false, "PARTNER DISCONNECTED")
+			return
+		if mode == "race" and opp_finished >= 0.0:
+			_end(false, "RIVAL FINISHED")
+			return
 		session.hud.show_message("YOUR RIVAL LEFT", Color(1.0, 0.6, 0.3), 3.0)
 		_end(true, "RIVAL LEFT")
 
@@ -290,6 +312,9 @@ func _process(dt: float) -> void:
 		if count_t <= 0.0:
 			count_t = -1.0
 			started = true
+			if mode == "race" and session.is_circuit():
+				# Both timers begin at GO, never at individually delayed first crossings.
+				session.race_started = true
 			session.drone.input_enabled = true
 			_set_big("GO!", Color(0.4, 1.0, 0.5))
 			Sound.play("checkpoint", 1.2)
@@ -309,22 +334,83 @@ func _process(dt: float) -> void:
 		_update_dash(dt)
 		if mode == "dogfight":
 			_update_dogfight(dt)
+		elif mode == "coop":
+			_update_coop(dt)
 	_update_top()
 
 
 func _update_top() -> void:
-	if mode == "dogfight":
+	if mode == "coop":
+		var role := "BLUE" if host else "GOLD"
+		var count := CoopRelayMap.STAGE_COUNT
+		_top.text = "%s  ·  %d/%d   %s %s   %s" % [role, mini(coop_stage + 1, count), "●" if coop_blue else "○", "●" if coop_gold else "○", "OPEN" if coop_open else "HOLD BOTH NODES"]
+		_top.add_theme_color_override("font_color", CoopRelayMap.BLUE_ROLE if host else CoopRelayMap.GOLD_ROLE)
+	elif mode == "dogfight":
 		_top.text = "YOU  %d  -  %d  RIVAL    ·    first to %d    ·    ping %d ms" % [kills, deaths, KILLS_TO_WIN, Net.ping_ms]
 		_hpbar.size.x = 300.0 * clampf(hp / MAX_HP, 0.0, 1.0)
 		_hpbar.color = Color(0.4, 1.0, 0.6) if hp > 35.0 else Color(1.0, 0.35, 0.25)
 	else:
-		var total := session.level.race_gates.size()
+		var total := session.race_total()
 		var me := session.race_next
-		var first := me > opp_gate or (me == opp_gate and session.level.progress(session.drone.global_position) >= session.level.progress(proxy.global_position))
+		var my_progress := session.circuit_sector_progress(session.drone.global_position, me) if session.is_circuit() else session.level.progress(session.drone.global_position)
+		var their_progress := session.circuit_sector_progress(proxy.global_position, opp_gate) if session.is_circuit() else session.level.progress(proxy.global_position)
+		var first := me > opp_gate or (me == opp_gate and my_progress >= their_progress)
 		if my_finish >= 0.0:
 			first = opp_finished < 0.0 or my_finish <= opp_finished
-		_top.text = "%s    ·    you %d/%d    rival %d/%d    ·    ping %d ms" % ["P1" if first else "P2", me, total, opp_gate, total, Net.ping_ms]
+		if session.is_circuit():
+			var laps := int(session.level_def.circuit_laps)
+			_top.text = "%s    ·    LAP %d/%d    ·    RIVAL %d/%d    ·    %d ms" % ["P1" if first else "P2", session.race_lap(me), laps, session.race_lap(opp_gate), laps, Net.ping_ms]
+		else:
+			_top.text = "%s    ·    you %d/%d    rival %d/%d    ·    ping %d ms" % ["P1" if first else "P2", me, total, opp_gate, total, Net.ping_ms]
 		_top.add_theme_color_override("font_color", Color(0.5, 1.0, 0.6) if first else Color(1.0, 0.6, 0.4))
+
+
+# ================================================================== cooperative relay
+
+func _update_coop(dt: float) -> void:
+	var map := session.level.bando as CoopRelayMap
+	if map == null:
+		return
+	if host and coop_stage < map.stages.size():
+		var me := session.drone.global_position
+		var peer_live := _opp_age < 0.5
+		coop_blue = map.contains_node(coop_stage, 0, me)
+		coop_gold = peer_live and map.contains_node(coop_stage, 1, opp_p)
+		if not coop_open:
+			coop_charge = minf(COOP_HOLD, coop_charge + dt) if coop_blue and coop_gold else 0.0
+			if coop_charge >= COOP_HOLD:
+				coop_open = true
+				Sound.play("checkpoint", 1.5)
+		elif peer_live and map.crossed(coop_stage, me) and map.crossed(coop_stage, opp_p):
+			coop_stage += 1
+			coop_open = false
+			coop_blue = false
+			coop_gold = false
+			coop_charge = 0.0
+		_coop_send_t -= dt
+		if _coop_send_t <= 0.0 or coop_stage == map.stages.size():
+			_coop_send_t = 0.08
+			Net.send({t = "coop_state", stage = coop_stage, opened = coop_open, blue = coop_blue, gold = coop_gold})
+	map.animate_state(coop_stage, coop_open, coop_blue, coop_gold, dt)
+	if coop_stage >= map.stages.size():
+		_end(true, "TOGETHER!")
+
+
+func _apply_coop_snapshot(m: Dictionary) -> void:
+	var incoming := int(m.get("stage", -1))
+	if incoming < coop_stage or incoming > CoopRelayMap.STAGE_COUNT:
+		return
+	var before := coop_open
+	if incoming > coop_stage:
+		coop_open = false
+		before = false
+	coop_stage = incoming
+	# Once opened, a stage remains open until both players have crossed it.
+	coop_open = coop_open or bool(m.get("opened", false))
+	coop_blue = bool(m.get("blue", false))
+	coop_gold = bool(m.get("gold", false))
+	if coop_open and not before:
+		Sound.play("checkpoint", 1.5)
 
 
 # ================================================================== race

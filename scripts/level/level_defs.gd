@@ -52,6 +52,10 @@ const LEVELS: Array[Dictionary] = [
 
 ## Losse vlieg-maps (eigen knop in het menu, tellen niet mee voor tiers).
 const FREE_MAPS: Array[Dictionary] = [
+	{id = "circuit", name = "Copperworks Circuit", icon = "🏁", color = Color("e9b766"), tier = 1, seed = 43, segments = 0,
+		scale = 1.0, scale_by_build = true, indoor = false, theme = "bando", goal = 0, par = 0.0,
+		map = "circuit", open = true, free = true, circuit_laps = 3, fog_density = 0.002, time_of_day = "sunrise",
+		link_range = 100000.0, blurb = "A closed three-lap FPV race. Climb between towers, dive into the warehouse, skim the viaduct and race back through the slalom yard. Practice solo or race a friend."},
 	{id = "bando", name = "Bando: Abandoned Factory", icon = "🏭", color = Color("c25bff"), tier = 1, seed = 13, segments = 0,
 		scale = 1.0, scale_by_build = true, indoor = false, theme = "bando", goal = 15000, par = 0.0,
 		bando = true, open = true, fog_density = 0.010, moon = 0.55, bonus = true, free = true,
@@ -87,6 +91,10 @@ const FREE_MAPS: Array[Dictionary] = [
 
 ## Alleen voor testen/screenshots (staan nergens in het menu).
 const DEBUG_LEVELS: Array[Dictionary] = [
+	{id = "coop_relay", name = "Relay Works", icon = "🔗", color = Color("58dcff"), tier = 1, seed = 41, segments = 0,
+		scale = 1.0, scale_by_build = true, indoor = true, theme = "bando", goal = 0, par = 0.0,
+		map = "coop_relay", open = true, free = true, link_range = 100000.0, fog_density = 0.0,
+		blurb = "Two pilots, two energy nodes. Hold both at once to unlock the shutter. Navigate three cooperative chambers."},
 	{id = "jungle_all", name = "Jungle: all obstacles", tier = 5, seed = 7, segments = 11,
 		scale = 1.0, indoor = true, theme = "jungle", goal = 1, par = 60.0, jungle_order = true, bonus = true},
 ]

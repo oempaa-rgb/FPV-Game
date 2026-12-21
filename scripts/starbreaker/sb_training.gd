@@ -13,6 +13,8 @@ extends Node
 const R_DRONE := 0.14
 const START_Z := -22.0
 const PASS_CLOSE := 0.45
+const RETRY_DELAY := 0.65
+const RETRY_COUNTDOWN := 0.65
 
 var session: FlightSession
 var drone: Drone
@@ -38,6 +40,10 @@ var wall_on := false
 var crash_reason := ""
 var record := false
 var unlocked_now := false
+var retry_t := 0.0
+var retries := 0
+var persist_retries := true
+var _new_module := false
 
 var rows: Array = []
 var _next_z := START_Z
@@ -170,6 +176,14 @@ func _holo(parent: Node3D, col: Color, fill: float = 0.1, glow: float = 1.6) -> 
 
 func _physics_process(dt: float) -> void:
 	if over:
+		retry_t -= dt
+		if retry_t <= 0.0:
+			# Let a newly unlocked module show its result/next button; otherwise retry in place.
+			if _new_module:
+				retry_t = INF
+				session.finish_now()
+			else:
+				_retry_run()
 		return
 	var p := drone.global_position
 	if not started:
@@ -209,7 +223,7 @@ func _wait_start(dt: float) -> void:
 			if drone.sticks.throttle > 0.12:
 				_go()
 		else:
-			counting = 3.0
+			counting = RETRY_COUNTDOWN if retries > 0 else 3.0
 			hud.show_message("", UI.TEXT, 0.01)
 			Sound.play("ding", 1.0)
 
@@ -507,14 +521,69 @@ func _crash(reason: String) -> void:
 	drone.input_enabled = false
 	Sound.play("crash", 1.0)
 	Sound.play("boom", 0.8, -4.0)
+	# Save the attempt before resetting: personal records and module unlocks survive retries.
+	score = int(dist * 10.0) + bonus
 	record = dist > best
+	_new_module = unlocked_now and best < SBSave.PASS_DIST and SBStory.course_index(String(course.id)) + 1 < SBStory.COURSES.size()
+	if persist_retries and not _new_module and (record or score > SBSave.best_score(course.id)):
+		SBSave.record_training(course.id, dist, score)
+	voice.clear()
 	ui.crash()
-	if not unlocked_now:
-		voice.say_now([SBStory.CRASH_QUIPS[_rng.randi() % SBStory.CRASH_QUIPS.size()]])
 	session.extra_result = make_result()
-	await get_tree().create_timer(3.2).timeout
-	if is_inside_tree():
-		session.finish_now()
+	retry_t = RETRY_DELAY
+
+
+func _retry_run() -> void:
+	# Keep the world, camera, shaders, sounds and HUD alive; only regenerate obstacle rows.
+	for row: Dictionary in rows:
+		(row.node as Node3D).queue_free()
+	for marker: Dictionary in _markers:
+		(marker.node as Node3D).queue_free()
+	rows.clear()
+	_markers.clear()
+	_kind_bag.clear()
+	_milestones_done.clear()
+	_next_z = START_Z
+	_next_marker = 50.0
+	_prev_y = 3.0
+	_prev_x = 0.0
+	best = maxf(best, dist)
+	started = false
+	over = false
+	counting = 0.0
+	run_t = 0.0
+	dist = 0.0
+	score = 0
+	bonus = 0
+	streak = 0
+	rows_passed = 0
+	close_calls = 0
+	wall_z = 12.0 * s
+	wall_on = false
+	crash_reason = ""
+	record = false
+	unlocked_now = false
+	retry_t = 0.0
+	retries += 1
+	session.timer_running = false
+	session.run_time = 0.0
+	session.crashes = 0
+	session.combo.bail()
+	session.combo.score = 0
+	session.extra_result = make_result()
+	drone.assist = String(course.assist)
+	drone.assist_hold = drone.assist != ""
+	drone.assist_alt = 2.5 * s
+	drone.assist_heading = 0.0
+	drone.assist_speed = 0.0
+	drone.recovering = 0.0
+	drone.reset_to(session.level.spawn_transform)
+	drone.input_enabled = true
+	for k in 14:
+		_spawn_row()
+	ui.reset_attempt()
+	hud.show_message("", UI.TEXT, 0.01)
+	_update_world()
 
 
 func make_result() -> Dictionary:
@@ -548,6 +617,10 @@ class TrainHUD:
 
 	func crash() -> void:
 		_crash_t = 0.0
+
+	func reset_attempt() -> void:
+		_crash_t = -1.0
+		_msg_t = 0.0
 
 	func _process(d: float) -> void:
 		_msg_t -= d
@@ -610,7 +683,7 @@ class TrainHUD:
 			_text(Vector2(cx, sz.y * 0.3), _msg, 34, Color(_msg_col, a))
 		_sticks(Vector2(sz.x - 290, sz.y - 170))
 		if _crash_t >= 0.0:
-			var a := clampf(_crash_t * 3.0, 0.0, 1.0)
+			var a := clampf(_crash_t * 8.0, 0.0, 1.0)
 			_c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.6, 0.0, 0.0, 0.25 * a * (1.0 if _crash_t < 0.25 else 0.5)))
 			var cr := Rect2(cx - 300, sz.y * 0.36, 600, 190)
 			_c.draw_rect(cr, Color(0.03, 0.0, 0.0, 0.8 * a))

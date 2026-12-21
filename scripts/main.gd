@@ -17,6 +17,9 @@ func _ready() -> void:
 	if "--tricktest" in args:
 		_trick_test.call_deferred()
 		return
+	if "--circuit-retry-test" in args:
+		_circuit_retry_test.call_deferred()
+		return
 	if "--armytest" in args:
 		_army_test.call_deferred()
 		return
@@ -2630,6 +2633,7 @@ func _sb_train_test(dir: String) -> void:
 	session.setup(SBStory.level_def("training", cid), SBStory.interceptor())
 	_swap(session)
 	var tr := session.sb_training
+	tr.persist_retries = false
 	tr.voice.muted = true
 	var drone := session.drone
 	drone.stick_override = {throttle = 0.0, yaw = 0.0, pitch = 0.0, roll = 0.0}
@@ -3089,3 +3093,131 @@ func _mp_test(dir: String) -> void:
 				mp.proxy.global_position.distance_to(session.drone.global_position), mp.over])
 	print("MP %s einde: kills %d deaths %d over %s" % [role, mp.kills, mp.deaths, mp.over])
 	tree.quit()
+
+
+## Regression: check an actual training retry plus all three circuit laps and directional gates.
+func _circuit_retry_test() -> void:
+	var failures: Array[String] = []
+	var training := FlightSession.new()
+	training.setup(SBStory.level_def("training", "throttle"), SBStory.interceptor())
+	_swap(training)
+	await get_tree().physics_frame
+	var tr := training.sb_training
+	tr.persist_retries = false
+	tr.voice.muted = true
+	tr.drone.stick_override = {throttle = 0.0, yaw = 0.0, pitch = 0.0, roll = 0.0}
+	tr.started = true
+	tr.dist = 42.0
+	tr._check_crash(Vector3(tr.W * tr.s, 2.0 * tr.s, -20.0 * tr.s))
+	if not tr.over:
+		failures.append("training wall failed to trigger crash")
+	for i in int(Engine.physics_ticks_per_second * 0.9):
+		await get_tree().physics_frame
+	if tr.over or tr.retries != 1 or tr.dist > 1.0 or tr.rows.size() < 14:
+		failures.append("training did not cleanly restart within one second")
+	if not tr.drone.input_enabled or tr.drone.global_position.distance_to(training.level.spawn_transform.origin) > 1.0:
+		failures.append("training drone not ready at spawn")
+	var c := FlightSession.new()
+	var def := LevelDefs.get_level("circuit").duplicate()
+	def.race = true
+	c.setup(def, SBStory.interceptor())
+	_swap(c)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var n := c.level.race_gates.size()
+	if n != CircuitMap.TRACK.size() or c.race_total() != 1 + 3 * n:
+		failures.append("circuit gate count or lap count missing")
+	c.drone.stick_override = {throttle = 0.0, yaw = 0.0, pitch = 0.0, roll = 0.0}
+	c.drone.armed = true
+	c.set_physics_process(false)
+	var space := c.level.get_world_3d().direct_space_state
+	for k in n:
+		var g: RaceGate = c.level.race_gates[k]
+		var nxt: RaceGate = c.level.race_gates[(k + 1) % n]
+		var q := PhysicsRayQueryParameters3D.create(g.global_position, nxt.global_position)
+		q.exclude = [c.drone.get_rid()]
+		q.collide_with_areas = false
+		if not space.intersect_ray(q).is_empty():
+			failures.append("circuit route obstructed between gates %d and %d" % [k, (k + 1) % n])
+	var start: RaceGate = c.level.race_gates[0]
+	# Wrong direction and outside the opening must never count.
+	c._race_prev_pos = start.to_global(Vector3(0, 0, -3))
+	c._check_circuit_segment(start.to_global(Vector3(0, 0, 3)))
+	c._race_prev_pos = start.to_global(Vector3(start.size.x, 0, 3))
+	c._check_circuit_segment(start.to_global(Vector3(start.size.x, 0, -3)))
+	if c.race_next != 0:
+		failures.append("wrong-way or out-of-gate crossing counted")
+	c._on_race_gate(c.level.race_gates[1])
+	if c.race_next != 0:
+		failures.append("out-of-order gate counted")
+	# Test all three laps, starting and ending at gate 0.
+	for k in c.race_total() - 1:
+		var g: RaceGate = c.level.race_gates[k % n]
+		c._race_prev_pos = g.to_global(Vector3(0, 0, 3))
+		c._check_circuit_segment(g.to_global(Vector3(0, 0, -3)))
+		if c.race_next != k + 1 or c.done:
+			failures.append("circuit failed to advance at gate count %d" % k)
+			break
+	if c.race_lap(c.race_next) != 3 or c._expected_gate() != 0:
+		failures.append("final lap/finish gate incorrect")
+	# Finish the third lap without leaving a fake PB or ghost in the player's save.
+	var old_times := GameState.race_times.duplicate()
+	GameState.race_times["circuit"] = 0.01
+	c.race_time = 100.0
+	c.extras._rec_pos.clear()
+	c._race_prev_pos = start.to_global(Vector3(0, 0, 3))
+	c._check_circuit_segment(start.to_global(Vector3(0, 0, -3)))
+	if not c.done or c.race_next != c.race_total():
+		failures.append("last lap did not finish on the shared start/finish gate")
+	GameState.race_times = old_times
+	# Host evaluates a two-person occupancy puzzle, then waits for both to pass.
+	var coop := FlightSession.new()
+	var cd := LevelDefs.get_level("coop_relay").duplicate()
+	cd.mp = {mode = "coop", map = "coop_relay", host = true}
+	coop.setup(cd, SBStory.interceptor())
+	_swap(coop)
+	await get_tree().physics_frame
+	var m := coop.mp
+	var relay := coop.level.bando as CoopRelayMap
+	m.set_process(false)
+	m.set_physics_process(false)
+	coop.drone.set_physics_process(false)
+	for i in relay.stages.size():
+		var pair: Array = relay.stages[i].points
+		coop.drone.global_position = pair[0]
+		m.opp_p = pair[0]
+		m._opp_age = 0.01
+		m._update_coop(0.6)
+		if m.coop_open:
+			failures.append("one pilot opened a co-op shutter")
+		m.opp_p = pair[1]
+		m._opp_age = 0.01
+		m._update_coop(0.2)
+		if m.coop_open:
+			failures.append("co-op shutter opened before hold elapsed")
+		m._update_coop(0.4)
+		if not m.coop_open:
+			failures.append("both pilots failed to open co-op shutter")
+		var beyond := Vector3(0, 3 * relay.s, float(relay.stages[i].gate_z) - 2 * relay.s)
+		coop.drone.global_position = beyond
+		m._update_coop(0.1)
+		if m.coop_stage != i:
+			failures.append("one pilot advanced co-op stage")
+		m.opp_p = beyond
+		m._update_coop(0.1)
+		if m.coop_stage != i + 1:
+			failures.append("both pilots failed to advance co-op stage")
+	if not m.over:
+		failures.append("co-op did not finish together")
+	m.coop_stage = 0
+	m.coop_open = false
+	m._apply_coop_snapshot({stage = 1, opened = true, blue = true, gold = true})
+	m._apply_coop_snapshot({stage = 0, opened = false})
+	if m.coop_stage != 1 or not m.coop_open:
+		failures.append("stale co-op state rolled back an open shutter")
+	if failures.is_empty():
+		print("CIRCUIT RETRY PASS: quick training restart, clear route, 3 laps, swept directional gates, lap counters, two-pilot relay, synced progression")
+	else:
+		for f in failures:
+			push_error(f)
+	get_tree().quit(0 if failures.is_empty() else 1)

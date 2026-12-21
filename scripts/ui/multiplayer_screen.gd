@@ -8,7 +8,8 @@ signal start_match(mp: Dictionary)
 signal back
 
 const DOG_MAPS := ["bando", "school", "island", "utopia", "living"]
-const RACE_MAPS := ["living", "school", "island", "utopia"]
+const RACE_MAPS := ["circuit", "living", "school", "island", "utopia"]
+const COOP_MAPS := ["coop_relay"]
 
 var mode := "dogfight"
 var map_id := "bando"
@@ -43,12 +44,12 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 14)
 	m.add_child(v)
 	v.add_child(UI.neon_label("MULTIPLAYER", 48, Color("3dd6ff")))
-	v.add_child(UI.label("1v1 against a friend online. One of you hosts and shares the 4-letter code, the other joins.", 16, UI.DIM))
+	v.add_child(UI.label("Fly with a friend online. Host a game and share the 4-letter code.", 16, UI.DIM))
 
 	# Modus
 	var mr := UI.hbox(12)
-	for md: String in ["dogfight", "race"]:
-		var txt := "⚔  DOGFIGHT  ·  first to 5 kills" if md == "dogfight" else "🏁  RACE  ·  same track, bumping allowed"
+	for md: String in ["dogfight", "race", "coop"]:
+		var txt := "⚔  DOGFIGHT" if md == "dogfight" else ("🏁  RACE" if md == "race" else "🔗  CO-OP")
 		var b := UI.button(txt, func() -> void: _set_mode(md), 20)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mr.add_child(b)
@@ -162,7 +163,7 @@ func _set_mode(md: String) -> void:
 	mode = md
 	for k: String in _mode_btns:
 		MainMenu._accent_button(_mode_btns[k], Color("3dd6ff"), k == md)
-	var maps: Array = DOG_MAPS if md == "dogfight" else RACE_MAPS
+	var maps: Array = DOG_MAPS if md == "dogfight" else (RACE_MAPS if md == "race" else COOP_MAPS)
 	if not map_id in maps:
 		map_id = maps[0]
 	for c in _maps_box.get_children():

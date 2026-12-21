@@ -140,6 +140,31 @@ func read_channel(channel: String) -> float:
 	return signf(out) * (absf(out) - deadzone) / (1.0 - deadzone)
 
 
+## Standard gamepads expose LB/L1 and RB/R1 as independent digital buttons.
+func active_pad() -> int:
+	if transmitter_connected():
+		return device
+	var pads := Input.get_connected_joypads()
+	return int(pads[0]) if not pads.is_empty() else -1
+
+
+func bumper_pressed(left: bool, pad: int = -1) -> bool:
+	var dev := active_pad() if pad < 0 else pad
+	return dev >= 0 and dev in Input.get_connected_joypads() and Input.is_joy_button_pressed(dev, JOY_BUTTON_LEFT_SHOULDER if left else JOY_BUTTON_RIGHT_SHOULDER)
+
+
+## Also list raw buttons so USB RC transmitters with nonstandard AUX assignments can be identified.
+func button_diagnostics(pad: int = -1) -> String:
+	var dev := active_pad() if pad < 0 else pad
+	if dev < 0 or dev not in Input.get_connected_joypads():
+		return "No controller connected"
+	var active := PackedStringArray()
+	for i in JOY_BUTTON_MAX:
+		if Input.is_joy_button_pressed(dev, i):
+			active.append(str(i))
+	return "LB/L1 %s  ·  RB/R1 %s  ·  Buttons: %s" % ["ON" if bumper_pressed(true, dev) else "–", "ON" if bumper_pressed(false, dev) else "–", ", ".join(active) if not active.is_empty() else "–"]
+
+
 func reset_pressed() -> bool:
 	if Input.is_physical_key_pressed(KEY_R):
 		return true

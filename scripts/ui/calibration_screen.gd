@@ -41,6 +41,9 @@ var _axis_bars: Array[ProgressBar] = []
 var _axis_labels: Array[Label] = []
 var _channel_bars: Dictionary = {}
 var _status: Label
+var _button_preview: Label
+var _last_button := ""
+var _last_button_device := -1
 var _manual: Dictionary = {}  # kanaal -> {"axis": OptionButton, "invert": CheckBox}
 var _updating_manual: bool = false
 
@@ -95,6 +98,10 @@ func _ready() -> void:
 		r.add_child(b)
 		mapped.add_child(r)
 		_channel_bars[ch] = b
+	_button_preview = UI.label("Press a bumper or AUX switch to see its input.", 15, UI.DIM)
+	_button_preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_button_preview.custom_minimum_size = Vector2(260, 50)
+	mapped.add_child(_button_preview)
 	cols.add_child(mapped)
 
 	var btns := UI.hbox()
@@ -304,7 +311,16 @@ func _on_next() -> void:
 			_next_btn.visible = false
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed and event.device == _selected_device():
+		_last_button = "Last button: %d" % event.button_index
+		_last_button_device = event.device
+
+
 func _process(delta: float) -> void:
+	var dev := _selected_device()
+	if _button_preview != null:
+		_button_preview.text = Calibration.button_diagnostics(dev) + ("\n" + _last_button if _last_button_device == dev and not _last_button.is_empty() else "")
 	for i in MAX_AXES:
 		_axis_bars[i].value = _axis(i) if device >= 0 else Input.get_joy_axis(maxi(_selected_device(), 0), i)
 		var used := ""

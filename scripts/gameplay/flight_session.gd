@@ -42,6 +42,7 @@ var race_mode: bool = false
 var race_next: int = 0
 var race_started: bool = false
 var race_time: float = 0.0
+var _race_prev_pos := Vector3.INF
 var object_tricks: ObjectTricks
 var extras: FlightExtras
 
@@ -172,7 +173,8 @@ func _ready() -> void:
 		hud.set_time_visible(race_mode)
 		if race_mode:
 			for g in level.race_gates:
-				(g as RaceGate).passed.connect(_on_race_gate)
+				if not is_circuit():
+					(g as RaceGate).passed.connect(_on_race_gate)
 			_update_race_gates()
 			hud.add_feed("RACE: %d gates in order" % level.race_gates.size())
 		else:
@@ -218,6 +220,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if race_mode and is_circuit() and not done:
+		_check_circuit_segment(drone.global_position)
 	if race_battery and not done and drone.armed:
 		_drain_battery(delta)
 	if timer_running and not done:
@@ -252,6 +256,7 @@ func _update_diag() -> void:
 		float(st.throttle), float(st.yaw), float(st.pitch), float(st.roll),
 		rad_to_deg(-w.z), rad_to_deg(-w.x), rad_to_deg(-w.y),
 		Engine.get_frames_per_second(), Engine.physics_ticks_per_second, src]
+	_diag.text += "\n" + Calibration.button_diagnostics()
 
 
 func _process(_delta: float) -> void:
@@ -266,7 +271,7 @@ func _process(_delta: float) -> void:
 	else:
 		hud.set_time(run_time)
 	hud.set_osd(drone)
-	hud.set_progress(level.progress(drone.global_position))
+	hud.set_progress(float(race_next) / maxf(float(race_total()), 1.0) if race_mode and is_circuit() else level.progress(drone.global_position))
 
 	# Mee vliegen met de vogels (bando-map).
 	if level.bando != null and drone.armed and not done:
@@ -302,7 +307,7 @@ func _process(_delta: float) -> void:
 	if reset and not _reset_held and not done:
 		# 1x R: rechtzetten waar je bent (turtle). 2x snel R: terug naar het begin van het level.
 		var now := Time.get_ticks_msec()
-		if now - _r_last < 450 and not level_def.has("sb"):
+		if now - _r_last < 450 and not level_def.has("sb") and mp == null:
 			_r_last = -10000
 			_restart()
 			hud.show_message("RESTART", UI.YELLOW, 1.0)
@@ -314,7 +319,7 @@ func _process(_delta: float) -> void:
 	var below := drone.global_position.y < -5.0 * level.s
 	if level.bando is SpaceMap:
 		below = (level.bando as SpaceMap).alt(drone.global_position) < -3.0 * level.s
-	if below and not done:
+	if below and not done and sb_training == null:
 		_reset_to_checkpoint()
 
 
@@ -349,8 +354,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _open_pause() -> void:
 	_pause = PauseMenu.new()
 	var sb := level_def.has("sb")
-	_pause.can_restart = not sb and not level_def.get("arena", false)
-	_pause.can_edit = not sb
+	_pause.can_restart = not sb and not level_def.get("arena", false) and mp == null
+	_pause.can_edit = not sb and mp == null
 	_pause.quit_text = "ABORT MISSION" if sb else "MAIN MENU"
 	# Thema van het pauzescherm
 	_pause.subtitle = String(level_def.get("name", ""))
@@ -378,7 +383,9 @@ func _open_pause() -> void:
 
 
 func _quit_session() -> void:
-	if level_def.has("sb"):
+	if mp != null:
+		quit_requested.emit()
+	elif level_def.has("sb"):
 		quit_requested.emit()  # Starbreaker regelt zelf de uitslag
 	elif free_mode and not race_mode and combo.score + combo.combo_value() > 0 and not done:
 		_on_finished()  # sessie afsluiten: score bewaren
@@ -413,7 +420,7 @@ func _now() -> float:
 
 ## Survival en Starbreaker: trickpunten tellen niet en worden niet getoond of genoemd.
 func _quiet_tricks() -> bool:
-	return swarm != null or sb_training != null
+	return swarm != null or sb_training != null or (mp != null and mp.mode == "coop")
 
 
 func _on_trick(n: String, p: int) -> void:
@@ -526,11 +533,21 @@ func _reset_to_checkpoint() -> void:
 	combo.bail()
 	tricks.reset()
 	drone.reset_to(level.respawn_transform())
+	_race_prev_pos = Vector3.INF
 	drone.input_enabled = true
 	hud.show_message("Throttle down to arm", UI.TEXT, 2.0)
 
 
 func _restart() -> void:
+	if mp != null:
+		# Resetting a network match would desync the two lap counters.
+		return
+	if is_circuit() and race_mode:
+		race_next = 0
+		race_started = false
+		race_time = 0.0
+		race_record = false
+		_update_race_gates()
 	level.last_checkpoint = 0
 	combo.bail()
 	combo.score = 0
@@ -677,13 +694,13 @@ func _on_finished() -> void:
 		"race_time": race_time,
 		"race_record": race_record,
 		"free": free_mode,
-		"race_done": race_mode and race_next >= level.race_gates.size(),
+		"race_done": race_mode and race_next >= race_total(),
 	}
 	if swarm != null and extra_result.is_empty():
 		extra_result = swarm.make_result()
 	result.merge(extra_result, true)
 	extras.finish_run(result)
-	await get_tree().create_timer(1.5).timeout
+	await get_tree().create_timer(0.1 if sb_training != null else 1.5).timeout
 	run_finished.emit(result)
 
 
@@ -1044,8 +1061,57 @@ func _check_spots(name: String, is_gap: bool) -> void:
 		Sound.play("fanfare")
 
 
+func is_circuit() -> bool:
+	return int(level_def.get("circuit_laps", 0)) > 0
+
+
+func race_total() -> int:
+	var n := level.race_gates.size()
+	return n * int(level_def.circuit_laps) + 1 if is_circuit() and n > 0 else n
+
+
+func race_lap(passed: int) -> int:
+	return mini(int(level_def.get("circuit_laps", 1)), 1 + maxi(passed - 1, 0) / maxi(level.race_gates.size(), 1))
+
+
+func _expected_gate() -> int:
+	if level.race_gates.is_empty():
+		return -1
+	return race_next % level.race_gates.size() if is_circuit() else race_next
+
+
+## Continuous, one-direction gate crossing: at FPV speeds a thin Area3D can be skipped
+## between ticks. Only the next gate can advance the race, including on subsequent laps.
+func _check_circuit_segment(cur: Vector3) -> void:
+	var prev := _race_prev_pos
+	_race_prev_pos = cur
+	if prev == Vector3.INF or not drone.armed or (mp != null and not mp.started):
+		return
+	var idx := _expected_gate()
+	if idx < 0 or race_next >= race_total():
+		return
+	var gate: RaceGate = level.race_gates[idx]
+	var a := gate.to_local(prev)
+	var b := gate.to_local(cur)
+	if a.z <= 0.0 or b.z > 0.0 or is_equal_approx(a.z, b.z):
+		return
+	var hit := a.lerp(b, a.z / (a.z - b.z))
+	if absf(hit.x) <= gate.size.x * 0.5 and absf(hit.y) <= gate.size.y * 0.5:
+		_on_race_gate(gate)
+
+
+## Position within a lap sector, unlike the usual map's linear Z progress.
+func circuit_sector_progress(p: Vector3, passed: int) -> float:
+	var n := level.race_gates.size()
+	if n == 0:
+		return 0.0
+	var a := level.spawn_transform.origin if passed == 0 else (level.race_gates[(passed - 1) % n] as RaceGate).global_position
+	var b := (level.race_gates[passed % n] as RaceGate).global_position
+	return clampf((p - a).dot(b - a) / maxf(a.distance_squared_to(b), 0.001), 0.0, 1.0)
+
+
 func _on_race_gate(g: RaceGate) -> void:
-	if done or g.index != race_next:
+	if done or race_next >= race_total() or g.index != _expected_gate() or (mp != null and not mp.started):
 		return
 	if race_next == 0:
 		race_started = true
@@ -1053,13 +1119,18 @@ func _on_race_gate(g: RaceGate) -> void:
 	race_next += 1
 	if mp != null:
 		mp.on_gate(race_next)
-	Sound.play("checkpoint", 1.0 + race_next * 0.02)
-	var total := level.race_gates.size()
+	Sound.play("checkpoint", 1.0 + minf(float(race_next), 25.0) * 0.02)
+	var total := race_total()
 	if race_next >= total:
-		var record := GameState.record_race(level_def.id, race_time)
+		var record := GameState.record_race(level_def.id, race_time) if mp == null else false
 		hud.show_message("FINISH  %s%s" % [UI.format_time(race_time), "  NEW RECORD!" if record else ""], UI.GOOD, 0.0)
 		race_record = record
 		_on_finished()
+	elif is_circuit():
+		if g.index == 0 and race_next > 1:
+			Sound.play("fanfare", 1.25, -8.0)
+		if g.index == 0:
+			hud.add_feed("Lap %d/%d" % [race_lap(race_next), int(level_def.circuit_laps)])
 	else:
 		hud.add_feed("Gate %d/%d  %s" % [race_next, total, UI.format_time(race_time)])
 	_update_race_gates()
@@ -1071,7 +1142,17 @@ var race_record: bool = false
 func _update_race_gates() -> void:
 	for g in level.race_gates:
 		var rg := g as RaceGate
-		if rg.index < race_next:
+		if is_circuit():
+			var idx := _expected_gate()
+			if race_next >= race_total():
+				rg.set_state("done")
+			elif rg.index == idx:
+				rg.set_state("next")
+			elif rg.index == (idx + 1) % level.race_gates.size():
+				rg.set_state("after")
+			else:
+				rg.set_state("later")
+		elif rg.index < race_next:
 			rg.set_state("done")
 		elif rg.index == race_next:
 			rg.set_state("next")

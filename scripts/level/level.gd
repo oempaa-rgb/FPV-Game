@@ -320,6 +320,10 @@ func _build_free_map(id: String) -> void:
 			bando = SwarmMap.new(self)
 		"station":
 			bando = SpaceMap.new(self)
+		"circuit":
+			bando = CircuitMap.new(self)
+		"coop_relay":
+			bando = CoopRelayMap.new(self)
 		"sim":
 			bando = SBSimMap.new(self)
 		"planet":
