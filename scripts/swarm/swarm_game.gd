@@ -139,7 +139,7 @@ var storm_clouds: Array = []
 
 ## Cooldown van de barrel roll-stofzuiger (Quick Roll halveert hem)
 func vacuum_cd_max() -> float:
-	return VACUUM_CD * (0.5 if specials.has("quick_roll") else 1.0)
+	return VACUUM_CD * (0.5 if specials.has("quick_roll") else 1.0) * (0.75 if specials.has("myco_flux") else 1.0)
 var _punch_state := 0   # 0 = wacht op vol gas, 1 = vol gas, 2 = gas dicht (wacht op vol)
 var _punch_t := 0.0
 var punches := 0
@@ -460,8 +460,9 @@ func _process(delta: float) -> void:
 	_pickup_snd -= dt
 	_shoot_snd -= dt
 	var nano: int = passives.get("nano", 0)
-	if nano > 0 and hp < max_hp:
-		hp = minf(max_hp, hp + 0.3 * nano * dt)
+	var regen := 0.3 * nano + (0.5 if specials.has("myco_regen") else 0.0)
+	if regen > 0.0 and hp < max_hp:
+		hp = minf(max_hp, hp + regen * dt)
 	elif nano > 0 and perks.has("regen_shield"):
 		var cap := oshield_cap()
 		if oshield < cap:
@@ -677,12 +678,15 @@ func _enemy_speed_mult() -> float:
 
 func _enemy_health_mult() -> float:
 	if insect_army_enabled():
-		return (1.0 + (0.18 if diff == 0 else 0.27) * (wave - 1)) * float(DIFF[diff][3]) * (0.76 if diff == 0 else 1.0)
+		var late := clampi(wave - 10, 0, 10)
+		return (1.0 + (0.18 if diff == 0 else 0.27) * (wave - 1)) * float(DIFF[diff][3]) * (0.76 if diff == 0 else 1.0) * (1.0 + late * [0.015, 0.045, 0.060][diff])
 	return (1.0 + 0.42 * (wave - 1)) * float(DIFF[diff][3])
 
 
 func _enemy_damage_mult() -> float:
-	return float(DIFF[diff][2]) * (0.72 if insect_army_enabled() and diff == 0 else 1.0)
+	if insect_army_enabled():
+		return float(DIFF[diff][2]) * (0.72 if diff == 0 else 1.0) * (1.0 + clampi(wave - 10, 0, 10) * [0.008, 0.025, 0.035][diff])
+	return float(DIFF[diff][2])
 
 
 func _sniper_unlocked() -> bool:
@@ -1485,8 +1489,9 @@ func _spawn_boss() -> void:
 	# Alle bazen (insecten en knaagdieren) nog eens de helft minder leven
 	boss.hp *= 0.5
 	boss.max_hp = boss.hp
-	if insect_army_enabled() and diff == 0:
-		boss.hp *= 0.75
+	if insect_army_enabled():
+		# Late-game boss pressure grows independently of the army. Easy remains gentle.
+		boss.hp *= (0.75 if diff == 0 else 1.0) * (1.0 + clampi(wave - 10, 0, 10) * [0.005, 0.02, 0.025][diff])
 		boss.max_hp = boss.hp
 	if wave >= (7 if insect_army_enabled() and diff == 0 else 5 if insect_army_enabled() else 4) and not bool(v.rodent):
 		_boss_guards(boss, v)
@@ -1649,11 +1654,11 @@ func _add_weakspot(host: SwarmEnemy) -> void:
 # ================================================================== wapens
 
 func _mult_dmg() -> float:
-	return (1.0 + 0.15 * int(passives.get("power", 0))) * (1.0 + momentum_charge * 0.15 * int(passives.get("momentum", 0)))
+	return (1.0 + 0.15 * int(passives.get("power", 0))) * (1.0 + momentum_charge * 0.15 * int(passives.get("momentum", 0))) * (1.15 if specials.has("myco_power") else 1.0)
 
 
 func _mult_rate() -> float:
-	return (1.0 + 0.12 * int(passives.get("cooling", 0))) * (1.5 if trick_boost > 0.0 else 1.0)
+	return (1.0 + 0.12 * int(passives.get("cooling", 0))) * (1.5 if trick_boost > 0.0 else 1.0) * (1.12 if specials.has("myco_cooling") else 1.0)
 
 
 func _mult_speed() -> float:
@@ -4806,8 +4811,12 @@ func gain_xp(n: int) -> void:
 		xp -= xp_need
 		lvl += 1
 		xp_need = 10 + (lvl - 1) * 7 + (lvl - 1) * (lvl - 1)
-		if insect_army_enabled() and diff == 0:
-			xp_need = maxi(8, roundi(float(xp_need) * 0.72))
+		if insect_army_enabled():
+			if diff == 0:
+				xp_need = maxi(8, roundi(float(xp_need) * 0.72))
+			else:
+				# Keep early upgrades snappy; stretch the higher player levels by at most 20%.
+				xp_need = roundi(float(xp_need) * (1.0 + 0.01 * clampi(lvl - 12, 0, 20)))
 		pending += 1
 	if pending > 0 and not choosing and not over and not run_ended():
 		_open_choice()
@@ -4870,7 +4879,7 @@ func _open_choice() -> void:
 	smart_targets.clear()
 	smart_projectile_targets.clear()
 	Sound.play("levelup")
-	var ch := SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials, insect_army_enabled())
+	var ch := SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials, insect_army_enabled(), wave)
 	if auto_pick:
 		_apply_choice(ch[rng.randi_range(0, ch.size() - 1)])
 		return
@@ -4884,7 +4893,7 @@ func reroll_choice() -> void:
 		return
 	rerolls -= 1
 	Sound.play("levelup", 1.3, -4.0)
-	ui.show_choices(SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials, insect_army_enabled()))
+	ui.show_choices(SwarmUpgrades.choices(weapons, passives, rng, excluded_weapons(), abilities, specials, insect_army_enabled(), wave))
 
 
 ## Wapens die in deze spelvorm niet aangeboden worden.
@@ -4917,9 +4926,16 @@ func _apply_choice(c: Dictionary) -> void:
 		"heal":
 			hp = minf(max_hp, hp + 50.0)
 		"special":
-			if bool(SwarmUpgrades.SPECIALS[c.id].get("evolution", false)) and (not insect_army_enabled() or not SwarmUpgrades.evolution_ready(c.id, weapons, abilities)):
+			if specials.has(c.id):
+				return
+			if bool(SwarmUpgrades.SPECIALS[c.id].get("evolution", false)) and (not insect_army_enabled() or not SwarmUpgrades.evolution_unlocked(wave, specials) or not SwarmUpgrades.evolution_ready(c.id, weapons, abilities)):
+				return
+			if bool(SwarmUpgrades.SPECIALS[c.id].get("late", false)) and (not insect_army_enabled() or not SwarmUpgrades.late_unlocked(wave, specials)):
 				return
 			specials[c.id] = true
+			if c.id == "myco_shell":
+				max_hp += 35.0
+				hp = minf(max_hp, hp + 35.0)
 			if c.id == "double_dash":
 				double_dash = true
 			hud.add_feed("SPECIAL: %s" % SwarmUpgrades.SPECIALS[c.id].name)

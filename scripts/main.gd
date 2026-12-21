@@ -2453,9 +2453,72 @@ func _army_test() -> void:
 		"implosion": [{"cryo": 5, "nova": 5}, {}],
 		"thunderstorm": [{"tesla": 5, "blades": 5}, {}]}
 	for id: String in recipes:
-		var cards := SwarmUpgrades.choices(recipes[id][0], {}, g.rng, [], recipes[id][1], {}, true)
-		if not cards.any(func(c: Dictionary) -> bool: return c.id == id) or SwarmUpgrades.evolution_ready(id, {}, {}):
+		var early_cards := SwarmUpgrades.choices(recipes[id][0], {}, g.rng, [], recipes[id][1], {}, true, 9)
+		var cards := SwarmUpgrades.choices(recipes[id][0], {}, g.rng, [], recipes[id][1], {}, true, 10)
+		if early_cards.any(func(c: Dictionary) -> bool: return c.id == id) or not cards.any(func(c: Dictionary) -> bool: return c.id == id) or SwarmUpgrades.evolution_ready(id, {}, {}):
 			failures.append("evolution recipe/card not gated: " + id)
+
+	# Wave 10 first evolution, wave 15 second: even all recipes cannot bypass the gate.
+	var combined := {"blaster": 5, "smart": 5, "beam": 5, "tesla": 5, "blades": 5}
+	for w: int in [10, 14, 15]:
+		var cards := SwarmUpgrades.choices(combined, {}, g.rng, [], {}, {"solar_flare": true}, true, w)
+		var has_second := cards.any(func(c: Dictionary) -> bool: return c.id == "thunderstorm")
+		if has_second != (w == 15):
+			failures.append("second evolution unlocked at wrong wave: %d" % w)
+	if SwarmUpgrades.rank_unlocked("weapon", 5, 8, {}) or not SwarmUpgrades.rank_unlocked("weapon", 5, 9, {}) or SwarmUpgrades.rank_unlocked("weapon", 5, 9, {"blaster": 5}) or not SwarmUpgrades.rank_unlocked("weapon", 5, 13, {"smart": 5, "beam": 5, "tesla": 5, "blades": 5}):
+		failures.append("staggered weapon rank 5 slots wrong")
+	if SwarmUpgrades.rank_unlocked("passive", 5, 10, {}) or not SwarmUpgrades.rank_unlocked("passive", 5, 11, {}) or SwarmUpgrades.rank_unlocked("ability", 3, 6, {}) or not SwarmUpgrades.rank_unlocked("ability", 3, 7, {}):
+		failures.append("gear/trick rank pacing wrong")
+	var late_taken := {}
+	for w in range(15, 21):
+		# Ready evolutions can take priority; use completed evolutions for the late-only check.
+		var completed := late_taken.duplicate()
+		completed["solar_flare"] = true
+		completed["thunderstorm"] = true
+		var cards := SwarmUpgrades.choices(combined, {}, g.rng, [], {}, completed, true, w)
+		var module_cards := cards.filter(func(c: Dictionary) -> bool: return c.kind == "special" and SwarmUpgrades.SPECIALS[c.id].get("late", false))
+		if w == 15 and not module_cards.is_empty():
+			failures.append("endgame modules offered before defeating boss 15")
+		if w > 15:
+			if module_cards.is_empty():
+				failures.append("missing mycelium module on wave %d" % w)
+			else:
+				late_taken[module_cards[0].id] = true
+				if SwarmUpgrades.late_unlocked(w, late_taken):
+					failures.append("more than one module unlocked per boss")
+	if late_taken.size() != 5:
+		failures.append("five late modules not available by wave 20")
+	# Difficulty pressure grows late, with a much gentler multiplier on Easy.
+	var balance_saved_wave := g.wave
+	var balance_saved_diff := g.diff
+	for d in range(3):
+		g.diff = d
+		g.wave = 10
+		var base_health := g._enemy_health_mult()
+		var base_damage := g._enemy_damage_mult()
+		g.wave = 20
+		if g._enemy_health_mult() <= base_health or g._enemy_damage_mult() <= base_damage:
+			failures.append("late difficulty did not scale on difficulty %d" % d)
+		g.diff = balance_saved_diff
+	g.wave = balance_saved_wave
+	# Functional multiplier, repair and vacuum checks (restore fixture afterwards).
+	var balance_old_wave := g.wave
+	var balance_old_hp := g.hp
+	var balance_old_max_hp := g.max_hp
+	var balance_old_specials := g.specials.duplicate()
+	g.specials.clear()
+	var balance_damage_before := g._mult_dmg()
+	var balance_rate_before := g._mult_rate()
+	var balance_vacuum_before := g.vacuum_cd_max()
+	g.wave = 20
+	for id: String in late_taken:
+		g._apply_choice({kind = "special", id = id, lv = 1})
+	if not is_equal_approx(g._mult_dmg(), balance_damage_before * 1.15) or not is_equal_approx(g._mult_rate(), balance_rate_before * 1.12) or not is_equal_approx(g.vacuum_cd_max(), balance_vacuum_before * 0.75) or not is_equal_approx(g.max_hp, balance_old_max_hp + 35.0) or not g.specials.has("myco_regen"):
+		failures.append("endgame module effects missing")
+	g.wave = balance_old_wave
+	g.hp = balance_old_hp
+	g.max_hp = balance_old_max_hp
+	g.specials = balance_old_specials
 	g.specials = {"solar_flare": true, "emp_salvo": true, "implosion": true, "thunderstorm": true}
 	g.weapons = {"smart": 5, "beam": 5, "nova": 5, "blades": 5}
 	aerial.hp = 300.0
@@ -2607,7 +2670,7 @@ func _army_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: minimal combat text, boss ten castle, queen metamorphosis, 30s siege cannon/evadable laser, ant tower disassembly, GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, central boss beam/rank 3 DOT/center-only cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, Seeker interception, poison bubble collision")
+		print("ARMY TEST PASS: wave-gated ranks and evolutions, five mycelium modules, late difficulty, minimal combat text, boss ten castle, queen metamorphosis, 30s siege cannon/evadable laser, ant tower disassembly, GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, central boss beam/rank 3 DOT/center-only cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, Seeker interception, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

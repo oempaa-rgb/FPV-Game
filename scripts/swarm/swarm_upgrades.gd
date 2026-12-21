@@ -199,10 +199,62 @@ const SPECIALS := {
 	"thunderstorm": {name = "Thunderstorm", info = "Tesla Coil + Overcharge max: shield discharge leaves a lightning cloud for 5 seconds.", icon = "tesla", evolution = true},
 	"double_dash": {name = "Double Dash", info = "Store a second Throttle Punch: the cooldown keeps running while you hold one dash.", icon = "split_boost"},
 	"quick_roll": {name = "Quick Roll", info = "Barrel roll vacuum cooldown 20s → 10s.", icon = "spin_storm"},
+	"myco_power": {name = "Spore Overdrive", info = "+15% weapon damage.", icon = "power", late = true},
+	"myco_cooling": {name = "Mycelium Relay", info = "+12% weapon fire rate.", icon = "cooling", late = true},
+	"myco_shell": {name = "Chitin Reactor", info = "+35 max HP and immediately repair 35 HP.", icon = "armor", late = true},
+	"myco_regen": {name = "Living Circuit", info = "Regenerate 0.5 additional HP per second.", icon = "nano", late = true},
+	"myco_flux": {name = "Spore Vacuum", info = "Barrel-roll vacuum recharges 25% faster.", icon = "magnet", late = true},
 }
 
 
-static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator, exclude: Array = [], abilities: Dictionary = {}, specials: Dictionary = {}, insect_army := false) -> Array:
+## Garden only: gradually open maximum ranks. The first evolution is possible
+## on wave 10 and a second on wave 15; recipes and loadout slots still matter.
+static func weapon_maxed(weapons: Dictionary) -> int:
+	var count := 0
+	for id: String in weapons:
+		if WEAPONS.has(id) and int(weapons[id]) >= int(WEAPONS[id].cap):
+			count += 1
+	return count
+
+
+static func rank_unlocked(kind: String, rank: int, wave: int, weapons: Dictionary) -> bool:
+	match kind:
+		"weapon":
+			if rank >= 5:
+				return weapon_maxed(weapons) < clampi(wave - 8, 0, MAX_WEAPONS)
+			if rank >= 4:
+				return wave >= 4
+		"passive":
+			if rank >= 5:
+				return wave >= 11
+			if rank >= 4:
+				return wave >= 6
+		"ability":
+			if rank >= 3:
+				return wave >= 7
+	return true
+
+
+static func special_count(specials: Dictionary, flag: String) -> int:
+	var count := 0
+	for id: String in specials:
+		if SPECIALS.has(id) and bool(SPECIALS[id].get(flag, false)):
+			count += 1
+	return count
+
+
+static func evolution_unlocked(wave: int, specials: Dictionary) -> bool:
+	var limit := 2 if wave >= 15 else (1 if wave >= 10 else 0)
+	return special_count(specials, "evolution") < limit
+
+
+static func late_unlocked(wave: int, specials: Dictionary) -> bool:
+	# Each boss from 15 through 19 unlocks one of five optional reactor modules.
+	# A player who skips a module may take it later; no pending reward is lost.
+	return special_count(specials, "late") < clampi(wave - 15, 0, 5)
+
+
+static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumberGenerator, exclude: Array = [], abilities: Dictionary = {}, specials: Dictionary = {}, insect_army := false, wave := 1) -> Array:
 	var pool: Array = []
 	var maxed := 0
 	for id: String in weapons:
@@ -210,7 +262,7 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 			maxed += 1
 	if maxed >= 3:
 		for id: String in SPECIALS:
-			if not specials.has(id) and not bool(SPECIALS[id].get("evolution", false)):
+			if not specials.has(id) and not bool(SPECIALS[id].get("evolution", false)) and not bool(SPECIALS[id].get("late", false)):
 				pool.append({kind = "special", id = id, lv = 1, w = 4.0})
 	for id: String in WEAPONS:
 		if id in exclude:
@@ -218,7 +270,7 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 		var lv: int = weapons.get(id, 0)
 		if lv == 0 and weapons.size() >= MAX_WEAPONS:
 			continue
-		if lv < int(WEAPONS[id].cap):
+		if lv < int(WEAPONS[id].cap) and (not insect_army or rank_unlocked("weapon", lv + 1, wave, weapons)):
 			# Nieuwe wapens wat vaker aanbieden zolang je er weinig hebt
 			var w := 3.0 if lv == 0 and weapons.size() < 3 else (1.6 if lv > 0 else 1.0)
 			pool.append({kind = "weapon", id = id, lv = lv + 1, w = w})
@@ -232,7 +284,7 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 		var lv: int = abilities.get(id, 0)
 		if lv == 0 and valid_abilities >= MAX_ABILITIES:
 			continue
-		if lv < int(ABILITIES[id].cap):
+		if lv < int(ABILITIES[id].cap) and (not insect_army or rank_unlocked("ability", lv + 1, wave, weapons)):
 			pool.append({kind = "ability", id = id, lv = lv + 1, w = 1.4 if lv == 0 else 1.2})
 	for id: String in PASSIVES:
 		if id == "momentum" and not insect_army:
@@ -240,14 +292,23 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 		var lv: int = passives.get(id, 0)
 		if lv == 0 and passives.size() >= MAX_PASSIVES:
 			continue
-		if lv < int(PASSIVES[id].cap):
+		if lv < int(PASSIVES[id].cap) and (not insect_army or rank_unlocked("passive", lv + 1, wave, weapons)):
 			pool.append({kind = "passive", id = id, lv = lv + 1, w = 1.0})
 	var out: Array = []
 	# Evoluties zijn extra kaarten zonder wapenslot en krijgen voorrang zodra vrij.
-	if insect_army:
+	if insect_army and evolution_unlocked(wave, specials):
 		for id: String in SPECIALS:
 			if not specials.has(id) and evolution_ready(id, weapons, abilities) and out.size() < 3:
 				out.append({kind = "special", id = id, lv = 1, w = 1.0})
+	if insect_army and late_unlocked(wave, specials):
+		var modules: Array[String] = []
+		for id: String in SPECIALS:
+			if bool(SPECIALS[id].get("late", false)) and not specials.has(id):
+				modules.append(id)
+		while out.size() < 3 and not modules.is_empty():
+			var i := rng.randi_range(0, modules.size() - 1)
+			out.append({kind = "special", id = modules[i], lv = 1, w = 1.0})
+			modules.remove_at(i)
 	while out.size() < 3 and not pool.is_empty():
 		var total := 0.0
 		for p: Dictionary in pool:
