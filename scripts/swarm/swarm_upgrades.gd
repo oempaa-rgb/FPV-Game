@@ -63,7 +63,7 @@ const ABILITIES := {
 		lv = ["", "18 shield, longer duration", "25 shield, longest duration"]},
 	"backdraft": {name = "Static", trick = "Back Flip", clean = true, color = Color(0.65, 0.75, 1.0), cap = 3,
 		info = "One clean backflip builds static electricity: a powerful zap strikes the toughest nearby enemy and briefly stuns it. If no target is close, hold the charge for 1.5 s. No shield.",
-		lv = ["", "more damage, wider reach, longer stun", "strongest zap, greater reach, shorter cooldown"]},
+		lv = ["", "+30 damage, wider reach, longer stun", "+40 damage, greater reach, shorter cooldown"]},
 }
 
 
@@ -72,6 +72,8 @@ const KILL_LOG := "user://last_survival.txt"
 
 ## Leesbare naam van een schadebron (wapen, ability of iets anders).
 static func src_name(id: String) -> String:
+	if id == "roll_shield":
+		return "Roll Shield Burst"
 	if WEAPONS.has(id):
 		return String(WEAPONS[id].name)
 	if ABILITIES.has(id):
@@ -113,7 +115,7 @@ static func ability_stats(id: String, lv: int) -> Dictionary:
 		"roll_shield":
 			return {time = [4.0, 6.0, 8.0][lv - 1], shield = [12.0, 18.0, 25.0][lv - 1], cd = [12.0, 10.0, 8.0][lv - 1]}
 		"backdraft":
-			return {radius = [10.0, 13.0, 16.0][lv - 1], dmg = [35.0, 50.0, 70.0][lv - 1],
+			return {radius = [10.0, 13.0, 16.0][lv - 1], dmg = [35.0, 65.0, 105.0][lv - 1],
 				stun = [1.0, 1.3, 1.6][lv - 1], hold = 1.5, cd = [11.0, 9.0, 7.0][lv - 1]}
 	return {}
 

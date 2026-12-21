@@ -1822,6 +1822,11 @@ func _army_test() -> void:
 	g._ability_trick("Back Flip")
 	if g.shield_pool > 0.0 or g.shield_t > 0.0 or not g._ab_pending.is_empty():
 		failures.append("legacy backflip shield can still activate in insects")
+	for lv: int in range(1, 4):
+		if float(SwarmUpgrades.ability_stats("backdraft", lv).dmg) != [35.0, 65.0, 105.0][lv - 1]:
+			failures.append("Static damage progression incorrect")
+	if SwarmUpgrades.src_name("backdraft") != "Static" or SwarmUpgrades.src_name("roll_shield") != "Roll Shield Burst":
+		failures.append("Static and Roll Shield Burst statistics labels incorrect")
 	g.abilities["backdraft"] = 1
 	var target := g.spawn_enemy("rocket_beetle", Vector3(6, 0, -3) * g.s)
 	target.hp = 500.0
@@ -1833,8 +1838,12 @@ func _army_test() -> void:
 	far.hp = 1500.0
 	far.max_hp = far.hp
 	g.drone.angular_velocity = Vector3.ZERO
+	var static_dmg_before := float(g.dmg_by.get("backdraft", 0.0))
+	var roll_dmg_before := float(g.dmg_by.get("roll_shield", 0.0))
 	g._ability_trick("Back Flip")
 	g._update_abilities(0.31)
+	if float(g.dmg_by.get("backdraft", 0.0)) <= static_dmg_before or float(g.dmg_by.get("roll_shield", 0.0)) != roll_dmg_before:
+		failures.append("Static damage credited to incorrect source")
 	g.abilities.erase("flip_shield")
 	if target.hp >= target_hp or target.stun_t <= 0.0 or nearby.hp != nearby_hp or far.hp != 1500.0 or g.shield_pool != 0.0 or g.static_charge_t > 0.0:
 		failures.append("Static did not zap/stun strongest nearby enemy only, or granted shield")
