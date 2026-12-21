@@ -1688,6 +1688,18 @@ func _army_test() -> void:
 	var failures: Array[String] = []
 	if not g.insect_army_enabled():
 		failures.append("garden army mode disabled")
+	# Survival's combat text stays silent while the general HUD retains essential prompts.
+	g.hud.show_message("FLIP BLAST!", Color.ORANGE, 0.8)
+	g.hud.add_feed("STATIC ZAP")
+	if not g.hud.minimal_combat_text or g.hud.message.text != "" or g.hud.feed.get_child_count() != 0:
+		failures.append("insect survival still displays transient combat text")
+	g.hud.show_message("Throttle down to arm", Color.WHITE, 0.0)
+	if g.hud.message.text == "":
+		failures.append("essential arming prompt suppressed")
+	g.hud.show_message("WAVE 1", Color.WHITE, 1.0)
+	if g.hud.message.text != "":
+		failures.append("arming prompt persists into survival combat")
+
 	# Echte omgeving: oude GI-setting kan geen dure GI/AO-passes meer activeren.
 	var world_envs := sess.level.get_parent().find_children("*", "WorldEnvironment", true, false)
 	if world_envs.is_empty():
@@ -2592,7 +2604,7 @@ func _army_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: boss ten castle, queen metamorphosis, 30s siege cannon/evadable laser, ant tower disassembly, GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, central boss beam/rank 3 DOT/center-only cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, Seeker interception, poison bubble collision")
+		print("ARMY TEST PASS: minimal combat text, boss ten castle, queen metamorphosis, 30s siege cannon/evadable laser, ant tower disassembly, GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, central boss beam/rank 3 DOT/center-only cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, Seeker interception, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

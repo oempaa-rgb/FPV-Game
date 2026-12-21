@@ -298,6 +298,7 @@ func setup(sess: FlightSession) -> void:
 	diff = clampi(GameState.swarm_difficulty, 0, 2)
 	rng.seed = int(Time.get_ticks_usec())
 	if insect_army_enabled():
+		hud.minimal_combat_text = true
 		drone.garden_ground_bounce = true
 		sess.tricks.allow_trippy_spin = false
 		_army_t = 12.0 if diff == 0 else 7.0

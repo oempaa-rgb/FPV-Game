@@ -79,7 +79,7 @@ func _process(delta: float) -> void:
 	var t := int(g.time)
 	info.text = "%s     %d:%02d     %d kills" % [g.hud_head() if g.has_method("hud_head") else "WAVE %d" % g.wave, t / 60, t % 60, g.kills]
 	lvl_label.text = "LV %d" % g.lvl
-	weap_label.text = "TRICK BOOST!" if g.trick_boost > 0.0 else ""
+	weap_label.text = "TRICK BOOST!" if g.trick_boost > 0.0 and not g.insect_army_enabled() else ""
 	boss_label.text = g.boss.display_name() if g.boss != null else ""
 	if choice_root.visible:
 		_choice_input(delta)
@@ -370,8 +370,9 @@ func draw_overlay(c: Control) -> void:
 		if g.shield_pool > g.SHIELD_CAP:
 			var ox := hr.position.x + hr.size.x * g.OVERLOAD_AT / maxf(g.max_hp, 1.0)
 			c.draw_line(Vector2(ox, sr.position.y - 3), Vector2(ox, sr.end.y + 3), Color(1, 1, 1, 0.5 + 0.5 * sin(g.time * 12.0)), 2.0)
-		c.draw_string_outline(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
-		c.draw_string(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, scol)
+		if not g.insect_army_enabled():
+			c.draw_string_outline(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+			c.draw_string(font, sr.position + Vector2(-62, 9), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, scol)
 	# Nanoshield-perk: apart reparatieschild boven de HP.
 	if g.oshield > 0.0 or (g.perks.has("regen_shield") and g.passives.get("nano", 0) > 0):
 		var ok := clampf(g.oshield / maxf(g.oshield_cap(), 1.0), 0.0, 1.0)
@@ -380,8 +381,9 @@ func draw_overlay(c: Control) -> void:
 		c.draw_rect(orr, Color(0, 0, 0, 0.55))
 		c.draw_rect(Rect2(orr.position, Vector2(orr.size.x * ok, orr.size.y)), ocol)
 		c.draw_rect(orr, Color(0.7, 0.92, 1.0, 0.7), false, 1.5)
-		c.draw_string_outline(font, orr.position + Vector2(-96, 9), "NANOSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
-		c.draw_string(font, orr.position + Vector2(-96, 9), "NANOSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ocol)
+		if not g.insect_army_enabled():
+			c.draw_string_outline(font, orr.position + Vector2(-96, 9), "NANOSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+			c.draw_string(font, orr.position + Vector2(-96, 9), "NANOSHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ocol)
 		if ok > 0.0:
 			_edge_glow(c, sz, Color(0.55, 0.85, 1.0, 0.1 + 0.22 * ok), 70.0)
 	# De kill-count staat bij het vizier; boven HP alleen het echte, resterende schild.
@@ -399,7 +401,7 @@ func draw_overlay(c: Control) -> void:
 		c.draw_rect(cr, Color(0, 0, 0, 0.55))
 		c.draw_rect(Rect2(cr.position, Vector2(cr.size.x * clampf(ratio, 0.0, 1.0), cr.size.y)), cc)
 		c.draw_rect(cr, Color(0.85, 0.60, 1.0), false, 1.5)
-		var label := "OVERCHARGE %d" % ceili(g.overcharge_pool)
+		var label := str(ceili(g.overcharge_pool)) if g.insect_army_enabled() else "OVERCHARGE %d" % ceili(g.overcharge_pool)
 		c.draw_string_outline(font, cr.position + Vector2(cr.size.x + 5.0, 9.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.85))
 		c.draw_string(font, cr.position + Vector2(cr.size.x + 5.0, 9.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, cc)
 	_draw_abilities(c, font, sz)
@@ -413,8 +415,9 @@ func draw_overlay(c: Control) -> void:
 			var heat := Rect2(br.position + Vector2(0, br.size.y + 3), Vector2(br.size.x, 4))
 			c.draw_rect(heat, Color(0, 0, 0, 0.65))
 			c.draw_rect(Rect2(heat.position, Vector2(heat.size.x * g.boss.weapon_heat, heat.size.y)), Color(1.0, 0.66, 0.18))
-			c.draw_string_outline(font, heat.end + Vector2(5, 1), "HEAT %d%%" % roundi(g.boss.weapon_heat * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
-			c.draw_string(font, heat.end + Vector2(5, 1), "HEAT %d%%" % roundi(g.boss.weapon_heat * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.7, 0.25))
+			if not g.insect_army_enabled():
+				c.draw_string_outline(font, heat.end + Vector2(5, 1), "HEAT %d%%" % roundi(g.boss.weapon_heat * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+				c.draw_string(font, heat.end + Vector2(5, 1), "HEAT %d%%" % roundi(g.boss.weapon_heat * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.7, 0.25))
 	_draw_loadout(c, font, sz)
 	# Munten
 	SwarmIcons.draw(c, "coin", Vector2(24, 76), 9.0, Color.WHITE)
@@ -429,6 +432,16 @@ func draw_overlay(c: Control) -> void:
 		_web_cells.clear()
 	if g.frozen > 0.0:
 		_draw_frost(c, sz)
+	if g.insect_army_enabled():
+		if g.acid_t > 0.0:
+			_edge_glow(c, sz, Color(0.48, 1.0, 0.12, 0.13 + 0.08 * sin(g.time * 9.0)), 48.0)
+		if g.silence_t > 0.0:
+			var jam_col := Color(1.0, 0.65, 0.15, 0.65 + 0.25 * sin(g.time * 18.0))
+			var jam_center := mid + Vector2(0, -43)
+			for i in 3:
+				var p := jam_center + Vector2(-16 + i * 12, 0)
+				c.draw_line(p + Vector2(-4, 4), p + Vector2(4, -4), jam_col, 2.0, true)
+			_edge_glow(c, sz, Color(jam_col, 0.10), 30.0)
 	# Kisten en rupsen: markering boven de kist, of een pijltje aan de rand
 	for ct: Array in g.loot.chest_targets():
 		_marker(c, cam, ct[0] as Vector3, "chest", Color(1.0, 0.4, 1.0) if bool(ct[1]) else Color(1.0, 0.8, 0.3), true, font, sz)
@@ -444,7 +457,7 @@ func draw_overlay(c: Control) -> void:
 				var rr := clampf(900.0 * g.boss.weak.radius / maxf(wp.distance_to(cam.global_position), 0.1), 10.0, 60.0)
 				var pk := Color(1.0, 0.3, 0.8, 0.75 + 0.25 * sin(g.time * 8.0))
 				c.draw_arc(sp, rr + 4.0 * sin(g.time * 6.0), 0, TAU, 32, pk, 2.5)
-				var wt := "WEAK SPOT ×2"
+				var wt := "×2" if g.insect_army_enabled() else "WEAK SPOT ×2"
 				var tw := font.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 				c.draw_string_outline(font, sp + Vector2(-tw * 0.5, -rr - 10), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.85))
 				c.draw_string(font, sp + Vector2(-tw * 0.5, -rr - 10), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, pk)
@@ -539,7 +552,11 @@ func draw_overlay(c: Control) -> void:
 		var tri := PackedVector2Array([edge + Vector2(16, 0).rotated(ang), edge + Vector2(-8, 10).rotated(ang), edge + Vector2(-8, -10).rotated(ang)])
 		c.draw_colored_polygon(tri, col)
 		if e.boss:
-			c.draw_string(font, edge + Vector2(-20, 26), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+			if g.insect_army_enabled():
+				# Double arrow distinguishes the boss without a caption.
+				c.draw_polyline(PackedVector2Array([edge + Vector2(-15, -10).rotated(ang), edge + Vector2(-5, 0).rotated(ang), edge + Vector2(-15, 10).rotated(ang)]), col, 2.5, true)
+			else:
+				c.draw_string(font, edge + Vector2(-20, 26), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 		shown += 1
 
 
@@ -577,11 +594,13 @@ func _draw_momentum(c: Control, font: Font, mid: Vector2, sz: Vector2) -> void:
 	var pos := mid + Vector2(0, clampf(sz.y * 0.12, 72.0, 110.0))
 	var flash := clampf(g.momentum_flash_t / 0.65, 0.0, 1.0)
 	var full := charge >= 1.0
-	var label := "MOMENTUM +%d%%" % roundi(charge * 15.0 * int(g.passives["momentum"]))
+	var label := ("+%d%%" if g.insect_army_enabled() else "MOMENTUM +%d%%") % roundi(charge * 15.0 * int(g.passives["momentum"]))
 	var label_col := col.lerp(Color.WHITE, 0.85 * flash) if charge > 0.0 else Color(col, 0.5)
 	if full:
 		label_col = col.lerp(Color.WHITE, 0.35 + flash * 0.65)
 	var txt_at := pos + Vector2(-85, -8)
+	if g.insect_army_enabled():
+		SwarmIcons.draw(c, "momentum", pos + Vector2(-37, -13), 7.0, label_col)
 	c.draw_string_outline(font, txt_at, label, HORIZONTAL_ALIGNMENT_CENTER, 170, 13, 3, Color(0, 0, 0, 0.8))
 	c.draw_string(font, txt_at, label, HORIZONTAL_ALIGNMENT_CENTER, 170, 13, label_col)
 	for k in 10:
@@ -654,6 +673,8 @@ func _draw_overcharge(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: V
 	SwarmIcons.draw(c, "blades", Vector2(x, mid.y - 57.0), 10.0, bar_col)
 	var st := g.overcharge_stats()
 	var txt := "BURST!" if burst else ("%.1fs" % g.overcharge_t if active else "%d/%d SOULS" % [g.overcharge_kills, int(st.kills)])
+	if g.insect_army_enabled():
+		txt = "" if burst else ("%.1fs" % g.overcharge_t if active else "%d/%d" % [g.overcharge_kills, int(st.kills)])
 	var at := Vector2(x - 51, mid.y + 65)
 	c.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_CENTER, 102, 12, 3, Color(0, 0, 0, 0.75))
 	c.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_CENTER, 102, 12, bar_col)
@@ -662,7 +683,7 @@ func _draw_overcharge(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: V
 ## Kleine, eigen markeringen: geen boss-balk; de speler ziet de elite-HP en bouwstatus.
 ## Enemy target computer: brackets close around the FPV crosshair as the real
 ## cannon charges. The aim point itself stays unobstructed.
-func _draw_siege_lock(c: Control, font: Font, mid: Vector2, sz: Vector2) -> void:
+func _draw_siege_lock(c: Control, _font: Font, mid: Vector2, sz: Vector2) -> void:
 	var lock := game.siege_lock_warning()
 	if lock.is_empty():
 		return
@@ -671,7 +692,7 @@ func _draw_siege_lock(c: Control, font: Font, mid: Vector2, sz: Vector2) -> void
 	var danger := bool(lock.danger)
 	var outer := clampf(sz.y * 0.15, 85.0, 145.0)
 	var inner := clampf(sz.y * 0.065, 42.0, 64.0)
-	var radius := lerpf(outer, inner, smoothstep(0.0, 1.0, charge))
+	var radius := lerpf(outer, inner, smoothstep(0.0, 1.0, charge)) if danger else outer
 	var col := Color(1.0, 0.20, 0.10) if danger else Color(1.0, 0.72, 0.22)
 	var imminent := danger and remaining <= 0.38
 	var flash := imminent and fmod(game.time, 0.18) < 0.09
@@ -683,8 +704,9 @@ func _draw_siege_lock(c: Control, font: Font, mid: Vector2, sz: Vector2) -> void
 		var tangent := Vector2(-axis.y, axis.x)
 		var tip := mid + axis * radius
 		var length := lerpf(21.0, 13.0, charge)
-		var left := tip + axis * length + tangent * length
-		var right := tip + axis * length - tangent * length
+		var direction := 1.0 if danger else -1.0
+		var left := tip + axis * length * direction + tangent * length
+		var right := tip + axis * length * direction - tangent * length
 		var pts := PackedVector2Array([left, tip, right])
 		c.draw_polyline(pts, Color(0.0, 0.0, 0.0, 0.7), 5.0, true)
 		c.draw_polyline(pts, bright, 2.5, true)
@@ -696,34 +718,36 @@ func _draw_siege_lock(c: Control, font: Font, mid: Vector2, sz: Vector2) -> void
 		c.draw_arc(mid, radius - 7.0, a0, a1, 10, Color(col, 0.25), 2.0, true)
 		if fill > 0.0:
 			c.draw_arc(mid, radius - 7.0, a0, lerpf(a0, a1, fill), 10, Color(bright, 0.95), 3.0, true)
-	var label := ("LASER LOCK  %.1fs" if danger else "OUT OF BEAM  %.1fs") % remaining
-	var at := mid + Vector2(-110.0, -outer - 21.0)
-	c.draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_CENTER, 220.0, 16, 5, Color(0, 0, 0, 0.9))
-	c.draw_string(font, at, label, HORIZONTAL_ALIGNMENT_CENTER, 220.0, 16, bright)
 
 
 func _draw_army_targets(c: Control, cam: Camera3D, font: Font, sz: Vector2) -> void:
 	var g := game
 	for e: SwarmEnemy in g.enemies:
-		if e.kind not in ["rocket_beetle", "twig_aa", "siege_laser", "castle_turret"] or e.hp <= 0.0:
+		if e.kind not in ["rocket_beetle", "brood_carrier", "twig_aa", "ant_catapult", "siege_laser", "castle_turret", "sniper_spider"] or e.hp <= 0.0:
 			continue
 		var p := e.position + Vector3.UP * e.radius * 1.5
 		var marker_range := 90.0 if e.kind == "siege_laser" or e.kind == "castle_turret" else 46.0
-		if p.distance_to(cam.global_position) > marker_range * g.s or cam.is_position_behind(p):
+		var construction := e.kind in ["twig_aa", "ant_catapult", "siege_laser"] and e.construction_progress < 1.0
+		if p.distance_to(cam.global_position) > marker_range * g.s:
 			continue
 		var sp := _to_screen(cam, p)
-		if sp.x < 45 or sp.x > sz.x - 45 or sp.y < 55 or sp.y > sz.y - 30:
+		if cam.is_position_behind(p) or sp.x < 45 or sp.x > sz.x - 45 or sp.y < 55 or sp.y > sz.y - 30:
+			# The distant siege cannon often starts outside the player's FOV.
+			if e.kind == "siege_laser":
+				_marker(c, cam, p, "beam", Color(1.0, 0.78, 0.25) if construction else Color(1.0, 0.30, 0.15), false, font, sz)
 			continue
-		var construction := e.kind in ["twig_aa", "siege_laser"] and e.construction_progress < 1.0
 		var col := Color(1.0, 0.78, 0.25) if construction else Color(1.0, 0.52, 0.16)
-		var title := "ELITE" if e.kind == "rocket_beetle" else ("BUILDING %d%%" % int(e.construction_progress * 100.0) if construction else "AA CANNON")
-		if e.kind == "siege_laser":
-			title = "SIEGE LASER %d%%" % int(e.construction_progress * 100.0) if construction else ("SIEGE LASER - CHARGING!" if e.state == 1 else "SIEGE LASER")
-		elif e.kind == "castle_turret":
-			title = "CASTLE TURRET"
-		var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		c.draw_string_outline(font, sp + Vector2(-tw * 0.5, -12), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.9))
-		c.draw_string(font, sp + Vector2(-tw * 0.5, -12), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+		var marker := sp + Vector2(0, -21)
+		var icon := "missiles" if e.kind == "rocket_beetle" else ("beam" if e.kind in ["siege_laser", "sniper_spider"] else ("wingman" if e.kind == "brood_carrier" else "blaster"))
+		var tint := col
+		if e.kind == "siege_laser" and e.state == 1 and not construction:
+			tint = Color.WHITE if fmod(g.time, 0.22) < 0.11 else Color(1.0, 0.2, 0.1)
+		SwarmIcons.draw(c, icon, marker, 10.0, tint)
+		if construction:
+			# Amber progress bar signals a site that's not yet operational.
+			var build := Rect2(sp + Vector2(-24, -12), Vector2(48, 3))
+			c.draw_rect(build, Color(0, 0, 0, 0.65))
+			c.draw_rect(Rect2(build.position, Vector2(build.size.x * clampf(e.construction_progress, 0.0, 1.0), build.size.y)), Color(1.0, 0.85, 0.25))
 		var bar := Rect2(sp + Vector2(-24, -6), Vector2(48, 4))
 		c.draw_rect(bar.grow(1), Color(0.02, 0.02, 0.02, 0.9))
 		c.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(e.hp / maxf(e.max_hp, 0.01), 0.0, 1.0), 4)), col)
@@ -1081,7 +1105,7 @@ func _draw_aim_box(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: Vect
 	c.draw_polyline(pts, bc, 2.0)
 	c.draw_line(mid, sp, Color(bc, 0.25), 1.0)
 	var dist := int(tg.position.distance_to(g.dpos) / g.s)
-	var txt := ("TARGET %dm" % dist) if not space else ("TARGET LOCKED  %dm" % dist)
+	var txt := ("%dm" % dist) if g.insect_army_enabled() else (("TARGET %dm" % dist) if not space else ("TARGET LOCKED  %dm" % dist))
 	c.draw_string_outline(font, sp + Vector2(r + 6, 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
 	c.draw_string(font, sp + Vector2(r + 6, 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, bc)
 
@@ -1106,9 +1130,11 @@ func _draw_loadout(c: Control, font: Font, sz: Vector2) -> void:
 		var ic := Vector2(26, y)
 		c.draw_circle(ic, 11.0, Color(0, 0, 0, 0.55))
 		SwarmIcons.draw(c, String(r[0]), ic, 8.0, col)
-		c.draw_string_outline(font, Vector2(44, y + 5), String(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
-		c.draw_string(font, Vector2(44, y + 5), String(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.TEXT)
-		var nx := 44.0 + font.get_string_size(String(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 8.0
+		var nx := 44.0
+		if not g.insect_army_enabled():
+			c.draw_string_outline(font, Vector2(44, y + 5), String(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
+			c.draw_string(font, Vector2(44, y + 5), String(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.TEXT)
+			nx += font.get_string_size(String(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 8.0
 		for k in int(r[3]):
 			var filled := k < int(r[2])
 			c.draw_rect(Rect2(nx + k * 9.0, y - 3, 6, 6), col if filled else Color(1, 1, 1, 0.18))
@@ -1176,15 +1202,26 @@ func _draw_abilities(c: Control, font: Font, sz: Vector2) -> void:
 				c.draw_circle(ctr + Vector2(cos(an), sin(an)) * 13.0, 2.2, icol)
 		else:
 			SwarmIcons.draw(c, String(it[0]), ctr, 15.0, icol)
-		var lab: String = it[4]
-		var tw := font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		c.draw_string_outline(font, ctr + Vector2(-tw * 0.5, R + 14), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
-		c.draw_string(font, ctr + Vector2(-tw * 0.5, R + 14), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UI.TEXT)
-		var state: String = it[5]
-		var sw := font.get_string_size(state, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		var at := ctr + Vector2(-R - 12 - sw, 5)
-		c.draw_string_outline(font, at, state, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 3, Color(0, 0, 0, 0.8))
-		c.draw_string(font, at, state, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col if ready else UI.TEXT)
+		if g.insect_army_enabled():
+			if g._ab_pending.get("id", "") == String(it[0]):
+				var calm := clampf(float(g._ab_pending.get("calm", 0.0)) / 0.3, 0.0, 1.0)
+				var pending_col := col.lerp(Color.WHITE, 0.5 + 0.5 * sin(g.time * 16.0))
+				c.draw_arc(ctr, R + 7, -PI * 0.5, -PI * 0.5 + TAU * maxf(calm, 0.02), 32, pending_col, 3.0, true)
+				for dy: float in [-3.0, 3.0]:
+					c.draw_line(ctr + Vector2(-R - 21, dy), ctr + Vector2(-R - 7, dy), pending_col, 2.0, true)
+			elif String(it[0]) in ["punch", "afterimage"] and g.punch_charges > 1:
+				for n in g.punch_charges:
+					c.draw_circle(ctr + Vector2((n - (g.punch_charges - 1) * 0.5) * 7.0, R + 8), 2.0, col)
+		else:
+			var lab: String = it[4]
+			var tw := font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			c.draw_string_outline(font, ctr + Vector2(-tw * 0.5, R + 14), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
+			c.draw_string(font, ctr + Vector2(-tw * 0.5, R + 14), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UI.TEXT)
+			var state: String = it[5]
+			var sw := font.get_string_size(state, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			var at := ctr + Vector2(-R - 12 - sw, 5)
+			c.draw_string_outline(font, at, state, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 3, Color(0, 0, 0, 0.8))
+			c.draw_string(font, at, state, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col if ready else UI.TEXT)
 		y += 92.0
 
 

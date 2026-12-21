@@ -14,6 +14,8 @@ var osd_right: Label
 var throttle_bar: ProgressBar
 var progress_bar: ProgressBar
 var _message_time: float = 0.0
+## Insect survival: combat feedback is visual; essential arming/error/end prompts stay.
+var minimal_combat_text := false
 var link_quality: float = 1.0
 var link_mode: int = 2
 var osd_preset: String = "betaflight"
@@ -228,12 +230,19 @@ func _process(delta: float) -> void:
 
 
 func show_message(text: String, color: Color = UI.TEXT, duration: float = 1.5) -> void:
+	if minimal_combat_text and duration > 0.0 and text != "Throttle down to arm":
+		if _message_time != INF or message.text == "Throttle down to arm":
+			message.text = ""
+			_message_time = 0.0
+		return
 	message.text = text
 	message.add_theme_color_override("font_color", color)
 	_message_time = duration if duration > 0.0 else INF
 
 
 func add_feed(text: String) -> void:
+	if minimal_combat_text:
+		return
 	var l := UI.label(text, 22, UI.TEXT, 6)
 	feed.add_child(l)
 	if feed.get_child_count() > 6:
