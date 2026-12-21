@@ -202,6 +202,14 @@ var _grass_trap_pairs: Array = []
 var _shield_guards: Array[SwarmEnemy] = []
 var _aa_t := 10.0
 var _aa_sites: Array = []
+const SIEGE_BUILD_TIME := 30.0
+const CASTLE_AURA := 18.0
+var _siege_t := 12.0
+var _castle_root: Node3D
+var _castle_center := Vector3.ZERO
+var _castle_turrets: Array[SwarmEnemy] = []
+var _castle_convert_t := 0.0
+var _castle_brood_t := 0.0
 var orbit_discs: Array[Dictionary] = []
 var _disc_angle := 0.0
 var _disc_heading := Vector3.ZERO
@@ -464,10 +472,13 @@ func _process(delta: float) -> void:
 		_update_army_squads(dt)
 		_update_aa_sites(dt)
 		_update_spider_traps(dt)
+		_update_castle(dt)
 	for e: SwarmEnemy in enemies.duplicate():
 		e.weapon_heat = maxf(0.0, e.weapon_heat - dt * 0.12)
 		e.missile_stun_lockout = maxf(0.0, e.missile_stun_lockout - dt)
 		e.update(dt, self)
+		if e.is_queued_for_deletion():
+			continue
 		if e.position.distance_to(dpos) > (110.0 if e.kind != "cricket" else 75.0) * s and not e.boss:
 			_relocate(e)
 	_rebuild_grid()
@@ -677,6 +688,10 @@ func _sniper_unlocked() -> bool:
 	return insect_army_enabled() and bosses_killed >= 5
 
 
+func _siege_unlocked() -> bool:
+	return insect_army_enabled() and (bosses_killed >= 10 or (wave == 10 and boss_spawned))
+
+
 func _spawn(dt: float) -> void:
 	var cap := _enemy_cap()
 	var rate := _enemy_rate()
@@ -713,6 +728,13 @@ func _spawn(dt: float) -> void:
 ## Eén assault per ~10-13 s: infanterielijnen, vliegende V's en diepe colonnes.
 ## De bestaande golf van 60 s + baas blijft werken; assaults zijn de tactische subgolven.
 func _army_spawn(dt: float, cap: int) -> void:
+	if _siege_unlocked():
+		_siege_t -= dt
+		if _siege_t <= 0.0:
+			_siege_t = 8.0
+			if enemies.size() <= cap - 7 and not enemies.any(func(e: SwarmEnemy) -> bool: return e.kind == "siege_laser" and e.hp > 0.0):
+				_spawn_aa_site("siege_laser")
+				_siege_t = 38.0 if diff == 0 else 28.0
 	_army_t -= dt
 	if _army_t <= 0.0:
 		if cap - enemies.size() < 4 or (diff == 0 and boss != null):
@@ -852,23 +874,40 @@ func _update_army_squads(dt: float) -> void:
 
 ## Werkmieren leveren takjes/bladeren. Het kanon is tijdens bouw al raakbaar.
 func _spawn_aa_site(site_kind := "twig_aa") -> void:
-	var p := ground_point(spawn_rel(rng.randf_range(-1.3, 1.3), rng.randf_range(22.0, 34.0) * s, 0.0))
+	var siege := site_kind == "siege_laser"
+	if siege and not _siege_unlocked():
+		return
+	var angle := rng.randf_range(-1.3, 1.3)
+	var distance := rng.randf_range(22.0, 34.0)
+	if siege:
+		angle = rng.randf_range(0.9, 1.5) * (-1.0 if rng.randf() < 0.5 else 1.0)
+		distance = rng.randf_range(42.0, 52.0)
+	var p := ground_point(spawn_rel(angle, distance * s, 0.0))
+	if is_instance_valid(_castle_root) and p.distance_to(_castle_center) < (CASTLE_AURA + 8.0) * s:
+		return
 	for e: SwarmEnemy in enemies:
-		if e.kind in ["twig_aa", "ant_catapult"] and e.position.distance_to(p) < 12.0 * s:
+		if e.kind == "siege_laser" and siege:
+			return
+		if e.kind in ["twig_aa", "ant_catapult", "siege_laser"] and e.position.distance_to(p) < 12.0 * s:
 			return
 	var site := spawn_enemy(site_kind, p)
-	site.set_construction_progress(0.08)
+	site.set_construction_progress(0.0 if siege else 0.08)
 	var workers: Array = []
-	for i in 3:
-		var a := i * TAU / 3.0
+	var count := 6 if siege else 3
+	var build_ring := 3.6 * s if siege else 1.35 * s
+	for i in count:
+		var a := i * TAU / count
 		var off := Vector3(cos(a), 0, sin(a))
-		var e := spawn_enemy("ant", p + off * (4.0 + rng.randf() * 2.0) * s)
+		var e := spawn_enemy("ant", p + off * (7.0 + rng.randf() * 2.0 if siege else 4.0 + rng.randf() * 2.0) * s)
 		e.formation_active = true
-		e.formation_target = p + off * 1.35 * s
+		e.formation_target = p + off * build_ring
 		e.set_army_worker(true)
 		workers.append({e = e, off = off})
 	_aa_sites.append({site = site, workers = workers, age = 0.0})
-	hud.add_feed("ENEMY ENGINEERS: destroy the %s construction!" % ("CATAPULT" if site_kind == "ant_catapult" else "AA"))
+	if siege:
+		hud.show_message("SIEGE LASER UNDER CONSTRUCTION!\nDestroy the engineers or cannon before it comes online.", Color(1.0, 0.55, 0.2), 3.0)
+	else:
+		hud.add_feed("ENEMY ENGINEERS: destroy the %s construction!" % ("CATAPULT" if site_kind == "ant_catapult" else "AA"))
 	add_fx(p + Vector3.UP * 0.25 * s, 0.3 * s, 3.0 * s, 0.8, Color(1.0, 0.7, 0.25, 0.65))
 
 
@@ -879,6 +918,7 @@ func _update_aa_sites(dt: float) -> void:
 		if is_instance_valid(entry.site):
 			site = entry.site as SwarmEnemy
 		var site_alive := is_instance_valid(site) and site.hp > 0.0 and not site.is_queued_for_deletion()
+		var siege := site_alive and site.kind == "siege_laser"
 		var alive := 0
 		var building := 0
 		var workers: Array = entry.workers
@@ -896,13 +936,13 @@ func _update_aa_sites(dt: float) -> void:
 				continue
 			alive += 1
 			var off: Vector3 = item.off
-			e.formation_target = site.position + off * 1.35 * s
+			e.formation_target = site.position + off * (3.6 if siege else 1.35) * s
 			if e.position.distance_to(e.formation_target) < 0.85 * s and e.stun_t <= 0.0:
 				building += 1
 		if not site_alive:
 			continue
 		entry.age = float(entry.age) + dt
-		if alive == 0 or float(entry.age) > 28.0:
+		if alive == 0 or float(entry.age) > (100.0 if siege else 28.0):
 			for item: Dictionary in workers:
 				if is_instance_valid(item.e) and not item.e.is_queued_for_deletion():
 					_release_army_member(item.e)
@@ -911,9 +951,11 @@ func _update_aa_sites(dt: float) -> void:
 			hud.add_feed("%s construction abandoned" % site.display_name())
 			continue
 		if building > 0:
-			site.set_construction_progress(site.construction_progress + dt * building * 0.064)
+			# Six ants cannot build faster than 30 full seconds; losses slow construction.
+			var progress := dt * minf(float(building) / 3.0, 1.0) / SIEGE_BUILD_TIME if siege else dt * building * 0.064
+			site.set_construction_progress(site.construction_progress + progress)
 		if site.construction_progress >= 1.0:
-			site.timer = 1.6
+			site.timer = 2.0 if siege else 1.6
 			for item: Dictionary in workers:
 				if is_instance_valid(item.e) and not item.e.is_queued_for_deletion():
 					_release_army_member(item.e)
@@ -1308,6 +1350,20 @@ func army_seed_shot(from: Vector3, dir: Vector3, dmg: float) -> void:
 	play_at("launch", from, 1.8, -7.0)
 
 
+## One telegraphed, fixed beam rather than an unavoidable tracking ray.
+func siege_laser_fire(from: Vector3, end: Vector3, dmg: float) -> void:
+	var hit := world_block(from, end)
+	if not hit.is_empty():
+		end = hit.position
+	bolts.append({pts = PackedVector3Array([from, end]), t = 0.65, t0 = 0.65, w = 0.52, jit = 0.0, col = Color(1.0, 0.21, 0.04)})
+	add_fx(from, 0.35 * s, 2.6 * s, 0.4, Color(1.0, 0.65, 0.12, 0.9))
+	play_at("boom", from, 0.6, -2.0)
+	play_at("zap", from, 0.5, 0.0)
+	if Geometry3D.get_closest_point_to_segment(dpos, from, end).distance_to(dpos) <= 1.1 * s:
+		hurt(dmg, "siege laser", (end - from).normalized())
+		add_shake(0.7)
+
+
 func catapult_seed(from: Vector3, target: Vector3, dmg: float) -> void:
 	if eproj.size() >= 240:
 		return
@@ -1369,9 +1425,11 @@ func spawn_enemy(k: String, p: Vector3) -> SwarmEnemy:
 
 
 func _relocate(e: SwarmEnemy) -> void:
+	if e.kind == "castle_turret":
+		return
 	if e.formation_active or e.army_worker:
 		_release_army_member(e)
-	if e.kind in ["cricket", "twig_aa", "ant_catapult", "sniper_spider", "trap_spider"]:
+	if e.kind in ["cricket", "twig_aa", "ant_catapult", "sniper_spider", "trap_spider", "siege_laser"]:
 		# Krekel te ver weg: hij verdwijnt (er komt vanzelf een nieuwe op een spriet in de buurt)
 		enemies.erase(e)
 		e.queue_free()
@@ -1385,6 +1443,9 @@ func _relocate(e: SwarmEnemy) -> void:
 
 func _spawn_boss() -> void:
 	boss_spawned = true
+	if insect_army_enabled() and wave == 10:
+		_spawn_castle_boss()
+		return
 	# 50 eindbazen na elkaar (SwarmBosses); daarna opnieuw, maar taaier
 	# Elke 10e golf een reuzenknaagdier, anders de volgende insect-baas
 	var v := SwarmBosses.for_wave(wave)
@@ -1440,6 +1501,104 @@ func _spawn_boss() -> void:
 	else:
 		hud.show_message("⚠  BOSS %d: %s  ⚠%s" % [int(v.num), boss.display_name(), ("\n" + info) if info != "" else ""], Color(1.0, 0.3, 0.3), 3.5)
 	Sound.play("boss")
+
+
+## Boss 10 only: an open twig-and-leaf stronghold, with killable artillery and a
+## giant stationary larva in its central nest. Other modes keep their old boss.
+func _spawn_castle_boss() -> void:
+	_castle_center = ground_point(spawn_rel(0.0, 48.0 * s, 0.0))
+	var root := StaticBody3D.new()
+	root.name = "AntCastle"
+	root.position = _castle_center
+	level.get_parent().add_child(root)
+	_castle_root = root
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = SwarmMeshes.ant_castle()
+	mesh.scale = Vector3.ONE * s
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mesh)
+	# Simple collision boxes coincide with the visible walls and platforms.
+	for side: float in [-1.0, 1.0]:
+		_castle_collision(root, Vector3(side * 9.0, 1.8, 0), Vector3(0.65, 3.6, 18.0))
+		_castle_collision(root, Vector3(side * 6.0, 1.8, 9.0), Vector3(6.0, 3.6, 0.65))
+		for side_z: float in [-1.0, 1.0]:
+			_castle_collision(root, Vector3(side * 9.0, 2.65, side_z * 9.0), Vector3(3.0, 5.3, 3.0))
+	_castle_collision(root, Vector3(0, 1.8, -9.0), Vector3(18.0, 3.6, 0.65))
+	_castle_collision(root, Vector3(0, 0.65, 0), Vector3(9.0, 1.3, 9.0))
+	boss = spawn_enemy("queen_larva", _castle_center)
+	boss.position = _castle_center + Vector3.UP * 1.4 * s
+	boss.make_boss({name = "QUEEN LARVA - ANT CASTLE", size = 1.0, hp = 3.0, spd = 0.0, traits = [], minion = "", tint = null})
+	boss.hp *= [1.3, 1.8, 2.0, 2.0][diff] * 3.0 * 0.8 * 0.5
+	if diff == 0:
+		boss.hp *= 0.75
+	boss.max_hp = boss.hp
+	bosses_spawned += 1
+	_castle_turrets.clear()
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			if diff == 0 and z < 0.0:
+				continue
+			var p := _castle_center + Vector3(x * 9.0, 5.55, z * 9.0) * s
+			var turret := spawn_enemy("castle_turret", p)
+			turret.position = p
+			turret.timer = rng.randf_range(2.0, 4.0)
+			_castle_turrets.append(turret)
+	_castle_convert_t = 0.0
+	_castle_brood_t = 0.0
+	_siege_t = 2.0
+	hud.show_message("BOSS 10: ANT CASTLE\nDestroy the Queen Larva! Ants become airborne near the fortress.", Color(1.0, 0.40, 0.18), 4.5)
+	Sound.play("boss")
+	_update_castle(0.0)
+	_spawn_aa_site("siege_laser")
+
+
+func _castle_collision(root: StaticBody3D, at: Vector3, dimensions: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = dimensions * s
+	cs.shape = shape
+	cs.position = at * s
+	root.add_child(cs)
+
+
+func _update_castle(dt: float) -> void:
+	if not is_instance_valid(_castle_root) or not is_instance_valid(boss) or boss.kind != "queen_larva" or boss.hp <= 0.0:
+		return
+	_castle_brood_t -= dt
+	if _castle_brood_t <= 0.0:
+		_castle_brood_t = 8.0 if diff == 0 else 5.5
+		_pulse_ring(CASTLE_AURA * s, 1.0, Color(0.60, 1.0, 0.22, 0.60), 0.0, Vector3.UP, _castle_center + Vector3.UP * 0.2 * s)
+		# Reinforcements arrive from the gate and mutate in the queen's aura.
+		var n := mini(3 if diff == 0 else 5, maxi(0, _enemy_cap() + 8 - enemies.size()))
+		for i in n:
+			var p := _castle_center + Vector3(rng.randf_range(-2.2, 2.2), 0, rng.randf_range(10.0, 13.0)) * s
+			spawn_enemy("ant", p)
+	_castle_convert_t -= dt
+	if _castle_convert_t > 0.0:
+		return
+	_castle_convert_t = 0.25
+	for e: SwarmEnemy in enemies:
+		if e.hp <= 0.0 or e.boss or e.kind not in ["ant", "shield_ant"]:
+			continue
+		var off := e.position - _castle_center
+		if Vector2(off.x, off.z).length() > CASTLE_AURA * s:
+			continue
+		_shield_guards.erase(e)
+		e.become_flying_ant()
+		add_fx(e.position + Vector3.UP * 0.35 * s, 0.12 * s, 1.1 * s, 0.45, Color(0.7, 1.0, 0.3, 0.7))
+
+
+func _collapse_castle() -> void:
+	for turret: SwarmEnemy in _castle_turrets:
+		if is_instance_valid(turret) and not turret.is_queued_for_deletion():
+			enemies.erase(turret)
+			add_fx(turret.position, 0.3 * s, 3.0 * s, 0.55, Color(1.0, 0.6, 0.18, 0.8))
+			turret.queue_free()
+	_castle_turrets.clear()
+	if is_instance_valid(_castle_root):
+		add_fx(_castle_center + Vector3.UP * 2.0 * s, 1.0 * s, 14.0 * s, 1.0, Color(0.75, 0.6, 0.35, 0.65))
+		_castle_root.queue_free()
+		_castle_root = null
 
 
 ## Twee mini-bazen die met de baas meekomen: kleiner, eigen naam, één truc van de baas.
@@ -1665,7 +1824,7 @@ func _gust(st: Dictionary) -> void:
 		if d > reach + e.radius or d < 0.001:
 			continue
 		damage(e, dmg, dpos)
-		if is_instance_valid(e) and e.hp > 0.0 and not e.boss:
+		if is_instance_valid(e) and e.hp > 0.0 and not e.boss and not e.anchored:
 			var push := (to / d + u * 0.25).normalized() * float(st.push) * s * (1.0 - 0.5 * d / reach)
 			e.vel += push
 			e.position += push * 0.06
@@ -2812,7 +2971,7 @@ func shockwave_player(r: float, dmg: float) -> void:
 		var d := to.length()
 		if d < r + e.radius:
 			damage(e, dmg * _mult_dmg(), dpos)
-			if not e.boss:
+			if not e.boss and not e.anchored:
 				e.vel += to.normalized() * 10.0 * s
 				e.position += to.normalized() * 0.8 * s
 	webs.blast(dpos, r, dmg * 2.0)
@@ -3699,7 +3858,7 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 		e.flash = 0.07
 		if e.hp > 0.0:
 			_bug_blood(e, false)
-	if not dot and not e.boss and not e.kind in ["twig_aa", "ant_catapult", "sniper_spider", "trap_spider"]:
+	if not dot and not e.boss and not e.kind in ["twig_aa", "ant_catapult", "sniper_spider", "trap_spider", "siege_laser", "castle_turret"]:
 		var push := (e.position - from)
 		if not e.air:
 			var u := up_at(e.position)
@@ -3990,6 +4149,8 @@ func _update_pools(dt: float) -> void:
 
 
 func _boss_dead(e: SwarmEnemy) -> void:
+	if e.kind == "queen_larva":
+		_collapse_castle()
 	boss = null
 	add_fx(e.position, 1.0 * s, 14.0 * s, 0.8, Color(1.0, 0.8, 0.3, 0.8))
 	Sound.play("boom_big")
@@ -4082,7 +4243,7 @@ func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void
 func _contacts() -> void:
 	var dr := 0.2 * s
 	for e: SwarmEnemy in query(dpos, 3.5 * s):
-		if e.hp <= 0.0 or e.objective or e.kind in ["twig_aa", "ant_catapult", "sniper_spider", "trap_spider"]:
+		if e.hp <= 0.0 or e.objective or e.kind in ["twig_aa", "ant_catapult", "sniper_spider", "trap_spider", "siege_laser", "castle_turret"]:
 			continue
 		var c := e.position + Vector3(0, e.radius * 0.6, 0)
 		var d := c.distance_to(dpos)
@@ -4956,7 +5117,7 @@ func _lure(p: Vector3, r: float, dt: float, speed: float = -1.0, air_too := fals
 		return
 	var sp := 5.0 * s if speed < 0.0 else speed
 	for e: SwarmEnemy in query(p, r):
-		if e.hp <= 0.0 or (e.air and not air_too) or e.boss:
+		if e.hp <= 0.0 or (e.air and not air_too) or e.boss or e.anchored:
 			continue
 		var to := p - e.position
 		var d := to.length()
@@ -5107,7 +5268,7 @@ func _update_nums(dt: float) -> void:
 ## Hemolymfe: verzadigde groene druppels en donkere vlekjes, met bestaande MultiMesh-debris.
 ## Geen losse particle-nodes per vijand; grote kettingreacties blijven begrensd.
 func _bug_blood(e: SwarmEnemy, killed: bool) -> void:
-	if not insect_army_enabled() or e.kind in ["twig_aa", "weakspot", "hive", "rat", "mouse", "squirrel"]:
+	if not insect_army_enabled() or e.kind in ["twig_aa", "siege_laser", "castle_turret", "weakspot", "hive", "rat", "mouse", "squirrel"]:
 		return
 	var count := 24 if killed else 5
 	if e.boss:

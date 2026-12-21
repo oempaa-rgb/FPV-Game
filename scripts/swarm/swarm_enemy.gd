@@ -12,6 +12,7 @@ extends Node3D
 const STATS := {
 	# size, radius, speed, hp, dmg, xp, punten, lucht
 	"ant": [0.55, 0.3, 4.0, 3.0, 8.0, 1, 10, false],
+	"flying_ant": [0.55, 0.3, 5.2, 3.0, 8.0, 1, 10, true],
 	"shield_ant": [0.85, 0.55, 3.4, 12.0, 8.0, 3, 45, false],
 	"ant_catapult": [1.9, 1.05, 0.0, 48.0, 12.0, 10, 250, false],
 	"brood_carrier": [1.85, 0.9, 3.7, 50.0, 12.0, 10, 220, true],
@@ -21,6 +22,9 @@ const STATS := {
 	"spitter": [0.85, 0.42, 2.3, 9.0, 8.0, 2, 25, false],
 	"rocket_beetle": [1.50, 0.80, 3.2, 34.0, 12.0, 9, 180, false],
 	"twig_aa": [1.85, 1.05, 0.0, 45.0, 9.0, 10, 250, false],
+	"siege_laser": [5.0, 4.1, 0.0, 110.0, 28.0, 22, 800, false],
+	"castle_turret": [2.4, 1.3, 0.0, 48.0, 8.0, 10, 250, false],
+	"queen_larva": [7.6, 5.8, 0.0, 320.0, 18.0, 90, 8000, false],
 	"fly": [0.42, 0.24, 4.8, 2.0, 6.0, 1, 10, true],
 	# Vuurvliegje: door wormen opgeroepen, klein en snel, met een gloeiend achterlijf
 	"firefly": [0.34, 0.22, 5.4, 1.5, 5.0, 1, 10, true],
@@ -52,7 +56,7 @@ const DUTCH := {"ant": "ant", "spitter": "spitter beetle", "fly": "fly", "wasp":
 	"jumper": "jumping spider", "weaver": "web spider", "mite": "frost mite", "acidspitter": "acid spitter",
 	"cricket": "rocket cricket", "firefly": "firefly", "rocket_beetle": "Rocket Beetle · ELITE", "twig_aa": "Twig AA Cannon"}
 ## Varianten gebruiken het model van een bestaande soort, met een eigen kleur
-const MESH_OF := {"mite": "jumper", "acidspitter": "spitter", "firefly": "fly", "trap_spider": "weaver"}
+const MESH_OF := {"mite": "jumper", "acidspitter": "spitter", "firefly": "fly", "trap_spider": "weaver", "castle_turret": "twig_aa"}
 const TINT_OF := {"mite": Color(0.55, 0.85, 1.0), "acidspitter": Color(0.55, 1.0, 0.2), "firefly": Color(0.35, 0.3, 0.12)}
 ## Pas-snelheid (stappen per seconde × 2π), zwaai en optillen van de poten per soort
 const GAIT := {
@@ -193,6 +197,10 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 		"baby_beetle": title = "Baby Beetle"
 		"sniper_spider": title = "Sharpshooter Cocoon - ELITE"
 		"trap_spider": title = "Trap Weaver"
+		"flying_ant": title = "Flying Ant"
+		"siege_laser": title = "Siege Laser"
+		"castle_turret": title = "Castle Turret"
+		"queen_larva": title = "Queen Larva"
 	var p := SwarmMeshes.parts(MESH_OF.get(k, k))
 	body = MeshInstance3D.new()
 	body.mesh = p.body
@@ -259,24 +267,48 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 			jaws.append(jm)
 			jaw_side.append(float(J.side))
 	if p.has("wing_l"):
-		for key in ["wing_l", "wing_r"]:
-			var piv := Node3D.new()
-			piv.position = p.wing_pivot
-			var mi := MeshInstance3D.new()
-			mi.mesh = p[key]
-			mi.material_override = SwarmMeshes.wing_mat()
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			piv.add_child(mi)
-			add_child(piv)
-			wings.append(piv)
+		_attach_wings(p)
 	if TINT_OF.has(k):
 		_tint(TINT_OF[k])
 	if p.has("nose"):
 		nose_local = p.nose
-	if k in ["cricket", "weakspot", "twig_aa", "ant_catapult", "sniper_spider", "trap_spider"]:
+	if k in ["cricket", "weakspot", "twig_aa", "ant_catapult", "sniper_spider", "trap_spider", "siege_laser", "castle_turret", "queen_larva"]:
 		anchored = true
 	if k == "weakspot":
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _attach_wings(p: Dictionary) -> void:
+	for key in ["wing_l", "wing_r"]:
+		var piv := Node3D.new()
+		piv.position = p.wing_pivot
+		var mi := MeshInstance3D.new()
+		mi.mesh = p[key]
+		mi.material_override = SwarmMeshes.wing_mat()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piv.add_child(mi)
+		add_child(piv)
+		wings.append(piv)
+
+
+## Metamorphosis keeps the actual ant, health, points and existing combat references.
+func become_flying_ant() -> void:
+	if kind not in ["ant", "shield_ant"] or boss:
+		return
+	formation_active = false
+	set_army_worker(false)
+	if is_instance_valid(leaf_shield):
+		leaf_shield.queue_free()
+		leaf_shield = null
+	kind = "flying_ant"
+	title = "Flying Ant"
+	air = true
+	state = 0
+	speed *= 1.35
+	vel = Vector3.UP * 3.0 * s
+	position.y = maxf(position.y, 0.4 * s)
+	if wings.is_empty():
+		_attach_wings(SwarmMeshes.parts("flying_ant"))
 
 
 ## Wereldpositie van de neus (knaagdier).
@@ -298,7 +330,7 @@ func update(dt: float, g: SwarmGame) -> void:
 	if entry_t > 0.0:
 		_entry(dt, g)
 		return
-	if boss and g.boss == self:
+	if boss and g.boss == self and kind != "queen_larva":
 		roar_t -= dt
 		if roar_t <= 0.0:
 			roar_t = randf_range(9.0, 14.0)
@@ -390,8 +422,12 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 			_spitter(dt, g, dp, flat, fdist, dist)
 		"rocket_beetle":
 			_rocket_beetle(dt, g, to, dist, flat, fdist)
-		"twig_aa":
+		"twig_aa", "castle_turret":
 			_twig_aa(g, dp, dist)
+		"siege_laser":
+			_siege_laser(g)
+		"queen_larva":
+			vel = Vector3.ZERO
 		"ant_catapult":
 			_catapult(dt, g, dp, dist)
 		"brood_carrier":
@@ -402,7 +438,7 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 			vel = Vector3.ZERO
 			if perch != Vector3.INF:
 				position = perch + perch_n * 0.03 * s
-		"fly", "firefly":
+		"fly", "firefly", "flying_ant":
 			var wob := Vector3(sin(anim * 3.1 + seed_f), sin(anim * 2.3 + seed_f * 2.0) * 0.6, cos(anim * 2.7 + seed_f)) * speed * 0.55
 			var want := to / maxf(dist, 0.001) * speed + wob
 			vel = vel.lerp(want, 1.0 - exp(-dt * 2.5))
@@ -458,6 +494,37 @@ func set_construction_progress(progress: float) -> void:
 	if is_instance_valid(cannon_pivot):
 		cannon_pivot.visible = construction_progress >= 0.56
 		cannon_pivot.position = Vector3(_cannon_base.x, _cannon_base.y * h, _cannon_base.z)
+
+
+## The heavy gun cannot charge until every stage of construction is complete.
+func _siege_laser(g: SwarmGame) -> void:
+	vel = Vector3.ZERO
+	if construction_progress < 1.0:
+		return
+	if state != 0:
+		return
+	var pivot := position + Vector3.UP * _cannon_base.y * size * s
+	var to := g.dpos - pivot
+	if to.length() > 84.0 * s or to.length() < 0.1 * s:
+		return
+	dir = to.normalized()
+	if timer <= 0.0:
+		state = 1
+		var origin := pivot + dir * 1.15 * size * s
+		var end := pivot + dir * 90.0 * s
+		g.warn_line(origin, end, 2.2 * s, 2.4, Color(1.0, 0.23, 0.08), Callable(self, "_fire_siege_laser").bind(g, origin, end))
+		g.add_fx(origin, 0.3 * s, 2.2 * s, 2.3, Color(1.0, 0.36, 0.12, 0.7))
+		g.play_at("zap", pivot, 0.55, -2.0)
+		g.hud.add_feed("SIEGE LASER CHARGING - EVADE!")
+
+
+func _fire_siege_laser(g: SwarmGame, origin: Vector3, end: Vector3) -> void:
+	state = 0
+	timer = 12.0 if g.diff == 0 else 9.0
+	if hp <= 0.0 or is_queued_for_deletion() or stun_t > 0.0 or construction_progress < 1.0:
+		return
+	flash = 0.18
+	g.siege_laser_fire(origin, end, dmg)
 
 
 ## Mobiele zware kever. Een duidelijke oplichtende salvo-aankondiging, daarna twee raketten.
@@ -975,7 +1042,7 @@ func _orient(dt: float) -> void:
 		return
 	var v := vel
 	if (kind == "wasp" and state == 1) or (kind == "jumper" and state == 2) or (kind == "weaver" and state == 1) \
-			or kind in ["cricket", "rocket_beetle", "twig_aa", "ant_catapult"] or (kind in RODENTS and state == 1):
+			or kind in ["cricket", "rocket_beetle", "twig_aa", "ant_catapult", "castle_turret", "siege_laser"] or (kind in RODENTS and state == 1):
 		v = dir
 	var hl := Vector2(v.x, v.z).length()
 	if hl > 0.02 * s:
@@ -998,6 +1065,8 @@ func _orient(dt: float) -> void:
 
 
 func _animate(dt: float) -> void:
+	if kind == "queen_larva":
+		body.scale = Vector3(1.0 + 0.035 * sin(anim * 2.2), 1.0 + 0.05 * sin(anim * 2.2), 1.0)
 	if not legs.is_empty():
 		_walk(dt)
 	if _ff_glow != null:

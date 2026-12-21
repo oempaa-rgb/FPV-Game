@@ -662,17 +662,22 @@ func _draw_overcharge(c: Control, cam: Camera3D, font: Font, mid: Vector2, sz: V
 func _draw_army_targets(c: Control, cam: Camera3D, font: Font, sz: Vector2) -> void:
 	var g := game
 	for e: SwarmEnemy in g.enemies:
-		if e.kind not in ["rocket_beetle", "twig_aa"] or e.hp <= 0.0:
+		if e.kind not in ["rocket_beetle", "twig_aa", "siege_laser", "castle_turret"] or e.hp <= 0.0:
 			continue
 		var p := e.position + Vector3.UP * e.radius * 1.5
-		if p.distance_to(cam.global_position) > 46.0 * g.s or cam.is_position_behind(p):
+		var marker_range := 90.0 if e.kind == "siege_laser" or e.kind == "castle_turret" else 46.0
+		if p.distance_to(cam.global_position) > marker_range * g.s or cam.is_position_behind(p):
 			continue
 		var sp := _to_screen(cam, p)
 		if sp.x < 45 or sp.x > sz.x - 45 or sp.y < 55 or sp.y > sz.y - 30:
 			continue
-		var construction := e.kind == "twig_aa" and e.construction_progress < 1.0
+		var construction := e.kind in ["twig_aa", "siege_laser"] and e.construction_progress < 1.0
 		var col := Color(1.0, 0.78, 0.25) if construction else Color(1.0, 0.52, 0.16)
 		var title := "ELITE" if e.kind == "rocket_beetle" else ("BUILDING %d%%" % int(e.construction_progress * 100.0) if construction else "AA CANNON")
+		if e.kind == "siege_laser":
+			title = "SIEGE LASER %d%%" % int(e.construction_progress * 100.0) if construction else ("SIEGE LASER - CHARGING!" if e.state == 1 else "SIEGE LASER")
+		elif e.kind == "castle_turret":
+			title = "CASTLE TURRET"
 		var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		c.draw_string_outline(font, sp + Vector2(-tw * 0.5, -12), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.9))
 		c.draw_string(font, sp + Vector2(-tw * 0.5, -12), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)

@@ -208,6 +208,11 @@ static func parts(kind: String) -> Dictionary:
 	match kind:
 		"ant":
 			d = _ant({c1 = Color(0.36, 0.1, 0.07), c2 = Color(0.13, 0.04, 0.04), g = Color(0.2, 1.0, 0.75)}, false)
+		"flying_ant":
+			d = _ant({c1 = Color(0.36, 0.1, 0.07), c2 = Color(0.13, 0.04, 0.04), g = Color(0.2, 1.0, 0.75)}, false)
+			d.wing_l = _wing(0.72, 0.33, -1.0, Color(0.75, 0.90, 0.73), 12.0).mesh()
+			d.wing_r = _wing(0.72, 0.33, 1.0, Color(0.75, 0.90, 0.73), 12.0).mesh()
+			d.wing_pivot = Vector3(0, 0.39, 0.0)
 		"shield_ant":
 			d = _ant({c1 = Color(0.36, 0.1, 0.07), c2 = Color(0.13, 0.04, 0.04), g = Color(0.2, 1.0, 0.75)}, false)
 			d.shield = _leaf_shield()
@@ -221,6 +226,10 @@ static func parts(kind: String) -> Dictionary:
 			d = _rocket_beetle()
 		"twig_aa":
 			d = _twig_aa()
+		"siege_laser":
+			d = _siege_laser()
+		"queen_larva":
+			d = _queen_larva()
 		"ant_catapult":
 			d = _ant_catapult()
 		"brood_carrier", "baby_beetle":
@@ -450,6 +459,113 @@ static func _twig_aa() -> Dictionary:
 		c.add("lowsphere", T(Vector3(sx * 0.28, 0.035, -0.09), Vector3(0.10, 0.36, 0.54), Vector3(0, 0, sx * -25.0)), leaf2)
 		c.seg(Vector3(sx * 0.28, 0.09, 0.14), Vector3(sx * 0.28, 0.09, -0.30), 0.025, pale)
 	return {body = b.mesh(), cannon = c.mesh(), cannon_pivot = hub}
+
+
+## Large, naturally engineered seed-lens cannon on a lattice of twigs.
+static func _siege_laser() -> Dictionary:
+	var b := Builder.new()
+	var bark := Color(0.35, 0.20, 0.09)
+	var pale := Color(0.65, 0.45, 0.23)
+	var leaf := Color(0.26, 0.52, 0.12)
+	var hub := Vector3(0, 1.14, 0)
+	for i in 6:
+		var a := i * TAU / 6.0
+		var foot := Vector3(cos(a) * 0.67, 0.05, sin(a) * 0.67)
+		var upper := Vector3(cos(a) * 0.22, 1.08, sin(a) * 0.22)
+		var next := Vector3(cos(a + TAU / 6.0) * 0.67, 0.05, sin(a + TAU / 6.0) * 0.67)
+		b.seg(foot, upper, 0.085, bark)
+		b.seg(next, upper, 0.06, pale)
+		b.seg(foot, next, 0.08, bark)
+		b.add("lowsphere", T(foot.lerp(upper, 0.36), Vector3(0.30, 0.06, 0.62), Vector3(55, -rad_to_deg(a), 0)), leaf)
+		b.add("lowsphere", T(upper, Vector3.ONE * 0.14), pale)
+	b.add("cyl", T(Vector3(0, 1.04, 0), Vector3(0.61, 0.2, 0.61)), bark)
+	var c := Builder.new()
+	c.add("lowsphere", T(Vector3(0, 0, 0.24), Vector3(0.62, 0.52, 0.75)), leaf)
+	c.add("cyl", T(Vector3(0, 0, -0.39), Vector3(0.42, 1.35, 0.42), Vector3(-90, 0, 0)), pale)
+	for k in 5:
+		c.add("cyl", T(Vector3(0, 0, 0.13 - k * 0.27), Vector3(0.49 - k * 0.025, 0.09, 0.49 - k * 0.025), Vector3(-90, 0, 0)), bark)
+	for side: float in [-1.0, 1.0]:
+		c.seg(Vector3(side * 0.37, 0, 0.31), Vector3(side * 0.24, 0, -0.93), 0.055, bark)
+		c.add("lowsphere", T(Vector3(side * 0.30, 0.08, -0.12), Vector3(0.13, 0.40, 0.78), Vector3(0, 0, side * -22)), leaf)
+	c.add("cyl", T(Vector3(0, 0, -1.06), Vector3(0.57, 0.15, 0.57), Vector3(-90, 0, 0)), bark)
+	c.add("sphere", T(Vector3(0, 0, -1.15), Vector3(0.38, 0.38, 0.16)), Color(0.95, 0.2, 0.05), true, 4.5)
+	return {body = b.mesh(), cannon = c.mesh(), cannon_pivot = hub}
+
+
+## The immobile, fleshy larva is visible above the castle walls.
+static func _queen_larva() -> Dictionary:
+	var b := Builder.new()
+	var skin := Color(0.78, 0.78, 0.44)
+	var fold := Color(0.41, 0.49, 0.15)
+	for i in 8:
+		var z := -0.63 + i * 0.19
+		var r := 0.39 + 0.13 * sin(float(i) / 7.0 * PI)
+		b.add("sphere", T(Vector3(0, r * 0.89, z), Vector3(r * 2.0, r * 1.8, 0.40)), skin.lerp(Color(0.52, 0.75, 0.26), float(i) / 10.0))
+		if i > 0:
+			b.add("sphere", T(Vector3(0, r * 0.85, z - 0.1), Vector3(r * 1.96, r * 1.65, 0.075)), fold)
+		for side: float in [-1.0, 1.0]:
+			b.add("lowsphere", T(Vector3(side * r * 0.85, r * 1.05, z), Vector3(0.11, 0.10, 0.12)), Color(0.6, 1.0, 0.2), true, 1.4)
+	b.add("sphere", T(Vector3(0, 0.43, -0.83), Vector3(0.72, 0.68, 0.60)), Color(0.40, 0.27, 0.12))
+	for side: float in [-1.0, 1.0]:
+		b.add("sphere", T(Vector3(side * 0.21, 0.51, -1.03), Vector3(0.20, 0.22, 0.14)), Color(0.95, 0.18, 0.02), true, 2.5)
+		b.seg(Vector3(side * 0.21, 0.65, -0.9), Vector3(side * 0.37, 0.93, -1.04), 0.035, fold)
+	b.add("sphere", T(Vector3(0, 0.30, -1.10), Vector3(0.28, 0.16, 0.10)), Color(0.18, 0.09, 0.04))
+	return {body = b.mesh()}
+
+
+## Cached fortress geometry in metre-like units; individual twigs, cord lashings,
+## leaf roofs and organic crenellations, with a large open courtyard and gateway.
+static func ant_castle() -> ArrayMesh:
+	if _cache.has("ant_castle"):
+		return _cache["ant_castle"].body
+	var b := Builder.new()
+	var bark := Color(0.34, 0.19, 0.08)
+	var pale := Color(0.57, 0.36, 0.16)
+	var leaf := Color(0.24, 0.50, 0.10)
+	var leaf2 := Color(0.38, 0.63, 0.15)
+	for side: float in [-1.0, 1.0]:
+		for i in 17:
+			var q := -8.0 + i
+			var h := 3.5 + 0.5 * sin(i * 2.3)
+			b.seg(Vector3(side * 9.0, 0, q), Vector3(side * 9.0 + 0.12 * sin(i), h, q), 0.48, bark.lerp(pale, float(i % 3) * 0.17))
+			# The front wall leaves an entrance 5 m wide.
+			if side > 0.0 and absf(q) < 3.0:
+				continue
+			b.seg(Vector3(q, 0, side * 9.0), Vector3(q, h, side * 9.0 + 0.12 * cos(i)), 0.48, bark.lerp(pale, float(i % 3) * 0.17))
+		for y: float in [1.0, 2.9]:
+			b.seg(Vector3(side * 9.0, y, -9.0), Vector3(side * 9.0, y, 9.0), 0.32, pale)
+			if side < 0.0:
+				b.seg(Vector3(-9.0, y, side * 9.0), Vector3(9.0, y, side * 9.0), 0.32, pale)
+			else:
+				for sx: float in [-1.0, 1.0]:
+					b.seg(Vector3(sx * 3.0, y, 9.0), Vector3(sx * 9.0, y, 9.0), 0.32, pale)
+		for i in 7:
+			var z := -7.5 + i * 2.5
+			b.add("lowsphere", T(Vector3(side * 9.0, 3.45, z), Vector3(2.4, 0.24, 2.65), Vector3(0, 0, side * 28)), leaf if i % 2 == 0 else leaf2)
+		for sz: float in [-1.0, 1.0]:
+			var pos := Vector3(side * 9.0, 0, sz * 9.0)
+			# Tower cage, roof and a platform for the actual turret enemy.
+			for i in 10:
+				var a := i * TAU / 10.0
+				var off := Vector3(cos(a), 0, sin(a)) * 1.7
+				b.seg(pos + off, pos + off * 0.72 + Vector3.UP * 5.2, 0.52, bark if i % 2 == 0 else pale)
+			for y: float in [1.0, 3.2, 5.1]:
+				b.add("cyl", T(pos + Vector3.UP * y, Vector3(3.65, 0.20, 3.65)), bark)
+			b.add("cyl", T(pos + Vector3.UP * 5.35, Vector3(3.35, 0.45, 3.35)), pale)
+			for i in 6:
+				var a := i * TAU / 6.0
+				var off := Vector3(cos(a), 0, sin(a))
+				b.add("lowsphere", T(pos + off * 1.55 + Vector3.UP * 4.65, Vector3(2.3, 0.22, 1.8), Vector3(35, -rad_to_deg(a), 0)), leaf2 if i % 2 else leaf)
+	# Raised woven nest for the giant queen.
+	b.add("cyl", T(Vector3(0, 0.65, 0), Vector3(10.5, 1.3, 10.5)), bark)
+	for i in 16:
+		var a := i * TAU / 16.0
+		var off := Vector3(cos(a), 0, sin(a))
+		b.seg(off * 5.5 + Vector3.UP * 0.15, off * 3.2 + Vector3.UP * 1.6, 0.32, pale)
+		b.add("lowsphere", T(off * 4.2 + Vector3.UP * 1.15, Vector3(3.2, 0.25, 4.3), Vector3(15, -rad_to_deg(a), 0)), leaf if i % 2 == 0 else leaf2)
+	var mesh := b.mesh()
+	_cache["ant_castle"] = {body = mesh}
+	return mesh
 
 
 static func _leaf_shield() -> Mesh:

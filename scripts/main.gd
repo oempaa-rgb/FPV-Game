@@ -1784,8 +1784,21 @@ func _army_test() -> void:
 		g.hurt_flash = 0.0
 		g.dpos = old_dpos
 		g.drone.linear_velocity = Vector3.ZERO
-		g.enemies.erase(tower)
-		tower.queue_free()
+		tower.state = 3
+		tower.timer = 0.001
+		tower.update(0.01, g)
+		var fallen := g.enemies.filter(func(e: SwarmEnemy) -> bool: return e.kind == "ant" and e.state == 1)
+		if not tower.is_queued_for_deletion() or fallen.size() != SwarmWorm.SEG:
+			failures.append("ant tower did not fall apart into actual ants")
+		for ant: SwarmEnemy in fallen:
+			# Prevent a new attack jump during the landing assertion.
+			ant.timer = 5.0
+			for j in 35:
+				ant.update(0.05, g)
+			if ant.state != 0 or ant.position.y > 0.2 * g.s:
+				failures.append("disassembled ant failed to land and resume AI")
+			g.enemies.erase(ant)
+			ant.queue_free()
 	g.wave = 3
 	g._spawn_army_squad(190)
 	g._spawn_army_squad(190)
@@ -2465,11 +2478,101 @@ func _army_test() -> void:
 	g._update_expansion_buffs(5.1)
 	if not g.storm_clouds.is_empty():
 		failures.append("Thunderstorm cloud failed to expire")
+	# Boss 10: castle, gated 30-second siege construction, metamorphosis and collapse.
+	for e: SwarmEnemy in g.enemies:
+		e.queue_free()
+	g.enemies.clear()
+	g._aa_sites.clear()
+	g._shield_guards.clear()
+	g._army_squads.clear()
+	for warning: Dictionary in g.tells:
+		if is_instance_valid(warning.node):
+			warning.node.queue_free()
+	g.tells.clear()
+	g.boss = null
+	g.weapons.clear()
+	g.passives.clear()
+	g.specials.clear()
+	g.dpos = Vector3(0, 5, 0) * g.s
+	g.cam_pos = g.dpos
+	g.cam_fwd = Vector3.FORWARD
+	g.wave = 9
+	g.bosses_killed = 8
+	g.boss_spawned = true
+	g._spawn_aa_site("siege_laser")
+	if g._siege_unlocked() or not g._aa_sites.is_empty():
+		failures.append("siege laser unlocked before boss ten")
+	g.wave = 10
+	g.bosses_killed = 9
+	g.boss_spawned = false
+	if g._siege_unlocked():
+		failures.append("siege laser unlocked before boss ten arrived")
+	g._spawn_boss()
+	if not is_instance_valid(g.boss) or g.boss.kind != "queen_larva" or not g.boss.anchored or not is_instance_valid(g._castle_root) or g._castle_turrets.size() != 4:
+		failures.append("boss ten missing castle, queen or four turrets")
+	else:
+		var castle_turret := g._castle_turrets[0]
+		var turret_pos := castle_turret.position
+		g.dpos = turret_pos + Vector3(0, 3, -15) * g.s
+		g.eproj.clear()
+		castle_turret.timer = 0.0
+		castle_turret.update(0.05, g)
+		castle_turret.update(0.8, g)
+		if g.eproj.is_empty() or castle_turret.position != turret_pos:
+			failures.append("castle turret did not fire from fixed tower")
+	var inside := g.spawn_enemy("ant", g._castle_center + Vector3.RIGHT * 10.0 * g.s)
+	var outside := g.spawn_enemy("ant", g._castle_center + Vector3.RIGHT * 25.0 * g.s)
+	var old_hp := inside.hp
+	g._update_castle(0.3)
+	if inside.kind != "flying_ant" or not inside.air or inside.wings.size() != 2 or inside.hp != old_hp or outside.kind != "ant":
+		failures.append("queen did not transform nearby ants in place")
+	if g._aa_sites.is_empty():
+		failures.append("boss ten missing siege construction")
+	else:
+		var siege_entry: Dictionary = g._aa_sites[0]
+		var siege: SwarmEnemy = siege_entry.site
+		for item: Dictionary in siege_entry.workers:
+			item.e.position = item.e.formation_target
+		g._update_aa_sites(29.0)
+		siege.timer = 0.0
+		siege._siege_laser(g)
+		if siege.kind != "siege_laser" or siege.construction_progress >= 1.0 or siege.state != 0 or not g.tells.is_empty():
+			failures.append("siege laser became operational before 30 seconds")
+		g._update_aa_sites(1.05)
+		if siege.construction_progress < 1.0 or not g._aa_sites.is_empty():
+			failures.append("siege laser did not complete after 30 seconds")
+		g.dpos = siege.position + Vector3(0, 6, -24) * g.s
+		siege.timer = 0.0
+		siege._siege_laser(g)
+		if siege.state != 1 or g.tells.is_empty():
+			failures.append("siege laser did not telegraph its shot")
+		else:
+			var last_bolts := g.bolts.size()
+			g.dpos += Vector3.RIGHT * 8.0 * g.s
+			var before_dodge := g.dmg_taken
+			g._update_tells(2.5)
+			if g.bolts.size() <= last_bolts or g.dmg_taken != before_dodge:
+				failures.append("siege laser did not fire or punished evasive flight")
+			g.inv = 0.0
+			g.hp = g.max_hp
+			g.shield_t = 0.0
+			g.shield_pool = 0.0
+			g.overcharge_pool = 0.0
+			g.oshield = 0.0
+			var before_hit := g.hp
+			g.siege_laser_fire(g.dpos - Vector3.FORWARD * 5.0 * g.s, g.dpos + Vector3.FORWARD * 5.0 * g.s, 10.0)
+			if g.hp >= before_hit:
+				failures.append("siege laser did not damage drone on beam")
+	if is_instance_valid(g.boss):
+		var queen := g.boss
+		g.damage_direct(queen, queen.hp + 1.0, g.dpos, true)
+		if g.boss != null or is_instance_valid(g._castle_root) or not g._castle_turrets.is_empty() or g.wave != 11:
+			failures.append("defeating the queen did not collapse castle and advance wave")
 	# Laat queue_free en de deferred HUD/audio-updates eerst afhandelen.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, central boss beam/rank 3 DOT/center-only cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, Seeker interception, poison bubble collision")
+		print("ARMY TEST PASS: boss ten castle, queen metamorphosis, 30s siege cannon/evadable laser, ant tower disassembly, GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, central boss beam/rank 3 DOT/center-only cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, Seeker interception, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

@@ -3,7 +3,7 @@ extends SwarmEnemy
 ## Levende mierentoren (vanaf golf 4 in de tuin). De klasse behoudt de oude interne
 ## naam voor compatibiliteit, maar er wordt geen worm-model meer gebruikt.
 ## Mieren stapelen zich op, buigen achterover en slaan gezamenlijk naar de drone.
-## Timing, schade, bereik en terugtrekken zijn identiek aan de oude zweepaanval.
+## Timing, schade en bereik blijven; na de zweepslag valt de toren uiteen in echte mieren.
 
 const SEG := 12
 var segs: Array[MeshInstance3D] = []
@@ -136,9 +136,9 @@ func update(dt: float, g: SwarmGame) -> void:
 			if not _hit_done:
 				_check_hit(g)
 			if timer <= 0.0:
-				_whips += 1
-				state = 1
-				timer = 1.4
+				_pose()
+				_disassemble(g)
+				return
 		4:  # terug de grond in
 			rise = maxf(0.0, rise - dt * 1.8)
 			bend = lerpf(bend, 0.0, 1.0 - exp(-dt * 4.0))
@@ -153,6 +153,25 @@ func update(dt: float, g: SwarmGame) -> void:
 		var fm: Material = SwarmMeshes.flash_mat() if flash > 0.0 and state != 2 else null
 		for mi in segs:
 			mi.material_overlay = fm
+
+
+## Every visible layer becomes a real ground ant, with gravity and its normal AI
+## after landing. No kills or XP are awarded for the harmless tower replacement.
+func _disassemble(g: SwarmGame) -> void:
+	if is_queued_for_deletion():
+		return
+	for i in SEG:
+		var at := segs[i].global_position
+		var a := i * TAU / SEG
+		var off := Vector3(cos(a), 0, sin(a))
+		var ant := g.spawn_enemy("ant", at)
+		ant.position = g.keep_above(at, 0.1 * s)
+		ant.state = 1
+		ant.vel = off * randf_range(1.5, 3.2) * s + Vector3.UP * randf_range(0.3, 1.7) * s
+		ant.timer = 1.5
+	g.add_fx(base + Vector3.UP * 0.3 * s, 0.2 * s, 2.2 * s, 0.4, Color(0.55, 0.33, 0.14, 0.5))
+	g.enemies.erase(self)
+	queue_free()
 
 
 ## Lichaam langs een gebogen lijn: hoek groeit naar de kop toe.
