@@ -17,7 +17,7 @@ const PERKS := {
 		info = "Your orbiting Boomerangs collect energy orbs they swing past and deliver them to you.",
 		unlock = {src = ["disc"], kills = 400}},
 	"heat_seekers": {name = "Heat Seekers", weapon = "Missiles", color = Color(1.0, 0.3, 0.3),
-		info = "Your heat-seeking missiles turn harder and fly faster. Up to +100% heat damage instead of +60%; bosses are always the first target.",
+		info = "Your heat-seeking missiles turn harder and fly faster. Up to +100% heat damage instead of +60%; bosses are always the first target. The 20% chance to miss still applies.",
 		unlock = {src = ["missiles"], kills = 300}},
 	# (id blijft "bomb_lure" zodat opgeslagen perks blijven werken)
 	"bomb_lure": {name = "Cluster Mines", weapon = "Lure Mines", color = Color(0.45, 0.9, 1.0),

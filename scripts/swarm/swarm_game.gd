@@ -71,6 +71,7 @@ var _overcharge_releasing := false
 var _salvo_serial := 0
 var missile_salvos: Dictionary = {}
 const MISSILE_BOSS_SALVO_CAP := 0.40
+const MISSILE_MISS_CHANCE := 0.20
 var _active_missile_salvo: Dictionary = {}
 var burns: Dictionary = {}
 var _shield_hits := 0     # Iron Bubble: hoeveel klappen het schild nog opvangt (0 = gewoon op tijd)
@@ -139,6 +140,7 @@ var eproj: Array = []
 var orbs: Array = []
 var debris: Array = []
 var fx: Array = []
+var pulse_rings: Array = [] # {p, axis, r0, r1, t, life, col}
 var bolts: Array = []
 var _day_t := 0.0
 var day_force := -1.0   # test: dagdeel vastzetten (0..1)
@@ -203,6 +205,8 @@ var mm_rocket_flame: MultiMeshInstance3D
 var mm_orb: MultiMeshInstance3D
 var mm_deb: MultiMeshInstance3D
 var mm_fx: MultiMeshInstance3D
+var mm_pulse_glow: MultiMeshInstance3D
+var mm_pulse_core: MultiMeshInstance3D
 var mm_disc: MultiMeshInstance3D
 var mm_mine: MultiMeshInstance3D
 var lightning: MeshInstance3D
@@ -281,6 +285,9 @@ func _ready() -> void:
 		bm.roughness = 0.82
 		mm_blood = _mm(world, stain, bm, MAX_BLOOD_MARKS)
 	mm_fx = _mm(world, _fx_mesh(), _glow_mm_mat(true), 80)
+	var ring_mat := _pulse_ring_mat()
+	mm_pulse_glow = _mm(world, _pulse_ring_mesh(0.84), ring_mat, 24)
+	mm_pulse_core = _mm(world, _pulse_ring_mesh(0.965), ring_mat, 24)
 	mm_disc = _mm(world, _disc_mesh(), null, 24)
 	mm_mine = _mm(world, _mine_mesh(), null, 40)
 	_imesh = ImmediateMesh.new()
@@ -1898,7 +1905,10 @@ func _charge_overcharge(src: String) -> void:
 	if overcharge_kills >= int(st.kills):
 		overcharge_kills = 0
 		overcharge_pool = float(st.shield)
-		add_fx(dpos, 0.1 * s, 2.0 * s, 0.35, Color(0.5, 0.9, 1.0, 0.9))
+		# Korte violette laadpuls rond de eigen as (geen schermvullende schildbol).
+		_pulse_ring(2.4 * s, 0.42, Color(0.65, 0.32, 1.0, 0.85))
+		_pulse_ring(1.7 * s, 0.35, Color(0.85, 0.65, 1.0, 0.55), 0.09)
+		_spark(dpos, Color(0.7, 0.45, 1.0), 12)
 		hud.add_feed("OVERCHARGE: +%d shield" % int(overcharge_pool))
 		_play2d("zap", 1.5, -9.0)
 
@@ -1917,8 +1927,18 @@ func _discharge_overcharge() -> void:
 	var hop := float(st.hop) * s
 	var max_hits := int(st.hits)
 	var strikes := 0
-	add_fx(dpos, 0.2 * s, reach * 0.65, 0.5, Color(0.48, 0.75, 1.0, 0.60))
-	add_fx(dpos, 0.1 * s, reach * 0.25, 0.2, Color(0.95, 1.0, 1.0, 0.9))
+	# De schildbreuk maakt een echte uitbreidende ring met een felle kern en nagolf.
+	_pulse_ring(reach, 0.62, Color(0.64, 0.19, 1.0, 1.0))
+	_pulse_ring(reach * 0.8, 0.55, Color(0.88, 0.43, 1.0, 0.65), 0.11)
+	_pulse_ring(reach * 0.58, 0.42, Color(0.73, 0.28, 1.0, 0.40), 0.23)
+	var axis := drone.global_basis.y.normalized()
+	var right := drone.global_basis.x.normalized()
+	var front := axis.cross(right).normalized()
+	for k in mini(32, maxi(0, 470 - debris.size())):
+		var a := TAU * k / 32.0
+		var dir := right * cos(a) + front * sin(a)
+		var life := rng.randf_range(0.35, 0.75)
+		debris.append({p = dpos + dir * 0.4 * s, v = dir * reach * rng.randf_range(1.1, 2.3) + axis * rng.randf_range(-1, 1) * s, t = life, life = life, col = Color(0.92, 0.72, 1.0) if k % 3 == 0 else Color(0.62, 0.24, 1.0), sz = 0.10 * s, g = 0.0})
 	for n in max_hits:
 		var branch := n % endpoints.size()
 		var from := endpoints[branch]
@@ -1938,9 +1958,9 @@ func _discharge_overcharge() -> void:
 		visited[best.get_instance_id()] = true
 		var at := best.position + up_at(best.position) * best.radius * 0.4
 		endpoints[branch] = at
-		bolts.append({pts = PackedVector3Array([from, at]), t = 0.45, t0 = 0.45, w = 0.15, jit = 0.5, col = Color(0.4, 0.65, 1.0)})
+		bolts.append({pts = PackedVector3Array([from, at]), t = 0.45, t0 = 0.45, w = 0.15, jit = 0.5, col = Color(0.68, 0.25, 1.0)})
 		bolts.append({pts = PackedVector3Array([from, at]), t = 0.27, t0 = 0.27, w = 0.045, jit = 0.22, col = Color.WHITE})
-		add_fx(at, 0.1 * s, 1.25 * s, 0.25, Color(0.7, 0.85, 1.0, 0.8))
+		add_fx(at, 0.1 * s, 1.25 * s, 0.25, Color(0.8, 0.46, 1.0, 0.8))
 		damage(best, float(st.dmg) * _mult_dmg(), from)
 		_stun(best, 1.6)
 		strikes += 1
@@ -2271,7 +2291,12 @@ func shockwave_player(r: float, dmg: float) -> void:
 				e.vel += to.normalized() * 10.0 * s
 				e.position += to.normalized() * 0.8 * s
 	webs.blast(dpos, r, dmg * 2.0)
-	add_fx(dpos, 0.4 * s, r, 0.35, Color(1.0, 0.5, 0.9, 0.5))
+	if dmg_src == "nova":
+		# Shockwave heeft dezelfde leesbare radiale puls als Overcharge, zonder extra schade.
+		_pulse_ring(r, 0.48, Color(0.75, 0.24, 1.0, 0.95))
+		_pulse_ring(r * 0.86, 0.38, Color(0.95, 0.55, 1.0, 0.45), 0.08)
+	else:
+		add_fx(dpos, 0.4 * s, r, 0.35, Color(1.0, 0.5, 0.9, 0.5))
 	_play2d("boom", 1.5, -8.0)
 
 
@@ -2707,11 +2732,20 @@ func _launch_salvo(st: Dictionary) -> void:
 	var life := maxf(6.0, dpos.distance_to(tg.position) / maxf(speed, 0.01) + 3.0)
 	life = minf(life, 18.0)
 	missile_salvos[_salvo_serial] = {pending = count, total = count, hits = 0, target_id = 0, failed = false, ttl = life + 1.0, boss_damage = {}}
+	var up := up_at(tg.position)
+	var side := (tg.position - dpos).cross(up).normalized()
+	if side.length_squared() < 0.001:
+		side = up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
+	var clearance := maxf(4.5 * s, tg.radius + (float(st.radius) + 2.0) * s)
 	for k in count:
+		var will_miss := rng.randf() < MISSILE_MISS_CHANCE
+		var miss_offset := side * clearance * (-1.0 if k % 2 == 0 else 1.0) + up * 1.2 * s
+		var miss_point := keep_above(tg.position + up * tg.radius * 0.4 + miss_offset, 0.15 * s)
 		var v0 := (Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.2, 1), rng.randf_range(-1, 1)) * 0.6 + up_at(dpos)).normalized() * 8.0 * s + dvel
 		proj.append({p = dpos + up_at(dpos) * 0.15 * s, v = v0, dmg = float(st.dmg), life = life, r = 0.2 * s,
 			col = Color(1.0, 0.35, 0.3), pierce = 0, kind = "missile", src = "missiles", target = tg, sp = speed,
-			blast = float(st.radius) * s, hit = [], heat = 0.0, salvo = _salvo_serial})
+			blast = float(st.radius) * s, hit = [], heat = 0.0, salvo = _salvo_serial,
+			will_miss = will_miss, miss_offset = miss_offset, miss_point = miss_point})
 	_play2d("launch", 1.3, -9.0)
 
 
@@ -2751,6 +2785,14 @@ func _missile_damage(p: Dictionary, target: SwarmEnemy) -> float:
 
 
 func _missile_impact(p: Dictionary, at: Vector3, target: SwarmEnemy = null) -> void:
+	if bool(p.get("will_miss", false)):
+		# Mislukte lock: visuele plof, geen treffer, splash, hitte op doel of stun.
+		_salvo_result(p, null)
+		add_fx(at, 0.1 * s, 0.95 * s, 0.32, Color(1.0, 0.43, 0.15, 0.8))
+		add_fx(at, 0.08 * s, 0.55 * s, 0.2, Color(1.0, 0.9, 0.45, 0.85))
+		_spark(at, Color(1.0, 0.55, 0.2), 5)
+		play_at("boom", at, 1.5, -10.0)
+		return
 	var hit_boss := target
 	if is_instance_valid(target) and is_instance_valid(target.weak_of):
 		hit_boss = target.weak_of
@@ -2766,6 +2808,8 @@ func _missile_impact(p: Dictionary, at: Vector3, target: SwarmEnemy = null) -> v
 ## Het doel en de motor verhitten een raket; warmte verhoogt schade en snelheid.
 ## Veegtest voorkomt dat een snelle raket door zijn doel heen schiet.
 func _update_player_missile(p: Dictionary, dt: float) -> bool:
+	if bool(p.get("will_miss", false)):
+		return _update_diverted_missile(p, dt)
 	var seek := perks.has("heat_seekers")
 	var tg := _boss_target(INF)
 	if tg == null:
@@ -2820,6 +2864,43 @@ func _update_player_missile(p: Dictionary, dt: float) -> bool:
 		_missile_impact(p, end, direct)
 		return false
 	p.p = next
+	_missile_trail(p, dt)
+	if float(p.life) <= 0.0:
+		_missile_impact(p, next)
+		return false
+	return true
+
+
+## De 20%-misser volgt een punt ver naast het oorspronkelijke doel; hij kan niet opnieuw locken.
+func _update_diverted_missile(p: Dictionary, dt: float) -> bool:
+	var raw: Variant = p.target
+	if _weapon_target_valid(raw):
+		var target := raw as SwarmEnemy
+		p.miss_point = keep_above(target.position + up_at(target.position) * target.radius * 0.4 + (p.miss_offset as Vector3), 0.15 * s)
+	var aim: Vector3 = p.miss_point
+	var old: Vector3 = p.p
+	var heat := minf(1.0, float(p.get("heat", 0.0)) + dt * 0.16)
+	p.heat = heat
+	p.col = Color(1.0, 0.32, 0.12).lerp(Color(1.0, 1.0, 0.65), heat)
+	var seek := perks.has("heat_seekers")
+	var want := (aim - old).normalized() * float(p.sp) * (1.0 + heat * 0.22) * (1.15 if seek else 1.0)
+	p.v = (p.v as Vector3).lerp(want, 1.0 - exp(-dt * 9.0))
+	var next := old + (p.v as Vector3) * dt
+	var wh := world_block(old, next)
+	if not wh.is_empty():
+		_missile_impact(p, wh.position)
+		return false
+	var cp := Geometry3D.get_closest_point_to_segment(aim, old, next)
+	if cp.distance_to(aim) <= 0.65 * s or alt(next) <= 0.05 * s or float(p.life) <= 0.0:
+		_missile_impact(p, cp if cp.distance_to(aim) <= 0.65 * s else next)
+		return false
+	p.p = next
+	_missile_trail(p, dt)
+	return true
+
+
+func _missile_trail(p: Dictionary, dt: float) -> void:
+	var next: Vector3 = p.p
 	# Kort heet uitlaatspoor gevolgd door een wat langere donkere rookpluim.
 	p.trail_t = float(p.get("trail_t", 0.0)) - dt
 	if float(p.trail_t) <= 0.0 and debris.size() < 466:
@@ -2828,11 +2909,6 @@ func _update_player_missile(p: Dictionary, dt: float) -> bool:
 		var tail := next + back * 0.52 * s
 		debris.append({p = tail, v = back * 3.2 * s, t = 0.20, life = 0.20, col = p.col, sz = 0.11 * s, g = 0.0})
 		debris.append({p = tail + back * 0.16 * s, v = back * 1.2 * s + up_at(tail) * 0.3 * s, t = 0.55, life = 0.55, col = Color(0.42, 0.39, 0.38), sz = 0.16 * s, g = -0.3})
-	if float(p.life) <= 0.0:
-		_missile_impact(p, next)
-		return false
-	return true
-
 
 func explode(p: Vector3, r: float, dmg: float, boss_x := 1.0, direct: SwarmEnemy = null) -> void:
 	# Een echte raket-treffer telt volledig; ook bij een grote baas of zwakke plek.
@@ -4325,7 +4401,20 @@ func _spark(p: Vector3, col: Color, n: int) -> void:
 			t = 0.3, life = 0.3, col = col, sz = 0.05 * s, g = 4.0})
 
 
+## Bevries middelpunt en oriëntatie op het afvuurmoment; de puls verplaatst zich naar buiten.
+func _pulse_ring(radius: float, life: float, col: Color, delay := 0.0) -> void:
+	if pulse_rings.size() >= 24:
+		pulse_rings.pop_front()
+	pulse_rings.append({p = dpos, axis = drone.global_basis.y.normalized(), r0 = 0.4 * s, r1 = radius, t = -delay, life = life, col = col})
+
+
 func _update_fx(dt: float) -> void:
+	var rings: Array = []
+	for ring: Dictionary in pulse_rings:
+		ring.t = float(ring.t) + dt
+		if float(ring.t) < float(ring.life):
+			rings.append(ring)
+	pulse_rings = rings
 	var keep: Array = []
 	for f: Dictionary in fx:
 		f.t += dt
@@ -4443,8 +4532,32 @@ func _update_bolts(dt: float) -> void:
 	bolts = keep
 
 
+func _render_pulse_rings() -> void:
+	var glow := mm_pulse_glow.multimesh
+	var core := mm_pulse_core.multimesh
+	var n := 0
+	for ring: Dictionary in pulse_rings:
+		if float(ring.t) < 0.0 or n >= glow.instance_count:
+			continue
+		var k := clampf(float(ring.t) / maxf(float(ring.life), 0.001), 0.0, 1.0)
+		var radius := lerpf(float(ring.r0), float(ring.r1), 1.0 - pow(1.0 - k, 1.6))
+		var axis: Vector3 = ring.axis
+		var basis := Basis(Quaternion(Vector3.UP, axis)) * Basis.from_scale(Vector3(radius, radius * 0.62, radius))
+		var tr := Transform3D(basis, ring.p)
+		var col: Color = ring.col
+		var alpha := pow(1.0 - k, 0.8) * col.a
+		glow.set_instance_transform(n, tr)
+		glow.set_instance_color(n, Color(col, alpha * 0.42))
+		core.set_instance_transform(n, tr)
+		core.set_instance_color(n, Color(col.lerp(Color(0.97, 0.87, 1.0), 0.45), alpha * 0.9))
+		n += 1
+	glow.visible_instance_count = n
+	core.visible_instance_count = n
+
+
 func _render() -> void:
 	_render_blood_marks()
+	_render_pulse_rings()
 	# Projectielen
 	var mm := mm_proj.multimesh
 	var n := 0
@@ -4657,6 +4770,27 @@ func _mm(parent: Node3D, mesh: Mesh, mat: Material, count: int) -> MultiMeshInst
 	mi.extra_cull_margin = 16384.0
 	parent.add_child(mi)
 	return mi
+
+
+## Twee torusmeshes geven een zachte paarse buitenrand met een heldere dunne kern.
+func _pulse_ring_mesh(inner: float) -> Mesh:
+	var mesh := TorusMesh.new()
+	mesh.outer_radius = 1.0
+	mesh.inner_radius = inner
+	mesh.rings = 48
+	mesh.ring_segments = 8
+	return mesh
+
+
+func _pulse_ring_mat() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
 
 
 func _glow_mm_mat(transparent: bool) -> ShaderMaterial:

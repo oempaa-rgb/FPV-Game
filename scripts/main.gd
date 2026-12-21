@@ -1938,6 +1938,9 @@ func _army_test() -> void:
 	g._launch_salvo(SwarmUpgrades.stats("missiles", 1))
 	if g.proj.size() != 2 or g.proj[0].target != boss_test or g.proj[1].target != boss_test:
 		failures.append("missiles did not auto-target boss")
+	# Maak de bestaande all-hit/stun-test deterministisch ondanks de nieuwe miskans.
+	for missile: Dictionary in g.proj:
+		missile.will_miss = false
 	g._render()
 	if g.mm_rocket.multimesh.visible_instance_count < 2 or g.mm_rocket_flame.multimesh.visible_instance_count < 2:
 		failures.append("missile models or flame instances missing")
@@ -1955,12 +1958,44 @@ func _army_test() -> void:
 		failures.append("real full missile salvo did not hit/stun")
 	boss_test.stun_t = 0.0
 	boss_test.missile_stun_lockout = 0.0
+	# Werkelijk afbuigende raketten met 1 misser: geen stun, zelfs niet bij goede overige treffer.
 	g._launch_salvo(SwarmUpgrades.stats("missiles", 1))
-	g._salvo_result(g.proj[0], boss_test)
-	g._salvo_result(g.proj[1], null)
-	if boss_test.stun_t > 0.0:
-		failures.append("missed missile salvo improperly stunned boss")
+	g.proj[0].will_miss = false
+	g.proj[1].will_miss = true
+	var miss_hp := boss_test.hp
+	var miss_point: Vector3 = g.proj[1].miss_point
+	if miss_point.distance_to(boss_test.position) <= boss_test.radius + float(g.proj[1].blast):
+		failures.append("missile miss path still aims within boss blast radius")
+	for k in 540:
+		g._update_proj(1.0 / 60.0)
+		if g.proj.is_empty():
+			break
+	if boss_test.stun_t > 0.0 or boss_test.hp >= miss_hp or not g.missile_salvos.is_empty():
+		failures.append("one diverted missile did not fail the full salvo")
 	g.proj.clear()
+	# Zelfs een geforceerde impact van een misser kan geen schade op de baas achterlaten.
+	g._launch_salvo(SwarmUpgrades.stats("missiles", 1))
+	miss_hp = boss_test.hp
+	for missile: Dictionary in g.proj:
+		missile.will_miss = true
+		g._missile_impact(missile, boss_test.position, boss_test)
+	if boss_test.hp != miss_hp or boss_test.stun_t > 0.0 or not g.missile_salvos.is_empty():
+		failures.append("diverted missiles caused damage or stun")
+	g.proj.clear()
+	# Seeded sample van daadwerkelijk gelanceerde raketten, niet van een losse kansfunctie.
+	var old_rng := g.rng.state
+	g.rng.seed = 43021
+	var missed_count := 0
+	for k in 40:
+		g._launch_salvo(SwarmUpgrades.stats("missiles", 5))
+		for missile: Dictionary in g.proj:
+			if bool(missile.will_miss):
+				missed_count += 1
+		g.proj.clear()
+		g.missile_salvos.clear()
+	g.rng.state = old_rng
+	if not is_equal_approx(g.MISSILE_MISS_CHANCE, 0.20) or missed_count < 22 or missed_count > 58:
+		failures.append("20% missile miss roll not reflected in actual salvos: %d/200" % missed_count)
 	# Een max-level heet salvo, zelfs met power en crits, mag een volle baas niet one-shotten.
 	boss_test.hp = 200.0
 	boss_test.max_hp = 200.0
@@ -1971,6 +2006,7 @@ func _army_test() -> void:
 	g._launch_salvo(SwarmUpgrades.stats("missiles", 5))
 	for missile: Dictionary in g.proj:
 		missile.heat = 1.0
+		missile.will_miss = false
 		g._missile_impact(missile, boss_test.position, boss_test)
 	if absf(boss_test.hp - 120.0) > 0.01 or boss_test.stun_t <= 0.0 or not g.missile_salvos.is_empty():
 		failures.append("max-level missile salvo damage cap/stun failed")
@@ -1983,11 +2019,17 @@ func _army_test() -> void:
 	# Het schild laadt uitsluitend uit echte kills en ontlaadt op exact breken.
 	g.weapons = {"blades": 1}
 	g.dmg_src = "blaster"
+	g.pulse_rings.clear()
 	for k in 16:
 		var bug := g.spawn_enemy("ant", Vector3(3, 0, 0) * g.s)
 		g.damage_direct(bug, 100.0, g.dpos)
 	if g.overcharge_pool != 10.0 or g.overcharge_kills != 0 or SwarmUpgrades.WEAPONS.has("overload"):
 		failures.append("Overcharge kill threshold, shield or replacement failed")
+	if g.pulse_rings.size() != 2:
+		failures.append("Overcharge shield charge animation missing")
+	g._update_fx(0.7)
+	if not g.pulse_rings.is_empty():
+		failures.append("Overcharge charge rings did not expire")
 	for k in 5:
 		g.spawn_enemy("ant", Vector3(k - 2, 0, -3) * g.s)
 	var old_kills := g.kills
@@ -1998,6 +2040,20 @@ func _army_test() -> void:
 	g.hurt(10.0, "test")
 	if g.overcharge_pool != 0.0 or g.kills - old_kills < 5 or g.overcharge_kills != 0:
 		failures.append("Overcharge shield break/chain/recharge failed")
+	if g.pulse_rings.size() != 3:
+		failures.append("Overcharge shield break shockwaves missing")
+	else:
+		var outer: Dictionary = g.pulse_rings[0]
+		var col: Color = outer.col
+		if col.b <= col.r or col.r <= col.g or not is_equal_approx(float(outer.r1), float(g.overcharge_stats().reach) * g.s):
+			failures.append("Overcharge ring is not purple or does not expand to its reach")
+		g._update_fx(0.15)
+		g._render()
+		if g.mm_pulse_core.multimesh.visible_instance_count < 2:
+			failures.append("Overcharge ring and delayed echo not rendered")
+		g._update_fx(1.0)
+		if not g.pulse_rings.is_empty():
+			failures.append("Overcharge discharge animation never expired")
 	if not is_equal_approx(float(SwarmUpgrades.stats("cryo", 1).lure), 4.5):
 		failures.append("mine pull radius is not half")
 	# Permanente boemerangbaan en echte raakschade.
@@ -2026,6 +2082,8 @@ func _army_test() -> void:
 	g.weapons = {"nova": 1}
 	g.cds.clear()
 	g._weapons(0.001)
+	if g.pulse_rings.size() != 2:
+		failures.append("Shockwave did not create its purple circular pulse")
 	var interval := float(SwarmUpgrades.stats("nova", 1).interval)
 	if g.nova_flash_t <= 0.0 or g.shockwave_charge() > 0.01:
 		failures.append("Shockwave did not fire/reset on full charge")
@@ -2066,7 +2124,7 @@ func _army_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/stun/damage cap, Overcharge, mine radius, elliptical boomerangs, Shockwave charge, poison bubble collision")
+		print("ARMY TEST PASS: squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:
