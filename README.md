@@ -515,3 +515,12 @@ scripts/
 - **Mini-radar** rechtsonder in alle Starbreaker-missies (koers-boven): vijanden rood, doelen geel, missiepunten blauw, squad groen, zoeklichten oranje. Wat buiten bereik is staat als streepje op de rand, zodat je ziet van welke kant ze komen.
 - Missiepunten op de planeet hebben een **lichtzuil met ring** op de grond.
 - In **Survival en Starbreaker** tellen trickpunten niet: geen XP, geen score, geen combo-tekst en geen credits uit tricks. Tricks laden daar alleen je trick-abilities.
+
+
+### Insect Army — levende constructies, elites en evoluties
+- **Shield Wall (wave 2+)**: voorste mieren dragen bladeren; reguliere grondtroepen direct erachter krijgen 75% minder directe schade zolang de schildmier niet verdoofd is. Flankeer ze of vernietig de schildmier.
+- **Ant Catapult (wave 2+)**: werkmieren bouwen afwisselend een AA-kanon of takjeskatapult. De katapult werpt ballistische, explosieve zaden na een korte aankondiging.
+- **Brood Carrier (wave 3+)**: vliegende elitekever brengt vijf kleine duikkevers in V-formatie voort. **Sharpshooter Spider (wave 3+)**: elite in een bladeren/takjes-hut op een grasspriet met een rode richtlijn voor zijn snelle projectiel.
+- **Spider Traps (wave 3+)**: twee spinnen op verschillende grassprieten bouwen een groot, versterkt en verankerd web. Boomerangs versnipperen elk web dat de drone vangt onmiddellijk in 100 stukjes, zonder vertraging of webschade.
+- **Momentum** (3 ranks): na 10 seconden vliegen boven 5 whoop-eenheden/s tot +15% damage per rank; stopt het tempo dan neemt de bonus af, een crash reset de bonus. **Dash Afterimage**: optionele upgrade; Throttle Punch laat twee seconden een lokdrone achter voor gewone vijanden binnen 14 m.
+- **Evoluties** verschijnen als extra level-upkeuze zodra de recepten klaar zijn, zonder extra wapenslot: Solar Flare (Seeker 5 + Sweep Laser 5: Pulse Laser/Seeker-schoten doen +50% burn in 3 s); EMP Salvo (Missiles 5 + Static 3: succesvolle explosies stunnen gewone insecten 1,5 s en laten vliegers vallen; misses en de speciale boss-salvostun blijven ongewijzigd); Implosion (Lure Mines 5 + Shockwave 5: na het aantrekken en ontploffen komt een plaatselijke Shockwave); Thunderstorm (Tesla Coil 5 + Overcharge 5: vijf seconden blijvende wolk met herhaalde blikseminslagen).

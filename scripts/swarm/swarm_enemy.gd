@@ -12,6 +12,12 @@ extends Node3D
 const STATS := {
 	# size, radius, speed, hp, dmg, xp, punten, lucht
 	"ant": [0.55, 0.3, 4.0, 3.0, 8.0, 1, 10, false],
+	"shield_ant": [0.85, 0.55, 3.4, 12.0, 8.0, 3, 45, false],
+	"ant_catapult": [1.9, 1.05, 0.0, 48.0, 12.0, 10, 250, false],
+	"brood_carrier": [1.85, 0.9, 3.7, 50.0, 12.0, 10, 220, true],
+	"baby_beetle": [0.50, 0.28, 5.5, 3.0, 9.0, 1, 15, true],
+	"sniper_spider": [1.1, 0.65, 0.0, 28.0, 15.0, 7, 145, false],
+	"trap_spider": [0.85, 0.44, 0.0, 10.0, 7.0, 3, 40, false],
 	"spitter": [0.85, 0.42, 2.3, 9.0, 8.0, 2, 25, false],
 	"rocket_beetle": [1.50, 0.80, 3.2, 34.0, 12.0, 9, 180, false],
 	"twig_aa": [1.85, 1.05, 0.0, 45.0, 9.0, 10, 250, false],
@@ -46,7 +52,7 @@ const DUTCH := {"ant": "ant", "spitter": "spitter beetle", "fly": "fly", "wasp":
 	"jumper": "jumping spider", "weaver": "web spider", "mite": "frost mite", "acidspitter": "acid spitter",
 	"cricket": "rocket cricket", "firefly": "firefly", "rocket_beetle": "Rocket Beetle · ELITE", "twig_aa": "Twig AA Cannon"}
 ## Varianten gebruiken het model van een bestaande soort, met een eigen kleur
-const MESH_OF := {"mite": "jumper", "acidspitter": "spitter", "firefly": "fly"}
+const MESH_OF := {"mite": "jumper", "acidspitter": "spitter", "firefly": "fly", "trap_spider": "weaver"}
 const TINT_OF := {"mite": Color(0.55, 0.85, 1.0), "acidspitter": Color(0.55, 1.0, 0.2), "firefly": Color(0.35, 0.3, 0.12)}
 ## Pas-snelheid (stappen per seconde × 2π), zwaai en optillen van de poten per soort
 const GAIT := {
@@ -82,6 +88,8 @@ var flash := 0.0
 ## Heat from weapon impacts (0..1) and a cooldown against repeated missile stuns.
 var weapon_heat := 0.0
 var missile_stun_lockout := 0.0
+var emp_fall_t := 0.0
+var leaf_shield: MeshInstance3D
 var disc_hit_until: Dictionary = {}
 var punch_hit_until := 0.0
 ## Bevroren door een cryo-mijn: zolang dit loopt beweegt en valt hij veel trager aan.
@@ -178,10 +186,25 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 	boss = NAMES.has(k)
 	seed_f = randf() * 100.0
 	timer = randf_range(0.5, 2.0)
+	match k:
+		"shield_ant": title = "Shield Wall Ant"
+		"ant_catapult": title = "Ant Catapult"
+		"brood_carrier": title = "Brood Carrier - ELITE"
+		"baby_beetle": title = "Baby Beetle"
+		"sniper_spider": title = "Sharpshooter Spider - ELITE"
+		"trap_spider": title = "Trap Weaver"
 	var p := SwarmMeshes.parts(MESH_OF.get(k, k))
 	body = MeshInstance3D.new()
 	body.mesh = p.body
 	add_child(body)
+	if p.has("shield"):
+		leaf_shield = MeshInstance3D.new()
+		leaf_shield.mesh = p.shield
+		add_child(leaf_shield)
+	if p.has("hut"):
+		var hut := MeshInstance3D.new()
+		hut.mesh = p.hut
+		add_child(hut)
 	if p.has("cannon"):
 		cannon_pivot = Node3D.new()
 		_cannon_base = p.cannon_pivot
@@ -250,7 +273,7 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 		_tint(TINT_OF[k])
 	if p.has("nose"):
 		nose_local = p.nose
-	if k in ["cricket", "weakspot", "twig_aa"]:
+	if k in ["cricket", "weakspot", "twig_aa", "ant_catapult", "sniper_spider", "trap_spider"]:
 		anchored = true
 	if k == "weakspot":
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -280,6 +303,13 @@ func update(dt: float, g: SwarmGame) -> void:
 		if roar_t <= 0.0:
 			roar_t = randf_range(9.0, 14.0)
 			g.boss_roar(self, false)
+	if emp_fall_t > 0.0:
+		emp_fall_t = maxf(0.0, emp_fall_t - dt)
+		stun_t = maxf(0.0, stun_t - dt)
+		vel += g.grav_dir(position) * 18.0 * s * dt
+		position = g.keep_above(position + vel * dt, 0.4 * s * size)
+		_orient(dt)
+		return
 	if stun_t > 0.0:
 		# Verdoofd: niets doen, alleen wat paarse vonkjes
 		stun_t -= dt
@@ -292,7 +322,7 @@ func update(dt: float, g: SwarmGame) -> void:
 		dt *= 0.35
 		if randf() < 0.08:
 			g.spark(position + Vector3(0, radius, 0), Color(0.7, 0.95, 1.0), 1)
-	var dp := g.dpos
+	var dp := g.enemy_aim_point(self)
 	var to := dp - position
 	var dist := to.length()
 	var flat := Vector3(to.x, 0, to.z)
@@ -325,6 +355,8 @@ func update(dt: float, g: SwarmGame) -> void:
 		_march(dt)
 		if not army_worker:
 			match kind:
+				"brood_carrier":
+					_brood_attack(g, position.distance_to(g.dpos))
 				"rocket_beetle":
 					_rocket_attack(g, g.dpos - position, position.distance_to(g.dpos))
 				"spitter", "acidspitter":
@@ -348,18 +380,34 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 	match kind:
 		"ant", "queen", "mite":
 			_ground_chaser(dt, g, dp, flat, fdist)
+		"shield_ant":
+			# Leaf infantry blijft op de grond en houdt het blad naar de aanval gericht.
+			dir = flat / maxf(fdist, 0.001)
+			vel = vel.lerp(dir * speed * (0.25 if fdist < 3.0 * s else 1.0), 1.0 - exp(-dt * 6.0))
+			position += vel * dt
+			position.y = 0.0
 		"spitter", "titan", "acidspitter":
 			_spitter(dt, g, dp, flat, fdist, dist)
 		"rocket_beetle":
 			_rocket_beetle(dt, g, to, dist, flat, fdist)
 		"twig_aa":
 			_twig_aa(g, dp, dist)
+		"ant_catapult":
+			_catapult(dt, g, dp, dist)
+		"brood_carrier":
+			_brood_carrier(dt, g, dp, to, dist)
+		"sniper_spider":
+			_sniper_spider(g, dp, dist)
+		"trap_spider":
+			vel = Vector3.ZERO
+			if perch != Vector3.INF:
+				position = perch + perch_n * 0.03 * s
 		"fly", "firefly":
 			var wob := Vector3(sin(anim * 3.1 + seed_f), sin(anim * 2.3 + seed_f * 2.0) * 0.6, cos(anim * 2.7 + seed_f)) * speed * 0.55
 			var want := to / maxf(dist, 0.001) * speed + wob
 			vel = vel.lerp(want, 1.0 - exp(-dt * 2.5))
 			position += vel * dt
-		"wasp":
+		"wasp", "baby_beetle":
 			_wasp(dt, g, dp, to, dist)
 		"dragonfly", "butterfly":
 			_dragonfly(dt, dp, to, dist)
@@ -479,6 +527,62 @@ func _twig_aa(g: SwarmGame, dp: Vector3, dist: float) -> void:
 		if _aa_burst <= 0:
 			state = 0
 			timer = randf_range(4.0, 6.0)
+
+
+## Catapult: bouw eerst af, trek de werparm achteruit en werp een explosief zaad.
+func _catapult(dt: float, g: SwarmGame, dp: Vector3, dist: float) -> void:
+	vel = Vector3.ZERO
+	if construction_progress < 1.0:
+		return
+	var to := dp - position
+	dir = to.normalized()
+	if state == 0:
+		if timer <= 0.0 and dist < 55.0 * s:
+			state = 1
+			timer2 = 1.15
+			g.add_fx(position + Vector3.UP * s, 0.2 * s, 1.8 * s, 1.0, Color(1.0, 0.65, 0.18, 0.75))
+	elif timer2 <= 0.0:
+		state = 0
+		timer = 5.5
+		var mouth := position + Vector3.UP * 1.5 * s
+		g.catapult_seed(mouth, dp + g.dvel * 0.8, dmg)
+
+
+func _brood_carrier(dt: float, g: SwarmGame, _dp: Vector3, to: Vector3, dist: float) -> void:
+	var direction := to / maxf(dist, 0.001)
+	var want := direction * speed if dist > 18.0 * s else (direction.cross(Vector3.UP) * speed * 0.7 - direction * speed * 0.35)
+	vel = vel.lerp(want, 1.0 - exp(-dt * 3.0))
+	position += vel * dt
+	_brood_attack(g, dist)
+
+
+func _brood_attack(g: SwarmGame, dist: float) -> void:
+	if state == 0 and timer <= 0.0 and dist < 42.0 * s:
+		state = 1
+		timer2 = 0.8
+		g.add_fx(position, 0.4 * s, 2.6 * s, 0.75, Color(0.8, 1.0, 0.3, 0.65))
+	elif state == 1 and timer2 <= 0.0:
+		state = 0
+		timer = 8.5
+		g.spawn_brood_wedge(self)
+
+
+func _sniper_spider(g: SwarmGame, dp: Vector3, dist: float) -> void:
+	vel = Vector3.ZERO
+	if perch != Vector3.INF:
+		position = perch + perch_n * 0.03 * s
+	var mouth := position + (perch_n if perch_n != Vector3.ZERO else Vector3.UP) * 0.65 * s
+	if state == 0 and timer <= 0.0 and dist < 65.0 * s:
+		state = 1
+		timer2 = 1.1
+		dir = (dp + g.dvel * 0.20 - mouth).normalized()
+		g.warn_line(mouth, mouth + dir * 65.0 * s, 0.12 * s, 1.1, Color(1.0, 0.15, 0.10))
+		g.play_at("zap", position, 1.4, -5.0)
+	elif state == 1 and timer2 <= 0.0:
+		state = 0
+		timer = 5.5
+		g.enemy_shot(mouth, dir * 66.0 * s, dmg, 0.13 * s)
+		g.play_at("launch", mouth, 2.0, -5.0)
 
 
 ## Zwakke plek: plakt op de neus van zijn beest en pulseert zachtjes.
@@ -853,7 +957,7 @@ func _weaver(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) 
 
 
 func _orient(dt: float) -> void:
-	if kind == "cricket" and perch_n != Vector3.ZERO:
+	if kind in ["cricket", "sniper_spider", "trap_spider"] and perch_n != Vector3.ZERO:
 		# Hangt verticaal tegen de spriet: buik tegen het blad, kop omhoog langs de spriet
 		var yax := perch_n
 		var zax := -(perch_t - yax * perch_t.dot(yax)).normalized()
@@ -862,7 +966,7 @@ func _orient(dt: float) -> void:
 		return
 	var v := vel
 	if (kind == "wasp" and state == 1) or (kind == "jumper" and state == 2) or (kind == "weaver" and state == 1) \
-			or kind in ["cricket", "rocket_beetle", "twig_aa"] or (kind in RODENTS and state == 1):
+			or kind in ["cricket", "rocket_beetle", "twig_aa", "ant_catapult"] or (kind in RODENTS and state == 1):
 		v = dir
 	var hl := Vector2(v.x, v.z).length()
 	if hl > 0.02 * s:
@@ -878,7 +982,10 @@ func _orient(dt: float) -> void:
 	_pitch = lerpf(_pitch, target_pitch, 1.0 - exp(-dt * 6.0))
 	transform.basis = Basis.from_euler(Vector3(_pitch, _yaw, 0)) * Basis.from_scale(Vector3.ONE * size * s)
 	if is_instance_valid(cannon_pivot):
-		cannon_pivot.rotation.x = clampf(atan2(dir.y, maxf(Vector2(dir.x, dir.z).length(), 0.001)), -0.15, 1.25)
+		if kind == "ant_catapult":
+			cannon_pivot.rotation.x = lerpf(cannon_pivot.rotation.x, -0.85 if state == 1 else 0.65, 1.0 - exp(-dt * (4.0 if state == 1 else 16.0)))
+		else:
+			cannon_pivot.rotation.x = clampf(atan2(dir.y, maxf(Vector2(dir.x, dir.z).length(), 0.001)), -0.15, 1.25)
 
 
 func _animate(dt: float) -> void:

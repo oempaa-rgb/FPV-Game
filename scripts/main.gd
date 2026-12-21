@@ -2241,11 +2241,146 @@ func _army_test() -> void:
 	g._update_pools(0.5)
 	if g.hp >= bubble_hp - 8.0:
 		failures.append("poison bubble did not apply damage over time")
+	# Nieuwe legerconstructies, elites en evoluties testen met geïsoleerde doelen.
+	for e: SwarmEnemy in g.enemies:
+		e.queue_free()
+	g.enemies.clear()
+	g._army_squads.clear()
+	g._aa_sites.clear()
+	g._shield_guards.clear()
+	g.passives.clear()
+	g.specials.clear()
+	g.burns.clear()
+	g.proj.clear()
+	g.eproj.clear()
+	g.wave = 3
+	g.dpos = Vector3(0, 0.6, 0) * g.s
+	var guard := g.spawn_enemy("shield_ant", Vector3(0, 0, -2) * g.s)
+	var protected := g.spawn_enemy("ant", Vector3(0, 0, -4) * g.s)
+	if guard.leaf_shield == null or g._shield_wall_factor(protected, g.dpos, "blaster") != 0.25:
+		failures.append("Shield Wall did not protect troops behind leaf")
+	guard.stun_t = 1.0
+	if g._shield_wall_factor(protected, g.dpos, "blaster") != 1.0:
+		failures.append("stunned shield guard still blocks")
+	g._spawn_aa_site("ant_catapult")
+	var cat := g._aa_sites.back().site as SwarmEnemy
+	cat.state = 1
+	cat.timer2 = 0.0
+	cat._catapult(0.1, g, g.dpos, 15.0 * g.s)
+	if cat.kind != "ant_catapult" or cat.cannon_pivot == null or g.eproj.size() != 0:
+		failures.append("catapult construction fired early or missing model")
+	cat.set_construction_progress(1.0)
+	cat._catapult(0.1, g, g.dpos, 15.0 * g.s)
+	if not g.eproj.any(func(a: Dictionary) -> bool: return a.get("kind") == "seed"):
+		failures.append("catapult did not lob explosive seed")
+	var brood_carrier := g.spawn_enemy("brood_carrier", Vector3(0, 6, -18) * g.s)
+	brood_carrier.state = 1
+	brood_carrier.timer2 = 0.0
+	brood_carrier._brood_attack(g, 18.0 * g.s)
+	var babies := 0
+	for e: SwarmEnemy in g.enemies:
+		if e.kind == "baby_beetle" and e.formation_active and e.air:
+			babies += 1
+	if babies != 5 or brood_carrier.boss or brood_carrier.wings.size() != 2:
+		failures.append("Brood Carrier did not deploy flying V formation")
+	var sniper := g._spawn_perched("sniper_spider", {p = Vector3(7, 5, -12) * g.s, n = Vector3.RIGHT, t = Vector3.UP})
+	sniper.timer = 0.0
+	sniper._sniper_spider(g, g.dpos, 15.0 * g.s)
+	var sniper_aim := sniper.dir
+	sniper.timer2 = 0.0
+	sniper._sniper_spider(g, g.dpos, 15.0 * g.s)
+	if sniper.boss or sniper.dir != sniper_aim or not g.eproj.any(func(a: Dictionary) -> bool: return (a.v as Vector3).length() > 60.0 * g.s):
+		failures.append("sniper hut did not telegraph and fire")
+	var spider_a := g._spawn_perched("trap_spider", {p = Vector3(-3, 5, 0) * g.s, n = Vector3.RIGHT, t = Vector3.UP})
+	var spider_b := g._spawn_perched("trap_spider", {p = Vector3(3, 5, 0) * g.s, n = Vector3.LEFT, t = Vector3.UP})
+	g._grass_trap_pairs = [{a = spider_a, b = spider_b, timer = 0.0, web = {}}]
+	g._update_spider_traps(0.1)
+	var trap: Dictionary = g._grass_trap_pairs[0].web
+	if trap.is_empty():
+		failures.append("cooperative grass web missing")
+	else:
+		trap.grow = 1.0
+		var debris_before := g.debris.size()
+		if not g.webs.drone_check(trap.c, true) or g.webs.webs.has(trap) or g.debris.size() - debris_before != 100:
+			failures.append("boomerangs did not shred trap into 100 pieces")
+	for e: SwarmEnemy in g.enemies:
+		e.queue_free()
+	g.enemies.clear()
+	g._shield_guards.clear()
+	g._grass_trap_pairs.clear()
+	g._army_squads.clear()
+	g._aa_sites.clear()
+	g.eproj.clear()
+	g.passives = {"momentum": 2, "afterimage": 1}
+	g.dvel = Vector3(8, 0, 0) * g.s
+	g._update_expansion_buffs(10.0)
+	if not is_equal_approx(g._mult_dmg(), 1.30):
+		failures.append("Momentum damage ramp wrong")
+	g.inv = 1.0
+	g._on_crash(1.0)
+	if g.momentum_charge != 0.0:
+		failures.append("Momentum did not reset after crash")
+	g._spawn_afterimage()
+	var aerial := g.spawn_enemy("fly", g.dpos + Vector3(3, 5, 0) * g.s)
+	g.dpos += Vector3(10, 0, 0) * g.s
+	if g.afterimage_t <= 0.0 or g.enemy_aim_point(aerial) != g.afterimage_pos:
+		failures.append("afterimage failed to distract")
+	g._update_expansion_buffs(2.1)
+	if g.afterimage_t > 0.0 or g.enemy_aim_point(aerial) != g.dpos:
+		failures.append("afterimage failed to expire")
+	g.passives.clear()
+	g.dpos = Vector3(0, 4, 0) * g.s
+	var recipes := {
+		"solar_flare": [{"smart": 5, "beam": 5}, {}],
+		"emp_salvo": [{"missiles": 5}, {"backdraft": 3}],
+		"implosion": [{"cryo": 5, "nova": 5}, {}],
+		"thunderstorm": [{"tesla": 5, "blades": 5}, {}]}
+	for id: String in recipes:
+		var cards := SwarmUpgrades.choices(recipes[id][0], {}, g.rng, [], recipes[id][1], {}, true)
+		if not cards.any(func(c: Dictionary) -> bool: return c.id == id) or SwarmUpgrades.evolution_ready(id, {}, {}):
+			failures.append("evolution recipe/card not gated: " + id)
+	g.specials = {"solar_flare": true, "emp_salvo": true, "implosion": true, "thunderstorm": true}
+	g.weapons = {"smart": 5, "beam": 5, "nova": 5, "blades": 5}
+	aerial.hp = 300.0
+	aerial.max_hp = 300.0
+	aerial.position = g.dpos + Vector3(1, 3, 0) * g.s
+	g.dmg_src = "smart"
+	g.damage_direct(aerial, 10.0, g.dpos)
+	var shot_damage := 300.0 - aerial.hp
+	if not g.burns.has(aerial.get_instance_id()):
+		failures.append("Solar Flare normal shots failed to ignite")
+	else:
+		g._update_burns(3.0)
+		if not is_equal_approx(300.0 - aerial.hp, shot_damage * 1.5):
+			failures.append("Solar Flare burn not 50% actual damage")
+	var at := aerial.position
+	g.dmg_src = "missiles"
+	g._missile_impact({blast = 2.0 * g.s, dmg = 1.0, will_miss = true}, at)
+	if aerial.emp_fall_t > 0.0:
+		failures.append("missed EMP rocket still stunned")
+	g._missile_impact({blast = 2.0 * g.s, dmg = 1.0, will_miss = false}, at)
+	aerial.update(0.2, g)
+	if aerial.emp_fall_t <= 0.0 or aerial.position.y >= at.y:
+		failures.append("EMP did not stun and drop flying enemy")
+	var hp_before_implosion := aerial.hp
+	g._implosion_wave(aerial.position - Vector3.RIGHT * g.s)
+	if aerial.hp >= hp_before_implosion:
+		failures.append("mine evolution shockwave missing damage")
+	aerial.hp = 800.0
+	aerial.max_hp = 800.0
+	g._discharge_overcharge()
+	var storm_hp := aerial.hp
+	g._update_expansion_buffs(0.56)
+	if g.storm_clouds.is_empty() or aerial.hp >= storm_hp:
+		failures.append("Thunderstorm cloud failed to strike")
+	g._update_expansion_buffs(5.1)
+	if not g.storm_clouds.is_empty():
+		failures.append("Thunderstorm cloud failed to expire")
 	# Laat queue_free en de deferred HUD/audio-updates eerst afhandelen.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, poison bubble collision")
+		print("ARMY TEST PASS: Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, boss beam/rank 3 DOT/cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

@@ -124,6 +124,11 @@ var punch_charges := 1
 var double_dash := false
 ## Gekozen speciale perks (SwarmUpgrades.SPECIALS)
 var specials := {}
+var momentum_charge := 0.0
+var afterimage_t := 0.0
+var afterimage_node: Node3D
+var afterimage_pos := Vector3.ZERO
+var storm_clouds: Array = []
 
 
 ## Cooldown van de barrel roll-stofzuiger (Quick Roll halveert hem)
@@ -184,6 +189,10 @@ var _burst_t := 15.0
 var army_assault := 0
 var _army_t := 4.0
 var _army_squads: Array = []
+var _construction_serial := 0
+var _grass_enemy_t := 12.0
+var _grass_trap_pairs: Array = []
+var _shield_guards: Array[SwarmEnemy] = []
 var _aa_t := 10.0
 var _aa_sites: Array = []
 var orbit_discs: Array[Dictionary] = []
@@ -418,6 +427,7 @@ func _process(delta: float) -> void:
 	nova_flash_t = maxf(0.0, nova_flash_t - dt)
 	nova_burst_t = maxf(0.0, nova_burst_t - dt)
 	_update_overcharge(dt)
+	_update_expansion_buffs(dt)
 	_update_abilities(dt)
 	_update_static(dt)
 	dmg_src = ""
@@ -436,6 +446,7 @@ func _process(delta: float) -> void:
 	if insect_army_enabled():
 		_update_army_squads(dt)
 		_update_aa_sites(dt)
+		_update_spider_traps(dt)
 	for e: SwarmEnemy in enemies.duplicate():
 		e.weapon_heat = maxf(0.0, e.weapon_heat - dt * 0.12)
 		e.missile_stun_lockout = maxf(0.0, e.missile_stun_lockout - dt)
@@ -460,8 +471,13 @@ func _process(delta: float) -> void:
 	_update_bolts(dt)
 	webs.update(dt)
 	loot.update(dt)
-	if webs.drone_check(dpos) and stuck <= 0.0:
-		if perks.has("web_dash") and boost_t > 0.0:
+	var cut_web := insect_army_enabled() and weapons.has("disc")
+	if webs.drone_check(dpos, cut_web) and (stuck <= 0.0 or cut_web):
+		if cut_web:
+			stuck = 0.0
+			hud.show_message("BOOMERANG WEB SHRED!", Color(1.0, 0.75, 0.3), 0.8)
+			_play2d("hit", 1.8, -5.0)
+		elif perks.has("web_dash") and boost_t > 0.0:
 			# Web Breaker: met de dash scheur je er dwars doorheen
 			hud.show_message("WEB TORN!", Color(0.85, 0.95, 1.0), 0.8)
 			_spark(dpos, Color(0.95, 0.95, 1.0), 12)
@@ -473,6 +489,8 @@ func _process(delta: float) -> void:
 			stuck = 1.3
 			hurt(5.0, "spinnenweb")
 			hud.show_message("STUCK IN THE WEB!", Color(0.9, 0.9, 1.0), 1.2)
+	if stuck > 0.0 and cut_web:
+		stuck = 0.0
 	if stuck > 0.0:
 		stuck -= dt
 		# Kleverig: de drone wordt flink afgeremd en hangt even in de draden
@@ -648,11 +666,17 @@ func _army_spawn(dt: float, cap: int) -> void:
 		_aa_t = rng.randf_range(24.0, 34.0) / sqrt(float(DIFF[diff][4]))
 		var cannons := 0
 		for e: SwarmEnemy in enemies:
-			if e.kind == "twig_aa" and e.hp > 0.0:
+			if e.kind in ["twig_aa", "ant_catapult"] and e.hp > 0.0:
 				cannons += 1
 		var limit := mini(4, 1 + floori(wave / 2.0))
 		if cannons < limit and enemies.size() <= cap - 4:
-			_spawn_aa_site()
+			_construction_serial += 1
+			_spawn_aa_site("ant_catapult" if wave >= 2 and _construction_serial % 2 == 0 else "twig_aa")
+	if wave >= 3 and map != null:
+		_grass_enemy_t -= dt
+		if _grass_enemy_t <= 0.0 and enemies.size() < cap - 3:
+			_grass_enemy_t = rng.randf_range(20.0, 29.0)
+			_spawn_grass_enemies()
 
 
 func _spawn_army_squad(cap: int) -> void:
@@ -675,6 +699,11 @@ func _spawn_army_squad(cap: int) -> void:
 		if e.kind == "rocket_beetle" and e.hp > 0.0:
 			elite_count += 1
 	var elite := not air_group and (wave >= 2 or time > 34.0) and elite_count < mini(4, 1 + floori(wave / 2.0))
+	var carriers := 0
+	for e: SwarmEnemy in enemies:
+		if e.kind == "brood_carrier" and e.hp > 0.0:
+			carriers += 1
+	var brood := air_group and wave >= 3 and carriers < mini(2, 1 + floori(wave / 5.0))
 	for i in n:
 		var offset := Vector3.ZERO
 		var k := "ant"
@@ -682,6 +711,9 @@ func _spawn_army_squad(cap: int) -> void:
 			var rank := floori((i + 1) / 2.0)
 			offset = Vector3(rank * (1.0 if i % 2 == 1 else -1.0) * 1.15, sin(rank * 0.9) * 0.45, -rank * 0.9)
 			k = "wasp" if wave >= 2 and i % 3 == 0 else "fly"
+			if brood and i == n - 1:
+				k = "brood_carrier"
+				offset = Vector3(0, 1.0, -4.5)
 		else:
 			var cols := 5 if variant == 0 else 3
 			var row := floori(i / float(cols))
@@ -691,6 +723,8 @@ func _spawn_army_squad(cap: int) -> void:
 				k = "spitter"
 			elif wave >= 3 and i % 5 == 0:
 				k = "jumper"
+			if wave >= 2 and variant == 0 and row == 0 and i % 2 == 0:
+				k = "shield_ant"
 			if elite and i == n - 1:
 				k = "rocket_beetle"
 				offset = Vector3(0, 0, -maxf(2.0, (row + 1) * 1.65))
@@ -705,6 +739,8 @@ func _spawn_army_squad(cap: int) -> void:
 	hud.add_feed("ASSAULT %d: %s (%d)" % [army_assault, squad_name, n])
 	if elite:
 		hud.add_feed("ELITE ROCKET BEETLE in the rear guard!")
+	if brood:
+		hud.add_feed("ELITE BROOD CARRIER - incoming dive squad!")
 	Sound.play("boss", 1.8, -14.0)
 
 
@@ -754,12 +790,12 @@ func _update_army_squads(dt: float) -> void:
 
 
 ## Werkmieren leveren takjes/bladeren. Het kanon is tijdens bouw al raakbaar.
-func _spawn_aa_site() -> void:
+func _spawn_aa_site(site_kind := "twig_aa") -> void:
 	var p := ground_point(spawn_rel(rng.randf_range(-1.3, 1.3), rng.randf_range(22.0, 34.0) * s, 0.0))
 	for e: SwarmEnemy in enemies:
-		if e.kind == "twig_aa" and e.position.distance_to(p) < 12.0 * s:
+		if e.kind in ["twig_aa", "ant_catapult"] and e.position.distance_to(p) < 12.0 * s:
 			return
-	var site := spawn_enemy("twig_aa", p)
+	var site := spawn_enemy(site_kind, p)
 	site.set_construction_progress(0.08)
 	var workers: Array = []
 	for i in 3:
@@ -771,7 +807,7 @@ func _spawn_aa_site() -> void:
 		e.set_army_worker(true)
 		workers.append({e = e, off = off})
 	_aa_sites.append({site = site, workers = workers, age = 0.0})
-	hud.add_feed("ENEMY ENGINEERS: destroy the AA construction!")
+	hud.add_feed("ENEMY ENGINEERS: destroy the %s construction!" % ("CATAPULT" if site_kind == "ant_catapult" else "AA"))
 	add_fx(p + Vector3.UP * 0.25 * s, 0.3 * s, 3.0 * s, 0.8, Color(1.0, 0.7, 0.25, 0.65))
 
 
@@ -811,7 +847,7 @@ func _update_aa_sites(dt: float) -> void:
 					_release_army_member(item.e)
 			enemies.erase(site)
 			site.queue_free()
-			hud.add_feed("AA construction abandoned")
+			hud.add_feed("%s construction abandoned" % site.display_name())
 			continue
 		if building > 0:
 			site.set_construction_progress(site.construction_progress + dt * building * 0.064)
@@ -820,12 +856,99 @@ func _update_aa_sites(dt: float) -> void:
 			for item: Dictionary in workers:
 				if is_instance_valid(item.e) and not item.e.is_queued_for_deletion():
 					_release_army_member(item.e)
-			hud.add_feed("AA CANNON ONLINE — keep moving!")
+			hud.add_feed("%s ONLINE - keep moving!" % site.display_name().to_upper())
 			add_fx(site.position + Vector3.UP * s, 0.3 * s, 3.0 * s, 0.6, Color(1.0, 0.55, 0.12, 0.8))
 			Sound.play("boss", 1.7, -9.0)
 			continue
 		keep.append(entry)
 	_aa_sites = keep
+
+
+## Brood carrier spawnt een V van vijf kleine duikkevers.
+func spawn_brood_wedge(carrier: SwarmEnemy) -> void:
+	var room := mini(5, 190 - enemies.size())
+	if room < 3:
+		return
+	var f := Vector3(dpos.x - carrier.position.x, 0, dpos.z - carrier.position.z).normalized()
+	if f.length_squared() < 0.01:
+		f = Vector3.FORWARD
+	var side := Vector3(-f.z, 0, f.x)
+	var c := carrier.position + f * 1.8 * s
+	var members: Array = []
+	for i in room:
+		var rank := floori(float(i + 1) / 2.0)
+		var offset := Vector3(rank * (1.0 if i % 2 else -1.0) * 0.95, 0, -rank * 0.9) * s
+		var e := spawn_enemy("baby_beetle", c + side * offset.x + f * offset.z)
+		e.formation_active = true
+		e.formation_target = e.position
+		e.timer = 0.5
+		members.append({e = e, offset = offset})
+	_army_squads.append({members = members, center = c, heading = f, air = true, age = 4.0, speed = 5.5 * s})
+	hud.add_feed("BROOD WEDGE: %d dive beetles" % room)
+
+
+func _spawn_perched(kind: String, pd: Dictionary) -> SwarmEnemy:
+	var e := spawn_enemy(kind, pd.p)
+	e.perch = pd.p
+	e.perch_n = pd.n
+	e.perch_t = pd.t
+	e.position = e.perch + e.perch_n * 0.03 * s
+	e.timer = 2.5
+	return e
+
+
+func _spawn_grass_enemies() -> void:
+	var taken: Array = []
+	var snipers := 0
+	for e: SwarmEnemy in enemies:
+		if e.kind in ["cricket", "sniper_spider", "trap_spider"]:
+			taken.append(e.perch)
+		if e.kind == "sniper_spider":
+			snipers += 1
+	var first := map.perch_near(dpos, 12.0 * s, 40.0 * s, rng, taken)
+	if first.is_empty():
+		return
+	if snipers < mini(2, 1 + floori(wave / 5.0)):
+		_spawn_perched("sniper_spider", first)
+		hud.add_feed("ELITE SHARPSHOOTER: grass sniper hut!")
+		taken.append(first.p)
+		first = map.perch_near(dpos, 10.0 * s, 35.0 * s, rng, taken)
+	if first.is_empty() or _grass_trap_pairs.size() >= 2:
+		return
+	taken.append(first.p)
+	var second := map.perch_near(first.p, 5.0 * s, 10.0 * s, rng, taken)
+	if second.is_empty():
+		return
+	var a := _spawn_perched("trap_spider", first)
+	var b := _spawn_perched("trap_spider", second)
+	_grass_trap_pairs.append({a = a, b = b, timer = 2.0, web = {}})
+	hud.add_feed("TRAP WEAVERS: webs between the grass!")
+
+
+func _update_spider_traps(dt: float) -> void:
+	var keep: Array = []
+	for pair: Dictionary in _grass_trap_pairs:
+		if not is_instance_valid(pair.a) or not is_instance_valid(pair.b) or pair.a.hp <= 0.0 or pair.b.hp <= 0.0:
+			for survivor: Variant in [pair.a, pair.b]:
+				if is_instance_valid(survivor) and survivor.hp > 0.0 and not survivor.is_queued_for_deletion():
+					survivor.kind = "weaver"
+					survivor.title = "Web Spider"
+					survivor.anchored = false
+					survivor.speed = 2.0 * s
+					survivor.position.y = 0.0
+					survivor.perch = Vector3.INF
+			continue
+		pair.timer = float(pair.timer) - dt
+		var web: Dictionary = pair.web
+		if not web.is_empty() and not webs.webs.has(web):
+			pair.web = {}
+			pair.timer = 8.0
+		if pair.web.is_empty() and float(pair.timer) <= 0.0:
+			if pair.a.stun_t <= 0.0 and pair.b.stun_t <= 0.0:
+				pair.web = webs.make_grass_trap(pair.a.position, pair.b.position)
+			pair.timer = 8.0
+		keep.append(pair)
+	_grass_trap_pairs = keep
 
 
 ## Alien-korven: komen als doelwit tot leven als je in de buurt bent (raakbaar met alle wapens).
@@ -1122,6 +1245,16 @@ func army_seed_shot(from: Vector3, dir: Vector3, dmg: float) -> void:
 	play_at("launch", from, 1.8, -7.0)
 
 
+func catapult_seed(from: Vector3, target: Vector3, dmg: float) -> void:
+	if eproj.size() >= 240:
+		return
+	var t := 1.35
+	var grav := 9.0 * s
+	var v := (target - from) / t - grav_dir(from) * 0.5 * grav * t
+	eproj.append({p = from, v = v, dmg = dmg, life = t, r = 0.30 * s, col = Color(1.0, 0.55, 0.12), g = grav, kind = "seed"})
+	play_at("launch", from, 0.8, -5.0)
+
+
 func _rocket_burst(p: Vector3, dmg: float, what := "cricket rocket") -> void:
 	var r := 3.4 * s
 	add_fx(p, 0.3 * s, r, 0.35, Color(1.0, 0.55, 0.15, 0.85))
@@ -1167,13 +1300,15 @@ func spawn_enemy(k: String, p: Vector3) -> SwarmEnemy:
 	e.position = p
 	level.get_parent().add_child(e)
 	enemies.append(e)
+	if k == "shield_ant":
+		_shield_guards.append(e)
 	return e
 
 
 func _relocate(e: SwarmEnemy) -> void:
 	if e.formation_active or e.army_worker:
 		_release_army_member(e)
-	if e.kind in ["cricket", "twig_aa"]:
+	if e.kind in ["cricket", "twig_aa", "ant_catapult", "sniper_spider", "trap_spider"]:
 		# Krekel te ver weg: hij verdwijnt (er komt vanzelf een nieuwe op een spriet in de buurt)
 		enemies.erase(e)
 		e.queue_free()
@@ -1288,7 +1423,7 @@ func _add_weakspot(host: SwarmEnemy) -> void:
 # ================================================================== wapens
 
 func _mult_dmg() -> float:
-	return 1.0 + 0.15 * int(passives.get("power", 0))
+	return (1.0 + 0.15 * int(passives.get("power", 0))) * (1.0 + momentum_charge * 0.15 * int(passives.get("momentum", 0)))
 
 
 func _mult_rate() -> float:
@@ -2039,10 +2174,114 @@ func _discharge_overcharge() -> void:
 		strikes += 1
 	dmg_src = prev_src
 	_overcharge_releasing = false
+	if specials.has("thunderstorm"):
+		_make_storm_cloud(dpos)
 	_play2d("boom_big", 1.25, -5.0)
 	_play2d("zap", 0.75, -2.0)
 	add_shake(0.68)
 	hud.add_feed("OVERCHARGE DISCHARGE: %d hits!" % strikes)
+
+## Upgrade-animaties en effecten blijven op hun wereldpositie achter.
+func _spawn_afterimage() -> void:
+	if is_instance_valid(afterimage_node):
+		afterimage_node.queue_free()
+	afterimage_node = _make_wingman()
+	afterimage_node.scale = Vector3.ONE * 1.8
+	afterimage_node.global_position = dpos
+	afterimage_node.global_basis = drone.global_basis.orthonormalized().scaled(Vector3.ONE * 1.8)
+	afterimage_pos = dpos
+	afterimage_t = 2.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.35, 0.85, 1.0, 0.55)
+	for c: Node in afterimage_node.get_children():
+		if c is MeshInstance3D:
+			c.material_override = mat
+	add_fx(dpos, 0.2 * s, 2.0 * s, 0.5, Color(0.4, 0.85, 1.0, 0.7))
+
+
+func enemy_aim_point(e: SwarmEnemy) -> Vector3:
+	if afterimage_t > 0.0 and not e.boss and not e.anchored and not e.kind in ["rocket_beetle", "brood_carrier"] and e.position.distance_to(afterimage_pos) < 14.0 * s:
+		return afterimage_pos
+	return dpos
+
+
+func _make_storm_cloud(at: Vector3) -> void:
+	if storm_clouds.size() >= 3:
+		var old: Dictionary = storm_clouds.pop_front()
+		if is_instance_valid(old.node):
+			old.node.queue_free()
+	var cloud := Node3D.new()
+	level.get_parent().add_child(cloud)
+	cloud.global_position = at + Vector3.UP * 1.8 * s
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.30, 0.13, 0.52, 0.38)
+	for i in 7:
+		var puff := MeshInstance3D.new()
+		puff.mesh = mesh
+		puff.material_override = mat
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var a := TAU * float(i) / 7.0
+		puff.position = Vector3(cos(a) * 2.4, sin(a * 2.0) * 0.6, sin(a) * 2.4) * s
+		puff.scale = Vector3(4.0, 1.5, 4.0) * s
+		cloud.add_child(puff)
+	storm_clouds.append({node = cloud, p = at, life = 5.0, tick = 0.0, mat = mat})
+	hud.add_feed("THUNDERSTORM!")
+
+
+func _update_expansion_buffs(dt: float) -> void:
+	if passives.has("momentum"):
+		momentum_charge = move_toward(momentum_charge, 1.0 if dvel.length() >= 5.0 * s else 0.0, dt * (0.1 if dvel.length() >= 5.0 * s else 0.35))
+	else:
+		momentum_charge = 0.0
+	if afterimage_t > 0.0:
+		afterimage_t = maxf(0.0, afterimage_t - dt)
+		if is_instance_valid(afterimage_node):
+			if afterimage_t <= 0.0:
+				afterimage_node.queue_free()
+			else:
+				var c := afterimage_node.get_child(0) as MeshInstance3D
+				(c.material_override as StandardMaterial3D).albedo_color.a = 0.55 * minf(1.0, afterimage_t * 2.0)
+	var prev_src := dmg_src
+	var keep: Array = []
+	for cloud: Dictionary in storm_clouds:
+		cloud.life = float(cloud.life) - dt
+		if float(cloud.life) <= 0.0:
+			if is_instance_valid(cloud.node):
+				cloud.node.queue_free()
+			continue
+		var mat: StandardMaterial3D = cloud.mat
+		mat.albedo_color.a = 0.38 * minf(1.0, float(cloud.life))
+		cloud.tick = float(cloud.tick) - dt
+		if float(cloud.tick) <= 0.0:
+			cloud.tick = 0.55
+			dmg_src = "blades"
+			var hits := 0
+			var at: Vector3 = cloud.p
+			for e: SwarmEnemy in enemies.duplicate():
+				if hits >= 3:
+					break
+				if not _weapon_target_valid(e) or e.position.distance_to(at) > 8.0 * s:
+					continue
+				var tip := e.position
+				bolts.append({pts = PackedVector3Array([at + Vector3.UP * 2.2 * s, tip]), t = 0.3, t0 = 0.3, w = 0.13, jit = 0.45, col = Color(0.8, 0.45, 1.0)})
+				damage(e, 10.0 * _mult_dmg(), at)
+				_stun(e, 0.4)
+				hits += 1
+			if hits > 0:
+				play_at("zap", at, 0.85, -10.0)
+		keep.append(cloud)
+	storm_clouds = keep
+	dmg_src = prev_src
+
 
 ## Magneetklem: om de paar seconden pakt hij vanzelf twee vijanden en trekt ze naar elkaar toe.
 ## Liefst vijanden die je in beeld hebt (dan zie je de klap), anders de dichtstbijzijnde.
@@ -2514,6 +2753,8 @@ func _update_mine(p: Dictionary, dt: float) -> bool:
 	if fuse > 0.0:
 		return true
 	cryo_blast(p.p, float(p.blast), float(p.dmg), float(p.slow))
+	if specials.has("implosion") and not bool(p.get("mini", false)):
+		_implosion_wave(p.p)
 	add_fx(p.p, 0.3 * s, float(p.blast) * 1.15, 0.35, Color(1.0, 0.6, 0.25, 0.6))
 	play_at("boom", p.p, 1.1, -4.0)
 	shake = maxf(shake, 0.25)
@@ -2829,6 +3070,39 @@ func _launch_salvo(st: Dictionary) -> void:
 	_play2d("launch", 1.3, -9.0)
 
 
+## Een succesvolle EMP-splash verdooft en laat gewone vliegers vallen.
+func _emp_burst(at: Vector3, r: float) -> void:
+	_pulse_ring(r, 0.45, Color(0.35, 0.85, 1.0, 0.9), 0.0, Vector3.UP, at)
+	for e: SwarmEnemy in enemies.duplicate():
+		if not _weapon_target_valid(e) or e.boss or e.weak_of != null or e.position.distance_to(at) > r + e.radius:
+			continue
+		_stun(e, 1.5)
+		if e.air:
+			e.emp_fall_t = maxf(e.emp_fall_t, 1.5)
+			e.vel = Vector3.DOWN * 2.0 * s
+
+
+func _implosion_wave(at: Vector3) -> void:
+	var st := SwarmUpgrades.stats("nova", int(weapons.get("nova", 5)))
+	var r := float(st.radius) * s
+	var prev_src := dmg_src
+	dmg_src = "nova"
+	for e: SwarmEnemy in enemies.duplicate():
+		if not _weapon_target_valid(e):
+			continue
+		var off := e.position - at
+		if off.length() <= r + e.radius:
+			damage(e, float(st.dmg) * _mult_dmg(), at)
+			if not e.boss and not e.anchored and e.hp > 0.0:
+				e.vel += off.normalized() * 10.0 * s
+				e.position += off.normalized() * 0.8 * s
+	webs.blast(at, r, float(st.dmg) * 2.0)
+	_pulse_ring(r, 0.55, Color(0.9, 0.35, 1.0, 0.9), 0.0, Vector3.UP, at)
+	_pulse_ring(r * 0.8, 0.4, Color(0.8, 0.65, 1.0, 0.75), 0.08, Vector3.UP, at)
+	play_at("shockwave", at, 1.0, -6.0)
+	dmg_src = prev_src
+
+
 ## Een misser, onderschepping of hit op een ander doel breekt de streak van dit salvo.
 func _salvo_result(p: Dictionary, target: SwarmEnemy) -> void:
 	var id := int(p.get("salvo", -1))
@@ -2882,6 +3156,8 @@ func _missile_impact(p: Dictionary, at: Vector3, target: SwarmEnemy = null) -> v
 	_active_missile_salvo = missile_salvos.get(int(p.get("salvo", -1)), {})
 	_salvo_result(p, hit_boss)
 	explode(at, float(p.blast), dmg, 1.65, target)
+	if specials.has("emp_salvo"):
+		_emp_burst(at, maxf(float(p.blast) * 1.5, 4.0 * s))
 	_active_missile_salvo = previous_salvo
 
 
@@ -3034,6 +3310,16 @@ func _update_eproj(dt: float) -> void:
 	var dr := 0.22 * s
 	for p: Dictionary in eproj:
 		p.life -= dt
+		if String(p.get("kind", "")) == "seed":
+			var old_seed: Vector3 = p.p
+			p.v = (p.v as Vector3) + grav_dir(p.p) * float(p.g) * dt
+			p.p = old_seed + (p.v as Vector3) * dt
+			var near := Geometry3D.get_closest_point_to_segment(dpos, old_seed, p.p).distance_to(dpos) < 1.2 * s
+			if near or float(p.life) <= 0.0 or alt(p.p) <= 0.0 or not world_block(old_seed, p.p).is_empty():
+				_rocket_burst(p.p, float(p.dmg), "catapult seed")
+			else:
+				keep.append(p)
+			continue
 		if String(p.get("kind", "")) == "rocket":
 			if _update_rocket(p, dt):
 				keep.append(p)
@@ -3121,6 +3407,24 @@ func damage(e: SwarmEnemy, amount: float, from: Vector3) -> void:
 	damage_direct(e, amount, from)
 
 
+## Leaf shields block a line from the damage source to infantry behind them.
+func _shield_wall_factor(e: SwarmEnemy, from: Vector3, src: String) -> float:
+	if e.boss or e.air or e.anchored or e.kind == "shield_ant":
+		return 1.0
+	var origin := dpos if src in ["blaster", "smart", "beam"] else from
+	var target := e.position + Vector3.UP * 0.35 * s
+	if origin.distance_to(target) < 0.1 * s:
+		return 1.0
+	for guard: SwarmEnemy in _shield_guards:
+		if not is_instance_valid(guard) or guard.is_queued_for_deletion() or guard.hp <= 0.0 or guard.stun_t > 0.0 or guard.position.distance_to(e.position) > 5.5 * s:
+			continue
+		var center := guard.position + Vector3.UP * 0.60 * guard.size * s
+		var cp := Geometry3D.get_closest_point_to_segment(center, origin, target)
+		if cp.distance_to(center) < 0.85 * s and origin.distance_to(center) < origin.distance_to(target):
+			return 0.25
+	return 1.0
+
+
 func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) -> void:
 	if not is_instance_valid(e) or e.hp <= 0.0:
 		return
@@ -3131,6 +3435,8 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 		if rng.randf() < 0.3:
 			add_fx(e.position + up_at(e.position) * e.radius * 0.6, 0.1 * s, e.radius * 1.3, 0.15, Color(0.4, 0.8, 1.0, 0.6))
 		return
+	if not dot and insect_army_enabled():
+		amount *= _shield_wall_factor(e, from, dmg_src)
 	var crit := not dot and rng.randf() < crit_chance()
 	if crit:
 		amount *= crit_mult()
@@ -3160,6 +3466,8 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 	e.hp -= amount
 	if dsrc in ["beam", "missiles"] and actual > 0.0:
 		e.weapon_heat = clampf(e.weapon_heat + actual / 45.0, 0.0, 1.0)
+	if not dot and specials.has("solar_flare") and dsrc in ["blaster", "smart"] and actual > 0.0 and e.hp > 0.0:
+		_ignite(e, actual * 0.5)
 	if not dot and dsrc == "beam" and actual > 0.0 and e.hp > 0.0:
 		var burn_ratio := float(SwarmUpgrades.stats("beam", clampi(int(weapons.get("beam", 1)), 1, 5)).burn)
 		if perks.has("burning_beam"):
@@ -3170,7 +3478,7 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 		e.flash = 0.07
 		if e.hp > 0.0:
 			_bug_blood(e, false)
-	if not dot and not e.boss and e.kind != "twig_aa":
+	if not dot and not e.boss and not e.kind in ["twig_aa", "ant_catapult", "sniper_spider", "trap_spider"]:
 		var push := (e.position - from)
 		if not e.air:
 			var u := up_at(e.position)
@@ -3184,6 +3492,7 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 
 func _kill(e: SwarmEnemy) -> void:
 	enemies.erase(e)
+	_shield_guards.erase(e)
 	if e.weak != null and is_instance_valid(e.weak):
 		enemies.erase(e.weak)
 		e.weak.queue_free()
@@ -3550,7 +3859,7 @@ func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void
 func _contacts() -> void:
 	var dr := 0.2 * s
 	for e: SwarmEnemy in query(dpos, 3.5 * s):
-		if e.hp <= 0.0 or e.objective or e.kind == "twig_aa":
+		if e.hp <= 0.0 or e.objective or e.kind in ["twig_aa", "ant_catapult", "sniper_spider", "trap_spider"]:
 			continue
 		var c := e.position + Vector3(0, e.radius * 0.6, 0)
 		var d := c.distance_to(dpos)
@@ -3575,6 +3884,7 @@ func shockwave(p: Vector3, r: float, dmg: float) -> void:
 
 
 func _on_crash(_impact: float) -> void:
+	momentum_charge = 0.0
 	if started and not over:
 		hurt(8.0, "crash")
 
@@ -3759,6 +4069,8 @@ func _throttle_punch() -> void:
 	punches += 1
 	boost_t = PUNCH_TIME
 	_boost_dir = cam_fwd
+	if insect_army_enabled() and passives.has("afterimage"):
+		_spawn_afterimage()
 	# I-frames: heel even onkwetsbaar
 	inv = maxf(inv, 0.35)
 	if stuck > 0.0 and perks.has("web_dash"):
@@ -4181,6 +4493,8 @@ func _apply_choice(c: Dictionary) -> void:
 		"heal":
 			hp = minf(max_hp, hp + 50.0)
 		"special":
+			if bool(SwarmUpgrades.SPECIALS[c.id].get("evolution", false)) and (not insect_army_enabled() or not SwarmUpgrades.evolution_ready(c.id, weapons, abilities)):
+				return
 			specials[c.id] = true
 			if c.id == "double_dash":
 				double_dash = true
@@ -4319,7 +4633,10 @@ func _hurricane(r: float, dmg: float) -> void:
 ## Meerdere treffers stapelen hun resterende schade; een nieuwe hit ververst de drie seconden.
 func _ignite(e: SwarmEnemy, extra: float) -> void:
 	var id := e.get_instance_id()
-	var burn: Dictionary = burns.get(id, {e = e, remaining = 0.0, time = 3.0, tick = 0.0})
+	var burn: Dictionary = burns.get(id, {e = e, remaining = 0.0, time = 3.0, tick = 0.0, sources = {}})
+	var src := dmg_src if dmg_src in ["beam", "blaster", "smart"] else "beam"
+	var sources: Dictionary = burn.sources
+	sources[src] = float(sources.get(src, 0.0)) + extra
 	burn.remaining = float(burn.remaining) + extra
 	burn.time = 3.0
 	burns[id] = burn
@@ -4354,8 +4671,16 @@ func _update_burns(dt: float) -> void:
 			var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(0, 1), rng.randf_range(-1, 1)) * e.radius * 0.55
 			debris.append({p = at + off, v = up_at(at) * rng.randf_range(1.0, 3.0) * s, t = 0.55, life = 0.55,
 				col = Color(1.0, 0.3 + j * 0.17, 0.06), sz = clampf(e.radius * 0.12, 0.07 * s, 0.35 * s), g = -1.0})
-		# Exacte DoT: geen extra crit, knockback of nieuwe burn.
-		damage_direct(e, amount, e.position, true)
+		# Exacte DoT per schadebron: geen extra crit, knockback of nieuwe burn.
+		var sources: Dictionary = burn.sources
+		var total := float(burn.remaining) + amount
+		for src: String in sources.keys():
+			var part := amount * float(sources[src]) / maxf(total, 0.001)
+			sources[src] = maxf(0.0, float(sources[src]) - part)
+			dmg_src = src
+			damage_direct(e, part, e.position, true)
+			if e.hp <= 0.0:
+				break
 		if e.hp <= 0.0 or float(burn.time) <= 0.001 or float(burn.remaining) <= 0.001:
 			burns.erase(id)
 	dmg_src = prev_src
@@ -4485,11 +4810,11 @@ func _spark(p: Vector3, col: Color, n: int) -> void:
 
 
 ## Bevries middelpunt en oriëntatie op het afvuurmoment; de puls verplaatst zich naar buiten.
-func _pulse_ring(radius: float, life: float, col: Color, delay := 0.0, custom_axis := Vector3.ZERO) -> void:
+func _pulse_ring(radius: float, life: float, col: Color, delay := 0.0, custom_axis := Vector3.ZERO, center := Vector3.INF) -> void:
 	if pulse_rings.size() >= 24:
 		pulse_rings.pop_front()
 	var axis := drone.global_basis.y.normalized() if custom_axis == Vector3.ZERO else custom_axis.normalized()
-	pulse_rings.append({p = dpos, axis = axis, r0 = 0.4 * s, r1 = radius, t = -delay, life = life, col = col})
+	pulse_rings.append({p = dpos if center == Vector3.INF else center, axis = axis, r0 = 0.4 * s, r1 = radius, t = -delay, life = life, col = col})
 
 
 func _update_fx(dt: float) -> void:

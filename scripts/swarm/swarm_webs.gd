@@ -61,11 +61,29 @@ func shoot(from: Vector3) -> void:
 	game.play_at("launch", from, 2.2, -6.0)
 
 
-func _make(c: Vector3, normal: Vector3, radius: float) -> Dictionary:
+## Groot web tussen twee echte grassprieten: beide spinnen trekken een draad.
+func make_grass_trap(a: Vector3, b: Vector3) -> Dictionary:
+	if webs.size() >= MAX_WEBS:
+		_remove(webs[0], false)
+	var mid := (a + b) * 0.5
+	var across := b - a
+	var normal := across.cross(Vector3.UP).normalized()
+	if normal.length_squared() < 0.01:
+		normal = Vector3.FORWARD
+	var radius := clampf(across.length() * 0.5, 2.8 * s, 5.5 * s)
+	var w := _make(mid, normal, radius, [a, b])
+	w.hp *= 2.0
+	w.life = 45.0
+	shots.append({from = a, to = mid, t = 0.0, web = w})
+	shots.append({from = b, to = mid, t = 0.0, web = w})
+	return w
+
+
+func _make(c: Vector3, normal: Vector3, radius: float, anchors: Array = []) -> Dictionary:
 	var mi := MeshInstance3D.new()
 	var b := Basis.looking_at(-normal, Vector3.UP if absf(normal.y) < 0.95 else Vector3.RIGHT)
 	b = b * Basis(Vector3.FORWARD, rng.randf() * TAU)
-	mi.mesh = _build_mesh(radius, c, b)
+	mi.mesh = _build_mesh(radius, c, b, anchors)
 	mi.material_override = _mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.transform = Transform3D(b.scaled(Vector3.ONE * 0.01), c)
@@ -76,7 +94,7 @@ func _make(c: Vector3, normal: Vector3, radius: float) -> Dictionary:
 
 
 ## Het net: spaken, een spiraal en spankabels naar de grond. Platte lintjes in het vlak (XY).
-func _build_mesh(radius: float, c: Vector3, b: Basis) -> ArrayMesh:
+func _build_mesh(radius: float, c: Vector3, b: Basis, anchors: Array = []) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var w := 0.06 * s
@@ -129,6 +147,10 @@ func _build_mesh(radius: float, c: Vector3, b: Basis) -> ArrayMesh:
 		var a := PI * 0.5 + (k - 0.5) * 1.4
 		var edge := Vector3(cos(a), sin(a), 0) * radius
 		_ribbon(st, edge, edge * 1.8 + Vector3(0, radius * 0.5, 0), w * 0.6, Color(1, 1, 1, 0.45))
+	for anchor: Vector3 in anchors:
+		var local := inv * (anchor - c)
+		var edge := Vector3(local.x, local.y, 0).normalized() * radius
+		_ribbon(st, edge, local, w * 1.4, Color(1, 1, 1, 0.95))
 	st.generate_normals()
 	var m := st.commit()
 	# Dauwdruppels: kleine gloeiende bolletjes langs de spiraal
@@ -256,10 +278,10 @@ func _touch(w: Dictionary, p: Vector3, m: float) -> bool:
 
 
 ## Raakt de drone een web? Dan zit hij vast. Geeft true als dat gebeurde.
-func drone_check(p: Vector3) -> bool:
+func drone_check(p: Vector3, cut := false) -> bool:
 	for w: Dictionary in webs:
 		if _touch(w, p, 0.3 * s):
-			_remove(w, true)
+			_remove(w, not cut, 100 if cut else 22)
 			return true
 	return false
 
@@ -302,14 +324,14 @@ func damage(w: Dictionary, dmg: float, p: Vector3) -> void:
 		game.combo.add_bonus(50)
 
 
-func _remove(w: Dictionary, stuck: bool) -> void:
+func _remove(w: Dictionary, stuck: bool, fragments := 22) -> void:
 	webs.erase(w)
 	var c: Vector3 = w.c
 	var r: float = w.r
-	for k in 22:
+	for k in fragments:
 		var a := rng.randf() * TAU
 		var p: Vector3 = c + (w.basis as Basis) * (Vector3(cos(a), sin(a), 0) * r * rng.randf())
-		game.debris.append({p = p, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 0.6), rng.randf_range(-1, 1)) * 1.5 * s,
+		game.debris.append({p = p, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 0.6), rng.randf_range(-1, 1)) * (5.0 if fragments == 100 else 1.5) * s,
 			t = 1.2, life = 1.2, col = Color(0.95, 0.95, 1.0), sz = 0.06 * s, g = 1.5})
 	game.play_at("hit", c, 0.5 if stuck else 1.4, -4.0)
 	if is_instance_valid(w.node):

@@ -38,7 +38,7 @@ const WEAPONS := {
 		info = "Lobs one mine ahead, just left of your aim. After 3 seconds it sucks every bug around it in, then explodes, on the ground or still in the air.",
 		lv = ["", "stronger, wider pull", "bigger blast", "+60% damage", "more often, biggest pull and blast"]},
 	"disc": {name = "Boomerangs", color = Color(1.0, 0.65, 0.2), cap = 5,
-		info = "Two lethal boomerangs swing in a long, fast ellipse around your drone, reaching far ahead and behind. Every rank adds another boomerang.",
+		info = "Two lethal boomerangs swing in a long, fast ellipse around your drone, reaching far ahead and behind. Every rank adds another boomerang. In insect Survival, instantly shreds webs that catch you.",
 		lv = ["", "3 boomerangs", "4 boomerangs", "5 boomerangs", "6 boomerangs"]},
 	"wingman": {name = "Wingman Drone", color = Color(0.55, 1.0, 0.6), cap = 5,
 		info = "A tiny helper drone flies with you and shoots the nearest enemy by itself.",
@@ -128,6 +128,8 @@ const PASSIVES := {
 	"nano": {name = "Nanobots", info = "+0.3 HP regen per second", cap = 4},
 	"optics": {name = "Optics", info = "+20% projectile speed and more aim assist", cap = 4},
 	"crit": {name = "Critical", info = "+7% critical hit chance and +35% critical damage", cap = 5},
+	"momentum": {name = "Momentum", info = "Keep flying above 5 m/s without crashing. Builds up to +15% damage per rank over 10s; crashes reset it.", cap = 3},
+	"afterimage": {name = "Dash Afterimage", info = "Throttle Punch leaves a holographic drone for 2s, distracting nearby regular enemies.", cap = 1},
 }
 
 
@@ -186,6 +188,10 @@ static func stats(id: String, lv: int) -> Dictionary:
 ## exclude: wapens die in deze spelvorm niet passen (bommen in de ruimte, de magneet op de grond).
 ## Speciale perks: komen pas als keuze bij een level-up zodra 3 wapens op het hoogste level staan.
 const SPECIALS := {
+	"solar_flare": {name = "Solar Flare", info = "Seeker + Sweep Laser max: ordinary Pulse Laser and Seeker shots apply +50% damage as burn over 3s.", icon = "beam", evolution = true},
+	"emp_salvo": {name = "EMP Salvo", info = "Missiles max + Static max: successful rocket explosions stun nearby bugs and knock flying bugs out of the air.", icon = "missiles", evolution = true},
+	"implosion": {name = "Implosion", info = "Lure Mines + Shockwave max: the mine pulls in bugs, explodes, then releases a local shockwave.", icon = "cryo", evolution = true},
+	"thunderstorm": {name = "Thunderstorm", info = "Tesla Coil + Overcharge max: shield discharge leaves a lightning cloud for 5 seconds.", icon = "tesla", evolution = true},
 	"double_dash": {name = "Double Dash", info = "Store a second Throttle Punch: the cooldown keeps running while you hold one dash.", icon = "split_boost"},
 	"quick_roll": {name = "Quick Roll", info = "Barrel roll vacuum cooldown 20s → 10s.", icon = "spin_storm"},
 }
@@ -199,7 +205,7 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 			maxed += 1
 	if maxed >= 3:
 		for id: String in SPECIALS:
-			if not specials.has(id):
+			if not specials.has(id) and not bool(SPECIALS[id].get("evolution", false)):
 				pool.append({kind = "special", id = id, lv = 1, w = 4.0})
 	for id: String in WEAPONS:
 		if id in exclude:
@@ -224,12 +230,19 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 		if lv < int(ABILITIES[id].cap):
 			pool.append({kind = "ability", id = id, lv = lv + 1, w = 1.4 if lv == 0 else 1.2})
 	for id: String in PASSIVES:
+		if id in ["momentum", "afterimage"] and not insect_army:
+			continue
 		var lv: int = passives.get(id, 0)
 		if lv == 0 and passives.size() >= MAX_PASSIVES:
 			continue
 		if lv < int(PASSIVES[id].cap):
 			pool.append({kind = "passive", id = id, lv = lv + 1, w = 1.0})
 	var out: Array = []
+	# Evoluties zijn extra kaarten zonder wapenslot en krijgen voorrang zodra vrij.
+	if insect_army:
+		for id: String in SPECIALS:
+			if not specials.has(id) and evolution_ready(id, weapons, abilities) and out.size() < 3:
+				out.append({kind = "special", id = id, lv = 1, w = 1.0})
 	while out.size() < 3 and not pool.is_empty():
 		var total := 0.0
 		for p: Dictionary in pool:
@@ -244,6 +257,19 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 	while out.size() < 3:
 		out.append({kind = "heal", id = "heal", lv = 0, w = 1.0} if out.size() % 2 == 0 else {kind = "score", id = "score", lv = 0, w = 1.0})
 	return out
+
+
+static func evolution_ready(id: String, weapons: Dictionary, abilities: Dictionary) -> bool:
+	match id:
+		"solar_flare":
+			return int(weapons.get("smart", 0)) >= 5 and int(weapons.get("beam", 0)) >= 5
+		"emp_salvo":
+			return int(weapons.get("missiles", 0)) >= 5 and int(abilities.get("backdraft", 0)) >= 3
+		"implosion":
+			return int(weapons.get("cryo", 0)) >= 5 and int(weapons.get("nova", 0)) >= 5
+		"thunderstorm":
+			return int(weapons.get("tesla", 0)) >= 5 and int(weapons.get("blades", 0)) >= 5
+	return false
 
 
 ## De tuin heeft Roll Shield, Static en Flip Blast; Spin Storm/Flip Shield blijven voor andere modi.

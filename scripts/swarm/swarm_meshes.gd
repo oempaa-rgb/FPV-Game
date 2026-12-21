@@ -208,6 +208,9 @@ static func parts(kind: String) -> Dictionary:
 	match kind:
 		"ant":
 			d = _ant({c1 = Color(0.36, 0.1, 0.07), c2 = Color(0.13, 0.04, 0.04), g = Color(0.2, 1.0, 0.75)}, false)
+		"shield_ant":
+			d = _ant({c1 = Color(0.36, 0.1, 0.07), c2 = Color(0.13, 0.04, 0.04), g = Color(0.2, 1.0, 0.75)}, false)
+			d.shield = _leaf_shield()
 		"queen":
 			d = _ant({c1 = Color(0.3, 0.08, 0.32), c2 = Color(0.1, 0.03, 0.12), g = Color(1.0, 0.3, 0.85)}, true)
 		"spitter":
@@ -218,6 +221,13 @@ static func parts(kind: String) -> Dictionary:
 			d = _rocket_beetle()
 		"twig_aa":
 			d = _twig_aa()
+		"ant_catapult":
+			d = _ant_catapult()
+		"brood_carrier", "baby_beetle":
+			d = _flying_beetle(kind == "brood_carrier")
+		"sniper_spider":
+			d = _weaver()
+			d.hut = _spider_hut()
 		"fly":
 			d = _fly()
 		"wasp":
@@ -441,6 +451,66 @@ static func _twig_aa() -> Dictionary:
 		c.add("lowsphere", T(Vector3(sx * 0.28, 0.035, -0.09), Vector3(0.10, 0.36, 0.54), Vector3(0, 0, sx * -25.0)), leaf2)
 		c.seg(Vector3(sx * 0.28, 0.09, 0.14), Vector3(sx * 0.28, 0.09, -0.30), 0.025, pale)
 	return {body = b.mesh(), cannon = c.mesh(), cannon_pivot = hub}
+
+
+static func _leaf_shield() -> Mesh:
+	var b := Builder.new()
+	b.add("lowsphere", T(Vector3(0, 0.65, -0.52), Vector3(1.45, 1.22, 0.14), Vector3(-12, 0, 0)), Color(0.24, 0.56, 0.12))
+	b.seg(Vector3(0, 0.12, -0.61), Vector3(0, 1.20, -0.65), 0.045, Color(0.68, 0.79, 0.23))
+	for i in 4:
+		var y := 0.32 + float(i) * 0.18
+		for side: float in [-1.0, 1.0]:
+			b.seg(Vector3(0, y, -0.61), Vector3(side * 0.48, y + 0.12, -0.60), 0.025, Color(0.48, 0.67, 0.19))
+	return b.mesh()
+
+
+static func _ant_catapult() -> Dictionary:
+	var b := Builder.new()
+	var bark := Color(0.37, 0.20, 0.09)
+	var straw := Color(0.67, 0.46, 0.22)
+	for side: float in [-1.0, 1.0]:
+		var a := Vector3(side * 0.55, 0.12, 0.65)
+		var c := Vector3(side * 0.55, 0.12, -0.65)
+		var peak := Vector3(side * 0.4, 0.78, 0)
+		b.seg(a, c, 0.16, bark)
+		b.seg(a, peak, 0.12, bark)
+		b.seg(c, peak, 0.12, bark)
+		b.add("lowsphere", T(a, Vector3(0.5, 0.12, 0.65)), Color(0.28, 0.46, 0.14))
+	b.seg(Vector3(-0.56, 0.75, 0), Vector3(0.56, 0.75, 0), 0.15, straw)
+	var arm := Builder.new()
+	arm.seg(Vector3(0, 0, -0.4), Vector3(0, 0.08, 0.95), 0.13, straw)
+	arm.add("lowsphere", T(Vector3(0, 0.09, 0.92), Vector3(0.56, 0.12, 0.58)), Color(0.29, 0.56, 0.16))
+	arm.add("lowsphere", T(Vector3(0, 0.21, 0.92), Vector3(0.3, 0.32, 0.35)), Color(0.94, 0.50, 0.15), true, 1.7)
+	return {body = b.mesh(), cannon = arm.mesh(), cannon_pivot = Vector3(0, 0.75, 0)}
+
+
+static func _spider_hut() -> Mesh:
+	var h := Builder.new()
+	var bark := Color(0.37, 0.22, 0.10)
+	var leaf := Color(0.22, 0.43, 0.13)
+	for side: float in [-1.0, 1.0]:
+		h.seg(Vector3(side * 0.75, -0.1, 0.65), Vector3(side * 0.75, 0.95, 0.65), 0.10, bark)
+		h.seg(Vector3(side * 0.75, 0.95, 0.65), Vector3(0, 1.25, 0.1), 0.09, bark)
+		h.add("lowsphere", T(Vector3(side * 0.38, 1.1, 0.30), Vector3(0.96, 0.12, 1.28), Vector3(0, 0, side * -22)), leaf)
+	h.add("box", T(Vector3(0, -0.05, 0.28), Vector3(1.75, 0.12, 1.35)), bark)
+	h.add("lowsphere", T(Vector3(0, 0.6, 0.95), Vector3(1.5, 1.0, 0.20)), leaf)
+	return h.mesh()
+
+
+static func _flying_beetle(large: bool) -> Dictionary:
+	var d := _beetle({c1 = Color(0.22, 0.30, 0.13), c2 = Color(0.07, 0.14, 0.06), g = Color(0.8, 1.0, 0.25), eye = Color(1.0, 0.45, 0.12)}, false)
+	var col := Color(0.7, 0.9, 0.75, 0.45)
+	var span := 1.18 if large else 0.85
+	d.wing_pivot = Vector3(0, 0.62, 0.08)
+	d.wing_l = _wing(span, 0.38, -1.0, col, -15.0).mesh()
+	d.wing_r = _wing(span, 0.38, 1.0, col, 15.0).mesh()
+	if large:
+		var sacs := Builder.new()
+		for i in 5:
+			var a := TAU * float(i) / 5.0
+			sacs.add("lowsphere", T(Vector3(cos(a) * 0.34, 0.68, 0.23 + sin(a) * 0.25), Vector3(0.25, 0.30, 0.27)), Color(0.78, 0.85, 0.36), true, 1.3)
+		d.hut = sacs.mesh()
+	return d
 
 
 static func _wing(wlen: float, w: float, side: float, col: Color, angle: float) -> Builder:

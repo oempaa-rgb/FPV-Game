@@ -1000,7 +1000,13 @@ func _draw_loadout(c: Control, font: Font, sz: Vector2) -> void:
 	for id: String in g.weapons:
 		rows.append([id, SwarmUpgrades.WEAPONS[id].name, int(g.weapons[id]), int(SwarmUpgrades.WEAPONS[id].cap), SwarmUpgrades.WEAPONS[id].color])
 	for id: String in g.passives:
-		rows.append([id, SwarmUpgrades.PASSIVES[id].name, int(g.passives[id]), int(SwarmUpgrades.PASSIVES[id].cap), Color(0.6, 0.85, 1.0)])
+		var name := String(SwarmUpgrades.PASSIVES[id].name)
+		if id == "momentum":
+			name += " +%d%%" % roundi(g.momentum_charge * 15.0 * int(g.passives[id]))
+		rows.append([id, name, int(g.passives[id]), int(SwarmUpgrades.PASSIVES[id].cap), Color(0.6, 0.85, 1.0)])
+	for id: String in g.specials:
+		if bool(SwarmUpgrades.SPECIALS[id].get("evolution", false)):
+			rows.append([SwarmUpgrades.SPECIALS[id].icon, SwarmUpgrades.SPECIALS[id].name, 1, 1, Color(1.0, 0.85, 0.3)])
 	var y := sz.y - 120.0 - rows.size() * 24.0
 	for r: Array in rows:
 		var col: Color = r[4]
@@ -1202,7 +1208,7 @@ func show_choices(ch: Array) -> void:
 			k.queue_free()
 		var c: Dictionary = ch[i]
 		var col := SwarmUpgrades.color(c)
-		var tag := "SPECIAL" if String(c.kind) == "special" else "NEW" if int(c.lv) == 1 and String(c.kind) != "heal" and String(c.kind) != "score" else ("LV %d" % int(c.lv) if int(c.lv) > 0 else "")
+		var tag := ("EVOLUTION" if bool(SwarmUpgrades.SPECIALS[c.id].get("evolution", false)) else "SPECIAL") if String(c.kind) == "special" else "NEW" if int(c.lv) == 1 and String(c.kind) != "heal" and String(c.kind) != "score" else ("LV %d" % int(c.lv) if int(c.lv) > 0 else "")
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 14)
 		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
