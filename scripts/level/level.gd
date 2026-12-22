@@ -328,6 +328,8 @@ func _build_free_map(id: String) -> void:
 			bando = CoopRelayMap.new(self)
 		"sim":
 			bando = SBSimMap.new(self)
+		"dojo":
+			bando = DojoMap.new(self)
 		"planet":
 			bando = SBPlanetMap.new(self)
 		_:

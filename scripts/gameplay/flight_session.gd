@@ -82,6 +82,7 @@ var _pause: PauseMenu
 var swarm: SwarmGame
 ## Starbreaker-simulator (oefenparcoursen).
 var sb_training: SBTraining
+var dojo: DojoTraining
 ## Multiplayer-potje (1v1), of null.
 var mp: MpMatch
 var extra_result: Dictionary = {}
@@ -180,7 +181,11 @@ func _ready() -> void:
 			_update_race_gates()
 			hud.add_feed("RACE: %d gates in order" % level.race_gates.size())
 		else:
-			if level_def.get("sb", "") == "training":
+			if level_def.get("dojo", false):
+				dojo = DojoTraining.new()
+				dojo.setup(self)
+				add_child(dojo)
+			elif level_def.get("sb", "") == "training":
 				sb_training = SBTraining.new()
 				sb_training.setup(self)
 				add_child(sb_training)

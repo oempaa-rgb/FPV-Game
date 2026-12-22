@@ -1,0 +1,153 @@
+class_name DojoMap
+extends BandoMap
+## De Dojo: een groot vierkant trainingsveld (zoals een voetbalveld) met tatami-vloer, lijnen,
+## een lage houten rand, rode palen, lantaarns en een torii-poort.
+## De oefeningen zelf (ontwijken, trick-gates, laser-parkour) maakt DojoTraining.
+##
+## Coördinaten in whoop-meters (× levelschaal). Het midden van het veld is (0, 0, 0);
+## je start op het platform aan de zuidkant (z = +HALF - 3).
+
+const HALF := 22.0
+const WOOD_A := Color(0.42, 0.27, 0.15)
+const WOOD_B := Color(0.24, 0.14, 0.08)
+const MAT_A := Color(0.55, 0.6, 0.38)
+const MAT_B := Color(0.47, 0.52, 0.32)
+const TORII_RED := Color(0.72, 0.1, 0.08)
+const LINE_C := Color(0.95, 0.93, 0.85)
+
+
+func build_map() -> void:
+	s = L.s
+	W = HALF * 2.0
+	H = 14.0
+	var root := Node3D.new()
+	L.add_child(root)
+	_floor(root)
+	_lines(root)
+	_rim(root)
+	_pillars(root)
+	_torii(root, v(0, 0, -HALF - 5.0))
+	_outer(root)
+	# Startplatform
+	bx(root, v(0, 0.1, HALF - 3.0), Vector3(2.4, 0.2, 2.4), mat(WOOD_B))
+	for k in 4:
+		var e := Vector3(0, 0.21, 0)
+		var sz := Vector3(2.45, 0.03, 0.08) if k < 2 else Vector3(0.08, 0.03, 2.45)
+		e += Vector3(0, 0, -1.2 if k == 0 else 1.2) if k < 2 else Vector3(-1.2 if k == 2 else 1.2, 0, 0)
+		bx(root, v(0, 0, HALF - 3.0) + e, sz, neon(Color(1.0, 0.75, 0.3), 2.0), Vector3.ZERO, false)
+	L.spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.26, HALF - 3.0) * s)
+
+
+## Vloer: tatami-matten in twee tinten, met een botsbare plaat eronder.
+func _floor(root: Node3D) -> void:
+	bx(root, v(0, -0.5, 0), Vector3(W + 6.0, 1.0, W + 6.0), mat(WOOD_B, 0.9))
+	var n := 11
+	var tile := W / float(n)
+	for i in n:
+		for j in n:
+			var c := MAT_A if (i + j) % 2 == 0 else MAT_B
+			var rot := Vector3(0, 90 if (i * 3 + j) % 2 == 0 else 0, 0)
+			bx(root, v(-HALF + tile * (i + 0.5), 0.01, -HALF + tile * (j + 0.5)), Vector3(tile - 0.08, 0.02, tile - 0.08), mat(c, 0.95), rot, false)
+
+
+## Witte lijnen zoals op een voetbalveld: rand, middenlijn, middencirkel en twee "doelgebieden".
+func _lines(root: Node3D) -> void:
+	var m := neon(LINE_C, 0.6)
+	var y := 0.035
+	var t := 0.12
+	var e := HALF - 1.0
+	bx(root, v(0, y, -e), Vector3(e * 2.0, 0.01, t), m, Vector3.ZERO, false)
+	bx(root, v(0, y, e), Vector3(e * 2.0, 0.01, t), m, Vector3.ZERO, false)
+	bx(root, v(-e, y, 0), Vector3(t, 0.01, e * 2.0), m, Vector3.ZERO, false)
+	bx(root, v(e, y, 0), Vector3(t, 0.01, e * 2.0), m, Vector3.ZERO, false)
+	bx(root, v(0, y, 0), Vector3(e * 2.0, 0.01, t), m, Vector3.ZERO, false)
+	# Middencirkel uit korte stukjes
+	var r := 5.0
+	var segs := 40
+	for k in segs:
+		var a := TAU * k / segs
+		bx(root, v(cos(a) * r, y, sin(a) * r), Vector3(r * TAU / segs + 0.05, 0.01, t), m, Vector3(0, -rad_to_deg(a) + 90.0, 0), false)
+	# Doelgebieden aan beide kanten
+	for sz: float in [-1.0, 1.0]:
+		var bz := sz * (e - 4.0)
+		bx(root, v(0, y, bz), Vector3(16.0, 0.01, t), m, Vector3.ZERO, false)
+		bx(root, v(-8.0, y, sz * (e - 2.0)), Vector3(t, 0.01, 4.0), m, Vector3.ZERO, false)
+		bx(root, v(8.0, y, sz * (e - 2.0)), Vector3(t, 0.01, 4.0), m, Vector3.ZERO, false)
+	# Rode dojo-cirkel in het midden
+	var dot := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.4 * s
+	cm.bottom_radius = 1.4 * s
+	cm.height = 0.01 * s
+	dot.mesh = cm
+	dot.material_override = mat(TORII_RED, 0.8)
+	dot.position = v(0, 0.03, 0) * s
+	root.add_child(dot)
+
+
+## Lage houten rand rond het veld, met een rode band erop.
+func _rim(root: Node3D) -> void:
+	var h := 1.0
+	var e := HALF + 0.3
+	for k in 4:
+		var horiz := k < 2
+		var sgn := -1.0 if k % 2 == 0 else 1.0
+		var pos := v(0, h * 0.5, sgn * e) if horiz else v(sgn * e, h * 0.5, 0)
+		var size := Vector3(e * 2.0 + 0.6, h, 0.6) if horiz else Vector3(0.6, h, e * 2.0 + 0.6)
+		bx(root, pos, size, mat(WOOD_A, 0.8))
+		bx(root, pos + v(0, h * 0.5 + 0.06, 0), size * Vector3(1.0, 0.0, 1.0) + Vector3(0, 0.12, 0), mat(TORII_RED, 0.6), Vector3.ZERO, false)
+
+
+## Rode palen langs de rand, met papieren lantaarns erop.
+func _pillars(root: Node3D) -> void:
+	var e := HALF + 1.2
+	var pts: Array = []
+	for k in 5:
+		var f := -HALF + k * HALF * 0.5
+		pts.append(Vector2(f, -e))
+		pts.append(Vector2(f, e))
+		if k > 0 and k < 4:
+			pts.append(Vector2(-e, f))
+			pts.append(Vector2(e, f))
+	for p: Vector2 in pts:
+		bx(root, v(p.x, 4.0, p.y), Vector3(0.6, 8.0, 0.6), mat(TORII_RED, 0.5))
+		bx(root, v(p.x, 8.2, p.y), Vector3(0.9, 0.4, 0.9), mat(WOOD_B, 0.6))
+		# Lantaarn
+		var lm := neon(Color(1.0, 0.7, 0.35), 2.2)
+		bx(root, v(p.x, 7.2, p.y) + v(0, 0, 0), Vector3(0.7, 0.9, 0.7), lm, Vector3.ZERO, false)
+	for c: Vector2 in [Vector2(-e, -e), Vector2(e, -e), Vector2(-e, e), Vector2(e, e), Vector2(0, -e), Vector2(0, e)]:
+		lamp(v(c.x, 7.2, c.y), Color(1.0, 0.68, 0.35), 3.0, 34.0)
+
+
+## Torii-poort achter de noordkant.
+func _torii(root: Node3D, at: Vector3) -> void:
+	var m := mat(TORII_RED, 0.5)
+	var b := mat(Color(0.08, 0.06, 0.06), 0.5)
+	bx(root, at + Vector3(-5.0, 6.0, 0), Vector3(0.9, 12.0, 0.9), m)
+	bx(root, at + Vector3(5.0, 6.0, 0), Vector3(0.9, 12.0, 0.9), m)
+	bx(root, at + Vector3(0, 10.0, 0), Vector3(12.5, 0.7, 0.7), m, Vector3.ZERO, false)
+	bx(root, at + Vector3(0, 12.2, 0), Vector3(15.0, 0.6, 1.1), b, Vector3.ZERO, false)
+	bx(root, at + Vector3(0, 11.1, 0), Vector3(0.6, 1.6, 0.5), m, Vector3.ZERO, false)
+	letters(root, at + Vector3(0, 13.4, 0.6), "DOJO", 0.35, Color(1.0, 0.85, 0.4))
+
+
+## Daken van een dojo-gebouw rond het veld, zodat het voelt als een binnenplaats.
+func _outer(root: Node3D) -> void:
+	var e := HALF + 9.0
+	for k in 4:
+		var horiz := k < 2
+		var sgn := -1.0 if k % 2 == 0 else 1.0
+		if k == 0:
+			# Noordkant: open, daar staat de torii
+			continue
+		var pos := v(0, 3.0, sgn * e) if horiz else v(sgn * e, 3.0, 0)
+		var size := Vector3(e * 2.0, 6.0, 8.0) if horiz else Vector3(8.0, 6.0, e * 2.0)
+		bx(root, pos, size, mat(Color(0.86, 0.82, 0.7), 0.9), Vector3.ZERO, false)
+		var roof := size * Vector3(1.0, 0.0, 1.0) + Vector3(0, 0.6, 0) + (Vector3(0, 0, 3.0) if horiz else Vector3(3.0, 0, 0))
+		bx(root, pos + v(0, 3.3, 0), roof, mat(Color(0.15, 0.12, 0.12), 0.6), Vector3.ZERO, false)
+		# Houten latten op de papieren wanden
+		var n := 14
+		for i in n:
+			var f := -e + (i + 0.5) * e * 2.0 / n
+			var lp := v(f, 3.0, sgn * (e - 4.05)) if horiz else v(sgn * (e - 4.05), 3.0, f)
+			bx(root, lp, Vector3(0.25, 6.0, 0.1) if horiz else Vector3(0.1, 6.0, 0.25), mat(WOOD_B), Vector3.ZERO, false)

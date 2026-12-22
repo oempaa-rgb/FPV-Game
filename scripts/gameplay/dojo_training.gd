@@ -1,0 +1,897 @@
+class_name DojoTraining
+extends Node
+## De Dojo: 100 levels puur bewegingstraining. Geen wapens, geen upgrades.
+##
+## Soorten levels (ze wisselen elkaar af, elk 10e level is een examen):
+## - dodge:  overleef X seconden terwijl er vanaf de zijkanten ballen, balken en muren met een gat
+##           over het veld komen. De lanceerplekken lichten eerst op.
+## - gates:  vlieg in volgorde door de gates. Bij steeds meer gates moet je eerst een trick doen
+##           (Roll, Front Flip … Corkscrew). Later moet dat vlak vóór de gate.
+## - laser:  laser-parkour: een baan van laserwanden (onder/over, slalom, een gat in een net,
+##           draaiende en bewegende lasers) naar de groene ring aan het eind.
+## - exam:   gates én ontwijken tegelijk.
+## Eén aanraking (of te hoog, of de tijd op) = opnieuw. Lukt het, dan gaat het volgende level open.
+##
+## Botsingen rekenen we zelf uit (bol tegen doos/capsule): de obstakels hebben geen physics.
+
+const MAX_LEVEL := 100
+const R_DRONE := 0.14
+const HALF := DojoMap.HALF
+const CEIL := 12.0
+const BEAM_R := 0.05
+const RETRY_DELAY := 1.3
+const NEXT_DELAY := 2.2
+
+## Tricks voor de trick-gates, met het niveau (0..1) waarop ze erbij komen.
+const TRICKS := [["Roll", 0.04], ["Front Flip", 0.1], ["Back Flip", 0.18], ["360 Yaw", 0.26],
+	["Barrel Roll", 0.34], ["Split-S", 0.43], ["Power Loop", 0.52], ["Reverse Split-S", 0.6],
+	["Matty Flip", 0.7], ["Corkscrew", 0.8]]
+const BELTS := [["WHITE BELT", Color(0.95, 0.95, 0.95)], ["YELLOW BELT", Color(1.0, 0.85, 0.2)],
+	["GREEN BELT", Color(0.35, 0.9, 0.4)], ["BROWN BELT", Color(0.75, 0.45, 0.2)], ["BLACK BELT", Color(1.0, 0.3, 0.25)]]
+
+var session: FlightSession
+var drone: Drone
+var hud: HUD
+var s := 1.0
+var lv := 1
+var kind := "dodge"
+var d := 0.0
+var god := false  # tests: nooit falen
+
+var started := false
+var over := false
+var won := false
+var counting := 0.0
+var run_t := 0.0
+var time_limit := 0.0
+var fail_reason := ""
+var wait_t := 0.0
+var attempts := 0
+var _stick_lock := false
+var _rng := RandomNumberGenerator.new()
+var _root: Node3D
+var _box: BoxMesh
+var _cyl: CylinderMesh
+var _ball: SphereMesh
+var _mats := {}
+
+# ontwijken
+var survive_t := 0.0
+var spawn_iv := 1.0
+var _spawn_t := 0.0
+var speed := 6.0
+var projs: Array = []
+var launchers: Array = []
+var shots: Array = []
+# gates
+var gates: Array = []
+var gate_i := 0
+var _done_tricks := {}
+var trick_window := INF
+var _prev_p := Vector3.ZERO
+# laser
+var beams: Array = []
+var finish_z := 0.0
+var lane := 6.0
+var lane_h := 6.0
+
+var ui: DojoHUD
+
+
+func setup(sess: FlightSession) -> void:
+	session = sess
+	drone = sess.drone
+	hud = sess.hud
+	s = sess.level.s
+	lv = clampi(int(sess.level_def.get("dojo_level", 1)), 1, MAX_LEVEL)
+
+
+func _ready() -> void:
+	_box = BoxMesh.new()
+	_box.size = Vector3.ONE
+	_cyl = CylinderMesh.new()
+	_cyl.top_radius = 0.5
+	_cyl.bottom_radius = 0.5
+	_cyl.height = 1.0
+	_cyl.radial_segments = 8
+	_cyl.rings = 1
+	_ball = SphereMesh.new()
+	_ball.radius = 0.5
+	_ball.height = 1.0
+	_ball.radial_segments = 16
+	_ball.rings = 8
+	drone.infinite_battery = true
+	hud.set_time_visible(false)
+	hud.set_progress_visible(false)
+	session.combo.trick_performed.connect(_on_trick)
+	drone.crashed.connect(func(_i: float) -> void:
+		if started and not over:
+			_fail("CRASHED"))
+	ui = DojoHUD.new()
+	ui.g = self
+	add_child(ui)
+	_load_level(lv)
+
+
+# ================================================================== levels
+
+static func kind_of(n: int) -> String:
+	if n % 10 == 0:
+		return "exam"
+	return ["dodge", "gates", "laser"][(n - 1) % 3]
+
+
+static func belt(n: int) -> Array:
+	return BELTS[clampi((n - 1) / 20, 0, 4)]
+
+
+func title() -> String:
+	match kind:
+		"dodge":
+			return "DODGE"
+		"gates":
+			return "TRICK GATES"
+		"laser":
+			return "LASER PARKOUR"
+	return "BLACK BELT EXAM" if lv == MAX_LEVEL else "EXAM"
+
+
+func task() -> String:
+	match kind:
+		"dodge":
+			return "Survive %d seconds. Stay inside the dojo, dodge everything that flies in." % int(survive_t)
+		"gates":
+			return "Fly through %d gates in order. A gate with a trick name needs that trick first." % gates.size()
+		"laser":
+			return "Reach the green ring. Don't touch a single laser."
+	return "Fly all %d gates while the dojo throws things at you." % gates.size()
+
+
+func unlocked() -> int:
+	return mini(GameState.dojo_cleared + 1, MAX_LEVEL)
+
+
+func _clear_level() -> void:
+	if _root != null:
+		_root.queue_free()
+	_root = Node3D.new()
+	(session.level.get_parent() as Node3D).add_child(_root)
+	projs.clear()
+	launchers.clear()
+	shots.clear()
+	gates.clear()
+	beams.clear()
+	_done_tricks.clear()
+	gate_i = 0
+
+
+func _load_level(n: int) -> void:
+	lv = clampi(n, 1, MAX_LEVEL)
+	kind = kind_of(lv)
+	d = float(lv - 1) / float(MAX_LEVEL - 1)
+	_rng.seed = 7919 * lv + 13
+	_clear_level()
+	started = false
+	over = false
+	won = false
+	counting = 0.0
+	run_t = 0.0
+	wait_t = 0.0
+	fail_reason = ""
+	match kind:
+		"dodge":
+			_make_dodge(1.0)
+		"gates":
+			_make_gates(1.0)
+		"laser":
+			_make_laser()
+		"exam":
+			_make_gates(0.85)
+			_make_dodge(0.6)
+	_reset_drone()
+
+
+func _reset_drone() -> void:
+	drone.recovering = 0.0
+	drone.reset_to(session.level.spawn_transform)
+	drone.input_enabled = true
+	_prev_p = drone.global_position
+	session.combo.bail()
+	session.combo.score = 0
+
+
+# ------------------------------------------------------------------ ontwijken
+
+func _make_dodge(mult: float) -> void:
+	survive_t = roundf(lerpf(15.0, 40.0, d))
+	spawn_iv = lerpf(1.35, 0.4, d) / mult
+	speed = lerpf(6.0, 15.0, d)
+	_spawn_t = 1.0
+	time_limit = survive_t
+	# Lanceerplekken: 3 per zijde, in de rand
+	for side in 4:
+		for k in 3:
+			var f := (k - 1) * HALF * 0.55
+			var pos: Vector3
+			var dir: Vector3
+			match side:
+				0:
+					pos = Vector3(f, 0, -HALF - 0.4)
+					dir = Vector3(0, 0, 1)
+				1:
+					pos = Vector3(f, 0, HALF + 0.4)
+					dir = Vector3(0, 0, -1)
+				2:
+					pos = Vector3(-HALF - 0.4, 0, f)
+					dir = Vector3(1, 0, 0)
+				_:
+					pos = Vector3(HALF + 0.4, 0, f)
+					dir = Vector3(-1, 0, 0)
+			# Niet recht achter het startplatform
+			if side == 1 and k == 1:
+				continue
+			var mi := _mesh(_box, Color(0.25, 0.2, 0.2), 0.2)
+			mi.position = (pos + Vector3(0, 1.6, 0)) * s
+			mi.scale = Vector3(1.4 if dir.x == 0.0 else 0.5, 1.2, 1.4 if dir.z == 0.0 else 0.5) * s
+			_root.add_child(mi)
+			launchers.append({pos = pos, dir = dir, mi = mi, glow = 0.0})
+
+
+func _dodge_tick(dt: float) -> void:
+	_spawn_t -= dt
+	if _spawn_t <= 0.0:
+		_spawn_t = spawn_iv * _rng.randf_range(0.75, 1.25)
+		_queue_shot()
+	for sh: Dictionary in shots:
+		sh.t = float(sh.t) - dt
+		var ln: Dictionary = launchers[int(sh.l)]
+		ln.glow = maxf(float(ln.glow), 1.0)
+		if float(sh.t) <= 0.0:
+			_fire(sh)
+	shots = shots.filter(func(sh: Dictionary) -> bool: return float(sh.t) > 0.0)
+	for ln: Dictionary in launchers:
+		ln.glow = maxf(0.0, float(ln.glow) - dt * 3.0)
+		var g := float(ln.glow)
+		((ln.mi as MeshInstance3D).material_override as StandardMaterial3D).emission_energy_multiplier = 0.2 + g * 4.0
+	var keep: Array = []
+	for pr: Dictionary in projs:
+		var v: Vector3 = pr.v
+		if bool(pr.get("bounce", false)):
+			v.y -= 9.0 * s * dt
+		pr.c = (pr.c as Vector3) + v * dt
+		if bool(pr.get("bounce", false)) and (pr.c as Vector3).y < float(pr.r):
+			pr.c = Vector3((pr.c as Vector3).x, float(pr.r), (pr.c as Vector3).z)
+			v.y = absf(v.y) * 0.85
+		pr.v = v
+		(pr.mi as MeshInstance3D).position = pr.c
+		var c: Vector3 = pr.c
+		if absf(c.x) > (HALF + 14.0) * s or absf(c.z) > (HALF + 14.0) * s:
+			(pr.mi as Node3D).queue_free()
+			continue
+		keep.append(pr)
+	projs = keep
+
+
+func _queue_shot() -> void:
+	var li := _rng.randi_range(0, launchers.size() - 1)
+	var ty := "ball"
+	var r := _rng.randf()
+	if d > 0.6 and r < 0.18:
+		ty = "wall"
+	elif d > 0.25 and r < 0.4:
+		ty = "bar"
+	elif d > 0.4 and r < 0.55:
+		ty = "bounce"
+	shots.append({l = li, t = lerpf(0.9, 0.45, d) * (1.4 if ty == "wall" else 1.0), ty = ty})
+
+
+func _fire(sh: Dictionary) -> void:
+	var ln: Dictionary = launchers[int(sh.l)]
+	var dir: Vector3 = ln.dir
+	var side := Vector3(dir.z, 0, -dir.x)
+	var p := drone.global_position
+	var sp := speed * s
+	match String(sh.ty):
+		"ball", "bounce":
+			var rad := lerpf(0.65, 0.45, d)
+			var start := (ln.pos as Vector3) * s + Vector3(0, 1.6 * s, 0)
+			# Mikken op waar je straks bent (steeds beter)
+			var lead := lerpf(0.0, 0.85, d)
+			var tgt := p + drone.linear_velocity * (p.distance_to(start) / sp) * lead
+			tgt.y = clampf(tgt.y, rad * s, (CEIL - 1.0) * s)
+			var v := (tgt - start).normalized() * sp
+			var bounce := String(sh.ty) == "bounce"
+			if bounce:
+				v = Vector3(v.x, 4.0 * s, v.z)
+			var col := Color(1.0, 0.45, 0.15) if not bounce else Color(0.4, 0.85, 1.0)
+			var mi := _mesh(_ball, col, 1.2)
+			mi.scale = Vector3.ONE * rad * 2.0 * s
+			_root.add_child(mi)
+			projs.append({c = start, v = v, r = rad * s, mi = mi, bounce = bounce})
+		"bar":
+			# Lange balk die het hele veld oversteekt: eroverheen of eronderdoor
+			var h := _rng.randf_range(1.2, 3.6 + 2.0 * d)
+			var mi := _mesh(_box, Color(0.9, 0.2, 0.15), 1.0)
+			var half := Vector3(absf(side.x) * HALF + 0.2, 0.25, absf(side.z) * HALF + 0.2)
+			mi.scale = half * 2.0 * s
+			_root.add_child(mi)
+			var c := Vector3((ln.pos as Vector3).x * absf(dir.x), h, (ln.pos as Vector3).z * absf(dir.z)) * s
+			projs.append({c = c, v = dir * sp * 0.6, h = half * s, mi = mi})
+		"wall":
+			# Muur met één gat erin
+			var gap := lerpf(3.4, 2.4, d)
+			var gx := _rng.randf_range(-HALF + 4.0, HALF - 4.0)
+			var gy := _rng.randf_range(1.5, 4.5)
+			var top := 7.0
+			var col := Color(0.85, 0.3, 0.7)
+			var base := Vector3((ln.pos as Vector3).x * absf(dir.x), 0, (ln.pos as Vector3).z * absf(dir.z))
+			var parts := [
+				[-HALF, gx - gap * 0.5, 0.0, top],
+				[gx + gap * 0.5, HALF, 0.0, top],
+				[gx - gap * 0.5, gx + gap * 0.5, 0.0, gy - gap * 0.5],
+				[gx - gap * 0.5, gx + gap * 0.5, gy + gap * 0.5, top]]
+			for pt: Array in parts:
+				var a := float(pt[0])
+				var b := float(pt[1])
+				var y0 := float(pt[2])
+				var y1 := float(pt[3])
+				if b - a < 0.05 or y1 - y0 < 0.05:
+					continue
+				var mid := (a + b) * 0.5
+				var half := Vector3(absf(side.x) * (b - a) * 0.5 + absf(dir.x) * 0.2, (y1 - y0) * 0.5, absf(side.z) * (b - a) * 0.5 + absf(dir.z) * 0.2)
+				var c := (base + side.abs() * mid + Vector3(0, (y0 + y1) * 0.5, 0)) * s
+				var mi := _mesh(_box, col, 0.6)
+				mi.scale = half * 2.0 * s
+				_root.add_child(mi)
+				projs.append({c = c, v = dir * sp * 0.45, h = half * s, mi = mi})
+			# Gat duidelijk aangeven
+			var rim := _mesh(_box, Color(1.0, 0.95, 0.5), 2.5)
+			rim.scale = Vector3(absf(side.x) * gap + 0.05, gap, absf(side.z) * gap + 0.05) * s * 1.02
+			_root.add_child(rim)
+			projs.append({c = (base + side.abs() * gx + Vector3(0, gy, 0)) * s, v = dir * sp * 0.45, h = Vector3.ZERO, mi = rim, ghost = true})
+	Sound.play("launch" if ResourceLoader.exists("res://assets/sounds/launch.wav") else "ding", 0.7, -6.0)
+
+
+# ------------------------------------------------------------------ gates
+
+func _make_gates(mult: float) -> void:
+	var n := int(lerpf(4.0, 10.0, d) * mult)
+	var gsize := lerpf(3.4, 1.7, d)
+	var pool: Array = []
+	for t: Array in TRICKS:
+		if d >= float(t[1]):
+			pool.append(String(t[0]))
+	var trick_p := 0.0 if d < 0.04 else lerpf(0.35, 1.0, d)
+	trick_window = INF if d < 0.4 else lerpf(6.0, 2.5, (d - 0.4) / 0.6)
+	var prev := Vector3(0, 1.0, HALF - 3.0)
+	var per_gate := lerpf(9.0, 5.0, d)
+	time_limit = 6.0
+	for i in n:
+		var pos := Vector3.ZERO
+		for tries in 30:
+			pos = Vector3(_rng.randf_range(-HALF + 4.0, HALF - 4.0), _rng.randf_range(1.6, 2.2 + 5.0 * d), _rng.randf_range(-HALF + 4.0, HALF - 7.0))
+			var dist := Vector2(pos.x - prev.x, pos.z - prev.z).length()
+			if dist > 9.0 and dist < 26.0:
+				break
+		var dir := pos - prev
+		var yaw := atan2(-dir.x, -dir.z) + _rng.randf_range(-0.5, 0.5) * (0.4 + d)
+		var trick := ""
+		if not pool.is_empty() and _rng.randf() < trick_p:
+			# Vaker de nieuwste tricks
+			var k := pool.size() - 1 - int(pow(_rng.randf(), 1.6) * pool.size())
+			trick = String(pool[clampi(k, 0, pool.size() - 1)])
+		_add_gate(pos, yaw, gsize, trick, i)
+		time_limit += per_gate + (2.5 if trick != "" else 0.0)
+		prev = pos
+	time_limit = roundf(time_limit)
+
+
+func _add_gate(pos: Vector3, yaw: float, size: float, trick: String, idx: int) -> void:
+	var node := Node3D.new()
+	node.position = pos * s
+	node.rotation.y = yaw
+	_root.add_child(node)
+	var t := 0.18
+	var half := size * 0.5
+	var pieces: Array = []
+	var col := Color(0.3, 0.9, 1.0) if trick == "" else Color(1.0, 0.75, 0.2)
+	for k in 4:
+		var c: Vector3
+		var h: Vector3
+		match k:
+			0:
+				c = Vector3(0, half + t * 0.5, 0)
+				h = Vector3(half + t, t * 0.5, t * 0.5)
+			1:
+				c = Vector3(0, -half - t * 0.5, 0)
+				h = Vector3(half + t, t * 0.5, t * 0.5)
+			2:
+				c = Vector3(-half - t * 0.5, 0, 0)
+				h = Vector3(t * 0.5, half, t * 0.5)
+			_:
+				c = Vector3(half + t * 0.5, 0, 0)
+				h = Vector3(t * 0.5, half, t * 0.5)
+		var mi := _mesh(_box, col, 1.0)
+		mi.position = c * s
+		mi.scale = h * 2.0 * s
+		node.add_child(mi)
+		pieces.append({c = c * s, h = h * s, mi = mi})
+	# Paal naar de grond, zodat je de gate goed kunt plaatsen
+	var pole := _mesh(_box, Color(0.2, 0.15, 0.12), 0.0)
+	pole.position = Vector3(0, (-(half + t) - (pos.y - half - t) * 0.5) * s, 0)
+	pole.scale = Vector3(0.12, maxf(0.01, pos.y - half - t), 0.12) * s
+	node.add_child(pole)
+	var lb := Label3D.new()
+	lb.text = ("%d" % (idx + 1)) + ("\n" + trick.to_upper() if trick != "" else "")
+	lb.font_size = 72
+	lb.pixel_size = 0.01 * s
+	lb.outline_size = 12
+	lb.modulate = col
+	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lb.no_depth_test = false
+	lb.position = Vector3(0, (half + 0.9), 0) * s
+	node.add_child(lb)
+	gates.append({node = node, half = half * s, pieces = pieces, trick = trick, label = lb, col = col})
+
+
+func _gates_tick() -> void:
+	var p := drone.global_position
+	for i in gates.size():
+		var g: Dictionary = gates[i]
+		var node := g.node as Node3D
+		var cur := i == gate_i
+		var done := i < gate_i
+		node.visible = not done
+		var c: Color = Color(0.4, 1.0, 0.5) if cur and _trick_ok(g) else g.col
+		for pc: Dictionary in g.pieces:
+			var m := (pc.mi as MeshInstance3D).material_override as StandardMaterial3D
+			m.albedo_color = c
+			m.emission = c
+			m.emission_energy_multiplier = 2.2 if cur else 0.25
+		(g.label as Label3D).modulate = Color(c, 1.0 if cur else 0.5)
+		(g.label as Label3D).visible = i <= gate_i + 1
+	if gate_i >= gates.size():
+		return
+	var g: Dictionary = gates[gate_i]
+	var node := g.node as Node3D
+	var inv := node.global_transform.affine_inverse()
+	var a := inv * _prev_p
+	var b := inv * p
+	if signf(a.z) != signf(b.z) and a.z != 0.0:
+		var f := a.z / (a.z - b.z)
+		var hit := a.lerp(b, f)
+		var h := float(g.half)
+		if absf(hit.x) < h and absf(hit.y) < h:
+			if _trick_ok(g):
+				gate_i += 1
+				_done_tricks.clear()
+				Sound.play("gap", 1.0 + 0.05 * gate_i)
+				if gate_i >= gates.size():
+					if kind == "gates" or kind == "exam":
+						_win()
+				else:
+					ui.flash("GATE %d / %d" % [gate_i, gates.size()], UI.GOOD, 0.7)
+			else:
+				Sound.play("ding", 0.6)
+				ui.flash("NEED A %s FIRST!" % String(g.trick).to_upper(), Color(1.0, 0.6, 0.2), 1.4)
+
+
+func _trick_ok(g: Dictionary) -> bool:
+	var t := String(g.trick)
+	if t == "":
+		return true
+	if not _done_tricks.has(t):
+		return false
+	return run_t - float(_done_tricks[t]) <= trick_window
+
+
+func _on_trick(n: String, _p: int) -> void:
+	if not started or over:
+		return
+	_done_tricks[n] = run_t
+	# Een Barrel Roll telt ook als Roll
+	if n == "Barrel Roll":
+		_done_tricks["Roll"] = run_t
+	if gate_i < gates.size() and String(gates[gate_i].trick) == n:
+		ui.flash(n.to_upper() + "  ✓", Color(0.4, 1.0, 0.5), 0.8)
+
+
+# ------------------------------------------------------------------ laser
+
+func _make_laser() -> void:
+	lane = lerpf(7.0, 5.0, d)
+	lane_h = lerpf(6.5, 5.0, d)
+	var z0 := HALF - 7.0
+	finish_z = -HALF + 3.0
+	var spacing := lerpf(5.2, 3.2, d)
+	var z := z0
+	var kinds := ["hbar", "vbars"]
+	if d > 0.15:
+		kinds.append("net")
+	if d > 0.3:
+		kinds.append("sweep")
+	if d > 0.45:
+		kinds.append("mover")
+	if d > 0.6:
+		kinds.append("double")
+	var prev_y := 2.5
+	while z > finish_z + 2.0:
+		var k := String(kinds[_rng.randi_range(0, kinds.size() - 1)])
+		match k:
+			"hbar":
+				var y := _rng.randf_range(1.0, lane_h - 1.0)
+				_beam(Vector3(-lane, y, z), Vector3(lane, y, z))
+			"vbars":
+				var gap := lerpf(3.2, 1.7, d)
+				var x := -lane + _rng.randf_range(0.3, 1.5)
+				while x < lane:
+					_beam(Vector3(x, 0.0, z), Vector3(x, lane_h, z))
+					x += gap + _rng.randf_range(0.0, 0.8)
+			"net", "double":
+				var hole := lerpf(2.8, 1.5, d)
+				var hx := _rng.randf_range(-lane + hole, lane - hole)
+				var hy := clampf(prev_y + _rng.randf_range(-2.0, 2.0), hole * 0.5 + 0.5, lane_h - hole * 0.5 - 0.3)
+				prev_y = hy
+				_net(z, hx, hy, hole)
+				if k == "double":
+					var z2 := z - spacing * 0.6
+					var hx2 := clampf(hx + _rng.randf_range(-4.0, 4.0), -lane + hole, lane - hole)
+					var hy2 := clampf(hy + _rng.randf_range(-2.0, 2.0), hole * 0.5 + 0.5, lane_h - hole * 0.5 - 0.3)
+					_net(z2, hx2, hy2, hole)
+					z = z2
+			"sweep":
+				var c := Vector3(_rng.randf_range(-lane * 0.4, lane * 0.4), lane_h * 0.5, z)
+				var b := _beam(c, c)
+				b.rot = lerpf(0.7, 2.0, d) * (1.0 if _rng.randf() < 0.5 else -1.0)
+				b.len = lane * 1.1
+				b.ang = _rng.randf() * TAU
+				b.center = c * s
+			"mover":
+				var b := _beam(Vector3(-lane, 1.0, z), Vector3(lane, 1.0, z))
+				b.mv = Vector3(0, (lane_h - 2.0) * 0.5, 0) * s
+				b.base_a = Vector3(-lane, lane_h * 0.5, z) * s
+				b.base_b = Vector3(lane, lane_h * 0.5, z) * s
+				b.sp = lerpf(1.0, 2.2, d)
+				b.ph = _rng.randf() * TAU
+		z -= spacing
+	# Zijkanten en plafond van de baan: lange lasers, zodat je er niet omheen vliegt
+	var zl := z0 + 2.0
+	for sx: float in [-1.0, 1.0]:
+		var y := 0.6
+		while y < lane_h:
+			_beam(Vector3(sx * (lane + 0.2), y, zl), Vector3(sx * (lane + 0.2), y, finish_z), Color(1.0, 0.2, 0.5))
+			y += 1.1
+	var x := -lane
+	while x <= lane + 0.01:
+		_beam(Vector3(x, lane_h + 0.2, zl), Vector3(x, lane_h + 0.2, finish_z), Color(1.0, 0.2, 0.5))
+		x += 2.0
+	# Finish-ring
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.6 * s
+	tm.outer_radius = 1.85 * s
+	ring.mesh = tm
+	ring.material_override = _mat(Color(0.3, 1.0, 0.45), 2.5)
+	ring.rotation_degrees = Vector3(90, 0, 0)
+	ring.position = Vector3(0, lane_h * 0.5, finish_z) * s
+	_root.add_child(ring)
+	time_limit = roundf(lerpf(40.0, 30.0, d))
+
+
+func _net(z: float, hx: float, hy: float, hole: float) -> void:
+	var step := 0.9
+	var y := 0.45
+	while y < lane_h:
+		if absf(y - hy) > hole * 0.5:
+			_beam(Vector3(-lane, y, z), Vector3(lane, y, z))
+		else:
+			_beam(Vector3(-lane, y, z), Vector3(hx - hole * 0.5, y, z))
+			_beam(Vector3(hx + hole * 0.5, y, z), Vector3(lane, y, z))
+		y += step
+	var x := -lane + 0.45
+	while x < lane:
+		if absf(x - hx) > hole * 0.5:
+			_beam(Vector3(x, 0.0, z), Vector3(x, lane_h, z))
+		else:
+			_beam(Vector3(x, 0.0, z), Vector3(x, hy - hole * 0.5, z))
+			_beam(Vector3(x, hy + hole * 0.5, z), Vector3(x, lane_h, z))
+		x += step
+	# Gele rand om het gat
+	var h := hole * 0.5
+	var cs := [Vector2(hx - h, hy - h), Vector2(hx + h, hy - h), Vector2(hx + h, hy + h), Vector2(hx - h, hy + h)]
+	for k in 4:
+		var p0: Vector2 = cs[k]
+		var p1: Vector2 = cs[(k + 1) % 4]
+		var m := _mesh(_cyl, Color(1.0, 0.9, 0.3), 2.0)
+		_place_beam(m, Vector3(p0.x, p0.y, z) * s, Vector3(p1.x, p1.y, z) * s, 0.03 * s)
+		_root.add_child(m)
+
+
+func _beam(a: Vector3, b: Vector3, col: Color = Color(1.0, 0.12, 0.1)) -> Dictionary:
+	var mi := _mesh(_cyl, col, 1.6 if col.g < 0.15 else 0.7)
+	_root.add_child(mi)
+	var bm := {a = a * s, b = b * s, mi = mi}
+	_place_beam(mi, bm.a, bm.b, BEAM_R * s)
+	beams.append(bm)
+	return bm
+
+
+func _place_beam(mi: MeshInstance3D, a: Vector3, b: Vector3, r: float) -> void:
+	var dv := b - a
+	var l := maxf(dv.length(), 0.001)
+	var y := dv / l
+	var x := y.cross(Vector3.FORWARD) if absf(y.dot(Vector3.FORWARD)) < 0.9 else y.cross(Vector3.RIGHT)
+	x = x.normalized()
+	var z := x.cross(y).normalized()
+	mi.transform = Transform3D(Basis(x * r * 2.0, y * l, z * r * 2.0), (a + b) * 0.5)
+
+
+func _laser_tick() -> void:
+	var t := run_t
+	for bm: Dictionary in beams:
+		if bm.has("rot"):
+			var ang := float(bm.ang) + float(bm.rot) * t
+			var off := Vector3(cos(ang), sin(ang), 0) * float(bm.len) * s
+			bm.a = (bm.center as Vector3) - off
+			bm.b = (bm.center as Vector3) + off
+			_place_beam(bm.mi, bm.a, bm.b, BEAM_R * s)
+		elif bm.has("mv"):
+			var o := (bm.mv as Vector3) * sin(t * float(bm.sp) + float(bm.ph))
+			bm.a = (bm.base_a as Vector3) + o
+			bm.b = (bm.base_b as Vector3) + o
+			_place_beam(bm.mi, bm.a, bm.b, BEAM_R * s)
+	if started and not over and drone.global_position.z < finish_z * s:
+		_win()
+
+
+# ================================================================== lus
+
+func _physics_process(dt: float) -> void:
+	if over:
+		wait_t -= dt
+		if wait_t <= 0.0:
+			if won:
+				_load_level(mini(lv + 1, MAX_LEVEL))
+			else:
+				attempts += 1
+				_load_level(lv)
+		return
+	if kind == "laser":
+		_laser_tick()
+	if not started:
+		_wait_start(dt)
+		_prev_p = drone.global_position
+		return
+	run_t += dt
+	if kind == "dodge" or kind == "exam":
+		_dodge_tick(dt)
+	if kind == "gates" or kind == "exam":
+		_gates_tick()
+	_check_hits()
+	if kind == "dodge" and run_t >= survive_t and not over:
+		_win()
+	elif kind != "dodge" and run_t >= time_limit and not over:
+		_fail("TIME'S UP")
+	_prev_p = drone.global_position
+	session.combo.score = lv
+
+
+func _wait_start(dt: float) -> void:
+	# Level kiezen met links/rechts (of de roll-stick) zolang je nog niet gearmd bent
+	if not drone.armed and counting <= 0.0:
+		var dir := 0
+		if Input.is_action_just_pressed("ui_left"):
+			dir = -1
+		elif Input.is_action_just_pressed("ui_right"):
+			dir = 1
+		var r := float(drone.sticks.roll)
+		if absf(r) > 0.75 and not _stick_lock:
+			_stick_lock = true
+			dir = signi(int(signf(r)))
+		elif absf(r) < 0.3:
+			_stick_lock = false
+		if dir != 0:
+			var n := clampi(lv + dir, 1, unlocked())
+			if n != lv:
+				Sound.play("ding", 1.2)
+				_load_level(n)
+		return
+	if counting > 0.0:
+		var before := ceili(counting)
+		counting -= dt
+		if ceili(counting) != before and counting > 0.0:
+			Sound.play("ding", 1.0 + (3 - ceili(counting)) * 0.1)
+		if counting <= 0.0:
+			started = true
+			run_t = 0.0
+			Sound.play("arm", 1.2)
+			ui.flash("GO!", belt(lv)[1], 0.8)
+		return
+	if drone.armed:
+		counting = 1.0 if attempts > 0 else 3.0
+		Sound.play("ding", 1.0)
+
+
+func _sdf_box(p: Vector3, c: Vector3, h: Vector3) -> float:
+	var q := (p - c).abs() - h
+	return Vector3(maxf(q.x, 0.0), maxf(q.y, 0.0), maxf(q.z, 0.0)).length() + minf(maxf(q.x, maxf(q.y, q.z)), 0.0)
+
+
+func _seg_dist(p: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.000001), 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
+func _check_hits() -> void:
+	var p := drone.global_position
+	var r := R_DRONE * s
+	for pr: Dictionary in projs:
+		if bool(pr.get("ghost", false)):
+			continue
+		if pr.has("r"):
+			if p.distance_to(pr.c) < float(pr.r) + r:
+				_fail("HIT BY A BALL")
+				return
+		elif _sdf_box(p, pr.c, pr.h) < r:
+			_fail("HIT BY A BEAM" if (pr.h as Vector3).y < 0.4 * s else "HIT THE WALL")
+			return
+	for bm: Dictionary in beams:
+		if _seg_dist(p, bm.a, bm.b) < BEAM_R * s + r:
+			_fail("TOUCHED A LASER")
+			return
+	for i in range(gate_i, gates.size()):
+		var g: Dictionary = gates[i]
+		var lp := (g.node as Node3D).global_transform.affine_inverse() * p
+		for pc: Dictionary in g.pieces:
+			if _sdf_box(lp, pc.c, pc.h) < r:
+				_fail("HIT A GATE")
+				return
+	if p.y > CEIL * s:
+		_fail("TOO HIGH")
+	elif absf(p.x) > (HALF + 0.5) * s or absf(p.z) > (HALF + 0.5) * s:
+		_fail("LEFT THE DOJO")
+
+
+func _fail(reason: String) -> void:
+	if over or god:
+		return
+	over = true
+	won = false
+	fail_reason = reason
+	wait_t = RETRY_DELAY
+	Sound.play("crash", 1.0)
+	ui.fail()
+
+
+func _win() -> void:
+	if over:
+		return
+	over = true
+	won = true
+	wait_t = NEXT_DELAY
+	attempts = 0
+	var first := lv > GameState.dojo_cleared
+	if first:
+		GameState.dojo_cleared = lv
+		GameState.save_game()
+	Sound.play("fanfare" if lv % 10 == 0 or lv == MAX_LEVEL else "checkpoint")
+	var nb := lv % 20 == 0
+	ui.flash(("%s EARNED!" % belt(lv + 1)[0]) if nb and lv < MAX_LEVEL else ("DOJO MASTERED!" if lv == MAX_LEVEL else "LEVEL %d CLEAR" % lv), UI.GOOD, NEXT_DELAY)
+
+
+# ================================================================== helpers
+
+func _mat(col: Color, glow: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = glow
+	return m
+
+
+func _mesh(mesh: Mesh, col: Color, glow: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	# Eigen materiaal voor gates en lanceerplekken (die kleuren verspringen), gedeeld voor de rest
+	var key := "%s_%.2f" % [col.to_html(), glow]
+	if mesh == _cyl or mesh == _ball:
+		if not _mats.has(key):
+			_mats[key] = _mat(col, glow)
+		mi.material_override = _mats[key]
+	else:
+		mi.material_override = _mat(col, glow)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+# ================================================================== HUD
+
+class DojoHUD:
+	extends CanvasLayer
+	var g: DojoTraining
+	var _c: Control
+	var _msg := ""
+	var _msg_col := Color.WHITE
+	var _msg_t := 0.0
+	var _fail_t := -1.0
+
+	func _ready() -> void:
+		layer = 5
+		_c = Control.new()
+		_c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_c.draw.connect(_draw_hud)
+		add_child(_c)
+
+	func flash(t: String, col: Color, dur: float = 1.0) -> void:
+		_msg = t
+		_msg_col = col
+		_msg_t = dur
+
+	func fail() -> void:
+		_fail_t = 0.0
+
+	func _process(dt: float) -> void:
+		_msg_t -= dt
+		if _fail_t >= 0.0:
+			_fail_t += dt
+			if not g.over:
+				_fail_t = -1.0
+		_c.queue_redraw()
+
+	func _text(p: Vector2, t: String, size: int, col: Color, outline: int = 6) -> void:
+		var f := ThemeDB.fallback_font
+		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var at := p - Vector2(w * 0.5, 0)
+		if outline > 0:
+			_c.draw_string_outline(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline, Color(0, 0, 0, 0.8 * col.a))
+		_c.draw_string(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+	func _draw_hud() -> void:
+		var sz := _c.size
+		var cx := sz.x * 0.5
+		var b: Array = DojoTraining.belt(g.lv)
+		var col: Color = b[1]
+		var pr := Rect2(cx - 260, 14, 520, 96)
+		_c.draw_rect(pr, Color(0.05, 0.02, 0.02, 0.65))
+		_c.draw_rect(pr, Color(col, 0.8), false, 2.0)
+		_c.draw_rect(Rect2(pr.position + Vector2(0, pr.size.y - 6), Vector2(pr.size.x * float(g.lv) / DojoTraining.MAX_LEVEL, 6)), col)
+		_text(Vector2(cx, 40), "DOJO  ·  LEVEL %d / %d  ·  %s" % [g.lv, DojoTraining.MAX_LEVEL, b[0]], 18, col)
+		_text(Vector2(cx, 78), g.title(), 32, Color.WHITE)
+		# Status
+		var st := ""
+		if g.started:
+			match g.kind:
+				"dodge":
+					st = "SURVIVE  %.1f s" % maxf(0.0, g.survive_t - g.run_t)
+				"laser":
+					st = "TIME  %.1f s" % maxf(0.0, g.time_limit - g.run_t)
+				_:
+					var nxt := ""
+					if g.gate_i < g.gates.size() and String(g.gates[g.gate_i].trick) != "":
+						nxt = "   ·   NEXT: " + String(g.gates[g.gate_i].trick).to_upper()
+					st = "GATE %d / %d%s   ·   %.0f s" % [mini(g.gate_i + 1, g.gates.size()), g.gates.size(), nxt, maxf(0.0, g.time_limit - g.run_t)]
+		if st != "":
+			_text(Vector2(cx, 140), st, 22, Color(1, 1, 1, 0.95))
+		if not g.started and not g.over:
+			if g.counting > 0.0:
+				_text(Vector2(cx, sz.y * 0.45), str(ceili(g.counting)), 110, Color(col, 0.95))
+			else:
+				var dr := Rect2(cx - 380, sz.y * 0.36, 760, 140)
+				_c.draw_rect(dr, Color(0.05, 0.02, 0.02, 0.72))
+				_c.draw_rect(dr, Color(col, 0.6), false, 1.0)
+				_text(Vector2(cx, dr.position.y + 36), "THROTTLE DOWN TO ARM" if not g.drone.armed else "", 26, Color.WHITE)
+				var f := ThemeDB.fallback_font
+				_c.draw_multiline_string(f, dr.position + Vector2(14, 70), g.task(), HORIZONTAL_ALIGNMENT_CENTER, dr.size.x - 28, 16, 2, Color(1, 1, 1, 0.85))
+				_text(Vector2(cx, dr.position.y + 126), "◀ ▶  choose level  (1 – %d unlocked)" % g.unlocked(), 15, Color(col, 0.9), 3)
+		if _msg_t > 0.0:
+			var a := clampf(_msg_t * 3.0, 0.0, 1.0)
+			_text(Vector2(cx, sz.y * 0.3), _msg, 36, Color(_msg_col, a))
+		if _fail_t >= 0.0:
+			var a := clampf(_fail_t * 8.0, 0.0, 1.0)
+			_c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.6, 0.0, 0.0, 0.22 * a))
+			_text(Vector2(cx, sz.y * 0.44), "TRY AGAIN", 52, Color(1.0, 0.35, 0.25, a))
+			_text(Vector2(cx, sz.y * 0.44 + 40), g.fail_reason, 22, Color(1, 1, 1, a))

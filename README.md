@@ -379,6 +379,20 @@ Per level en per vrije map je **top 5** (score, datum, tijd, crashes, drone), me
 - [Rotor Riot: FPV Freestyle Tricktionary](https://rotorriot.com/blogs/tutorials-guides/fpv-freestyle-tricktionary)
 - [Analoog vs digitaal FPV (uavmodel)](https://blog.uavmodel.com/digital-vs-analog-fpv/)
 
+## DOJO: bewegingstraining 🥋
+In het hoofdmenu (Freestyle) staat **DOJO**: een groot vierkant trainingsveld, zoals een voetbalveld, met tatami-vloer, lijnen, rode palen, lantaarns en een torii-poort. Geen wapens en geen upgrades: alleen vliegen.
+
+- **100 levels**, van makkelijk tot heel moeilijk. Elke 20 levels krijg je een nieuwe band: wit, geel, groen, bruin en zwart.
+- De soorten wisselen elkaar af:
+  - **Dodge:** overleef een aantal seconden. Vanaf de zijkanten komen ballen, stuiterballen, lange balken (eroverheen of eronderdoor) en muren met een gat. De lanceerplek licht eerst op.
+  - **Trick Gates:** vlieg in volgorde door de gates. Een gele gate met een trick-naam (Roll, Front Flip … Corkscrew) telt pas als je die trick eerst doet. Vanaf ongeveer level 40 moet dat vlak vóór de gate.
+  - **Laser Parkour:** een baan vol lasers (onder/over, slalom, een net met één gat, draaiende en bewegende lasers) naar de groene ring.
+  - **Examen** (elk 10e level): gates en ontwijken tegelijk. Level 100 is het Black Belt-examen.
+- Eén aanraking, te hoog of de tijd op: dan begin je het level opnieuw. Arm opnieuw (gas omlaag) en het aftellen begint.
+- Kies een level met **◀ ▶** (of de roll-stick) zolang je niet gearmd bent. Je kunt alle levels kiezen die je al vrijgespeeld hebt.
+- Code: `scripts/level/dojo_map.gd` (het veld) en `scripts/gameplay/dojo_training.gd` (de levels).
+- Test: `-- --dojotest=<map>` maakt screenshots van een paar levels.
+
 ## Trick School
 Nieuwe spelmodus (knop in het hoofdmenu). 13 lessen van Beginner tot Pro: Roll, Front/Back Flip, Yaw Spin, Juicy Flick, Barrel Roll, Power Loop, Split-S, Matty Flip, Dive, Trippy Spin, Corkscrew en Rubik's Cube.
 - Elke les heeft uitleg, stap-voor-stap stickbewegingen (Mode 2), een tip en een **animatie** met twee bewegende sticks en een drone die precies laat zien wat er gebeurt.

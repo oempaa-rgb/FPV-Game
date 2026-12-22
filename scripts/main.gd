@@ -52,6 +52,9 @@ func _ready() -> void:
 			_swarm_zoo.call_deferred(a.trim_prefix("--swarmzoo="))
 		if a.begins_with("--swarmbeasts="):
 			_swarm_beasts.call_deferred(a.trim_prefix("--swarmbeasts="))
+		if a.begins_with("--dojotest="):
+			_dojo_test.call_deferred(a.trim_prefix("--dojotest="))
+			return
 		if a.begins_with("--sbtrain="):
 			_sb_train_test.call_deferred(a.trim_prefix("--sbtrain="))
 			return
@@ -167,6 +170,7 @@ func show_menu() -> void:
 	m.open_scores.connect(show_scores)
 	m.open_multiplayer.connect(show_multiplayer)
 	m.just_fly.connect(just_fly)
+	m.open_dojo.connect(func() -> void: start_dojo(mini(GameState.dojo_cleared + 1, DojoTraining.MAX_LEVEL)))
 	m.open_starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
 	_swap(m)
 
@@ -404,6 +408,62 @@ func start_level(level_id: String, race: bool = false, force: bool = false) -> v
 
 ## Welke drone-klassen (frame-tier) passen bij een level-tier. De jungle is voor whoops en toothpicks.
 const TIER_FITS := {1: [1], 2: [2], 3: [3], 4: [4], 5: [2, 3], 6: [1]}
+
+
+## De Dojo: groot vierkant trainingsveld met 100 levels bewegingstraining (zie DojoTraining).
+static func dojo_def(lv: int) -> Dictionary:
+	return {id = "dojo", name = "Dojo", icon = "🥋", color = Color("ff5a3d"), tier = 1, seed = 51, segments = 0,
+		scale = 1.0, indoor = false, theme = "park", goal = 999999, par = 0.0, map = "dojo", open = true,
+		fog_density = 0.003, moon = 0.6, bonus = true, free = true, link_range = 100000.0,
+		dojo = true, dojo_level = lv}
+
+
+func start_dojo(lv: int) -> void:
+	GameState.crumb("dojo %d" % lv)
+	Sound.play_music_for("menu")
+	var build := GameState.current_build()
+	if not build.is_valid():
+		show_garage()
+		return
+	var def := dojo_def(lv)
+	def.scale = TrickLessons.TIER_SCALE.get(build.tier(), 1.0)
+	var session := FlightSession.new()
+	session.setup(def, build)
+	session.run_finished.connect(show_results)
+	session.quit_requested.connect(show_menu)
+	session.garage_requested.connect(func() -> void:
+		show_garage(func() -> void: start_dojo(session.dojo.lv if session.dojo != null else lv)))
+	_swap(session)
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+## Dojo-test: per level een paar seconden "spelen" (zonder falen) en een screenshot.
+func _dojo_test(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	for lv: int in [1, 2, 3, 10, 35, 62, 99, 100]:
+		var session := FlightSession.new()
+		var def := dojo_def(lv)
+		session.setup(def, GameState.current_build())
+		_swap(session)
+		await get_tree().physics_frame
+		var tr := session.dojo
+		tr.god = true
+		tr.started = true
+		var t := 0.0
+		while t < 3.0:
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time()
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/dojo_%03d_%s.png" % [dir, lv, tr.kind])
+		if lv <= 3:
+			# Ook een blik van boven op het veld
+			session.drone.reset_to(Transform3D(Basis.from_euler(Vector3(deg_to_rad(-25), 0, 0)), Vector3(0, 8, DojoMap.HALF + 1.0) * session.level.s))
+			await get_tree().physics_frame
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/dojo_%03d_high.png" % [dir, lv])
+		print("dojo lv %d %s: gates %d beams %d projs %d launchers %d limit %.0f" % [lv, tr.kind, tr.gates.size(), tr.beams.size(), tr.projs.size(), tr.launchers.size(), tr.time_limit])
+	get_tree().quit()
 
 
 ## Waarschuwing als je drone te snel of te traag is voor de tier van dit level, met advies.

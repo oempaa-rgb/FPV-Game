@@ -91,6 +91,8 @@ var intro_enabled: bool = true
 var score_history: Dictionary = {}
 ## Spot-challenges die je gehaald hebt (id -> true).
 var spots_done: Dictionary = {}
+## Dojo: hoogste level dat je gehaald hebt (0..100).
+var dojo_cleared: int = 0
 ## Snelste race-tijd per vrije map (seconden).
 var race_times: Dictionary = {}
 
@@ -164,6 +166,7 @@ func new_game() -> void:
 	perks_on = []
 	score_history = {}
 	spots_done = {}
+	dojo_cleared = 0
 	race_times = {}
 	save_game()
 
@@ -404,6 +407,7 @@ func save_game() -> void:
 	cfg.set_value("player", "perks_on", perks_on)
 	cfg.set_value("player", "score_history", score_history)
 	cfg.set_value("player", "spots_done", spots_done)
+	cfg.set_value("player", "dojo_cleared", dojo_cleared)
 	cfg.set_value("player", "race_times", race_times)
 	cfg.set_value("settings", "day_mode", day_mode)
 	cfg.set_value("settings", "lore_voice", lore_voice)
@@ -449,6 +453,7 @@ func load_game() -> bool:
 	perks_on = cfg.get_value("player", "perks_on", [])
 	score_history = cfg.get_value("player", "score_history", {})
 	spots_done = cfg.get_value("player", "spots_done", {})
+	dojo_cleared = int(cfg.get_value("player", "dojo_cleared", 0))
 	race_times = cfg.get_value("player", "race_times", {})
 	day_mode = cfg.get_value("settings", "day_mode", false)
 	lore_voice = cfg.get_value("settings", "lore_voice", true)

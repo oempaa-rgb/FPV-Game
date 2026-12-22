@@ -15,6 +15,7 @@ signal open_scores
 signal open_starbreaker
 signal open_multiplayer
 signal just_fly
+signal open_dojo
 
 var showroom: DroneShowroom
 
@@ -74,6 +75,11 @@ func _ready() -> void:
 	_accent_button(school, UI.BLUE, false)
 	school.disabled = err != ""
 	left.add_child(school)
+	var dojo := UI.button("🥋  DOJO  ·  100 movement levels  ·  %d / 100" % GameState.dojo_cleared, func() -> void: open_dojo.emit(), 20)
+	_accent_button(dojo, Color("ff5a3d"), false)
+	dojo.disabled = err != ""
+	dojo.tooltip_text = "Movement training only: dodge, trick gates and laser parkour. No guns, no upgrades."
+	left.add_child(dojo)
 	var free := UI.button("🌍  FREE FLIGHT  ·  bando, island, school…", func() -> void: open_free.emit(), 19)
 	_accent_button(free, Color("c25bff"), false)
 	free.disabled = err != ""
