@@ -81,6 +81,14 @@ static func src_name(id: String) -> String:
 	if ABILITIES.has(id):
 		return String(ABILITIES[id].name)
 	match id:
+		"hill_turret":
+			return "Kingdom Turret"
+		"hill_harpoon":
+			return "Kingdom Harpoon"
+		"hill_cannon":
+			return "Kingdom Cannon"
+		"hill_mine":
+			return "Kingdom Mine"
 		"punch":
 			return "Throttle Punch"
 		"afterimage":

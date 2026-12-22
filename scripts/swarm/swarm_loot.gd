@@ -281,6 +281,25 @@ func _drop_step(c: Dictionary, dt: float) -> void:
 
 # ------------------------------------------------------------------ munten
 
+## King of the Hill enemy drops. Multiple gold pieces can share one rendered
+## coin bundle, so late armies do not create an unbounded amount of geometry.
+func drop_coins(p:Vector3,count:int) -> void:
+	if count<=0:
+		return
+	if coins.size()>=190:
+		var nearest:Dictionary=coins[0]
+		var dist:=INF
+		for coin:Dictionary in coins:
+			var d:=p.distance_squared_to(coin.p)
+			if d<dist:
+				dist=d
+				nearest=coin
+		nearest.count=int(nearest.get("count",1))+count
+		nearest.t=0.0
+		return
+	coins.append({p=p,v=Vector3(rng.randf_range(-1,1),2.0,rng.randf_range(-1,1))*s,t=0.0,spin=rng.randf_range(4,9),ph=rng.randf()*TAU,count=count})
+
+
 func _update_coins(dt: float) -> void:
 	var magnet := (5.0 + 2.0 * int(game.passives.get("magnet", 0))) * s * 1.3
 	var keep: Array = []
@@ -301,9 +320,13 @@ func _update_coins(dt: float) -> void:
 				p = game.keep_above(p, 0.12 * s)
 		c.p = p + (c.v as Vector3) * dt
 		if d < 0.8 * s:
-			collected += 1
-			GameState.credits += COIN_CREDITS
-			game.combo.add_bonus(25)
+			var count:=int(c.get("count",1))
+			collected += count
+			if game is TownGame:
+				(game as TownGame).collect_empire_coins(count)
+			else:
+				GameState.credits += COIN_CREDITS*count
+			game.combo.add_bonus(25*count)
 			Sound.play("pickup", 1.8 + rng.randf() * 0.2, -10.0)
 			continue
 		if float(c.t) > 40.0:

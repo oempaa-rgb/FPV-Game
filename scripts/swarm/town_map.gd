@@ -1,7 +1,6 @@
 class_name TownMap
 extends SwarmMap
-## A persistent, handcrafted village in whoop metres. The elevated plateau
-## has generous streets, a market square, four open castle gates and a river.
+## The King of the Hill kingdom starts as one house and expands ring by ring.
 
 const TERRAIN_HALF := 204.0
 const TERRAIN_STEP := 4.0
@@ -15,6 +14,8 @@ var castle_center := Vector3.ZERO
 var depot := Vector3.ZERO
 var villagers: Array[Dictionary] = []
 var roof_panels: Array[MeshInstance3D] = []
+var empire_buildings := 0
+var key_root: Node3D
 var _depot_ring: MeshInstance3D
 var _rng := RandomNumberGenerator.new()
 var _town_boxes: Dictionary = {}
@@ -24,7 +25,7 @@ var _town_log: CylinderMesh
 
 func terrain_height(x: float, z: float) -> float:
 	var radius := Vector2(x, z).length()
-	var hill := 9.0 * (1.0 - smoothstep(56.0, 100.0, radius))
+	var hill := 14.0 * (1.0 - smoothstep(14.0, 62.0, radius))
 	var channel := absf(x - river_x(z))
 	return lerpf(hill, -1.3, 1.0 - smoothstep(4.5, 10.0, channel))
 
@@ -45,39 +46,164 @@ func build_map() -> void:
 	s = L.s
 	_rng.seed = 31807
 	town_root = Node3D.new()
-	town_root.name = "Willowhaven"
+	town_root.name = "Kingdom"
 	L.add_child(town_root)
 	GameState.crumb("town: terrain")
 	_build_terrain()
 	_build_river()
-	# All dimensions are local whoop units, subsequently multiplied by build scale.
-	# The main street is 18m wide, the market 36m, side lanes at least 11m.
-	_road(0, 17, 18, 88)
-	_road(0, 15, 110, 13)
-	_road(0, 43, 110, 12)
-	_road(0, -12, 72, 12)
-	_road(0, 15, 34, 34)
-	GameState.crumb("town: buildings")
-	_build_castle()
-	for z: float in [-3.0, 29.0, 58.0]:
-		for x: float in [-44.0, -24.0, 24.0, 44.0]:
-			_house(x, z, _rng.randf_range(0.90, 1.12))
-	for side: float in [-1.0, 1.0]:
-		_field(side * 57.0, 69.0, 23.0, 17.0)
-		_field(side * 66.0, 13.0, 18.0, 25.0)
+	GameState.crumb("hill: key house")
+	castle_center = at(0,0)
+	_build_key_house()
+	_road(0, 19, 7, 31)
+	_build_market()
 	for z: float in [-48.0, 43.0]:
 		_town_bridge(z)
-	_build_depot()
 	_build_landmarks()
-	# Wide launch platform facing the market and castle, not a cramped cockpit.
-	_box(town_root, at(0, 48, 0.15), Vector3(7, 0.3, 7) * s, _mat("town_pad", Color("#b4ad82")), true)
-	L.spawn_transform = Transform3D(Basis.IDENTITY, at(0, 48, 0.7))
+	_build_outer_grass()
+	_box(town_root, at(0, 34, 0.15), Vector3(5, 0.3, 5) * s, _mat("town_pad", Color("#b4ad82")), true)
+	L.spawn_transform = Transform3D(Basis.IDENTITY, at(0, 34, 0.7))
 	GameState.crumb("town: map ready")
 
 
 func update(_p: Vector3) -> void:
 	# Unlike Swarm, the town is persistent. No buildings vanish when flying away.
 	pass
+
+
+func _build_key_house() -> void:
+	var p := castle_center
+	var wood := _mat("key_wood",Color("#a1744f"))
+	var dark := _mat("town_wood_dark",DARK_WOOD)
+	var roof := _mat("key_roof",Color("#6f944b"))
+	var wall := _mat("key_wall",Color("#dfc99e"))
+	# Actual doorway and open front reveal the glowing key inside.
+	_box(town_root,p+Vector3(0,0.12,0)*s,Vector3(7.5,0.24,6.6)*s,wood,true)
+	_box(town_root,p+Vector3(0,2.1,-3.0)*s,Vector3(7,4.2,0.55)*s,wall,true)
+	for side: float in [-1,1]:
+		_box(town_root,p+Vector3(side*3.35,2.1,0)*s,Vector3(0.55,4.2,6)*s,wall,true)
+		_box(town_root,p+Vector3(side*2.7,2.1,3)*s,Vector3(1.25,4.2,0.5)*s,wood,true)
+		_box(town_root,p+Vector3(side*1.98,4.9,0)*s,Vector3(4.5,0.35,7.4)*s,roof,true,Vector3(0,0,-side*29))
+		for z: float in [-3,3]:
+			_log(town_root,p+Vector3(side*3.3,0,z)*s,p+Vector3(side*3.3,4.3,z)*s,0.18*s,dark)
+	_box(town_root,p+Vector3(0,0.75,-0.5)*s,Vector3(1.8,1.3,1.8)*s,dark)
+	key_root = Node3D.new()
+	key_root.position = p+Vector3(0,2.5,-0.5)*s
+	town_root.add_child(key_root)
+	var gold := _glow("universe_key",Color("#ffd66e"),2.6)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.47*s
+	ring.outer_radius = 0.65*s
+	_mesh(key_root,ring,Vector3(0,0.55,0)*s,gold,Vector3(90,0,0))
+	_box(key_root,Vector3(0,-0.44,0)*s,Vector3(0.22,1.2,0.22)*s,gold)
+	for i in 2:
+		_box(key_root,Vector3(0.23,-0.78+i*0.28,0)*s,Vector3(0.47,0.16,0.24)*s,gold)
+
+
+func _build_market() -> void:
+	depot = at(0,21,0.35)
+	var wood := _mat("town_wood",WOOD)
+	var cloth := _mat("merchant_cloth",Color("#4d9d89"))
+	var p := at(6,21)
+	_box(town_root,p+Vector3(0,0.9,0)*s,Vector3(4.4,1.8,2.2)*s,wood,true)
+	for x: float in [-1.9,1.9]:
+		_log(town_root,p+Vector3(x,0,0.9)*s,p+Vector3(x,4,0.9)*s,0.15*s,wood)
+	_box(town_root,p+Vector3(0,4,0)*s,Vector3(5.4,0.22,3.8)*s,cloth,true,Vector3(9,0,0))
+	_add_villager(at(6,22.7),at(6,19.5),0.2)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 3.2*s
+	ring.outer_radius = 3.45*s
+	_depot_ring = _mesh(town_root,ring,depot,_glow("merchant_idle",Color("#468b83"),0.4))
+
+
+func set_merchant_ready(active: bool) -> void:
+	_depot_ring.material_override = _glow("merchant_ready",GOLD,2.2) if active else _glow("merchant_idle",Color("#468b83"),0.4)
+
+
+## One district for each growth event. Leave radial flight lanes open and
+## cap physical districts; the empire's economic threat continues growing.
+func grow_empire(rank: int) -> void:
+	while empire_buildings < mini(rank-1,24):
+		var i := empire_buildings
+		var ring := i / 8
+		var angle := TAU*float(i%8)/8.0 + 0.25 + float(ring)*0.20
+		var radius := 13.0+float(ring)*17.0
+		var x := cos(angle)*radius
+		var z := sin(angle)*radius
+		# Keep the merchant and the main flight approach unobstructed.
+		if z > 0 and absf(x) < 6.5:
+			x += 9.5
+		_house(x,z,0.55+0.12*float(ring))
+		if i%3 == 2:
+			var p := at(x,z)
+			var side := Vector3(cos(angle),0,sin(angle))*4.5*s
+			for k in 3:
+				var q := p+side+Vector3(-sin(angle),0,cos(angle))*float(k-1)*1.6*s
+				q.y = ground_y(q)
+				roof_panels.append(_log(town_root,q,q+Vector3.UP*2.5*s,0.25*s,_mat("town_wood",WOOD)))
+		if i in [3,7,15,23]:
+			_build_watchtower(x+cos(angle)*5.5,z+sin(angle)*5.5,ring)
+		empire_buildings += 1
+
+
+func _build_watchtower(x:float,z:float,ring:int) -> void:
+	var p:=at(x,z)
+	var h:=6.0+ring*1.5
+	var wood:=_mat("town_wood",WOOD)
+	var dark:=_mat("town_wood_dark",DARK_WOOD)
+	for sx:float in [-1,1]:
+		for zz:float in [-1,1]:
+			var q:=p+Vector3(sx*1.8,0,zz*1.8)*s
+			q.y=ground_y(q)
+			_log(town_root,q,p+Vector3(sx*1.8,h,zz*1.8)*s,0.25*s,wood)
+	_box(town_root,p+Vector3.UP*h*s,Vector3(4.5,0.55,4.5)*s,dark,true)
+	for sx:float in [-1,1]:
+		_box(town_root,p+Vector3(sx*1.25,h+2.0,0)*s,Vector3(3.0,0.3,5.0)*s,_mat("castle_leaf",LEAF),true,Vector3(0,0,-sx*28))
+	_log(town_root,p+Vector3.UP*(h+2.2)*s,p+Vector3.UP*(h+4.4)*s,0.13*s,dark)
+	_box(town_root,p+Vector3(0.9,h+3.8,0)*s,Vector3(1.7,1.0,0.1)*s,_mat("town_banner",Color("#63a7a5")))
+
+
+func _build_outer_grass() -> void:
+	# Paired stems provide real perch locations for the survival snipers and webs.
+	for i in 12:
+		var a:=TAU*float(i)/12.0
+		for j in 2:
+			var angle:=a+float(j)*0.10
+			var p:=at(cos(angle)*69.0,sin(angle)*69.0)
+			var h:=9.0+_rng.randf_range(0,4)
+			var tip:=p+Vector3(cos(angle)*1.5,h,sin(angle)*1.5)*s
+			_log(town_root,p,tip,0.17*s,_mat("outer_grass",Color("#578348")))
+			var ck:=Vector2i(floori(p.x/(CH*s)),floori(p.z/(CH*s)))
+			if not perches.has(ck): perches[ck]=[]
+			perches[ck].append({p=p.lerp(tip,0.75),n=Vector3(-cos(angle),0,-sin(angle)),t=Vector3.UP})
+
+
+func build_defense(kind: String, slot: int) -> Dictionary:
+	var angle := TAU*float(slot%8)/8.0+0.25+PI/8.0+float(slot/8)*0.20
+	var radius := 8.5+float(slot/8)*17.0
+	var p := at(cos(angle)*radius,sin(angle)*radius)
+	if p.z > 0 and absf(p.x) < 4*s:
+		p.x += 5*s
+		p.y = ground_y(p)
+	var wood := _mat("town_wood_dark",DARK_WOOD)
+	var steel := _mat("guard_metal",Color("#596c6a"))
+	var team := _glow("guard_mark",Color("#63e1c4"),0.85)
+	_box(town_root,p+Vector3.UP*0.9*s,Vector3(2.6,1.8,2.6)*s,wood,true)
+	var pivot := Node3D.new()
+	pivot.position = p+Vector3.UP*2.05*s
+	town_root.add_child(pivot)
+	_box(pivot,Vector3.ZERO,Vector3(1.4,0.6,1.4)*s,steel)
+	_box(pivot,Vector3(0,0.05,0.6)*s,Vector3(1.7,0.18,0.22)*s,team)
+	if kind == "harpoon":
+		_log(pivot,Vector3(-1.25,0.3,0)*s,Vector3(1.25,0.3,0)*s,0.14*s,wood)
+		_log(pivot,Vector3(0,0.28,0.7)*s,Vector3(0,0.28,-1.7)*s,0.12*s,steel)
+	elif kind == "mine":
+		_box(pivot,Vector3(0,0.3,-0.5)*s,Vector3(0.95,0.75,1.5)*s,steel,false,Vector3(-24,0,0))
+	elif kind == "cannon":
+		_log(pivot,Vector3(0,0.4,0.55)*s,Vector3(0,0.4,-1.85)*s,0.4*s,steel)
+	else:
+		for side: float in [-1,1]:
+			_log(pivot,Vector3(side*0.28,0.37,0.3)*s,Vector3(side*0.28,0.37,-1.55)*s,0.14*s,steel)
+	return {pivot=pivot,kind=kind,t=0.25,position=pivot.position}
 
 
 func _mesh(parent: Node3D, model: Mesh, p: Vector3, mat: Material, rotation_deg := Vector3.ZERO) -> MeshInstance3D:

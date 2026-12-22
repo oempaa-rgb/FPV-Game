@@ -1,99 +1,119 @@
 class_name TownGame
 extends SwarmGame
-## Defend the persistent town instead of merely surviving. All upgrades, weapons,
-## boss progression and insect siege systems are inherited from Swarm.
+## King of the Hill: protect the key, invest collected gold in the empire,
+## and hold an ever larger perimeter against progressively tougher armies.
 
-const REPAIR_SECONDS := 20.0
-const WOOD_HP := 12.0
+const OFFER_STEP := 24
+const REST_SECONDS := 8.0
+const DEFENSES := {
+	"turret": {name="Repeater turret", icon="blaster", cost=12, range=25.0, rate=0.65, dmg=15.0, desc="Quick shots at approaching insects."},
+	"harpoon": {name="Harpoon launcher", icon="smart", cost=19, range=32.0, rate=2.2, dmg=25.0, desc="Pins enemies and briefly stuns them."},
+	"cannon": {name="Seed cannon", icon="missiles", cost=28, range=40.0, rate=3.0, dmg=40.0, desc="Heavy explosive splash against groups."},
+	"mine": {name="Mine launcher", icon="mine", cost=32, range=33.0, rate=3.6, dmg=48.0, desc="Lobs proximity mines into ground formations."},
+	"repair": {name="Reinforce", icon="armor", cost=16, desc="Repairs 60 integrity and strengthens the key house."},
+}
 var town: TownMap
-var town_hp := 360.0
-var town_max_hp := 360.0
+var town_hp := 260.0
+var town_max_hp := 260.0
+var empire_rank := 1
+var wallet := 0
+var gold_earned := 0
+var gold_spent := 0
+var next_offer_at := OFFER_STEP
+var shop_offers: Array[Dictionary] = []
+var defense_lv := {"turret":0,"harpoon":0,"cannon":0,"mine":0,"repair":0}
+var defenses: Array[Dictionary] = []
+var defense_shots: Array[Dictionary] = []
+var shop: HillMerchant
 var repair_t := 0.0
-var carried_wood := 0
-var stored_wood := 0
-var wood_delivered := 0
-var wood_drops: Array[Dictionary] = []
 var _town_attack_t := 1.0
-var _repair_tick := 0.0
 var _town_clock := 0.0
+var _shop_latch := false
 
 
 func setup(sess: FlightSession) -> void:
 	super.setup(sess)
 	town = map as TownMap
-	town_max_hp = [480.0, 360.0, 300.0][diff]
+	town_max_hp = [440.0,340.0,270.0][diff]
 	town_hp = town_max_hp
-	# The flat garden's y=0 safety clamp is incompatible with a real hillside.
-	# Ordinary physics collision and crash recovery still function here.
 	drone.garden_ground_bounce = false
 
 
+func _ready() -> void:
+	super._ready()
+	shop = HillMerchant.new()
+	shop.game = self
+	add_child(shop)
+
+
 func best_key() -> String:
-	return "town_best"
+	return "hill_best"
 
 
 func alt(p: Vector3) -> float:
-	return p.y - town.ground_y(p)
+	return p.y-town.ground_y(p)
 
 
 func world_block(a: Vector3, b: Vector3) -> Dictionary:
 	if a.distance_squared_to(b) < 0.00001:
 		return {}
-	var q := PhysicsRayQueryParameters3D.create(a, b)
+	var q := PhysicsRayQueryParameters3D.create(a,b)
 	q.exclude = [drone.get_rid()]
 	q.collide_with_areas = false
 	return level.get_world_3d().direct_space_state.intersect_ray(q)
 
 
+func perimeter() -> float:
+	return minf(62.0,7.5+float(empire_rank-1)*2.65)*s
+
+
+func threat() -> float:
+	# Expanding invites greater numbers, while even a player who never buys
+	# anything faces the endlessly growing pressure of successive bosses.
+	return 1.0 + 0.028*float(empire_rank-1) + 0.012*float(wave-1)
+
+
+func _enemy_cap() -> int:
+	return mini(190,super._enemy_cap()+mini(55,2*(empire_rank-1)))
+
+
+func _enemy_rate() -> float:
+	return super._enemy_rate()*minf(threat(),2.8)
+
+
+func _enemy_health_mult() -> float:
+	return super._enemy_health_mult()*threat()
+
+
+func _enemy_damage_mult() -> float:
+	return super._enemy_damage_mult()*sqrt(threat())
+
+
 func _army_target() -> Vector3:
-	return town.castle_center + Vector3.UP * 1.5 * s
+	return town.castle_center+Vector3.UP*1.5*s
 
 
 func _spawn_point(force_air: bool) -> Vector3:
 	var a := rng.randf()*TAU
-	var distance := rng.randf_range(70.0, 95.0)*s
-	var p := town.castle_center + Vector3(cos(a),0,sin(a))*distance
-	p = ground_point(p)
+	var dist := maxf(34.0*s,perimeter()+rng.randf_range(24.0,38.0)*s)
+	var p := ground_point(town.castle_center+Vector3(cos(a),0,sin(a))*dist)
 	if force_air:
 		p.y += rng.randf_range(4,13)*s
 	return p
 
 
 func _boss_spawn_point() -> Vector3:
-	var a := rng.randf_range(0.1, PI-0.1)
-	var p := town.castle_center + Vector3(cos(a),0,sin(a))*64.0*s
-	return ground_point(p) + Vector3.UP*5.0*s
+	var a := rng.randf()*TAU
+	return ground_point(town.castle_center+Vector3(cos(a),0,sin(a))*(perimeter()+32*s))+Vector3.UP*5*s
 
 
 func _aa_site_position(siege: bool) -> Vector3:
-	# Spawn far enough out that workers build visibly rather than in a house.
-	var a := rng.randf_range(-PI*0.95, 0.0)
-	if rng.randf() < 0.5:
-		a = -a
-	var p := town.castle_center + Vector3(cos(a),0,sin(a))*(rng.randf_range(46,51) if not siege else 72.0)*s
-	# Avoid constructing inside the houses south of the castle.
-	if p.z > 0.0 and absf(p.x) < 59.0*s:
-		p.z = -75.0*s
-	return ground_point(p)
+	var a := rng.randf()*TAU
+	return ground_point(town.castle_center+Vector3(cos(a),0,sin(a))*(perimeter()+(45.0 if siege else rng.randf_range(18,26))*s))
 
 
 func should_relocate(e: SwarmEnemy) -> bool:
-	return not e.boss and e.position.distance_to(town.castle_center) > 160.0*s
-
-
-func _pick_kind() -> String:
-	# No levitating ground-only towers on the slopes; the defense roster still
-	# includes all ordinary insects, formations, elites and siege builders.
-	var pool := _wave_kinds()
-	var total := 0.0
-	for weight: float in pool.values():
-		total += weight
-	var r := rng.randf()*total
-	for k: String in pool:
-		r -= float(pool[k])
-		if r <= 0.0:
-			return k
-	return "ant"
+	return not e.boss and e.position.distance_to(town.castle_center)>170*s
 
 
 func _spawn(dt: float) -> void:
@@ -103,154 +123,325 @@ func _spawn(dt: float) -> void:
 
 func enemy_aim_point(e: SwarmEnemy) -> Vector3:
 	if e.kind == "ant_catapult":
-		return town.castle_center + Vector3.UP*2.0*s
-	if e.anchored or e.kind == "rocket_beetle" or e.kind == "brood_carrier":
+		return town.castle_center+Vector3.UP*2*s
+	if e.anchored or e.kind in ["rocket_beetle","brood_carrier"]:
 		return super.enemy_aim_point(e)
-	# Aggressive infantry and flying raiders press toward the castle, but
-	# nearby pilots can distract them. Other insects still pursue the pilot.
-	if e.position.distance_to(dpos) < 7.0*s and not e.boss:
+	if e.position.distance_to(dpos)<6.0*s and not e.boss:
 		return super.enemy_aim_point(e)
-	if e.boss or e.seed_f < 72.0:
-		var target := town.castle_center
+	if e.boss or e.seed_f<82.0:
+		# Enemies attack a point on the increasingly broad outer perimeter.
+		var angle := e.seed_f*0.176
+		var target := ground_point(town.castle_center+Vector3(cos(angle),0,sin(angle))*maxf(0.0,perimeter()-3*s))
 		if e.air:
-			target.y += 5.0*s
+			target.y += 3.5*s
 		return target
 	return super.enemy_aim_point(e)
 
 
 func catapult_target(_dp: Vector3) -> Vector3:
-	return town.castle_center + Vector3.UP*1.6*s
+	return town.castle_center+Vector3.UP*1.6*s
 
 
 func _rocket_burst(p: Vector3, dmg: float, what := "cricket rocket") -> void:
 	super._rocket_burst(p,dmg,what)
-	if what == "catapult seed" and p.distance_to(town.castle_center) < 29.0*s:
-		damage_town(dmg*0.90)
+	if what=="catapult seed" and Vector2(p.x-town.castle_center.x,p.z-town.castle_center.z).length()<perimeter()+4*s:
+		damage_town(dmg*0.75)
 
 
 func damage_town(amount: float) -> void:
-	if repair_t > 0.0 or over:
+	if repair_t>0.0 or over:
 		return
-	town_hp = maxf(0.0, town_hp - amount)
+	town_hp=maxf(0.0,town_hp-amount)
 	town.show_integrity(town_hp/town_max_hp)
-	add_fx(town.castle_center + Vector3.UP*2*s, 0.5*s, 5*s, 0.38, Color(1.0,0.43,0.16,0.75))
-	if town_hp <= 0.0:
+	if town_hp<=0.0:
 		_game_over()
 
 
 func loss_title() -> String:
-	return "TOWN LOST" if town_hp <= 0.0 else super.loss_title()
+	return "THE KEY IS LOST" if town_hp<=0.0 else super.loss_title()
 
 
 func _process(dt: float) -> void:
-	var was_repair := repair_t > 0.0
+	var was_rest := repair_t>0.0
 	super._process(dt)
 	if over:
 		return
 	_town_clock += dt
+	if is_instance_valid(town.key_root):
+		town.key_root.rotation.y = _town_clock*0.55
+		town.key_root.position.y = town.castle_center.y+(2.5+sin(_town_clock*2.0)*0.12)*s
 	town.update_villagers(dt,_town_clock,enemies,not started or repair_t>0.0)
 	if not started:
 		return
-	if was_repair:
-		wave_time = maxf(0.0,wave_time-dt)
-		repair_t = maxf(0.0,repair_t-dt)
-		_repair_tick -= dt
-		if _repair_tick <= 0.0:
-			_repair_tick = 0.45
-			repair_from_stock()
-		if repair_t <= 0.0:
-			town.set_repair_phase(false)
-			_army_t = 3.0
-			_aa_t = 8.0
-			Sound.play("boss",1.3,-8.0)
+	if was_rest:
+		wave_time=maxf(0.0,wave_time-dt)
+		repair_t=maxf(0.0,repair_t-dt)
+		if repair_t<=0.0:
+			_army_t=3.0
+			_aa_t=8.0
 	else:
 		_town_attack_t -= dt
-		if _town_attack_t <= 0.0:
-			_town_attack_t = 1.0
+		if _town_attack_t<=0.0:
+			_town_attack_t=1.0
 			_tick_town_attack()
-	_collect_wood(dt)
+		_update_defenses(dt)
+	if over:
+		return
+	var held := Calibration.bumper_pressed(true) or Input.is_physical_key_pressed(KEY_E)
+	if held and not _shop_latch and can_shop():
+		open_shop()
+	_shop_latch=held
 
 
 func _tick_town_attack() -> void:
 	var pressure := 0.0
 	for e: SwarmEnemy in enemies:
-		if not is_instance_valid(e) or e.hp <= 0.0 or e.anchored or e.objective or e.army_worker or e.stun_t > 0.0:
+		if not is_instance_valid(e) or e.hp<=0 or e.anchored or e.objective or e.army_worker or e.stun_t>0:
 			continue
 		var p := e.position-town.castle_center
-		if Vector2(p.x,p.z).length() < 26.0*s and absf(p.y) < 20.0*s:
-			pressure += (5.0 if e.boss else (0.95 if e.air else 0.65))
-	if pressure > 0.0:
-		damage_town(minf(pressure,[7.0,11.0,15.0][diff]) * [0.65,1.0,1.22][diff])
+		if Vector2(p.x,p.z).length()<perimeter()+1.5*s and alt(e.position)<10*s:
+			pressure += 4.5 if e.boss else (0.40 if e.air else 0.32)
+	if pressure>0.0:
+		# Larger perimeter increases exposed frontage: no artificial forced loss.
+		var exposure := 1.0+float(empire_rank-1)*0.042+float(wave-1)*0.035
+		damage_town(pressure*exposure*[0.60,1.0,1.22][diff])
 
 
 func _kill(e: SwarmEnemy) -> void:
-	if e.kind in SIEGE_CONSTRUCTIONS:
-		_drop_wood(e.position, 6 if e.kind == "ant_catapult" else (10 if e.kind=="siege_laser" else 4))
+	if is_instance_valid(e) and not e.objective and not is_instance_valid(e.weak_of):
+		loot.drop_coins(e.position+Vector3.UP*e.radius*0.55,12 if e.boss else (3 if e.kind in SIEGE_CONSTRUCTIONS else 1))
 	super._kill(e)
 
 
-func _drop_wood(p: Vector3, count: int) -> void:
-	if wood_drops.size() >= 60:
-		# Merge rather than lose an earned resource bundle.
-		var item := wood_drops[0]
-		item.count = int(item.count) + count
-		return
-	var root := Node3D.new()
-	town.town_root.add_child(root)
-	root.position = ground_point(p) + Vector3.UP*0.8*s
-	for i in 3:
-		var a := Vector3(-0.75,0.12+i*0.12,(i-1)*0.36)*s
-		town._log(root,a,a+Vector3.RIGHT*1.5*s,0.24*s,town._mat("loot_wood",Color("#d3a462")))
-	var ring := TorusMesh.new()
-	ring.inner_radius = 1.0*s
-	ring.outer_radius = 1.11*s
-	town._mesh(root,ring,Vector3.ZERO,town._glow("wood_marker",Color("#f5cf7c"),1.1))
-	wood_drops.append({node=root,count=count,base=root.position,phase=rng.randf()*TAU})
+func collect_empire_coins(count: int) -> void:
+	wallet += count
+	gold_earned += count
+	if gold_earned>=next_offer_at and shop_offers.is_empty() and _can_afford_offer():
+		_make_offers()
 
 
-func _collect_wood(dt: float) -> void:
-	var keep: Array[Dictionary] = []
-	for item: Dictionary in wood_drops:
-		var n: Node3D = item.node
-		n.rotate_y(dt*1.2)
-		n.position = item.base + Vector3.UP*sin(_town_clock*2.7+float(item.phase))*0.17*s
-		if dpos.distance_to(n.position) < 4.5*s:
-			carried_wood += int(item.count)
-			add_fx(n.position,0.1*s,1.8*s,0.4,Color("#f5cf7c"))
-			_play2d("pickup",1.0,-5.0)
-			n.queue_free()
+func _price(id: String) -> int:
+	return int(DEFENSES[id].cost)+(0 if id=="repair" else 5*int(defense_lv[id]))
+
+
+func _can_afford_offer() -> bool:
+	for id: String in DEFENSES:
+		if _price(id)<=wallet:
+			return true
+	return false
+
+
+func _offer(id: String) -> Dictionary:
+	var data: Dictionary=DEFENSES[id]
+	return {id=id,name=data.name,icon=data.icon,desc=data.desc,lv=int(defense_lv[id])+1,cost=_price(id)}
+
+
+func _make_offers() -> void:
+	var cheap: Array[String]=[]
+	var costly: Array[String]=[]
+	for id: String in DEFENSES:
+		if _price(id)<=wallet:
+			cheap.append(id)
 		else:
-			keep.append(item)
-	wood_drops = keep
-	if carried_wood > 0 and dpos.distance_to(town.depot) < 6.5*s:
-		stored_wood += carried_wood
-		wood_delivered += carried_wood
-		carried_wood = 0
-		_play2d("pickup",0.7,-2.0)
-		add_fx(town.depot,0.5*s,5.0*s,0.7,Color("#78e2bb"))
+			costly.append(id)
+	# Prefer mixed affordability, but prices remain fixed: saving is rewarded
+	# and a wealthy player may legitimately afford all three offers.
+	cheap.shuffle()
+	costly.shuffle()
+	var ids: Array[String]=[]
+	if not cheap.is_empty():
+		ids.append(cheap.pop_back())
+	if not costly.is_empty():
+		ids.append(costly.pop_back())
+	var remaining: Array[String]=cheap+costly
+	remaining.shuffle()
+	while ids.size()<3 and not remaining.is_empty():
+		ids.append(remaining.pop_back())
+	ids.shuffle()
+	shop_offers.clear()
+	for id: String in ids:
+		shop_offers.append(_offer(id))
+	town.set_merchant_ready(true)
+	Sound.play("levelup",1.1,-7.0)
 
 
-func repair_from_stock() -> void:
-	# Called only during the post-boss repair window. Wood may be banked any
-	# time, but the castle never repairs while an attack is in progress.
-	if repair_t <= 0.0 or stored_wood <= 0 or town_hp >= town_max_hp:
-		return
-	stored_wood -= 1
-	town_hp = minf(town_max_hp,town_hp+WOOD_HP)
+func can_shop() -> bool:
+	return not over and not choosing and not get_tree().paused and not shop_offers.is_empty() and dpos.distance_to(town.depot)<22*s
+
+
+func open_shop() -> void:
+	if can_shop():
+		shop.open(shop_offers)
+
+
+func resolve_shop(index: int) -> bool:
+	if shop_offers.is_empty() or over:
+		return false
+	if index>=0:
+		if index>=shop_offers.size():
+			return false
+		var offer: Dictionary=shop_offers[index]
+		var cost:=int(offer.cost)
+		if wallet<cost:
+			return false
+		wallet-=cost
+		gold_spent+=cost
+		_buy(String(offer.id))
+	# Skip is free; all earlier threshold crossings remain banked. If a large
+	# purchase drains the wallet, a banked opportunity waits for spendable gold.
+	shop_offers.clear()
+	next_offer_at+=OFFER_STEP
+	town.set_merchant_ready(false)
+	if gold_earned>=next_offer_at and _can_afford_offer():
+		_make_offers()
+	return true
+
+
+func _grow_empire() -> void:
+	empire_rank+=1
+	town_max_hp+=16.0
+	town_hp=minf(town_max_hp,town_hp+16.0)
+	town.grow_empire(empire_rank)
 	town.show_integrity(town_hp/town_max_hp)
-	add_fx(town.castle_center+Vector3.UP*2*s,0.6*s,5.0*s,0.55,Color("#98edaa"))
+	add_fx(town.castle_center,0.5*s,perimeter(),0.55,Color("#8bdfb3"))
+
+
+func _buy(id: String) -> void:
+	defense_lv[id]=int(defense_lv[id])+1
+	_grow_empire()
+	if id=="repair":
+		town_max_hp+=12
+		town_hp=minf(town_max_hp,town_hp+60)
+	else:
+		# New tower on first purchase and every third rank. Existing towers
+		# of the same kind gain rate/damage on every purchase.
+		var rank:=int(defense_lv[id])
+		if rank==1 or (rank-1)%3==0:
+			if defenses.size()<24:
+				defenses.append(town.build_defense(id,defenses.size()))
+	town.show_integrity(town_hp/town_max_hp)
+	Sound.play("ding")
+
+
+func _defense_target(origin: Vector3, reach: float, ground_only: bool) -> SwarmEnemy:
+	var target: SwarmEnemy=null
+	var best:=INF
+	for e: SwarmEnemy in enemies:
+		if not is_instance_valid(e) or e.hp<=0.0 or not e.visible or e.entry_t>0.0 or is_instance_valid(e.weak_of) or (ground_only and (e.air or alt(e.position)>3*s)):
+			continue
+		var distance:=origin.distance_to(e.position)
+		if distance>reach:
+			continue
+		var urgency:=e.position.distance_to(town.castle_center)+distance*0.35
+		if urgency<best:
+			best=urgency
+			target=e
+	return target
+
+
+func _update_defenses(dt: float) -> void:
+	for tower: Dictionary in defenses:
+		tower.t=float(tower.t)-dt
+		if float(tower.t)>0 or defense_shots.size()>=90:
+			continue
+		var kind:=String(tower.kind)
+		var spec: Dictionary=DEFENSES[kind]
+		var rank:=int(defense_lv[kind])
+		var origin: Vector3=tower.position
+		var e:=_defense_target(origin,(float(spec.range)+minf(8.0,rank*0.45))*s,kind=="mine")
+		if e==null:
+			tower.t=0.18
+			continue
+		var pivot: Node3D=tower.pivot
+		var dir:=e.position-origin
+		pivot.rotation.y=atan2(-dir.x,-dir.z)
+		tower.t=maxf(float(spec.rate)*0.42,float(spec.rate)/(1.0+0.07*(rank-1)))
+		_fire_defense(tower,e,float(spec.dmg)*(1.0+0.19*(rank-1)))
+	_update_defense_shots(dt)
+
+
+func _fire_defense(tower: Dictionary,e: SwarmEnemy,dmg:float) -> void:
+	var kind:=String(tower.kind)
+	var start: Vector3=tower.position+Vector3.UP*0.35*s
+	var end:=e.position+Vector3.UP*e.radius*0.4
+	if kind=="mine":
+		end=ground_point(e.position+e.vel*0.5)+Vector3.UP*0.15*s
+	var col:=Color("#8ef6c4") if kind=="turret" else (Color("#e8c575") if kind=="harpoon" else Color("#f6a64e"))
+	var node:=town._sphere(town.town_root,start,Vector3(0.22,0.22,0.65 if kind=="harpoon" else 0.38)*s,town._glow("guard_shot_"+kind,col,1.4))
+	var duration:=maxf(0.12,start.distance_to(end)/((55.0 if kind=="turret" else 30.0)*s))
+	defense_shots.append({kind=kind,node=node,start=start,end=end,target=e,dmg=dmg,t=0.0,duration=duration,armed=false,life=12.0})
+	play_at("shoot" if kind=="turret" else "launch",start,1.2,-11)
+
+
+func _update_defense_shots(dt:float) -> void:
+	var keep: Array[Dictionary]=[]
+	for shot: Dictionary in defense_shots.duplicate():
+		var node: Node3D=shot.node
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		var kind:=String(shot.kind)
+		shot.t=float(shot.t)+dt
+		if not bool(shot.armed):
+			var k:=minf(1.0,float(shot.t)/float(shot.duration))
+			var e: Variant=shot.target
+			if kind in ["turret","harpoon"] and is_instance_valid(e) and e.hp>0:
+				shot.end=e.position+Vector3.UP*e.radius*0.4
+			var p: Vector3=(shot.start as Vector3).lerp(shot.end,k)
+			if kind in ["cannon","mine"]:
+				p.y+=sin(k*PI)*4.0*s
+			node.position=p
+			if k<1.0:
+				keep.append(shot)
+				continue
+			if kind=="mine":
+				shot.armed=true
+				keep.append(shot)
+				continue
+			if kind=="cannon":
+				_defense_blast(p,4.0*s,float(shot.dmg),kind)
+			elif is_instance_valid(e) and e.hp>0:
+				var before:=dmg_src
+				dmg_src="hill_"+kind
+				if kind=="harpoon":
+					e.stun_t=maxf(e.stun_t,0.45 if e.boss else 1.25)
+					if not e.boss and e.air:
+						e.position.y=maxf(ground_point(e.position).y+0.3*s,e.position.y-2.0*s)
+				damage(e,float(shot.dmg),p)
+				dmg_src=before
+				_spark(p,Color("#a1f2c0"),4)
+		else:
+			shot.life=float(shot.life)-dt
+			var target:=_defense_target(node.position,3.8*s,true)
+			if target!=null:
+				_defense_blast(node.position,5.0*s,float(shot.dmg),kind)
+			elif float(shot.life)>0:
+				keep.append(shot)
+				continue
+		node.queue_free()
+	# Boss death can clear shots while a hit is being resolved.
+	defense_shots=keep.filter(func(x:Dictionary)->bool: return is_instance_valid(x.node) and not x.node.is_queued_for_deletion())
+
+
+func _defense_blast(p:Vector3,radius:float,dmg:float,kind:String) -> void:
+	var previous:=dmg_src
+	dmg_src="hill_"+kind
+	for e: SwarmEnemy in enemies.duplicate():
+		if is_instance_valid(e) and e.hp>0 and e.position.distance_to(p)<radius+e.radius:
+			damage(e,dmg*(1.0-0.35*clampf(e.position.distance_to(p)/radius,0,1)),p)
+	dmg_src=previous
+	add_fx(p,0.3*s,radius,0.4,Color("#ffc16d"))
+	play_at("boom",p,1.0,-6)
 
 
 func _boss_dead(e: SwarmEnemy) -> void:
 	super._boss_dead(e)
-	repair_t = REPAIR_SECONDS
-	_repair_tick = 0.0
-	town.set_repair_phase(true)
-	# Surviving attackers retreat immediately: no residual hits or hidden
-	# construction attacks during the repair window. Loot already earned stays.
+	_grow_empire()
+	town_hp=minf(town_max_hp,town_hp+town_max_hp*0.055)
+	repair_t=REST_SECONDS
+	# Brief recovery between waves; the loot and empire stay intact.
 	for enemy: SwarmEnemy in enemies.duplicate():
 		if is_instance_valid(enemy):
-			enemy.hp = 0.0
+			enemy.hp=0.0
 			enemy.queue_free()
 	enemies.clear()
 	_shield_guards.clear()
@@ -260,56 +451,55 @@ func _boss_dead(e: SwarmEnemy) -> void:
 	_nest.clear()
 	eproj.clear()
 	for warning: Dictionary in tells:
-		if is_instance_valid(warning.node):
-			warning.node.queue_free()
+		if is_instance_valid(warning.node): warning.node.queue_free()
 	tells.clear()
-	for hazard: Dictionary in pools + acid_bubbles:
-		if is_instance_valid(hazard.node):
-			hazard.node.queue_free()
+	for hazard: Dictionary in pools+acid_bubbles:
+		if is_instance_valid(hazard.node): hazard.node.queue_free()
 	pools.clear()
 	acid_bubbles.clear()
-	acid_t = 0.0
+	acid_t=0.0
 	for web: Dictionary in webs.webs:
-		if is_instance_valid(web.node):
-			web.node.queue_free()
+		if is_instance_valid(web.node): web.node.queue_free()
 	webs.webs.clear()
 	webs.shots.clear()
-	stuck = 0.0
-	frozen = 0.0
+	for shot: Dictionary in defense_shots:
+		if is_instance_valid(shot.node): shot.node.queue_free()
+	defense_shots.clear()
+	stuck=0.0
+	frozen=0.0
 	burns.clear()
 	_reset_siege_weight()
-	_town_attack_t = 1.0
+	_town_attack_t=1.0
 
 
 func make_result() -> Dictionary:
-	var result := super.make_result()
-	result.town_integrity = roundi(100.0*town_hp/town_max_hp)
-	result.wood_delivered = wood_delivered
+	var result:=super.make_result()
+	result.town_integrity=roundi(100.0*town_hp/town_max_hp)
+	result.empire_rank=empire_rank
+	result.gold_spent=gold_spent
+	result.gold_remaining=wallet
+	result.coin_credits=0
 	return result
 
 
-func draw_town_hud(c: Control, font: Font, sz: Vector2) -> void:
-	var fraction := town_hp/town_max_hp
-	var rect := Rect2(sz.x-225,70,200,12)
-	var color := Color("#73dcb6").lerp(Color("#ee694a"),1.0-fraction)
-	c.draw_rect(rect,Color(0,0,0,0.65))
-	c.draw_rect(Rect2(rect.position,Vector2(rect.size.x*fraction,rect.size.y)),color)
+func draw_town_hud(c: Control,font:Font,sz:Vector2) -> void:
+	var f:=town_hp/town_max_hp
+	var rect:=Rect2(sz.x-225,70,200,12)
+	var color:=Color("#73dcb6").lerp(Color("#ee694a"),1.0-f)
+	c.draw_rect(rect,Color(0,0,0,0.6))
+	c.draw_rect(Rect2(rect.position,Vector2(rect.size.x*f,rect.size.y)),color)
 	c.draw_rect(rect,color,false)
-	c.draw_string_outline(font,rect.position+Vector2(0,-5),"TOWN %d%%"%ceili(fraction*100),HORIZONTAL_ALIGNMENT_LEFT,-1,14,3,Color.BLACK)
-	c.draw_string(font,rect.position+Vector2(0,-5),"TOWN %d%%"%ceili(fraction*100),HORIZONTAL_ALIGNMENT_LEFT,-1,14,color)
-	var wood_text := "WOOD  %d carried / %d stored"%[carried_wood,stored_wood]
-	var xy := rect.position+Vector2(0,30)
-	c.draw_string_outline(font,xy,wood_text,HORIZONTAL_ALIGNMENT_LEFT,-1,13,3,Color.BLACK)
-	c.draw_string(font,xy,wood_text,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("#f5cf7c"))
-	if repair_t > 0.0:
-		var pos := xy+Vector2(0,20)
-		c.draw_string_outline(font,pos,"REPAIR  %ds"%ceili(repair_t),HORIZONTAL_ALIGNMENT_LEFT,-1,14,3,Color.BLACK)
-		c.draw_string(font,pos,"REPAIR  %ds"%ceili(repair_t),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("#f5cf7c"))
-	# When carrying wood, a small direction arrow leads back to the market.
-	if carried_wood > 0:
-		var local := drone.camera.global_basis.inverse()*(town.depot-drone.camera.global_position)
-		var angle := atan2(local.x,-local.z)
-		var center := Vector2(sz.x*0.5,145)
-		var d := Vector2(sin(angle),-cos(angle))
-		var side := Vector2(-d.y,d.x)
-		c.draw_colored_polygon(PackedVector2Array([center+d*13,center-d*7+side*7,center-d*7-side*7]),Color("#f5cf7c"))
+	var text:="KINGDOM %d  ·  %d%%"%[empire_rank,ceili(f*100)]
+	c.draw_string_outline(font,rect.position+Vector2(0,-5),text,HORIZONTAL_ALIGNMENT_LEFT,-1,14,3,Color.BLACK)
+	c.draw_string(font,rect.position+Vector2(0,-5),text,HORIZONTAL_ALIGNMENT_LEFT,-1,14,color)
+	var xy:=rect.position+Vector2(0,31)
+	var label:="LB / E  ·  MERCHANT" if not shop_offers.is_empty() else "%d/%d  ·  NEXT OFFER"%[clampi(OFFER_STEP-maxi(0,next_offer_at-gold_earned),0,OFFER_STEP),OFFER_STEP]
+	c.draw_string_outline(font,xy,label,HORIZONTAL_ALIGNMENT_LEFT,-1,13,3,Color.BLACK)
+	c.draw_string(font,xy,label,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("#f5cf7c"))
+	if not shop_offers.is_empty() and dpos.distance_to(town.depot)>=22*s:
+		var local:=drone.camera.global_basis.inverse()*(town.depot-drone.camera.global_position)
+		var angle:=atan2(local.x,-local.z)
+		var ctr:=Vector2(sz.x*0.5,145)
+		var d:=Vector2(sin(angle),-cos(angle))
+		var side:=Vector2(-d.y,d.x)
+		c.draw_colored_polygon(PackedVector2Array([ctr+d*13,ctr-d*7+side*7,ctr-d*7-side*7]),Color("#f5cf7c"))

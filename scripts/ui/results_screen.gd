@@ -173,7 +173,12 @@ func _ready() -> void:
 	if survival:
 		right.add_child(UI.stat_bar("Survived", "%s  (%s)" % [UI.format_time(result.survived), result.difficulty], minf(float(result.survived) / 600.0, 1.0), Color("ff7a5a")))
 		right.add_child(UI.stat_bar("Drone level", str(result.lvl), minf(float(result.lvl) / 30.0, 1.0), UI.BLUE))
-		right.add_child(UI.stat_bar("Coins", "%d  (+%d credits)" % [int(result.get("coins", 0)), int(result.get("coin_credits", 0))], minf(float(result.get("coins", 0)) / 100.0, 1.0), UI.YELLOW))
+		if result.has("empire_rank"):
+			right.add_child(UI.stat_bar("Empire",str(result.empire_rank),minf(float(result.empire_rank)/25.0,1.0),UI.ACCENT))
+			right.add_child(UI.stat_bar("Gold spent",str(result.gold_spent),minf(float(result.gold_spent)/maxf(1.0,float(result.coins)),1.0),UI.YELLOW))
+			right.add_child(UI.stat_bar("Gold left",str(result.gold_remaining),minf(float(result.gold_remaining)/100.0,1.0),UI.YELLOW))
+		else:
+			right.add_child(UI.stat_bar("Coins", "%d  (+%d credits)" % [int(result.get("coins", 0)), int(result.get("coin_credits", 0))], minf(float(result.get("coins", 0)) / 100.0, 1.0), UI.YELLOW))
 	else:
 		var par: float = maxf(float(level.get("par", 0.0)), 1.0)
 		right.add_child(UI.stat_bar("Time", UI.format_time(result.time) + ("" if free else "  (par %s)" % UI.format_time(par)),

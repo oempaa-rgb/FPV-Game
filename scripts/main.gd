@@ -1740,117 +1740,137 @@ func _town_launch_test() -> void:
 		push_error("TOWN LAUNCH TEST FAIL: no active wave")
 		get_tree().quit(1)
 		return
-	print("TOWN LAUNCH TEST PASS: Normal menu button, active rendering and physics, wave started")
+	var hill := sess.swarm as TownGame
+	hill.dpos=hill.town.depot
+	hill.collect_empire_coins(24)
+	hill.open_shop()
+	if not hill.shop.root.visible or not get_tree().paused:
+		push_error("HILL LAUNCH TEST FAIL: merchant did not open")
+		get_tree().quit(1)
+		return
+	await get_tree().create_timer(0.7,true).timeout
+	var old_rank:=hill.empire_rank
+	var old_wallet:=hill.wallet
+	var shop_button:Button=null
+	for card:Button in hill.shop.cards:
+		if not card.disabled:
+			shop_button=card
+			break
+	if shop_button==null:
+		push_error("HILL LAUNCH TEST FAIL: no affordable card")
+		get_tree().quit(1)
+		return
+	var motion:=InputEventMouseMotion.new()
+	motion.position=shop_button.get_global_rect().get_center()
+	get_viewport().push_input(motion,true)
+	for down in [true,false]:
+		var click:=InputEventMouseButton.new()
+		click.button_index=MOUSE_BUTTON_LEFT
+		click.position=motion.position
+		click.pressed=down
+		get_viewport().push_input(click,true)
+		await get_tree().process_frame
+	if get_tree().paused or hill.empire_rank!=old_rank+1 or hill.wallet>=old_wallet:
+		push_error("HILL LAUNCH TEST FAIL: merchant click did not complete purchase")
+		get_tree().quit(1)
+		return
+	await get_tree().create_timer(1.0).timeout
+	print("HILL LAUNCH TEST PASS: Normal menu button, active rendering, wave started and merchant clicked")
 	get_tree().quit(0)
 
 
-## --town-test: build the real map and check objective, residents, salvage and siege bolts.
+## --town-test: verify King of the Hill economy, growth, terrain and real defense combat.
 func _town_test() -> void:
+	GameState.swarm_difficulty=1
 	start_level("defend_town")
 	var sess := _current as FlightSession
 	var g := sess.swarm as TownGame
-	if g == null:
-		push_error("TOWN TEST FAIL: mode not instantiated")
+	if g==null:
+		push_error("HILL TEST FAIL: mode missing")
 		get_tree().quit(1)
 		return
 	g.set_process(false)
-	g.started = true
-	g.auto_pick = true
-	g.diff = 1
-	g.rng.seed = 4207
-	var failures: Array[String] = []
+	g.started=true
+	g.auto_pick=true
+	g.rng.seed=42
+	var failures:Array[String]=[]
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	var map := g.town
-	if map.villagers.size() < 12 or map.ground_y(Vector3.ZERO) < 8.0*g.s or map.ground_y(Vector3(0,0,120)*g.s) > 2.0*g.s:
-		failures.append("large hill map or residents missing")
-	var ray := g.world_block(map.at(0,64,5),map.at(0,64,-4))
-	if ray.is_empty() or absf(float(ray.position.y)-map.ground_y(ray.position)) > 1.0*g.s:
-		failures.append("real terrain collision is not aligned with hill")
-	for sample: Vector2 in [Vector2(-83,0), Vector2(0,84), Vector2(map.river_x(4),4)]:
-		var hit := g.world_block(map.at(sample.x,sample.y,5),map.at(sample.x,sample.y,-4))
-		if hit.is_empty() or absf(float(hit.position.y)-map.ground_y(hit.position)) > 0.8*g.s:
-			failures.append("terrain collider mismatch on river or hillside at %s" % sample)
-	var villager: Dictionary = map.villagers[0]
-	var resident: Node3D = villager.node
-	var threat := g.spawn_enemy("ant",(resident.position+Vector3.RIGHT*g.s))
-	for i in 35:
-		map.update_villagers(0.15,float(i)*0.15,[threat],false)
-	if not bool(villager.hidden) or resident.visible:
-		failures.append("threatened resident did not flee into shelter")
-	map.update_villagers(0.1,6.0,[],true)
-	if bool(villager.hidden) or not resident.visible:
-		failures.append("resident did not emerge during intermission")
-	g.enemies.erase(threat)
-	threat.queue_free()
-	# Destroy a real catapult, physically collect its timber and deliver it.
-	var cat := g.spawn_enemy("ant_catapult",map.at(54,-54))
-	if absf(cat.position.y-map.ground_y(cat.position)) > 0.02*g.s:
-		failures.append("ground enemy is not aligned to terrain")
-	g.dmg_src = "blaster"
-	g._kill(cat)
-	if g.wood_drops.size() != 1:
-		failures.append("destroyed catapult did not drop timber")
+	var map:=g.town
+	if map.empire_buildings!=0 or not is_instance_valid(map.key_root) or map.ground_y(Vector3.ZERO)<12*g.s:
+		failures.append("start must be a lone key house on a hill")
+	for sample:Vector2 in [Vector2(-45,0),Vector2(0,84),Vector2(map.river_x(4),4)]:
+		var hit:=g.world_block(map.at(sample.x,sample.y,5),map.at(sample.x,sample.y,-4))
+		if hit.is_empty() or absf(float(hit.position.y)-map.ground_y(hit.position))>1.0*g.s:
+			failures.append("hill or river collider mismatch")
+	var ant:=g.spawn_enemy("ant",map.at(14,-14))
+	g.dmg_src="blaster"
+	g._kill(ant)
+	if g.loot.coins.is_empty() or g.orbs.is_empty():
+		failures.append("enemy must drop XP and gold")
 	else:
-		g.dpos = (g.wood_drops[0].node as Node3D).position
-		g._collect_wood(0.01)
-		if g.carried_wood != 6:
-			failures.append("timber pickup failed")
-		g.dpos = map.depot
-		g._collect_wood(0.01)
-		if g.carried_wood != 0 or g.stored_wood != 6:
-			failures.append("timber deposit failed")
-	g.damage_town(60)
-	var damaged := g.town_hp
-	g.repair_from_stock()
-	if g.town_hp != damaged or g.stored_wood != 6:
-		failures.append("town repaired during active attack")
-	var b := g.spawn_enemy("queen",map.at(0,-95))
-	g.boss = b
-	g.boss_spawned = true
+		g.dpos=g.loot.coins[0].p
+		g.loot._update_coins(0.01)
+		if g.wallet!=1: failures.append("gold pickup did not credit wallet")
+	g.collect_empire_coins(23)
+	if g.shop_offers.size()!=3: failures.append("24 gold did not unlock merchant")
+	var old:=g.wallet
+	var expensive: int=-1
+	for i in g.shop_offers.size():
+		if int(g.shop_offers[i].cost)>g.wallet: expensive=i
+	if expensive<0 or g.resolve_shop(expensive): failures.append("unaffordable offer not blocked")
+	if not g.resolve_shop(-1) or g.wallet!=old or g.empire_rank!=1:
+		failures.append("skip did not preserve gold and size")
+	g.collect_empire_coins(24)
+	var affordable:int=-1
+	for i in g.shop_offers.size():
+		if int(g.shop_offers[i].cost)<=g.wallet:
+			affordable=i
+			break
+	if affordable<0: failures.append("no affordable offer after saving")
+	else:
+		var cost:=int(g.shop_offers[affordable].cost)
+		if not g.resolve_shop(affordable) or g.wallet!=48-cost or g.empire_rank!=2 or map.empire_buildings!=1:
+			failures.append("purchase did not consume wallet and expand kingdom")
+	var old_size:=g.perimeter()
+	var old_threat:=g.threat()
+	for id:String in ["turret","harpoon","cannon","mine"]:
+		g._buy(id)
+	if g.defenses.size()<4 or g.perimeter()<=old_size or g.threat()<=old_threat:
+		failures.append("four weapon types or escalating footprint missing")
+	# A real friendly turret projectile must kill the enemy, produce gold, and count its source.
+	var turret:Dictionary={}
+	for d:Dictionary in g.defenses:
+		if d.kind=="turret": turret=d; break
+	if not turret.is_empty():
+		var victim:=g.spawn_enemy("ant",g.ground_point((turret.position as Vector3)+Vector3.FORWARD*5*g.s))
+		victim.hp=1; victim.entry_t=0; victim.visible=true
+		g._fire_defense(turret,victim,20)
+		g._update_defense_shots(2.0)
+		if victim.hp>0 or int(g.kills_by.get("hill_turret",0))<1:
+			failures.append("friendly turret did not deal actual damage")
+	var b:=g.spawn_enemy("queen",map.at(0,-95))
+	g.boss=b; g.boss_spawned=true
+	var before:=g.empire_rank
 	g._kill(b)
-	if g.repair_t != TownGame.REPAIR_SECONDS or g.wave != 2 or not g.enemies.is_empty():
-		failures.append("boss did not start safe repair interval")
-	g.repair_from_stock()
-	if g.town_hp != damaged+TownGame.WOOD_HP or g.stored_wood != 5:
-		failures.append("post boss repair did not consume stock")
-	g.repair_t = 0.0
-	g.wave = 8
-	g._spawn_aa_site("crossbow")
-	g._spawn_aa_site("harpoon_launcher")
-	if not g.enemies.any(func(e: SwarmEnemy) -> bool: return e.kind == "crossbow") or not g.enemies.any(func(e: SwarmEnemy) -> bool: return e.kind == "harpoon_launcher"):
-		# Random positions can reject a nearby site, so try further valid sites.
-		for i in 10:
-			if not g.enemies.any(func(e: SwarmEnemy) -> bool: return e.kind == "harpoon_launcher"):
-				g._spawn_aa_site("harpoon_launcher")
-	if not g.enemies.any(func(e: SwarmEnemy) -> bool: return e.kind=="crossbow" and e.construction_progress<1.0) or not g.enemies.any(func(e: SwarmEnemy) -> bool: return e.kind=="harpoon_launcher" and e.construction_progress<1.0):
-		failures.append("crossbows/harpoons not constructed by ants")
-	# Shoot into a high, unobstructed section of the real world.
-	g.dpos = map.at(0,70,30)
-	g.inv = 0.0
-	g.hp = g.max_hp
-	var mass_before := g.drone.mass
-	g.siege_bolt(g.dpos+Vector3.FORWARD*4.0*g.s,Vector3.BACK,5.0,false)
-	g._update_eproj(0.12)
-	if g.hp >= g.max_hp or not is_equal_approx(g.drone.mass,mass_before*1.25):
-		failures.append("crossbow hit did not increase physical mass")
-	g.inv = 0.0
-	g.siege_bolt(g.dpos+Vector3.FORWARD*4.0*g.s,Vector3.BACK,5.0,true)
+	if g.empire_rank!=before+1 or g.repair_t!=TownGame.REST_SECONDS or g.wave!=2:
+		failures.append("boss did not expand empire and start rest")
+	g.repair_t=0
+	g.dpos=map.at(0,70,30)
+	g.inv=0.0; g.hp=g.max_hp
+	var mass:=g.drone.mass
+	g.siege_bolt(g.dpos+Vector3.FORWARD*4*g.s,Vector3.BACK,5.0,true)
 	g._update_eproj(0.16)
-	if not is_equal_approx(g.drone.mass,mass_before*1.65) or g.siege_weight_t < 4.9:
-		failures.append("harpoon weight is missing or stacks without limit")
+	if not is_equal_approx(g.drone.mass,mass*1.65): failures.append("enemy harpoon no longer changes weight")
 	g._tick_siege_weight(5.1)
-	if not is_equal_approx(g.drone.mass,mass_before) or g.siege_weight_t>0.0:
-		failures.append("harpoon did not restore drone mass")
+	if not is_equal_approx(g.drone.mass,mass): failures.append("harpoon reset failed")
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("TOWN TEST PASS: large terrain and collision, villager flee/hide/return, siege construction, salvage delivery, boss-only repairs, crossbow/harpoon physical weight and recovery")
+		print("HILL TEST PASS: lone key house, terrain, enemy XP/gold, merchant prices/skip/purchase, four defenses, real turret hit, empire growth, boss rest and harpoon weight")
 		get_tree().quit(0)
 	else:
-		for f: String in failures:
-			push_error("TOWN TEST FAIL: "+f)
+		for f:String in failures: push_error("HILL TEST FAIL: "+f)
 		get_tree().quit(1)
-
 
 ## --armytest: korte, deterministische mechaniek-test voor de insectenlegermodus.
 func _army_test() -> void:

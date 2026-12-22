@@ -421,8 +421,9 @@ func draw_overlay(c: Control) -> void:
 	_draw_loadout(c, font, sz)
 	# Munten
 	SwarmIcons.draw(c, "coin", Vector2(24, 76), 9.0, Color.WHITE)
-	c.draw_string_outline(font, Vector2(40, 82), str(g.loot.collected), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color(0, 0, 0, 0.8))
-	c.draw_string(font, Vector2(40, 82), str(g.loot.collected), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.85, 0.3))
+	var coin_count:= (g as TownGame).wallet if g is TownGame else g.loot.collected
+	c.draw_string_outline(font, Vector2(40, 82), str(coin_count), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color(0, 0, 0, 0.8))
+	c.draw_string(font, Vector2(40, 82), str(coin_count), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.85, 0.3))
 	if g is TownGame:
 		(g as TownGame).draw_town_hud(c,font,sz)
 	if g.siege_weight_t > 0.0:
