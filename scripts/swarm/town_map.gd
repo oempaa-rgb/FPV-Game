@@ -263,9 +263,9 @@ func _sphere(parent: Node3D, p: Vector3, dim: Vector3, mat: Material) -> MeshIns
 func _terrain_color(x: float, z: float) -> Color:
 	var h := terrain_height(x, z)
 	var noise := sin(x * 0.15 + z * 0.11) * 0.045 + sin(z * 0.27 - x * 0.13) * 0.028
-	var color := Color("#769852").lerp(Color("#b4bc70"), clampf(h / 12.0, 0.0, 1.0))
+	var color := Color("#66864c").lerp(Color("#86945c"), clampf(h / 12.0, 0.0, 1.0))
 	if absf(x - river_x(z)) < 10.0:
-		color = color.lerp(Color("#bda279"), 1.0 - smoothstep(5.0, 10.0, absf(x - river_x(z))))
+		color = color.lerp(Color("#a08a69"), 1.0 - smoothstep(5.0, 10.0, absf(x - river_x(z))))
 	return color.lightened(noise) if noise > 0 else color.darkened(-noise)
 
 
@@ -302,7 +302,9 @@ func _build_terrain() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
 	mat.roughness = 1.0
+	mat.metallic_specular = 0.15
 	ground = _mesh(town_root, mesh, Vector3.ZERO, mat)
 	var body := StaticBody3D.new()
 	body.name = "TownTerrain"

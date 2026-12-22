@@ -840,6 +840,8 @@ func _build_environment() -> void:
 			sun.light_color = Color(1.0, 0.93, 0.8)
 			sun.light_energy = 1.9
 			sun.directional_shadow_max_distance = 140.0 * s
+	if level_def.get("town_defense", false):
+		_apply_hill_lighting(env, sky_mat, sun, s)
 	if tod == "space":
 		# Ruimte: zwart met sterren, nevel en een planeet; harde witte zon, geen mist.
 		var ssm := ShaderMaterial.new()
@@ -913,6 +915,34 @@ func _build_environment() -> void:
 	world.add_child(sun)
 	sun_light = sun
 	environment = env
+
+
+## The kingdom is a soft, cloudy afternoon rather than the harsh arcade daylight.
+## Keep enough fill light for spotting insects; only true emissive effects bloom.
+func _apply_hill_lighting(env: Environment, sky_mat: ProceduralSkyMaterial, sun: DirectionalLight3D, s: float) -> void:
+	sky_mat.sky_top_color = Color("#758b9b")
+	sky_mat.sky_horizon_color = Color("#a1aaa5")
+	sky_mat.ground_horizon_color = Color("#8d9c8b")
+	sky_mat.ground_bottom_color = Color("#424b40")
+	sky_mat.sky_energy_multiplier = 0.65
+	sky_mat.sun_angle_max = 0.0
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#c6cdd1")
+	env.ambient_light_energy = 0.65
+	env.tonemap_exposure = 0.85
+	env.glow_intensity = 0.25
+	env.glow_strength = 0.55
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.5
+	env.fog_light_color = Color("#879990")
+	env.fog_light_energy = 0.65
+	env.fog_density = 0.0015 / s
+	env.fog_sky_affect = 0.25
+	sun.rotation_degrees = Vector3(-38.0, 35.0, 0.0)
+	sun.light_color = Color("#fff1d9")
+	sun.light_energy = 0.65
+	sun.directional_shadow_max_distance = 100.0 * s
+	sun.light_angular_distance = 1.5
 
 
 func _build_dust() -> void:
