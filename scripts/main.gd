@@ -26,6 +26,9 @@ func _ready() -> void:
 	if "--town-test" in args:
 		_town_test.call_deferred()
 		return
+	if "--town-launch-test" in args:
+		_town_launch_test.call_deferred()
+		return
 	for a in args:
 		if a.begins_with("--jungletest="):
 			_jungle_test.call_deferred(a.trim_prefix("--jungletest="))
@@ -284,10 +287,33 @@ func show_survival() -> void:
 	GameState.crumb("survival-menu")
 	var f := FreeFlyScreen.new()
 	f.survival_only = true
-	f.start_map.connect(func(id: String, race: bool) -> void: start_level(id, race))
+	f.start_map.connect(_start_survival_map)
 	f.back.connect(show_mode_select)
 	_swap(f)
 	f.add_child(ModeSelect.tabs(1, go_mode))
+
+
+func _start_survival_map(id: String, race: bool) -> void:
+	if id != "defend_town":
+		start_level(id, race)
+		return
+	# Do not create the town's new 3D viewport in the button callback while
+	# the animated survival menu and its viewports are being destroyed.
+	var loading := ColorRect.new()
+	loading.color = Color("#101913")
+	loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var message := Label.new()
+	message.text = "LOADING..."
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	message.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loading.add_child(message)
+	_swap(loading)
+	GameState.crumb("town: loading transition")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if _current == loading:
+		start_level(id, race)
 
 
 func show_scores() -> void:
@@ -1677,6 +1703,44 @@ func _swarm_test(dir: String) -> void:
 	tree.quit()
 
 
+## Real menu-to-level launch and several seconds of active rendering and physics.
+func _town_launch_test() -> void:
+	Sound.play_music_for("menu")
+	show_survival()
+	await get_tree().create_timer(2.0).timeout
+	var button: Button = null
+	for candidate in _current.find_children("*", "Button", true, false):
+		if candidate.get_meta("survival_map", "") == "defend_town" and candidate.get_meta("survival_diff", -1) == 1:
+			button = candidate
+			break
+	if button == null:
+		push_error("TOWN LAUNCH TEST FAIL: Normal town button missing")
+		get_tree().quit(1)
+		return
+	print("TOWN LAUNCH: pressing Normal")
+	button.pressed.emit()
+	print("TOWN LAUNCH: menu callback returned")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var sess := _current as FlightSession
+	if sess == null or not sess.swarm is TownGame or sess.swarm.diff != 1:
+		push_error("TOWN LAUNCH TEST FAIL: wrong session")
+		get_tree().quit(1)
+		return
+	await get_tree().create_timer(2.0).timeout
+	print("TOWN LAUNCH: first rendered frames complete")
+	sess.swarm.auto_pick = true
+	sess.drone.armed = true
+	await get_tree().create_timer(12.0).timeout
+	if not sess.swarm.started or sess.swarm.enemies.is_empty():
+		push_error("TOWN LAUNCH TEST FAIL: no active wave")
+		get_tree().quit(1)
+		return
+	print("TOWN LAUNCH TEST PASS: Normal menu button, active rendering and physics, wave started")
+	get_tree().quit(0)
+
+
 ## --town-test: build the real map and check objective, residents, salvage and siege bolts.
 func _town_test() -> void:
 	start_level("defend_town")
@@ -1700,6 +1764,10 @@ func _town_test() -> void:
 	var ray := g.world_block(map.at(0,64,5),map.at(0,64,-4))
 	if ray.is_empty() or absf(float(ray.position.y)-map.ground_y(ray.position)) > 1.0*g.s:
 		failures.append("real terrain collision is not aligned with hill")
+	for sample: Vector2 in [Vector2(-83,0), Vector2(0,84), Vector2(map.river_x(4),4)]:
+		var hit := g.world_block(map.at(sample.x,sample.y,5),map.at(sample.x,sample.y,-4))
+		if hit.is_empty() or absf(float(hit.position.y)-map.ground_y(hit.position)) > 0.8*g.s:
+			failures.append("terrain collider mismatch on river or hillside at %s" % sample)
 	var villager: Dictionary = map.villagers[0]
 	var resident: Node3D = villager.node
 	var threat := g.spawn_enemy("ant",(resident.position+Vector3.RIGHT*g.s))

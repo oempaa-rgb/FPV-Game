@@ -103,6 +103,8 @@ func _ready() -> void:
 	level = Level.new()
 	world.add_child(level)
 	level.build(level_def)
+	if level_def.get("town_defense", false):
+		GameState.crumb("town: level built")
 	level.finished.connect(_on_finished)
 	level.gap_cleared.connect(_on_gap)
 	level.checkpoint_reached.connect(func(_i: int) -> void:
@@ -191,6 +193,8 @@ func _ready() -> void:
 				swarm = FortressOps.new() if level_def.get("space", false) else (TownGame.new() if level_def.get("town_defense", false) else SwarmGame.new())
 				swarm.setup(self)
 				add_child(swarm)
+				if swarm is TownGame:
+					GameState.crumb("town: survival ready")
 			else:
 				hud.add_feed("Free flight: no timer, battery never runs out")
 			if level.bando is IslandMap:

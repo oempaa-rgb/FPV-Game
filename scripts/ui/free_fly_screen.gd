@@ -221,6 +221,8 @@ func _survival_card(m: Dictionary, pc: Control, vb: VBoxContainer) -> Control:
 			GameState.swarm_difficulty = idx
 			GameState.save_game()
 			start_map.emit(m.id, false), 18)
+		b.set_meta("survival_map", m.id)
+		b.set_meta("survival_diff", idx)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)
 	vb.add_child(row)

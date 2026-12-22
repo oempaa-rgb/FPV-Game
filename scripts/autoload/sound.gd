@@ -34,6 +34,7 @@ const MUSIC := {
 	"t5_temple": "t5_temple_a",
 	"t1_fever": "t6_fever_a",
 	"swarm": "swarm_hive",
+	"defend_town": "island_lagoon",
 	"station": "space_drift", "starbreaker": "space_drift",
 	"sb_training": "train_overdrive",
 	"island": "island_lagoon",

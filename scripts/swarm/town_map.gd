@@ -17,6 +17,9 @@ var villagers: Array[Dictionary] = []
 var roof_panels: Array[MeshInstance3D] = []
 var _depot_ring: MeshInstance3D
 var _rng := RandomNumberGenerator.new()
+var _town_boxes: Dictionary = {}
+var _town_sphere: SphereMesh
+var _town_log: CylinderMesh
 
 
 func terrain_height(x: float, z: float) -> float:
@@ -44,6 +47,7 @@ func build_map() -> void:
 	town_root = Node3D.new()
 	town_root.name = "Willowhaven"
 	L.add_child(town_root)
+	GameState.crumb("town: terrain")
 	_build_terrain()
 	_build_river()
 	# All dimensions are local whoop units, subsequently multiplied by build scale.
@@ -53,6 +57,7 @@ func build_map() -> void:
 	_road(0, 43, 110, 12)
 	_road(0, -12, 72, 12)
 	_road(0, 15, 34, 34)
+	GameState.crumb("town: buildings")
 	_build_castle()
 	for z: float in [-3.0, 29.0, 58.0]:
 		for x: float in [-44.0, -24.0, 24.0, 44.0]:
@@ -67,6 +72,7 @@ func build_map() -> void:
 	# Wide launch platform facing the market and castle, not a cramped cockpit.
 	_box(town_root, at(0, 48, 0.15), Vector3(7, 0.3, 7) * s, _mat("town_pad", Color("#b4ad82")), true)
 	L.spawn_transform = Transform3D(Basis.IDENTITY, at(0, 48, 0.7))
+	GameState.crumb("town: map ready")
 
 
 func update(_p: Vector3) -> void:
@@ -85,8 +91,13 @@ func _mesh(parent: Node3D, model: Mesh, p: Vector3, mat: Material, rotation_deg 
 
 
 func _box(parent: Node3D, p: Vector3, dim: Vector3, mat: Material, solid := false, rot := Vector3.ZERO) -> MeshInstance3D:
-	var b := BoxMesh.new()
-	b.size = dim
+	# Reuse primitive resources; creating hundreds of identical GPU buffers on
+	# the first frame puts unnecessary pressure on the renderer and driver.
+	if not _town_boxes.has(dim):
+		var proto := BoxMesh.new()
+		proto.size = dim
+		_town_boxes[dim] = proto
+	var b: BoxMesh = _town_boxes[dim]
 	var m := _mesh(parent, b, p, mat, rot)
 	if solid:
 		var body := StaticBody3D.new()
@@ -100,57 +111,69 @@ func _box(parent: Node3D, p: Vector3, dim: Vector3, mat: Material, solid := fals
 
 
 func _log(parent: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material) -> MeshInstance3D:
-	var cy := CylinderMesh.new()
-	cy.top_radius = radius * 0.85
-	cy.bottom_radius = radius
-	cy.height = a.distance_to(b)
-	cy.radial_segments = 7
-	var m := _mesh(parent, cy, (a + b) * 0.5, mat)
-	m.basis = Basis(Quaternion(Vector3.UP, (b - a).normalized()))
+	if _town_log == null:
+		_town_log = CylinderMesh.new()
+		_town_log.top_radius = 0.85
+		_town_log.bottom_radius = 1.0
+		_town_log.height = 1.0
+		_town_log.radial_segments = 7
+	var m := _mesh(parent, _town_log, (a + b) * 0.5, mat)
+	m.basis = Basis(Quaternion(Vector3.UP, (b - a).normalized())).scaled_local(Vector3(radius, a.distance_to(b), radius))
 	return m
 
 
 func _sphere(parent: Node3D, p: Vector3, dim: Vector3, mat: Material) -> MeshInstance3D:
-	var sp := SphereMesh.new()
-	sp.radius = 0.5
-	sp.height = 1.0
-	sp.radial_segments = 9
-	sp.rings = 5
-	var m := _mesh(parent, sp, p, mat)
+	if _town_sphere == null:
+		_town_sphere = SphereMesh.new()
+		_town_sphere.radius = 0.5
+		_town_sphere.height = 1.0
+		_town_sphere.radial_segments = 9
+		_town_sphere.rings = 5
+	var m := _mesh(parent, _town_sphere, p, mat)
 	m.scale = dim
 	return m
 
 
-func _terrain_vertex(st: SurfaceTool, x: float, z: float) -> void:
+func _terrain_color(x: float, z: float) -> Color:
 	var h := terrain_height(x, z)
 	var noise := sin(x * 0.15 + z * 0.11) * 0.045 + sin(z * 0.27 - x * 0.13) * 0.028
 	var color := Color("#769852").lerp(Color("#b4bc70"), clampf(h / 12.0, 0.0, 1.0))
 	if absf(x - river_x(z)) < 10.0:
 		color = color.lerp(Color("#bda279"), 1.0 - smoothstep(5.0, 10.0, absf(x - river_x(z))))
-	st.set_color(color.lightened(noise) if noise > 0 else color.darkened(-noise))
-	st.add_vertex(Vector3(x, h, z) * s)
+	return color.lightened(noise) if noise > 0 else color.darkened(-noise)
 
 
 func _build_terrain() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(0)
 	var n := roundi(TERRAIN_HALF * 2.0 / TERRAIN_STEP)
-	for ix in n:
-		for iz in n:
+	var stride := n + 1
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var heights := PackedFloat32Array()
+	var indices := PackedInt32Array()
+	# Build the indexed grid directly, with one vertex per sample and no
+	# SurfaceTool indexing/normal-generation pass over duplicate triangles.
+	for iz in stride:
+		for ix in stride:
 			var x := -TERRAIN_HALF + ix * TERRAIN_STEP
 			var z := -TERRAIN_HALF + iz * TERRAIN_STEP
-			var x1 := x + TERRAIN_STEP
-			var z1 := z + TERRAIN_STEP
-			_terrain_vertex(st, x, z)
-			_terrain_vertex(st, x1, z)
-			_terrain_vertex(st, x1, z1)
-			_terrain_vertex(st, x, z)
-			_terrain_vertex(st, x1, z1)
-			_terrain_vertex(st, x, z1)
-	st.index()
-	st.generate_normals()
-	var mesh := st.commit()
+			var h := terrain_height(x, z)
+			verts.append(Vector3(x,h,z)*s)
+			normals.append(Vector3(terrain_height(x-1,z)-terrain_height(x+1,z),2.0,terrain_height(x,z-1)-terrain_height(x,z+1)).normalized())
+			colors.append(_terrain_color(x,z))
+			heights.append(h/TERRAIN_STEP)
+	for iz in n:
+		for ix in n:
+			var a := iz * stride + ix
+			indices.append_array(PackedInt32Array([a,a+1,a+stride+1,a,a+stride+1,a+stride]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 1.0
@@ -159,7 +182,15 @@ func _build_terrain() -> void:
 	body.name = "TownTerrain"
 	town_root.add_child(body)
 	var c := CollisionShape3D.new()
-	c.shape = mesh.create_trimesh_shape()
+	# A height field is considerably smaller than the generated triangle soup.
+	# Both physics and the terrain mesh use exactly the same samples; uniform
+	# scale preserves the grid spacing without a sheared collision transform.
+	var heightfield := HeightMapShape3D.new()
+	heightfield.map_width = stride
+	heightfield.map_depth = stride
+	heightfield.map_data = heights
+	c.shape = heightfield
+	c.scale = Vector3.ONE * TERRAIN_STEP * s
 	body.add_child(c)
 	# Outside the scenic area, a lower endless floor prevents falling into void.
 	var floor_body := StaticBody3D.new()
