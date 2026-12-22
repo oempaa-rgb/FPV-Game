@@ -386,7 +386,7 @@ In het hoofdmenu (Freestyle) staat **DOJO**: een groot vierkant trainingsveld, z
 - **Geen resets:** de levels lopen in elkaar over. Na elk level (gehaald of niet) bouwt de dojo het volgende op. Vlieg dan naar de **rode markering** (een rode ring met een lichtzuil, en een pijl op je scherm) om het te starten.
 - De soorten wisselen elkaar af:
   - **Dodge:** overleef een aantal seconden. Lasers vuren dwars door het veld, vlak bij waar je bent: eerst knippert een gele waarschuwingslijn, dan gaat de laser aan en **blijft hij aan tot het level klaar is**. Later komen er ook balken (eroverheen of eronderdoor) en muren met een gat.
-  - **Trick Gates:** vlieg in volgorde door de gates. **Raak je een gate, dan telt die doorgang niet** (de gate wordt even rood), maar je bent niet dood. Vanaf **level 10** komen er trick-gates (eerst Roll, dan Front Flip … tot Corkscrew): die tellen pas als je de trick eerst doet. Vanaf level 40 moet dat vlak vóór de gate.
+  - **Trick Gates:** vlieg in volgorde door de gates. **Raak je een gate, dan telt die doorgang niet** (de gate wordt even rood), maar je bent niet dood. Vanaf **level 10** komen er trick-gates (eerst Roll, dan Front Flip … tot Corkscrew): die tellen pas als je de trick eerst doet. Vanaf level 40 moet dat vlak vóór de gate. De gates staan in **bouwstenen**: losse gates, slaloms en **aan elkaar geplakte gates** (zoals LED-gates die een balk delen): een **90°-hoek**, een **dive** (hoog erdoor en meteen omlaag door een liggende gate), een **haarspeld** (twee naast elkaar: erdoor, omdraaien en terug) en later een **stapel** (onderdoor en in een loop terug door de bovenste). Tussen de bouwstenen zitten flinke bochten, dus geen lange rechte stroom meer.
   - **Laser Parkour:** een baan vol lasers (onder/over, slalom, een net met één gat, draaiende en bewegende lasers) naar de groene ring. **Elke baan ligt ergens anders** (andere richting en plek in de dojo, ook bij een nieuwe poging), veel lasers schuiven langzaam heen en weer, en er staan **gates in de baan** die je eerst moet halen.
   - **Examen** (elk 10e level): gates en lasers tegelijk. Level 100 is het Black Belt-examen.
 - Een laser raken, te hoog of de dojo uit, of de tijd op: dan moet je het level opnieuw doen. Je vliegt gewoon terug naar de rode markering.
@@ -394,7 +394,7 @@ In het hoofdmenu (Freestyle) staat **DOJO**: een groot vierkant trainingsveld, z
 - Gates tellen pas als het level gestart is (dus nadat je in de rode markering bent geweest).
 - **Dojo-oefenmodus** (de drie knoppen onder DOJO in het hoofdmenu), elk onderdeel los en eindeloos, met je beste score:
   - **Laser Survival:** de lasers blijven komen en gaan nooit meer uit. Je ruimte wordt kleiner en kleiner. Hoe lang hou je het vol?
-  - **Endless Gates:** ronde na ronde gates, elke ronde moeilijker (vanzelf ook met tricks). De volgende ronde start meteen.
+  - **Endless Gates:** een racecircuit met vaste start/finish. De eerste ronde is elke run hetzelfde (lijn leren), daarna wordt **elke ronde een compleet nieuw circuit** uit dezelfde bouwstenen (hoeken, dives, haarspelden, stapels), steeds moeilijker en sneller.
   - **Parkour Run:** laserbaan na laserbaan, steeds moeilijker en steeds ergens anders.
   - Mis je, dan begin je weer bij ronde 1 (en bij Laser Survival met een lege dojo).
 - Kies een level met **◀ ▶** (of met de roll-stick als je niet gearmd bent). Je kunt alle levels kiezen die je al vrijgespeeld hebt.

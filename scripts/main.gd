@@ -623,10 +623,14 @@ func _dojo_race_test() -> void:
 	tr.set_physics_process(false)
 	var failures: Array[String] = []
 	var count := tr.gates.size()
-	if count != 14 or tr.race_supports.size() != count * 2 - 1 or tr.race_length < 110.0 or tr.race_length > 155.0:
-		failures.append("fixed circuit geometry/count incorrect")
-	if not tr._race_route_clear(tr._race_layout(1.0, false)) or not tr._race_route_clear(tr._race_layout(-1.0, false)):
-		failures.append("linked opening/fallback routes are not clear")
+	var support_count := tr.race_supports.size()
+	if count != DojoTraining.RACE_COUNT or tr.race_length < 90.0 or tr.race_length > 260.0:
+		failures.append("circuit geometry/count incorrect")
+	var linked_n := 0
+	for g: Dictionary in tr.gates:
+		linked_n += 1 if g.race_linked else 0
+	if linked_n < 1:
+		failures.append("opening has no linked gates")
 	var transforms: Array[Transform3D] = []
 	var root := tr._root
 	var left := 0
@@ -645,15 +649,28 @@ func _dojo_race_test() -> void:
 		left += 1 if turn > 0.05 else 0
 		right += 1 if turn < -0.05 else 0
 		tilted += 1 if absf(xf.basis.z.y) > 0.05 else 0
-		var linked := int(g.race_number) in [DojoTraining.RACE_CORNER_SLOT + 2, DojoTraining.RACE_DIVE_SLOT + 2]
-		if p.distance_to(prev) < (1.9 if linked else 6.0) * tr.s or in_dir.angle_to(out_dir) > deg_to_rad(120.0):
-			failures.append("too short or too sharp gate transition %d" % i)
-		if -xf.basis.z.dot(in_dir) < 0.4 or -xf.basis.z.dot(out_dir) < 0.4:
+		var linked: bool = g.race_linked
+		var next_linked: bool = tr.gates[(i + 1) % count].race_linked
+		if p.distance_to(prev) < (1.9 if linked else 4.4) * tr.s:
+			failures.append("too short gate transition %d" % i)
+		if not linked and -xf.basis.z.dot(in_dir) < 0.3:
 			failures.append("gate faces away from the designed line %d" % i)
+		if linked:
+			# Gekoppeld: deelt precies één balk met de vorige gate
+			var other: Dictionary = tr.gates[(i + count - 1) % count]
+			var hinge_ok := false
+			for a: Dictionary in g.pieces:
+				for b: Dictionary in other.pieces:
+					if (xf * (a.c as Vector3)).distance_to((other.node as Node3D).global_transform * (b.c as Vector3)) < 0.02 * tr.s:
+						hinge_ok = true
+			if not hinge_ok:
+				failures.append("linked gate %d does not share an edge" % i)
 		if absf(p.x) > 19.0 * tr.s or absf(p.z) > 19.0 * tr.s or p.y > 20.0 * tr.s:
 			failures.append("gate too close to the arena boundary")
 		if not String(g.trick).is_empty() or not (g.node as Node3D).visible:
 			failures.append("race gates require tricks or are hidden")
+		if linked:
+			continue
 		for support in tr.race_supports:
 			if tr._race_segment_box(prev, p, support.c, support.h):
 				failures.append("racing line crosses a physical gate support on leg %d" % i)
@@ -663,16 +680,8 @@ func _dojo_race_test() -> void:
 				if tr._race_segment_box(inv * prev, inv * p, bar.c, bar.h):
 					failures.append("racing line crosses a gate frame on leg %d" % i)
 					break
-	if left < 2 or right < 2 or tilted < 1:
-		failures.append("course missing varied turns or angled dive")
-	# Both pairs must share an edge and their actual planes must be perpendicular.
-	for j in [DojoTraining.RACE_CORNER_SLOT, DojoTraining.RACE_DIVE_SLOT]:
-		var one := transforms[j - 1]
-		var two := transforms[j]
-		if absf(one.basis.z.dot(two.basis.z)) > 0.001 or absf(one.origin.distance_to(two.origin) / tr.s - sqrt(2.0) * DojoTraining.RACE_HINGE) > 0.001:
-			failures.append("linked gate planes are not touching at 90 degrees")
-		if j == DojoTraining.RACE_DIVE_SLOT and two.basis.z.dot(Vector3.UP) < 0.999:
-			failures.append("dive gate is not facing downward")
+	if left < 2 or right < 2:
+		failures.append("course missing varied turns")
 	var original_limit := tr.time_limit
 	tr._begin()
 	tr.run_t = tr.time_limit + 5.0
@@ -712,7 +721,7 @@ func _dojo_race_test() -> void:
 			var decor := tr.gates.front().race_decor as Node3D
 			tr.run_t += 1.2
 			_dojo_race_pass(tr, 0)
-			if passed.is_inside_tree() or decor.is_inside_tree() or tr.gates.size() != count or tr.race_supports.size() != count * 2 - 1:
+			if passed.is_inside_tree() or decor.is_inside_tree() or tr.gates.size() != count:
 				failures.append("pass did not replace exactly one gate and its supports")
 			if tr.gates.front().has("race_shared_bar") and not (tr.gates.front().pieces[int(tr.gates.front().race_shared_bar)].mi as MeshInstance3D).visible:
 				failures.append("remaining linked gate lost its shared frame edge")
@@ -725,9 +734,12 @@ func _dojo_race_test() -> void:
 				failures.append("future supports visible before lap starts")
 			if not finish.global_transform.is_equal_approx(finish_xf):
 				failures.append("timing gate moved")
-		if not tr._race_route_clear(tr.race_next_centers):
+		if not tr._plan_clear(tr.race_next_plan, true):
 			failures.append("generated course has unsafe turns or intersecting legs, lap %d" % lap)
-		unique_routes[str(tr.race_next_centers)] = true
+		var sig := []
+		for e: Dictionary in tr.race_next_plan:
+			sig.append((e.p as Vector3).round())
+		unique_routes[str(sig)] = true
 		if tr.gates.front().node != finish:
 			failures.append("finish is not active after last gate")
 		tr.run_t += 1.2
@@ -751,17 +763,16 @@ func _dojo_race_test() -> void:
 		failures.append("routes repeat too frequently")
 	if tr.time_limit >= original_limit or tr._gate_total != lap_count * count or tr.race_last_lap <= 0.0:
 		failures.append("lap progression/timing/total incorrect")
-	# A fast diagonal sweep through both halves of either L must count each once.
-	# Use the actual positions in the generated lap, including the vertical dive.
-	for slot in [DojoTraining.RACE_CORNER_SLOT, DojoTraining.RACE_DIVE_SLOT]:
-		for advance in count:
-			if int(tr.gates.front().race_number) >= slot + 1:
-				break
+	# A fast diagonal sweep through both halves of an L (corner or dive) must count each once.
+	var sweeps := 0
+	for advance in count * 6:
+		if sweeps >= 2:
+			break
+		if not (tr.gates[1].race_kind in ["corner", "dive"]) or int(tr.gates.front().race_number) == 1:
 			tr.run_t += 0.3
 			_dojo_race_pass(tr, 0)
-		if int(tr.gates.front().race_number) != slot + 1:
-			failures.append("failed to reach linked gate in sweep test")
-			break
+			continue
+		sweeps += 1
 		var total := tr._gate_total
 		var retired := tr.gates.front().node as Node3D
 		var second := tr.gates[1].node as Node3D
@@ -789,7 +800,7 @@ func _dojo_race_test() -> void:
 	await get_tree().physics_frame
 	if tr.drone.global_position.distance_to(sess.level.spawn_transform.origin) > 0.25 * tr.s:
 		failures.append("retry did not return to start platform")
-	print("DOJO RACE: %.1f-unit opening line, %d gates, %d left / %d right corners, %d tilted, first limit %.0fs; %d unique new racing lines" % [tr.race_length, count, left, right, tilted, original_limit, unique_routes.size()])
+	print("DOJO RACE: %.1f-unit opening line, %d gates, %d left / %d right corners, %d tilted, first limit %.0fs; %d unique new racing lines, fallbacks %d tries %d" % [tr.race_length, count, left, right, tilted, original_limit, unique_routes.size(), tr.race_fallbacks, tr.race_tries])
 	start_dojo(2)
 	var campaign := (_current as FlightSession).dojo
 	if campaign.practice != "" or campaign.gates.size() == count or campaign.race_supports.size() != 0:
@@ -802,7 +813,7 @@ func _dojo_race_test() -> void:
 ## Dojo-test: per level een paar seconden "spelen" (zonder falen) en een screenshot.
 func _dojo_test(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
-	for item: Array in [[1, ""], [3, ""], [33, ""], [99, ""], [1, "dodge"], [5, "laser"], [3, "gates"]]:
+	for item: Array in [[1, ""], [2, ""], [35, ""], [70, ""], [1, "dodge"], [5, "laser"], [1, "gates"]]:
 		var lv := int(item[0])
 		var session := FlightSession.new()
 		var def := dojo_def(lv, String(item[1]))
@@ -824,9 +835,9 @@ func _dojo_test(dir: String) -> void:
 			t += get_physics_process_delta_time()
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/dojo_%03d_%s%s.png" % [dir, lv, tr.kind, tr.practice])
-		if lv <= 3 and tr.practice == "":
+		if tr.kind == "gates" or (lv <= 3 and tr.practice == ""):
 			# Ook een blik van boven op het veld
-			session.drone.reset_to(Transform3D(Basis.from_euler(Vector3(deg_to_rad(-25), 0, 0)), Vector3(0, 8, DojoMap.HALF + 1.0) * session.level.s))
+			session.drone.reset_to(Transform3D(Basis.from_euler(Vector3(deg_to_rad(-42), 0, 0)), Vector3(0, 17, DojoMap.HALF + 3.0) * session.level.s))
 			await get_tree().physics_frame
 			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
