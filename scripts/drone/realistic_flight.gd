@@ -69,7 +69,7 @@ static func mix(collective: float, pitch: float, roll: float, yaw: float) -> Pac
 	var rp := PackedFloat32Array([pitch - roll, pitch + roll, -pitch - roll, -pitch + roll])
 	var rp_min := minf(minf(rp[0], rp[1]), minf(rp[2], rp[3]))
 	var rp_max := maxf(maxf(rp[0], rp[1]), maxf(rp[2], rp[3]))
-	var scale_rp := minf(1.0, (1.0 - IDLE) / maxf(0.000001, rp_max - rp_min))
+	var scale_rp := minf(1.0, (1.0 - IDLE - 0.00001) / maxf(0.000001, rp_max - rp_min))
 	for i in 4:
 		rp[i] *= scale_rp
 	rp_min *= scale_rp
@@ -101,7 +101,7 @@ static func mix(collective: float, pitch: float, roll: float, yaw: float) -> Pac
 	return out
 
 
-func step(state: PhysicsDirectBodyState3D, b: DroneBuild, throttle: float, rates: Vector3,
+func step(state: PhysicsDirectBodyState3D, throttle: float, rates: Vector3,
 		armed: bool, suppress_control: bool, charge: float, max_thrust: float,
 		drag: float, max_amps: float, body_mass: float) -> void:
 	var dt := state.step
