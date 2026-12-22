@@ -623,8 +623,10 @@ func _dojo_race_test() -> void:
 	tr.set_physics_process(false)
 	var failures: Array[String] = []
 	var count := tr.gates.size()
-	if count != 14 or tr.race_supports.size() != count * 2 or tr.race_length < 125.0 or tr.race_length > 135.0:
+	if count != 14 or tr.race_supports.size() != count * 2 - 1 or tr.race_length < 110.0 or tr.race_length > 155.0:
 		failures.append("fixed circuit geometry/count incorrect")
+	if not tr._race_route_clear(tr._race_layout(1.0, false)) or not tr._race_route_clear(tr._race_layout(-1.0, false)):
+		failures.append("linked opening/fallback routes are not clear")
 	var transforms: Array[Transform3D] = []
 	var root := tr._root
 	var left := 0
@@ -643,7 +645,8 @@ func _dojo_race_test() -> void:
 		left += 1 if turn > 0.05 else 0
 		right += 1 if turn < -0.05 else 0
 		tilted += 1 if absf(xf.basis.z.y) > 0.05 else 0
-		if p.distance_to(prev) < 6.0 * tr.s or in_dir.angle_to(out_dir) > deg_to_rad(120.0):
+		var linked := int(g.race_number) in [DojoTraining.RACE_CORNER_SLOT + 2, DojoTraining.RACE_DIVE_SLOT + 2]
+		if p.distance_to(prev) < (1.9 if linked else 6.0) * tr.s or in_dir.angle_to(out_dir) > deg_to_rad(120.0):
 			failures.append("too short or too sharp gate transition %d" % i)
 		if -xf.basis.z.dot(in_dir) < 0.4 or -xf.basis.z.dot(out_dir) < 0.4:
 			failures.append("gate faces away from the designed line %d" % i)
@@ -662,6 +665,14 @@ func _dojo_race_test() -> void:
 					break
 	if left < 2 or right < 2 or tilted < 1:
 		failures.append("course missing varied turns or angled dive")
+	# Both pairs must share an edge and their actual planes must be perpendicular.
+	for j in [DojoTraining.RACE_CORNER_SLOT, DojoTraining.RACE_DIVE_SLOT]:
+		var one := transforms[j - 1]
+		var two := transforms[j]
+		if absf(one.basis.z.dot(two.basis.z)) > 0.001 or absf(one.origin.distance_to(two.origin) / tr.s - sqrt(2.0) * DojoTraining.RACE_HINGE) > 0.001:
+			failures.append("linked gate planes are not touching at 90 degrees")
+		if j == DojoTraining.RACE_DIVE_SLOT and two.basis.z.dot(Vector3.UP) < 0.999:
+			failures.append("dive gate is not facing downward")
 	var original_limit := tr.time_limit
 	tr._begin()
 	tr.run_t = tr.time_limit + 5.0
@@ -701,8 +712,10 @@ func _dojo_race_test() -> void:
 			var decor := tr.gates.front().race_decor as Node3D
 			tr.run_t += 1.2
 			_dojo_race_pass(tr, 0)
-			if passed.is_inside_tree() or decor.is_inside_tree() or tr.gates.size() != count or tr.race_supports.size() != count * 2:
+			if passed.is_inside_tree() or decor.is_inside_tree() or tr.gates.size() != count or tr.race_supports.size() != count * 2 - 1:
 				failures.append("pass did not replace exactly one gate and its supports")
+			if tr.gates.front().has("race_shared_bar") and not (tr.gates.front().pieces[int(tr.gates.front().race_shared_bar)].mi as MeshInstance3D).visible:
+				failures.append("remaining linked gate lost its shared frame edge")
 			for support in tr.race_supports:
 				if support.owner == passed:
 					failures.append("retired gate left a collision support")
@@ -738,6 +751,28 @@ func _dojo_race_test() -> void:
 		failures.append("routes repeat too frequently")
 	if tr.time_limit >= original_limit or tr._gate_total != lap_count * count or tr.race_last_lap <= 0.0:
 		failures.append("lap progression/timing/total incorrect")
+	# A fast diagonal sweep through both halves of either L must count each once.
+	# Use the actual positions in the generated lap, including the vertical dive.
+	for slot in [DojoTraining.RACE_CORNER_SLOT, DojoTraining.RACE_DIVE_SLOT]:
+		for advance in count:
+			if int(tr.gates.front().race_number) >= slot + 1:
+				break
+			tr.run_t += 0.3
+			_dojo_race_pass(tr, 0)
+		if int(tr.gates.front().race_number) != slot + 1:
+			failures.append("failed to reach linked gate in sweep test")
+			break
+		var total := tr._gate_total
+		var retired := tr.gates.front().node as Node3D
+		var second := tr.gates[1].node as Node3D
+		var start := retired.global_position
+		var end := second.global_position
+		var dir := (end - start).normalized()
+		tr._prev_p = start - dir * tr.s * 0.5
+		tr.drone.global_position = end + dir * tr.s * 0.5
+		tr._gates_tick()
+		if tr._gate_total != total + 2 or retired.is_inside_tree() or second.is_inside_tree():
+			failures.append("high-speed linked crossing did not count both gates in order")
 	# The previous record exit path still counts completed laps, then quick retry resets
 	# to the original start, without using the final gate as a random generation seed.
 	tr.run_t = tr.time_limit + 0.01

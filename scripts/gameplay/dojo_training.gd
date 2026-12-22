@@ -99,6 +99,9 @@ const RACE_CENTERS := [
 	Vector3(-10, 2.4, 17), Vector3(-3.5, 2.4, 17),
 ]
 const RACE_GATE_SIZE := 2.65
+const RACE_HINGE := RACE_GATE_SIZE * 0.5 + 0.09
+const RACE_CORNER_SLOT := 4
+const RACE_DIVE_SLOT := 9
 var race_waiting_line := false
 var race_length := 0.0
 var race_last_lap := 0.0
@@ -526,11 +529,12 @@ func _make_race_gates() -> void:
 	race_length = 0.0
 	trick_window = INF
 	var count := RACE_CENTERS.size()
+	var opening := _race_layout(1.0, false)
 	for i in count:
 		var j := (i + 1) % count
-		var p: Vector3 = RACE_CENTERS[j]
-		var prev: Vector3 = RACE_CENTERS[(j + count - 1) % count]
-		var after: Vector3 = RACE_CENTERS[(j + 1) % count]
+		var p: Vector3 = opening[j]
+		var prev: Vector3 = opening[(j + count - 1) % count]
+		var after: Vector3 = opening[(j + 1) % count]
 		race_length += prev.distance_to(p)
 		_make_race_gate(p, prev, after, j, 1)
 		if j == 0:
@@ -546,8 +550,18 @@ func _make_race_gates() -> void:
 
 
 func _race_basis(p: Vector3, prev: Vector3, after: Vector3, slot: int) -> Basis:
+	# Two perpendicular frames share one edge. The first is entered sideways
+	# relative to the second; the dive's exit is a truly horizontal gate.
+	match slot:
+		RACE_CORNER_SLOT, RACE_DIVE_SLOT:
+			return Basis.looking_at(Vector3.RIGHT * signf(p.x), Vector3.UP)
+		RACE_CORNER_SLOT + 1:
+			return Basis.looking_at(Vector3.BACK, Vector3.UP)
+		RACE_DIVE_SLOT + 1:
+			return Basis.looking_at(Vector3.DOWN, -Vector3.RIGHT * signf(p.x))
 	var tangent := ((p - prev).normalized() + (after - p).normalized()).normalized()
-	if slot == 9:
+	if slot == RACE_DIVE_SLOT + 2:
+		# Tilt the recovery gate along the descent-to-level transition.
 		return Basis.looking_at(tangent, Vector3.UP)
 	return Basis.looking_at(Vector3(tangent.x, 0, tangent.z).normalized(), Vector3.UP)
 
@@ -564,13 +578,44 @@ func _make_race_gate(p: Vector3, prev: Vector3, after: Vector3, slot: int, lap: 
 	var decor := Node3D.new()
 	_root.add_child(decor)
 	gate.race_decor = decor
-	_add_race_supports(node, decor, int(gate.race_lap))
-	if slot in [1, 2, 3, 10, 13]:
+	_add_race_supports(node, decor, int(gate.race_lap), slot)
+	if slot in [1, 2, 3, 13]:
 		_add_race_flag(node, (p - prev).normalized(), (after - p).normalized(), decor)
 	var arrows := Node3D.new()
 	decor.add_child(arrows)
 	gate.race_arrows = arrows
 	_add_race_arrows(prev, p, arrows)
+	# Hide the duplicate hinge bar on the second frame until the first is passed.
+	# Both frames retain their own swept collision boxes and the remaining gate
+	# retains the shared edge when the first disappears from the race queue.
+	if slot == RACE_CORNER_SLOT + 1 or slot == RACE_DIVE_SLOT + 1:
+		var shared := 0 if slot == RACE_DIVE_SLOT + 1 else (3 if p.x > 0.0 else 2)
+		gate.race_shared_bar = shared
+		(gate.pieces[shared].mi as MeshInstance3D).visible = false
+
+
+func _race_layout(mirror: float, varied: bool) -> Array[Vector3]:
+	var points: Array[Vector3] = [RACE_CENTERS[0]]
+	for j in range(1, RACE_CENTERS.size()):
+		var p: Vector3 = RACE_CENTERS[j]
+		p.x *= mirror
+		if varied:
+			p.x = clampf(p.x + _rng.randf_range(-2.3, 2.3), -18.5, 18.5)
+			p.z = clampf(p.z + _rng.randf_range(-2.3, 2.3), -18.5, 18.5)
+			p.y = clampf(p.y + _rng.randf_range(-1.0, 2.5), 2.3, 15.0)
+		points.append(p)
+	var corner := Vector3(14.0 * mirror, 4.0, -15.0)
+	var dive := Vector3(-9.0 * mirror, 9.0, 8.0)
+	if varied:
+		corner += Vector3(_rng.randf_range(-1.6, 1.6), _rng.randf_range(-0.5, 1.5), _rng.randf_range(-1.5, 1.5))
+		dive += Vector3(_rng.randf_range(-1.5, 1.5), _rng.randf_range(-0.6, 2.0), _rng.randf_range(-1.5, 1.5))
+	# The gate centers sit one half-frame away from a shared hinge in two
+	# perpendicular directions. Mirroring changes a right turn into a left.
+	points[RACE_CORNER_SLOT] = corner - Vector3.BACK * RACE_HINGE
+	points[RACE_CORNER_SLOT + 1] = corner + Vector3.RIGHT * mirror * RACE_HINGE
+	points[RACE_DIVE_SLOT] = dive + Vector3.UP * RACE_HINGE
+	points[RACE_DIVE_SLOT + 1] = dive - Vector3.RIGHT * mirror * RACE_HINGE
+	return points
 
 
 ## Plan a flowing, closed route before exposing any of it. Alternate the direction
@@ -578,19 +623,10 @@ func _make_race_gate(p: Vector3, prev: Vector3, after: Vector3, slot: int, lap: 
 ## an arbitrary last gate that cannot sensibly lead back to the fixed finish.
 func _race_plan_next() -> void:
 	var mirror := -1.0 if lv % 2 == 1 else 1.0
-	var count := RACE_CENTERS.size()
 	race_next_centers.clear()
 	race_next_slot = 1
 	for attempt in 65:
-		var candidate: Array[Vector3] = [RACE_CENTERS[0]]
-		for j in range(1, count):
-			var p: Vector3 = RACE_CENTERS[j]
-			p.x *= mirror
-			if attempt < 64:
-				p.x = clampf(p.x + _rng.randf_range(-2.3, 2.3), -18.5, 18.5)
-				p.z = clampf(p.z + _rng.randf_range(-2.3, 2.3), -18.5, 18.5)
-				p.y = clampf(p.y + _rng.randf_range(-1.0, 2.5), 2.3, 15.0)
-			candidate.append(p)
+		var candidate := _race_layout(mirror, attempt < 64)
 		if _race_route_clear(candidate) or attempt == 64:
 			race_next_centers = candidate
 			return
@@ -609,7 +645,8 @@ func _race_route_clear(points: Array[Vector3]) -> bool:
 		var after := points[(j + 1) % count]
 		var incoming := (p - prev).normalized()
 		var outgoing := (after - p).normalized()
-		if p.distance_to(prev) < 6.0 or incoming.angle_to(outgoing) > deg_to_rad(115.0):
+		var linked := j == RACE_CORNER_SLOT + 1 or j == RACE_DIVE_SLOT + 1
+		if p.distance_to(prev) < (1.9 if linked else 6.0) or incoming.angle_to(outgoing) > deg_to_rad(115.0):
 			return false
 		var basis := _race_basis(p, prev, after, j) if j != 0 else _race_basis(RACE_CENTERS[0], RACE_CENTERS[count - 1], RACE_CENTERS[1], 0)
 		if -basis.z.dot(incoming) < 0.4 or -basis.z.dot(outgoing) < 0.4:
@@ -617,6 +654,8 @@ func _race_route_clear(points: Array[Vector3]) -> bool:
 		var xf := Transform3D(basis, p * s)
 		frames.append(xf)
 		for side: float in [-1.0, 1.0]:
+			if j == RACE_CORNER_SLOT and side == signf(p.x):
+				continue
 			var bottom := xf * (Vector3(side * (half + 0.09), -half - 0.18, 0) * s)
 			var h := Vector3(0.075 * s, maxf(bottom.y, 0.04 * s) * 0.5, 0.075 * s)
 			supports.append({c = Vector3(bottom.x, h.y, bottom.z), h = h})
@@ -646,6 +685,10 @@ func _race_replace_gate(gate: Dictionary) -> void:
 	_root.remove_child(decor)
 	node.queue_free()
 	decor.queue_free()
+	# The remaining half of a linked obstacle keeps its visible hinge.
+	if not gates.is_empty() and gates.front().has("race_shared_bar"):
+		var next: Dictionary = gates.front()
+		(next.pieces[int(next.race_shared_bar)].mi as MeshInstance3D).visible = true
 	if race_next_slot == 1:
 		_race_plan_next()
 	var j := race_next_slot
@@ -686,9 +729,12 @@ func race_active_index() -> int:
 	return gates.size() - 1 if race_waiting_line else gate_i
 
 
-func _add_race_supports(node: Node3D, decor: Node3D, lap: int) -> void:
+func _add_race_supports(node: Node3D, decor: Node3D, lap: int, slot: int) -> void:
 	# Upright legs reach the floor even when the frame is tilted. No central pole.
 	for side: float in [-1.0, 1.0]:
+		# The second frame owns the shared upright on the corner pair.
+		if slot == RACE_CORNER_SLOT and side == signf(node.position.x):
+			continue
 		var bottom := node.transform * (Vector3(side * (RACE_GATE_SIZE * 0.5 + 0.09), -RACE_GATE_SIZE * 0.5 - 0.18, 0) * s)
 		var height := maxf(bottom.y, 0.04 * s)
 		var c := Vector3(bottom.x, height * 0.5, bottom.z)
@@ -908,12 +954,25 @@ func _race_visuals() -> void:
 func _race_gates_tick() -> void:
 	if gates.is_empty():
 		return
+	var sweep_start := _prev_p
+	var sweep_end := drone.global_position
+	# Linked gates can both be crossed in a single fast physics step. Consume
+	# only the forward remainder of the sweep, never a skipped or reverse gate.
+	for step in 4:
+		var crossing: Variant = _race_crossing(sweep_start, sweep_end)
+		if crossing == null:
+			break
+		sweep_start = crossing
+	_race_visuals()
+
+
+func _race_crossing(sweep_start: Vector3, sweep_end: Vector3) -> Variant:
 	var index := race_active_index()
 	var gate: Dictionary = gates[index]
 	var node := gate.node as Node3D
 	var inv := node.global_transform.affine_inverse()
-	var a := inv * _prev_p
-	var b := inv * drone.global_position
+	var a := inv * sweep_start
+	var b := inv * sweep_end
 	for piece: Dictionary in gate.pieces:
 		if _race_segment_box(a, b, piece.c, piece.h):
 			if run_t - float(gate.touch_t) >= 0.6:
@@ -925,6 +984,7 @@ func _race_gates_tick() -> void:
 		var hit := a.lerp(b, a.z / (a.z - b.z))
 		var clear := float(gate.half) - R_DRONE * s
 		if absf(hit.x) < clear and absf(hit.y) < clear and run_t - float(gate.touch_t) >= 0.6:
+			var world_hit := node.global_transform * hit
 			if race_waiting_line:
 				race_waiting_line = false
 				gate_i = 0
@@ -939,7 +999,8 @@ func _race_gates_tick() -> void:
 				else:
 					_race_replace_gate(gate)
 					Sound.play("gap", 1.0 + 0.025 * (race_next_slot - 2))
-	_race_visuals()
+			return world_hit
+	return null
 
 
 func _race_reset_touches() -> void:
