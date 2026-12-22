@@ -300,6 +300,9 @@ func set_osd(drone: Drone) -> void:
 	# Spanning zakt onder belasting (sag), net als echt
 	var volt := cells * (lerpf(3.3, 4.2, charge) - thr * 0.25)
 	var amps := thr * drone.build.max_amps() * 0.8 + 0.4
+	if drone.realistic_physics and drone.assist == "":
+		volt = drone.simulated_voltage()
+		amps = drone.simulated_current()
 	var low := charge < 0.2 or volt / cells < 3.4
 	if batt_alert >= 0:
 		low = batt_alert >= 1
