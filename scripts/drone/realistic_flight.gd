@@ -22,6 +22,7 @@ var _initialized := false
 
 var mean_speed := 0.0
 var current_amps := 0.0
+var voltage_ratio := 1.0
 var net_force := Vector3.ZERO
 
 
@@ -49,6 +50,7 @@ func reset() -> void:
 	_rpm.fill(0.0)
 	mean_speed = 0.0
 	current_amps = 0.0
+	voltage_ratio = 1.0
 	net_force = Vector3.ZERO
 	_reset_controller()
 
@@ -112,7 +114,7 @@ func step(state: PhysicsDirectBodyState3D, throttle: float, rates: Vector3,
 		load_fraction += pow(_rpm[i], 3.0) * 0.25
 	# Simple Thevenin-like voltage proxy; current demand causes instant sag and recovery.
 	# Force scales with squared rotor speed and approximately squared voltage.
-	var voltage_ratio := clampf(0.80 + 0.20 * sqrt(clampf(charge, 0.0, 1.0))
+	voltage_ratio = clampf(0.80 + 0.20 * sqrt(clampf(charge, 0.0, 1.0))
 		- 0.10 * load_fraction, 0.60, 1.0)
 	var max_motor_force := maxf(0.001, max_thrust * voltage_ratio * voltage_ratio * 0.25)
 	var collective := pow(clampf(throttle, 0.0, 1.0), 1.55)
