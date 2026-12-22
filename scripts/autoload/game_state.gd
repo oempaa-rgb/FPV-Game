@@ -52,6 +52,8 @@ func reset_rates() -> void:
 var pixel_size: int = 3
 ## Camerahoek (uptilt) in graden. CAMERA_ANGLE_AUTO = volgens het camera-onderdeel.
 var camera_angle: int = -99
+## Experimental branch only: selectable flight model, applied when starting a flight.
+var flight_physics: String = "realistic"
 ## Volumes 0..1
 var vol_master: float = 0.8
 var vol_music: float = 0.55
@@ -398,6 +400,7 @@ func save_game() -> void:
 	cfg.set_value("settings", "axis_rates", axis_rates)
 	cfg.set_value("settings", "pixel_size", pixel_size)
 	cfg.set_value("settings", "camera_angle", camera_angle)
+	cfg.set_value("settings", "flight_physics", flight_physics)
 	cfg.set_value("settings", "vol_master", vol_master)
 	cfg.set_value("settings", "vol_music", vol_music)
 	cfg.set_value("settings", "music_on", music_on)
@@ -445,6 +448,9 @@ func load_game() -> bool:
 	axis_rates = cfg.get_value("settings", "axis_rates", {})
 	pixel_size = cfg.get_value("settings", "pixel_size", pixel_size)
 	camera_angle = cfg.get_value("settings", "camera_angle", camera_angle)
+	flight_physics = cfg.get_value("settings", "flight_physics", "realistic")
+	if flight_physics != "realistic" and flight_physics != "arcade":
+		flight_physics = "realistic"
 	vol_master = cfg.get_value("settings", "vol_master", vol_master)
 	vol_music = cfg.get_value("settings", "vol_music", vol_music)
 	music_on = cfg.get_value("settings", "music_on", true)
