@@ -23,6 +23,9 @@ func _ready() -> void:
 	if "--armytest" in args:
 		_army_test.call_deferred()
 		return
+	if "--burrow-test" in args:
+		_burrow_animation_test.call_deferred()
+		return
 	if "--town-test" in args:
 		_town_test.call_deferred()
 		return
@@ -2060,6 +2063,90 @@ func _town_test() -> void:
 		get_tree().quit(1)
 
 ## --armytest: korte, deterministische mechaniek-test voor de insectenlegermodus.
+## Independent regression test for animation and streamed nest spawns.
+func _burrow_animation_test() -> void:
+	start_level("swarm")
+	var sess := _current as FlightSession
+	var g := sess.swarm
+	g.set_process(false)
+	g.rng.seed = 827
+	g.dpos = Vector3(0, 3, 0) * g.s
+	g.cam_fwd = Vector3.FORWARD
+	var failures: Array[String] = []
+	var map := g.map
+	var total := 0
+	for ck: Vector2i in map.burrows:
+		if not map.chunks.has(ck):
+			failures.append("orphaned nest chunk")
+		total += (map.burrows[ck] as Array).size()
+	if total < 70:
+		failures.append("too few visible burrows: %d" % total)
+	var mouth := g._wave_burrow(Vector3(0, 0, -35) * g.s)
+	if mouth == Vector3.INF:
+		failures.append("no selectable nest near player")
+	for kind: String in ["ant", "jumper", "fly", "brood_carrier", "baby_beetle", "flying_ant"]:
+		var count := g.enemies.size()
+		g._spawn_wave_enemy(kind, Vector3(0, 0, -35) * g.s)
+		if g.enemies.size() != count + 1:
+			failures.append("missing wave spawn: " + kind)
+			continue
+		var e: SwarmEnemy = g.enemies.back()
+		if e.emergence_t <= 0.0 or e.visible or e.position.y >= 0.0 or e._emergence_mouth != mouth:
+			failures.append("not emerging from visible nest: " + kind)
+		g._rebuild_grid()
+		if e in g.query(e.position, 4.0 * g.s):
+			failures.append("buried insect in contact grid: " + kind)
+		for i in 60:
+			if e.emergence_t <= 0.0:
+				break
+			e.update(1.0 / 60.0, g)
+		if e.emergence_t > 0.0 or not e.visible or (e.air and e.position.y < g.s) or (not e.air and absf(e.position.y) > 0.001):
+			failures.append("incomplete ground exit: " + kind)
+		if kind in ["ant", "jumper"]:
+			e.state = 1
+			e.vel = Vector3(0, 5, -4) * g.s
+			var gait_before := e.gait
+			for i in 12:
+				e._animate(1.0 / 60.0)
+			if e._jump_pose < 0.99 or e.gait != gait_before:
+				failures.append("jump still walking: " + kind)
+			for i in e.legs.size():
+				if e.legs[i].mesh != e.leg_info[i].jump_meshes.back():
+					failures.append("leg did not extend: " + kind)
+			e.state = 0
+			for i in 12:
+				e._animate(1.0 / 60.0)
+			if e.legs[0].mesh != e.leg_info[0].mesh:
+				failures.append("did not return to walking: " + kind)
+		if kind in ["brood_carrier", "baby_beetle", "flying_ant"]:
+			var gait_before := e.gait
+			e.anim = 0.0
+			e._animate(1.0 / 60.0)
+			var wing_before := e.wings[0].rotation.z
+			e.anim = 0.02
+			e._animate(1.0 / 60.0)
+			if e.gait != gait_before or absf(e.wings[0].rotation.z - wing_before) < 0.2:
+				failures.append("flight pose or wingbeat missing: " + kind)
+			for i in e.legs.size():
+				if e.legs[i].mesh != e.leg_info[i].flight_mesh:
+					failures.append("leg did not tuck in flight: " + kind)
+	# Stream well outside the original garden and recreate the original chunk.
+	var first: Array = (map.burrows[Vector2i.ZERO] as Array).duplicate()
+	map.update(Vector3(650, 0, 650) * g.s)
+	if map.burrows.has(Vector2i.ZERO):
+		failures.append("unloaded burrows were not removed")
+	map.update(Vector3.ZERO)
+	map._build_chunk(Vector2i.ZERO)
+	if map.burrows[Vector2i.ZERO] != first:
+		failures.append("burrow placement changed after streaming")
+	print("BURROW TEST: %d visible nest mouths, six spawn/pose cases" % total)
+	if failures.is_empty():
+		print("BURROW TEST PASS")
+	else:
+		push_error("BURROW TEST FAIL: " + str(failures))
+	get_tree().quit(0 if failures.is_empty() else 1)
+
+
 func _army_test() -> void:
 	start_level("swarm")
 	var sess := _current as FlightSession

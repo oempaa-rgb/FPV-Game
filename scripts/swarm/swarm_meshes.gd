@@ -305,7 +305,7 @@ static func _jaws(x: float, y: float, z: float, ln: float, col: Color, g: Color)
 
 
 static func _leg_set(y: float, hip_x: float, hips: Array, zs: Array, reach: float, knee_h: float, t: float,
-		col: Color, tip: Color, band: Color = Color(0, 0, 0, 0)) -> Array:
+		col: Color, tip: Color, band: Color = Color(0, 0, 0, 0), aerial_poses: bool = false) -> Array:
 	var out: Array = []
 	var n := zs.size()
 	for side: float in [-1.0, 1.0]:
@@ -317,7 +317,29 @@ static func _leg_set(y: float, hip_x: float, hips: Array, zs: Array, reach: floa
 			var foot := Vector3(side * r, -y, zf)
 			# Om-en-om: links 0,2 + rechts 1,3 bewegen samen (driepoot- of vierpootgang)
 			var grp := (k % 2 == 0) == (side < 0.0)
-			out.append({mesh = _leg(knee, foot, t, col, tip, band), pos = hip, side = side, grp = grp, k = k, n = n})
+			var leg := {mesh = _leg(knee, foot, t, col, tip, band), pos = hip, side = side, grp = grp, k = k, n = n}
+			if aerial_poses:
+				# Cache several actual joint shapes, not scaled limbs or extra render nodes.
+				# Front legs reach toward prey; rear legs trail from the push-off.
+				var rank := float(k) / maxf(1.0, float(n - 1))
+				var spread := 0.42 + 0.60 * sin(rank * PI)
+				var aim := Vector3(side * spread, -0.10, lerpf(-1.0, 0.95, rank)).normalized()
+				var l1 := knee.length()
+				var l2 := (foot - knee).length()
+				var ext_knee := aim * l1
+				var ext_foot := ext_knee + (aim + Vector3.DOWN * 0.15).normalized() * l2
+				var poses: Array[Mesh] = [leg.mesh]
+				for step in range(1, 5):
+					var blend := float(step) / 4.0
+					var jk := knee.normalized().lerp(ext_knee.normalized(), blend).normalized() * l1
+					var jf := jk + (foot - knee).normalized().lerp((ext_foot - ext_knee).normalized(), blend).normalized() * l2
+					poses.append(_leg(jk, jf, t, col, tip, band))
+				leg.jump_meshes = poses
+				# In flight the femurs fold back and the lower legs curl under the thorax.
+				var fk := Vector3(side * 0.42, -0.40, 0.70).normalized() * l1
+				var ff := fk + Vector3(-side * 0.40, -0.18, 0.70).normalized() * l2
+				leg.flight_mesh = _leg(fk, ff, t, col, tip, band)
+			out.append(leg)
 	return out
 
 
@@ -359,10 +381,10 @@ static func _ant(p: Dictionary, boss: bool) -> Dictionary:
 		for k in 4:
 			ab.add("cone", T(Vector3(0, y + 0.2, 0.15 + k * 0.12), Vector3(0.05, 0.14, 0.05), Vector3(-30, 0, 0)), c2)
 	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist, jaws = _jaws(0.06, y - 0.02, -0.4, 0.2 if not boss else 0.24, c2, g),
-		legs = _leg_set(y, 0.07, [-0.13, -0.05, 0.03], [-0.42, -0.04, 0.36], 0.46, 0.14, 0.035, c2, c2)}
+		legs = _leg_set(y, 0.07, [-0.13, -0.05, 0.03], [-0.42, -0.04, 0.36], 0.46, 0.14, 0.035, c2, c2, Color(0, 0, 0, 0), true)}
 
 
-static func _beetle(p: Dictionary, boss: bool) -> Dictionary:
+static func _beetle(p: Dictionary, boss: bool, flying: bool = false) -> Dictionary:
 	var b := Builder.new()
 	var c1: Color = p.c1
 	var c2: Color = p.c2
@@ -394,7 +416,7 @@ static func _beetle(p: Dictionary, boss: bool) -> Dictionary:
 		for k in 5:
 			b.add("box", T(Vector3(randf_range(-0.2, 0.2), y + 0.3, -0.2 + k * 0.15), Vector3(0.18, 0.015, 0.02), Vector3(0, randf_range(-40, 40), 0)), g, true, 3.0)
 	return {body = b.mesh(),
-		legs = _leg_set(y, 0.14, [-0.2, 0.0, 0.2], [-0.55, 0.0, 0.55], 0.6, 0.12, 0.045, c2, c1)}
+		legs = _leg_set(y, 0.14, [-0.2, 0.0, 0.2], [-0.55, 0.0, 0.55], 0.6, 0.12, 0.045, c2, c1, Color(0, 0, 0, 0), flying)}
 
 
 ## Takje met blad dat de werkmieren naar de bouwplaats dragen (één gedeelde mesh).
@@ -669,9 +691,9 @@ static func _sniper_cocoon() -> Dictionary:
 	return {body = h.mesh(), cannon = cannon.mesh(), cannon_pivot = Vector3(0, 1.08, -0.20)}
 
 static func _flying_beetle(large: bool) -> Dictionary:
-	var d := _beetle({c1 = Color(0.22, 0.30, 0.13), c2 = Color(0.07, 0.14, 0.06), g = Color(0.8, 1.0, 0.25), eye = Color(1.0, 0.45, 0.12)}, false)
+	var d := _beetle({c1 = Color(0.22, 0.30, 0.13), c2 = Color(0.07, 0.14, 0.06), g = Color(0.8, 1.0, 0.25), eye = Color(1.0, 0.45, 0.12)}, false, true)
 	var col := Color(0.7, 0.9, 0.75, 0.45)
-	var span := 1.18 if large else 0.85
+	var span := 1.42 if large else 0.93
 	d.wing_pivot = Vector3(0, 0.62, 0.08)
 	d.wing_l = _wing(span, 0.38, -1.0, col, -15.0).mesh()
 	d.wing_r = _wing(span, 0.38, 1.0, col, 15.0).mesh()
@@ -861,7 +883,7 @@ static func _jumper() -> Dictionary:
 		b.seg(Vector3(sx * 0.08, y - 0.02, -0.26), Vector3(sx * 0.12, y + 0.02, -0.38), 0.022, c2)
 		b.add("lowsphere", T(Vector3(sx * 0.12, y + 0.02, -0.39), Vector3.ONE * 0.05), wht)
 	return {body = b.mesh(), abdomen = ab.mesh(), abd_pivot = waist, jaws = _jaws(0.05, y - 0.05, -0.3, 0.2, c2, g),
-		legs = _leg_set(y, 0.1, [-0.2, -0.12, -0.04, 0.04], [-0.48, -0.2, 0.12, 0.4], 0.5, 0.2, 0.042, c1, wht, wht)}
+		legs = _leg_set(y, 0.1, [-0.2, -0.12, -0.04, 0.04], [-0.48, -0.2, 0.12, 0.4], 0.5, 0.2, 0.042, c1, wht, wht, true)}
 
 
 ## Krekel: lang groen-bruin lijf, grote springpoten achter, lange sprieten en een gloeiende

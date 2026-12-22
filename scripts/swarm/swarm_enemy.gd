@@ -125,6 +125,7 @@ var abdomen: MeshInstance3D
 var legs: Array[MeshInstance3D] = []
 var leg_info: Array = []
 var gait := 0.0
+var _jump_pose := 0.0
 var _abd_base := Vector3.ZERO
 var wings: Array[Node3D] = []
 
@@ -172,6 +173,12 @@ var entry_t := 0.0
 var _entry_dur := 1.0
 var _entry_end := Vector3.ZERO
 var _entry_off := Vector3.ZERO
+## Ordinary insects crawl out of a visible ground opening before attacking.
+var emergence_t := 0.0
+var _emergence_duration := 0.60
+var _emergence_mouth := Vector3.ZERO
+var _emergence_dir := Vector3.FORWARD
+var _emergence_depth := 0.0
 ## Baas: tijd tot hij weer brult en jongen oproept
 var roar_t := 0.0
 
@@ -328,6 +335,9 @@ func display_name() -> String:
 
 ## AI + animatie. g = het spel (voor drone-positie, schieten, kinderen spawnen).
 func update(dt: float, g: SwarmGame) -> void:
+	if emergence_t > 0.0:
+		_update_emergence(dt, g)
+		return
 	if weak_of != null:
 		_follow_nose(dt)
 		return
@@ -1081,7 +1091,7 @@ func _orient(dt: float) -> void:
 		var target_yaw := atan2(-v.x, -v.z)
 		_yaw = lerp_angle(_yaw, target_yaw, 1.0 - exp(-dt * 8.0))
 	var target_pitch := 0.0
-	if air or (kind == "jumper" and state == 1):
+	if air or (state == 1 and kind in ["ant", "queen", "mite", "jumper"]):
 		target_pitch = clampf(atan2(v.y, maxf(hl, 0.001)), -0.7, 0.7)
 	elif kind == "weaver" and state == 1:
 		target_pitch = 0.35
@@ -1109,9 +1119,16 @@ func _animate(dt: float) -> void:
 		if kind == "butterfly":
 			f = 7.0
 			amp = 1.15
+		elif kind in ["brood_carrier", "baby_beetle", "flying_ant"]:
+			f = 57.0 if kind == "brood_carrier" else 68.0
+			amp = 1.18
 		var w := sin(anim * f) * amp
 		wings[0].rotation.z = w
 		wings[1].rotation.z = -w
+		if kind in ["brood_carrier", "baby_beetle", "flying_ant"]:
+			var sweep := cos(anim * f) * 0.18
+			wings[0].rotation.y = sweep
+			wings[1].rotation.y = -sweep
 
 
 ## Looppas: de poten bewegen om-en-om in twee groepen (driepootgang bij insecten, vierpoot
@@ -1119,25 +1136,45 @@ func _animate(dt: float) -> void:
 ## naar achteren. Lijf deint mee, het achterlijf zwiept.
 func _walk(dt: float) -> void:
 	claw_anim = maxf(0.0, claw_anim - dt)
+	if air:
+		# Wings provide lift; legs stay curled under the body instead of stepping.
+		var flutter := sin(anim * 9.0 + seed_f) * 0.025
+		for i in legs.size():
+			var info: Dictionary = leg_info[i]
+			if info.has("flight_mesh") and legs[i].mesh != info.flight_mesh:
+				legs[i].mesh = info.flight_mesh
+			legs[i].rotation = Vector3(flutter, 0.0, float(info.side) * 0.04)
+		body.position.y = 0.0
+		body.rotation = Vector3.ZERO
+		if abdomen != null:
+			abdomen.position = _abd_base
+			abdomen.rotation = Vector3(-0.09 + flutter, 0.0, 0.0)
+		return
 	var gp: Array = GAIT.get(kind, [12.0, 0.35, 0.35])
 	var hv := Vector2(vel.x, vel.z).length() / maxf(speed, 0.001)
-	var moving := clampf(hv, 0.0, 1.6)
+	var airborne := state == 1 and (kind == "ant" or kind == "queen" or kind == "jumper" or kind == "mite")
+	var moving := 0.0 if airborne else clampf(hv, 0.0, 1.6)
 	gait += dt * float(gp[0]) * maxf(moving, 0.0)
 	var swing := float(gp[1]) * clampf(moving * 1.4, 0.0, 1.0)
 	var lift := float(gp[2]) * clampf(moving * 1.4, 0.0, 1.0)
-	var airborne := state == 1 and (kind == "ant" or kind == "queen" or kind == "jumper" or kind == "mite")
+	_jump_pose = move_toward(_jump_pose, 1.0 if airborne else 0.0, dt * (10.0 if airborne else 8.0))
 	var crouch := kind == "jumper" and state == 2
 	var rearing := kind == "weaver" and state == 1
 	for i in legs.size():
 		var L: Dictionary = leg_info[i]
 		var side: float = L.side
 		var k: int = L.k
-		var n: int = L.n
 		var r := Vector3.ZERO
+		if L.has("jump_meshes"):
+			var poses: Array = L.jump_meshes
+			var pose := clampi(roundi(_jump_pose * float(poses.size() - 1)), 0, poses.size() - 1)
+			if legs[i].mesh != poses[pose]:
+				legs[i].mesh = poses[pose]
 		if airborne:
-			# Poten gespreid naar voren en achteren, klaar om te grijpen
-			var f := 0.5 if k < n / 2 else -0.45
-			r = Vector3(0, f * side, side * 0.35)
+			# Extended joint poses already point the front legs forward and rear legs back.
+			# During descent rotate them slightly down to brace for landing.
+			var landing := clampf(-vel.y / (5.0 * s), 0.0, 1.0)
+			r = Vector3(0.10 * landing, 0.0, -side * 0.20 * landing)
 		elif crouch:
 			r = Vector3(0, 0, -side * 0.28 + sin(anim * 40.0 + i) * 0.03)
 		elif claw_anim > 0.0 and k == 0 and side > 0.0:
@@ -1155,7 +1192,7 @@ func _walk(dt: float) -> void:
 				# Stilstaan: af en toe een pootje bijtrekken
 				up = maxf(0.0, sin(anim * 3.0 + i * 1.7 + seed_f) - 0.85) * 1.5
 			r = Vector3(0, f * side, up * side)
-		legs[i].rotation = r
+		legs[i].rotation = legs[i].rotation.lerp(r, 1.0 - exp(-dt * 22.0)) if airborne or _jump_pose > 0.0 else r
 	# Lijf deint mee met elke stap, en zwaait een beetje heen en weer
 	var bob := absf(sin(gait)) * 0.025 * clampf(moving, 0.0, 1.0)
 	var by := bob
@@ -1177,6 +1214,44 @@ func _walk(dt: float) -> void:
 		var sway := sin(gait * 0.5 + 0.8) * 0.12 * clampf(moving, 0.0, 1.0)
 		var pulse := sin(anim * (3.0 if kind != "weaver" else 1.5)) * 0.03
 		abdomen.rotation = Vector3(pulse + (0.35 if rearing else 0.0) + (-0.2 if airborne else 0.0), sway, 0)
+
+
+## The mouth is visual-only terrain; climb through it, then resume normal AI.
+func begin_emergence(mouth: Vector3, outward: Vector3, delay: float = 0.0) -> void:
+	_emergence_mouth = mouth
+	_emergence_dir = Vector3(outward.x, 0, outward.z).normalized()
+	if _emergence_dir.length_squared() < 0.01:
+		_emergence_dir = Vector3.FORWARD
+	_emergence_duration = 0.74 if air else 0.52
+	_emergence_depth = maxf(0.45 * s, size * s * 0.75)
+	emergence_t = _emergence_duration + maxf(0.0, delay)
+	state = 0
+	_jump_pose = 0.0
+	visible = false
+	position = mouth - Vector3.UP * _emergence_depth
+	vel = _emergence_dir * speed
+	_orient(1.0)
+
+
+func _update_emergence(dt: float, g: SwarmGame) -> void:
+	emergence_t = maxf(0.0, emergence_t - dt)
+	if emergence_t > _emergence_duration:
+		return
+	if not visible:
+		visible = true
+		for i in 4:
+			g.dirt(_emergence_mouth, 1.1 * s)
+	var t := clampf(1.0 - emergence_t / _emergence_duration, 0.0, 1.0)
+	var rise := smoothstep(0.0, 1.0, t)
+	var out := smoothstep(0.30, 1.0, t)
+	var height := maxf(1.45 * s, size * s * 0.85) if air else 0.0
+	position = _emergence_mouth + _emergence_dir * (1.25 * s * out) + Vector3.UP * lerpf(-_emergence_depth, height, rise)
+	anim += dt
+	vel = _emergence_dir * maxf(speed, 1.0 * s) + Vector3.UP * (height / _emergence_duration if air else 0.0)
+	_orient(dt)
+	_animate(dt)
+	if emergence_t <= 0.0 and not air:
+		position = g.ground_point(position)
 
 
 # ================================================================== eindbaas-varianten

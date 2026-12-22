@@ -724,7 +724,7 @@ func _spawn(dt: float) -> void:
 	while _spawn_acc >= 1.0:
 		_spawn_acc -= 1.0
 		if enemies.size() < cap:
-			spawn_enemy(_pick_kind(), _spawn_point(false))
+			_spawn_wave_enemy(_pick_kind(), _spawn_point(false))
 	_spawn_crickets(dt)
 	_fly_nest(dt, cap)
 	_hives(dt)
@@ -737,10 +737,17 @@ func _spawn(dt: float) -> void:
 	if _burst_t <= 0.0:
 		_burst_t = rng.randf_range(16.0, 24.0)
 		var c := _spawn_point(true)
+		var mouth := _wave_burrow(c)
+		if _uses_ground_burrows() and mouth == Vector3.INF:
+			return
 		var k := "fly" if wave < 3 or rng.randf() < 0.6 else "wasp"
 		for i in 6 + wave * 2:
 			if enemies.size() < cap + 20:
-				spawn_enemy(k, c + Vector3(rng.randf_range(-2, 2), rng.randf_range(-1, 2), rng.randf_range(-2, 2)) * s)
+				var offset := Vector3(rng.randf_range(-2, 2), rng.randf_range(-1, 2), rng.randf_range(-2, 2)) * s
+				if mouth != Vector3.INF:
+					_spawn_emerging(k, mouth, offset, minf(float(i) * 0.055, 1.8))
+				else:
+					spawn_enemy(k, c + offset)
 		hud.add_feed("A swarm is coming!")
 
 
@@ -797,10 +804,18 @@ func _spawn_army_squad(cap: int) -> void:
 	var air_group := variant == 1
 	var n := mini(room, mini(10, 4 + wave) if diff == 0 else mini(18, 6 + wave + diff))
 	var c := _spawn_point(air_group)
+	var mouth := _wave_burrow(c)
+	if _uses_ground_burrows() and mouth == Vector3.INF:
+		army_assault -= 1
+		return
+	if mouth != Vector3.INF:
+		c = mouth + Vector3.UP * (clampf(c.y, 3.0 * s, 9.0 * s) if air_group else 0.0)
 	var objective := _army_target()
 	var f := Vector3(objective.x - c.x, 0, objective.z - c.z).normalized()
 	if f.length_squared() < 0.1:
 		f = Vector3.FORWARD
+	if mouth != Vector3.INF:
+		c += f * 3.0 * s
 	var side := Vector3(-f.z, 0, f.x)
 	var members: Array = []
 	var squad_name := "INFANTRY LINE" if variant == 0 else ("AIR WEDGE" if air_group else "MARCHING COLUMN")
@@ -840,11 +855,11 @@ func _spawn_army_squad(cap: int) -> void:
 				offset = Vector3(0, 0, -maxf(2.0, (row + 1) * 1.65))
 		offset *= s
 		var pos := c + side * offset.x + f * offset.z + Vector3.UP * offset.y
-		var e := spawn_enemy(k, pos)
+		var e := _spawn_emerging(k, mouth, pos - mouth, float(i) * 0.075) if mouth != Vector3.INF else spawn_enemy(k, pos)
 		e.formation_active = true
-		e.formation_target = e.position
+		e.formation_target = pos if mouth != Vector3.INF else e.position
 		members.append({e = e, offset = offset})
-	_army_squads.append({members = members, center = c, heading = f, air = air_group, age = 0.0,
+	_army_squads.append({members = members, center = c, heading = f, air = air_group, age = 0.0, assemble = 1.6 if mouth != Vector3.INF else 0.0,
 		speed = (4.4 if air_group else 3.1) * s * _enemy_speed_mult()})
 	hud.add_feed("ASSAULT %d: %s (%d)" % [army_assault, squad_name, n])
 	if elite:
@@ -876,8 +891,10 @@ func _update_army_squads(dt: float) -> void:
 		sq.age = float(sq.age) + dt
 		var gap := to.length() if bool(sq.air) else flat.length()
 		# Een korte mars gaat snel over in een individuele charge; geen passieve wachtende groep.
-		var release := gap < 14.0 * s or float(sq.age) >= 6.0
-		c += heading * float(sq.speed) * dt
+		var assembling := float(sq.age) < float(sq.get("assemble", 0.0))
+		var release := not assembling and (gap < 14.0 * s or float(sq.age) >= 6.0)
+		if not assembling:
+			c += heading * float(sq.speed) * dt
 		if bool(sq.air):
 			c.y = move_toward(c.y, maxf(1.7 * s, target.y), dt * 2.5 * s)
 		else:
@@ -1135,7 +1152,11 @@ func hive_spawn(e: SwarmHive) -> void:
 		return
 	var a := rng.randf() * TAU
 	var p := e.position + Vector3(cos(a) * 4.0, 2.0, sin(a) * 4.0) * s
-	spawn_enemy(_pick_kind(), p)
+	var mouth := map.burrow_near(e.position, p, 0.0, 16.0 * s) if _uses_ground_burrows() else Vector3.INF
+	if mouth != Vector3.INF:
+		_spawn_emerging(_pick_kind(), mouth, dpos - mouth)
+	else:
+		spawn_enemy(_pick_kind(), p) # Actual hive remains a special spawn source.
 	add_fx(p, 0.3 * s, 2.5 * s, 0.4, Color(1.0, 0.35, 0.75, 0.6))
 
 
@@ -1293,16 +1314,27 @@ func _fly_nest(dt: float, cap: int) -> void:
 		_nest_t -= dt
 		if _nest_t <= 0.0:
 			_nest_t = rng.randf_range(30.0, 45.0) / float(DIFF[diff][4])
-			_nest = {p = ground_point(_spawn_point(false)), t = rng.randf_range(5.0, 10.0), acc = 0.0}
+			var p := _spawn_point(false)
+			var mouth := _wave_burrow(p)
+			if _uses_ground_burrows() and mouth == Vector3.INF:
+				_nest_t = 3.0
+				return
+			_nest = {p = mouth if mouth != Vector3.INF else ground_point(p), t = rng.randf_range(5.0, 10.0), acc = 0.0, burrow = mouth != Vector3.INF}
 			hud.add_feed("A fly nest burst open!")
 		return
 	_nest.t = float(_nest.t) - dt
 	_nest.acc = float(_nest.acc) + dt
 	var np: Vector3 = _nest.p
+	if bool(_nest.get("burrow", false)) and Vector2(np.x - dpos.x, np.z - dpos.z).length() > 75.0 * s:
+		_nest = {}
+		return
 	while float(_nest.acc) >= 0.28:
 		_nest.acc = float(_nest.acc) - 0.28
 		if enemies.size() < cap + (5 if insect_army_enabled() and diff == 0 else 15 if insect_army_enabled() else 30):
-			spawn_enemy("fly", np + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.8, 1.6), rng.randf_range(-0.6, 0.6)) * s)
+			if bool(_nest.get("burrow", false)):
+				_spawn_emerging("fly", np, dpos - np + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3)) * s)
+			else:
+				spawn_enemy("fly", np + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.8, 1.6), rng.randf_range(-0.6, 0.6)) * s)
 		add_fx(np, 0.3 * s, 2.0 * s, 0.5, Color(0.55, 0.45, 0.2, 0.5))
 	if float(_nest.t) <= 0.0:
 		_nest = {}
@@ -1485,6 +1517,32 @@ func _spawn_point(force_air: bool) -> Vector3:
 	return p
 
 
+## The endless garden has streamed nest mouths. Mission/Town/Space spawn rules stay separate.
+func _uses_ground_burrows() -> bool:
+	return map != null and not (map is TownMap) and force_kinds.is_empty()
+
+
+func _wave_burrow(preferred: Vector3) -> Vector3:
+	return map.burrow_near(dpos, preferred, 18.0 * s, 64.0 * s) if _uses_ground_burrows() else Vector3.INF
+
+
+func _spawn_emerging(k: String, mouth: Vector3, direction: Vector3, delay: float = 0.0) -> SwarmEnemy:
+	var e := spawn_enemy(k, mouth)
+	# Ant Towers assemble themselves with their own existing ground animation.
+	if not (e is SwarmWorm):
+		e.begin_emergence(mouth, direction, delay)
+	return e
+
+
+func _spawn_wave_enemy(k: String, preferred: Vector3) -> void:
+	if not _uses_ground_burrows():
+		spawn_enemy(k, preferred)
+		return
+	var mouth := _wave_burrow(preferred)
+	if mouth != Vector3.INF:
+		_spawn_emerging(k, mouth, dpos - mouth)
+
+
 func spawn_enemy(k: String, p: Vector3) -> SwarmEnemy:
 	var hpm := _enemy_health_mult()
 	if k in ["ant_tower", "worm"]:  # oude interne spawn-key blijft compatibel
@@ -1519,6 +1577,14 @@ func _relocate(e: SwarmEnemy) -> void:
 		e.queue_free()
 		return
 	var p := _spawn_point(e.air)
+	if _uses_ground_burrows():
+		var mouth := _wave_burrow(p)
+		if mouth == Vector3.INF:
+			return
+		if not (e is SwarmWorm):
+			e.begin_emergence(mouth, dpos - mouth)
+			return
+		p = mouth
 	if not e.air:
 		p = ground_point(p)
 	e.position = p
@@ -2356,7 +2422,7 @@ func find_target_box(origin: Vector3, cb: Basis, half: float, reach: float) -> S
 	var th := tan(half)
 	var inv := cb.inverse()
 	for e in enemies:
-		if e.hp <= 0.0 or e.shielded or not e.visible or e.entry_t > 0.0:
+		if e.hp <= 0.0 or e.shielded or not e.visible or e.entry_t > 0.0 or e.emergence_t > 0.0:
 			continue
 		var to := e.position + up_at(e.position) * e.radius * 0.3 - origin
 		var d := to.length()
@@ -2577,7 +2643,7 @@ func _discharge_overcharge() -> void:
 		var best_d := INF
 		var search := reach if from == dpos else hop
 		for e: SwarmEnemy in enemies:
-			if not is_instance_valid(e) or e.hp <= 0.0 or e.shielded or not e.visible or e.entry_t > 0.0 or e.weak_of != null or visited.has(e.get_instance_id()):
+			if not is_instance_valid(e) or e.hp <= 0.0 or e.shielded or not e.visible or e.entry_t > 0.0 or e.emergence_t > 0.0 or e.weak_of != null or visited.has(e.get_instance_id()):
 				continue
 			var d := e.position.distance_to(from)
 			if d <= search + e.radius and e.position.distance_to(dpos) <= reach * 1.7 + e.radius and d < best_d:
@@ -3482,7 +3548,7 @@ func _weapon_target_valid(raw: Variant) -> bool:
 	if not is_instance_valid(raw) or not raw is SwarmEnemy:
 		return false
 	var e := raw as SwarmEnemy
-	return e.hp > 0.0 and e.visible and not e.shielded and e.entry_t <= 0.0 and not e.is_queued_for_deletion()
+	return e.hp > 0.0 and e.visible and not e.shielded and e.entry_t <= 0.0 and e.emergence_t <= 0.0 and not e.is_queued_for_deletion()
 
 
 func _boss_target(reach: float) -> SwarmEnemy:
@@ -3901,7 +3967,7 @@ func _shield_wall_factor(e: SwarmEnemy, from: Vector3, src: String) -> float:
 func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) -> void:
 	if not is_instance_valid(e) or e.hp <= 0.0:
 		return
-	if not e.visible or e.entry_t > 0.0:
+	if not e.visible or e.entry_t > 0.0 or e.emergence_t > 0.0:
 		return  # ingegraven / baas komt nog binnen
 	if e._shield_t > 0.0:
 		# Baas met schild: kaatst af
@@ -5187,7 +5253,7 @@ func _update_burns(dt: float) -> void:
 			continue
 		var e := raw as SwarmEnemy
 		# Tijdens een baas-schild of ingraafanimatie pauzeert de burn.
-		if e.shielded or e._shield_t > 0.0 or e.entry_t > 0.0 or not e.visible:
+		if e.shielded or e._shield_t > 0.0 or e.entry_t > 0.0 or e.emergence_t > 0.0 or not e.visible:
 			continue
 		e.weapon_heat = maxf(e.weapon_heat, 0.35)
 		burn.tick = float(burn.tick) + dt
@@ -5276,6 +5342,8 @@ func _rebuild_grid() -> void:
 	grid.clear()
 	var c := CELL * s
 	for e in enemies:
+		if e.emergence_t > 0.0:
+			continue
 		var r := int(ceil(e.radius / c))
 		# Midden van het lijf (de oorsprong van grondbeestjes zit op de grond)
 		var k := _key(e.position + up_at(e.position) * e.radius * 0.5)
@@ -5310,7 +5378,7 @@ func query(p: Vector3, r: float) -> Array:
 
 func _separate(dt: float) -> void:
 	for e in enemies:
-		if e.boss or e.anchored:
+		if e.boss or e.anchored or e.emergence_t > 0.0:
 			continue
 		var k := _key(e.position + up_at(e.position) * e.radius * 0.5)
 		if not grid.has(k):

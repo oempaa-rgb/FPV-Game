@@ -19,6 +19,8 @@ var _meshes := {}
 var hives := {}
 var dead_hives := {}
 var perches := {}  # Vector2i -> Array[Vector3]
+## Visible nest mouths, cached in world coordinates with the streamed chunks.
+var burrows: Dictionary = {}  # Vector2i -> Array[Vector3]
 
 
 func build_map() -> void:
@@ -75,6 +77,7 @@ func update(p: Vector3) -> void:
 				(chunks[k] as Node3D).queue_free()
 				chunks.erase(k)
 				perches.erase(k)
+				burrows.erase(k)
 				for id: String in hives.keys():
 					if hives[id].chunk == k:
 						hives.erase(id)
@@ -141,11 +144,13 @@ func _build_chunk(k: Vector2i) -> void:
 		pcs.transform = mi.transform
 		body.add_child(pcs)
 	# Graspollen: torenhoge sprieten
+	var grass_spots: Array[Vector3] = []
 	for i in r.randi_range(1, 4):
 		var p: Vector3 = free_spot.call(4.0)
 		if p == Vector3.INF:
 			continue
 		_grass_tuft(root, body, p, r, k)
+		grass_spots.append(p)
 	# Klaverblad (een platform om onder door te vliegen of op te landen)
 	if r.randf() < 0.3:
 		var p: Vector3 = free_spot.call(5.0)
@@ -172,6 +177,8 @@ func _build_chunk(k: Vector2i) -> void:
 			leaf.scale = Vector3.ONE * r.randf_range(6.0, 10.0) * s
 			leaf.visibility_range_end = 220.0 * s
 			root.add_child(leaf)
+	# A separate RNG preserves the original grass/rocks/leaf layout and grain pattern.
+	_build_burrows(root, k, grass_spots, placed, start)
 	# Korrels en steentjes (alleen beeld)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -189,6 +196,112 @@ func _build_chunk(k: Vector2i) -> void:
 	mmi.visibility_range_end = 120.0 * s
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mmi)
+
+
+## One mouth near most grass tufts, plus scattered mouths in open soil.
+func _build_burrows(root: Node3D, k: Vector2i, grass_spots: Array[Vector3], placed: Array, start: bool) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Vector2i(k.x * 12647 + 718, k.y * 37951 - 1103))
+	var mouths: Array[Vector3] = []
+	var targets: Array[Vector3] = grass_spots.duplicate()
+	for i in r.randi_range(1, 2):
+		targets.append(Vector3.INF)
+	for tuft: Vector3 in targets:
+		for attempt in 24:
+			var radius := r.randf_range(0.85, 1.20)
+			var extent := 1.85 * radius
+			var p := Vector3.ZERO
+			if tuft == Vector3.INF:
+				p = Vector3(r.randf_range(extent, CH - extent), 0, r.randf_range(extent, CH - extent))
+			else:
+				var a := r.randf() * TAU
+				p = tuft + Vector3(cos(a), 0, sin(a)) * r.randf_range(5.5, 8.5)
+			if p.x < extent or p.z < extent or p.x > CH - extent or p.z > CH - extent:
+				continue
+			var world := root.position / s + p
+			if start and Vector2(world.x, world.z).length() < 15.0 + extent:
+				continue
+			var free := true
+			for q: Array in placed:
+				if p.distance_to(q[0]) < extent + float(q[1]):
+					free = false
+					break
+			if not free:
+				continue
+			placed.append([p, extent])
+			var mi := MeshInstance3D.new()
+			mi.name = "InsectBurrow"
+			mi.mesh = _burrow_mesh(r.randi_range(0, 3))
+			mi.position = p * s
+			mi.rotation.y = r.randf() * TAU
+			mi.scale = Vector3(radius, radius, radius * r.randf_range(0.88, 1.08)) * s
+			mi.visibility_range_end = 145.0 * s
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(mi)
+			mouths.append(root.position + p * s)
+			break
+	burrows[k] = mouths
+
+
+## A recessed-looking dark entrance surrounded by an irregular raised ring of earth.
+## The infinite flight floor stays solid; this is a visual nest, not a drain/trap.
+func _burrow_mesh(variant: int) -> ArrayMesh:
+	var key := "burrow_%d" % variant
+	if _meshes.has(key):
+		return _meshes[key]
+	var r := RandomNumberGenerator.new()
+	r.seed = 22553 + variant * 1177
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(_vc_mat())
+	var rings: Array = []
+	var colors: Array = []
+	var radii := [0.0, 0.70, 0.94, 1.27, 1.80]
+	var heights := [0.018, 0.025, 0.26, 0.14, 0.009]
+	var palette := [Color(0.026, 0.018, 0.012), Color(0.07, 0.045, 0.028), Color(0.33, 0.19, 0.10), Color(0.44, 0.28, 0.15), Color(0.55, 0.39, 0.23)]
+	const SIDES := 16
+	var jitter: Array[float] = []
+	for i in SIDES:
+		jitter.append(r.randf_range(0.88, 1.12))
+	for j in radii.size():
+		var points: Array[Vector3] = []
+		var cols: Array[Color] = []
+		for i in SIDES:
+			var angle := TAU * float(i) / float(SIDES)
+			var rad := float(radii[j]) * jitter[i]
+			var y := float(heights[j]) * (r.randf_range(0.65, 1.35) if j == 2 or j == 3 else 1.0)
+			points.append(Vector3(cos(angle) * rad, y, sin(angle) * rad))
+			cols.append((palette[j] as Color).darkened(r.randf_range(0.0, 0.20)))
+		rings.append(points)
+		colors.append(cols)
+	# Clockwise triangles as seen from above (Godot's front face).
+	for j in range(1, radii.size()):
+		for i in SIDES:
+			var next := (i + 1) % SIDES
+			var tri := [[j-1,i], [j,i], [j,next], [j-1,i], [j,next], [j-1,next]] if j > 1 else [[0,i], [j,i], [j,next]]
+			for v: Array in tri:
+				st.set_color(colors[v[0]][v[1]])
+				st.add_vertex(rings[v[0]][v[1]])
+	st.generate_normals()
+	var mesh := st.commit()
+	_meshes[key] = mesh
+	return mesh
+
+
+## Pick a real loaded hole close to the usual random spawn target. Distances are planar.
+func burrow_near(origin: Vector3, preferred: Vector3, min_dist: float, max_dist: float) -> Vector3:
+	var best := Vector3.INF
+	var best_score := INF
+	for k: Vector2i in burrows:
+		for p: Vector3 in burrows[k]:
+			var d := Vector2(p.x - origin.x, p.z - origin.z).length()
+			if d < min_dist or d > max_dist:
+				continue
+			var score := Vector2(p.x - preferred.x, p.z - preferred.z).length_squared()
+			if score < best_score:
+				best_score = score
+				best = p
+	return best
 
 
 func _grass_tuft(root: Node3D, body: StaticBody3D, p: Vector3, r: RandomNumberGenerator, ck: Vector2i) -> void:
