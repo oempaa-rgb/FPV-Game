@@ -1731,6 +1731,28 @@ func _town_launch_test() -> void:
 		push_error("TOWN LAUNCH TEST FAIL: wrong session")
 		get_tree().quit(1)
 		return
+	var hill := sess.swarm as TownGame
+	if not hill.shop.root.visible or not hill.shop.starter or not get_tree().paused:
+		push_error("HILL LAUNCH TEST FAIL: free starter choice not visible")
+		get_tree().quit(1)
+		return
+	await get_tree().create_timer(0.7,true).timeout
+	var starter_button:Button=hill.shop.cards[0]
+	var starter_pos:=starter_button.get_global_rect().get_center()
+	var starter_motion:=InputEventMouseMotion.new()
+	starter_motion.position=starter_pos
+	get_viewport().push_input(starter_motion,true)
+	for down in [true,false]:
+		var starter_click:=InputEventMouseButton.new()
+		starter_click.button_index=MOUSE_BUTTON_LEFT
+		starter_click.position=starter_pos
+		starter_click.pressed=down
+		get_viewport().push_input(starter_click,true)
+		await get_tree().process_frame
+	if get_tree().paused or hill.start_defense!="rocket" or hill.defenses.size()!=1 or hill.wallet!=0:
+		push_error("HILL LAUNCH TEST FAIL: starter rocket click did not build free defense")
+		get_tree().quit(1)
+		return
 	await get_tree().create_timer(2.0).timeout
 	print("TOWN LAUNCH: first rendered frames complete")
 	sess.swarm.auto_pick = true
@@ -1740,7 +1762,6 @@ func _town_launch_test() -> void:
 		push_error("TOWN LAUNCH TEST FAIL: no active wave")
 		get_tree().quit(1)
 		return
-	var hill := sess.swarm as TownGame
 	hill.dpos=hill.town.depot
 	hill.collect_empire_coins(24)
 	hill.open_shop()
@@ -1775,7 +1796,7 @@ func _town_launch_test() -> void:
 		get_tree().quit(1)
 		return
 	await get_tree().create_timer(1.0).timeout
-	print("HILL LAUNCH TEST PASS: Normal menu button, active rendering, wave started and merchant clicked")
+	print("HILL LAUNCH TEST PASS: Normal menu, free starter rocket clicked, active rendering, wave started and merchant clicked")
 	get_tree().quit(0)
 
 
@@ -1794,11 +1815,18 @@ func _town_test() -> void:
 	g.auto_pick=true
 	g.rng.seed=42
 	var failures:Array[String]=[]
+	if not g.choose_start_defense("turret") or g.choose_start_defense("rocket") or g.wallet!=0 or g.defenses.size()!=1 or g.empire_rank!=1:
+		failures.append("free starter defense must be a one-time choice")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var map:=g.town
 	if map.empire_buildings!=0 or not is_instance_valid(map.key_root) or map.ground_y(Vector3.ZERO)<12*g.s:
 		failures.append("start must be a lone key house on a hill")
+	for stage in 5:
+		map.show_integrity(1.0-float(stage)*0.20-0.01)
+		if int(map.structures[map.key_structure].stage)!=stage:
+			failures.append("key house missing damage stage %d"%stage)
+	map.show_integrity(1.0)
 	for sample:Vector2 in [Vector2(-45,0),Vector2(0,84),Vector2(map.river_x(4),4)]:
 		var hit:=g.world_block(map.at(sample.x,sample.y,5),map.at(sample.x,sample.y,-4))
 		if hit.is_empty() or absf(float(hit.position.y)-map.ground_y(hit.position))>1.0*g.s:
@@ -1834,10 +1862,21 @@ func _town_test() -> void:
 			failures.append("purchase did not consume wallet and expand kingdom")
 	var old_size:=g.perimeter()
 	var old_threat:=g.threat()
-	for id:String in ["turret","harpoon","cannon","mine"]:
+	for id:String in ["rocket","turret","harpoon","cannon","mine"]:
 		g._buy(id)
-	if g.defenses.size()<4 or g.perimeter()<=old_size or g.threat()<=old_threat:
-		failures.append("four weapon types or escalating footprint missing")
+	if g.defenses.size()<5 or g.perimeter()<=old_size or g.threat()<=old_threat:
+		failures.append("five weapon types or escalating footprint missing")
+	for i in map.structures.size():
+		if i==map.key_structure: continue
+		var hp:=float(map.structures[i].max_hp)
+		for stage in range(1,5):
+			map.damage_structure(i,hp*0.201)
+			if int(map.structures[i].stage)!=stage:
+				failures.append("structure %d missing stage %d"%[i,stage])
+		if map.structure_operational(i): failures.append("ruined structure remained operational")
+	map.repair_structures(1.0)
+	for bld:Dictionary in map.structures:
+		if int(bld.stage)!=0: failures.append("repair did not restore structure")
 	# A real friendly turret projectile must kill the enemy, produce gold, and count its source.
 	var turret:Dictionary={}
 	for d:Dictionary in g.defenses:
@@ -1849,6 +1888,17 @@ func _town_test() -> void:
 		g._update_defense_shots(2.0)
 		if victim.hp>0 or int(g.kills_by.get("hill_turret",0))<1:
 			failures.append("friendly turret did not deal actual damage")
+	var flyer:=g.spawn_enemy("fly",map.at(50,0,4))
+	flyer.hp=500; flyer.entry_t=0; flyer.visible=true
+	var old_y:=flyer.position.y
+	g._defense_blast(flyer.position,5*g.s,10,"rocket",4)
+	if flyer.stun_t<=0 or flyer.hp>=500 or (flyer.air and flyer.position.y>=old_y): failures.append("rocket EMP effect failed")
+	var victim2:=g.spawn_enemy("ant",map.at(52,0))
+	victim2.hp=500; victim2.entry_t=0; victim2.visible=true
+	var center:=map.at(50,0)
+	var distance:=victim2.position.distance_to(center)
+	g._defense_blast(center,7*g.s,10,"mine",4)
+	if victim2.stun_t<=0 or victim2.position.distance_to(center)>=distance: failures.append("vortex mine failed to pull and stun")
 	var b:=g.spawn_enemy("queen",map.at(0,-95))
 	g.boss=b; g.boss_spawned=true
 	var before:=g.empire_rank
@@ -1866,7 +1916,7 @@ func _town_test() -> void:
 	if not is_equal_approx(g.drone.mass,mass): failures.append("harpoon reset failed")
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("HILL TEST PASS: lone key house, terrain, enemy XP/gold, merchant prices/skip/purchase, four defenses, real turret hit, empire growth, boss rest and harpoon weight")
+		print("HILL TEST PASS: free starter defense, five damage stages and repairs, terrain, coins, merchant, five defenses, turret damage, rocket EMP, vortex mine, empire growth, boss rest, harpoon weight")
 		get_tree().quit(0)
 	else:
 		for f:String in failures: push_error("HILL TEST FAIL: "+f)

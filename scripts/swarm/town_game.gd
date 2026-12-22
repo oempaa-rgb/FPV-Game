@@ -5,11 +5,13 @@ extends SwarmGame
 
 const OFFER_STEP := 24
 const REST_SECONDS := 8.0
+const START_DEFENSES := ["rocket","turret","mine"]
 const DEFENSES := {
+	"rocket": {name="Rocket launcher", icon="missiles", cost=28, range=41.0, rate=2.8, dmg=32.0, desc="Homing rockets. Prioritizes bosses and hits nearby enemies."},
 	"turret": {name="Repeater turret", icon="blaster", cost=12, range=25.0, rate=0.65, dmg=15.0, desc="Quick shots at approaching insects."},
 	"harpoon": {name="Harpoon launcher", icon="smart", cost=19, range=32.0, rate=2.2, dmg=25.0, desc="Pins enemies and briefly stuns them."},
 	"cannon": {name="Seed cannon", icon="missiles", cost=28, range=40.0, rate=3.0, dmg=40.0, desc="Heavy explosive splash against groups."},
-	"mine": {name="Mine launcher", icon="mine", cost=32, range=33.0, rate=3.6, dmg=48.0, desc="Lobs proximity mines into ground formations."},
+	"mine": {name="Mine launcher", icon="cryo", cost=32, range=33.0, rate=3.6, dmg=48.0, desc="Lobs proximity mines into ground formations."},
 	"repair": {name="Reinforce", icon="armor", cost=16, desc="Repairs 60 integrity and strengthens the key house."},
 }
 var town: TownMap
@@ -21,7 +23,8 @@ var gold_earned := 0
 var gold_spent := 0
 var next_offer_at := OFFER_STEP
 var shop_offers: Array[Dictionary] = []
-var defense_lv := {"turret":0,"harpoon":0,"cannon":0,"mine":0,"repair":0}
+var defense_lv := {"rocket":0,"turret":0,"harpoon":0,"cannon":0,"mine":0,"repair":0}
+var start_defense:=""
 var defenses: Array[Dictionary] = []
 var defense_shots: Array[Dictionary] = []
 var shop: HillMerchant
@@ -44,6 +47,26 @@ func _ready() -> void:
 	shop = HillMerchant.new()
 	shop.game = self
 	add_child(shop)
+	_open_initial_defense.call_deferred()
+
+
+func _open_initial_defense() -> void:
+	if not start_defense.is_empty() or over: return
+	var offers:Array[Dictionary]=[]
+	for id:String in START_DEFENSES:
+		var card:=_offer(id)
+		card.cost=0
+		offers.append(card)
+	shop.open(offers,true)
+
+
+func choose_start_defense(id:String) -> bool:
+	if not start_defense.is_empty() or not id in START_DEFENSES or over: return false
+	start_defense=id
+	defense_lv[id]=1
+	defenses.append(town.build_defense(id,0))
+	Sound.play("ding")
+	return true
 
 
 func best_key() -> String:
@@ -145,6 +168,7 @@ func catapult_target(_dp: Vector3) -> Vector3:
 func _rocket_burst(p: Vector3, dmg: float, what := "cricket rocket") -> void:
 	super._rocket_burst(p,dmg,what)
 	if what=="catapult seed" and Vector2(p.x-town.castle_center.x,p.z-town.castle_center.z).length()<perimeter()+4*s:
+		town.damage_near(p,dmg*1.25)
 		damage_town(dmg*0.75)
 
 
@@ -169,7 +193,7 @@ func _process(dt: float) -> void:
 	_town_clock += dt
 	if is_instance_valid(town.key_root):
 		town.key_root.rotation.y = _town_clock*0.55
-		town.key_root.position.y = town.castle_center.y+(2.5+sin(_town_clock*2.0)*0.12)*s
+		town.key_root.position.y = town.castle_center.y+(2.5+sin(_town_clock*2.0)*0.12)*s*TownMap.KEY_SCALE
 	town.update_villagers(dt,_town_clock,enemies,not started or repair_t>0.0)
 	if not started:
 		return
@@ -200,7 +224,9 @@ func _tick_town_attack() -> void:
 			continue
 		var p := e.position-town.castle_center
 		if Vector2(p.x,p.z).length()<perimeter()+1.5*s and alt(e.position)<10*s:
-			pressure += 4.5 if e.boss else (0.40 if e.air else 0.32)
+			var hit:=4.5 if e.boss else (0.40 if e.air else 0.32)
+			pressure+=hit
+			town.damage_near(e.position,hit*2.0*[0.60,1.0,1.22][diff])
 	if pressure>0.0:
 		# Larger perimeter increases exposed frontage: no artificial forced loss.
 		var exposure := 1.0+float(empire_rank-1)*0.042+float(wave-1)*0.035
@@ -233,7 +259,15 @@ func _can_afford_offer() -> bool:
 
 func _offer(id: String) -> Dictionary:
 	var data: Dictionary=DEFENSES[id]
-	return {id=id,name=data.name,icon=data.icon,desc=data.desc,lv=int(defense_lv[id])+1,cost=_price(id)}
+	var rank:=int(defense_lv[id])+1
+	var desc:=String(data.desc)
+	if id=="rocket" and rank>1:
+		desc=["Wider blast and +damage.","Twin homing salvo.","EMP blast stuns nearby enemies.","Triple homing salvo."][mini(rank-2,3)] if rank<=5 else "+damage, range and fire rate."
+	elif id=="turret" and rank>1:
+		desc=["Rapid fire and extra range.","Twin burst.","Ricochet: hits another nearby enemy.","Triple burst."][mini(rank-2,3)] if rank<=5 else "+damage, range and fire rate."
+	elif id=="mine" and rank>1:
+		desc=["Larger proximity and blast radius.","Two mines per launch.","Vortex pulls and briefly stuns enemies.","Three mines per launch."][mini(rank-2,3)] if rank<=5 else "+damage, range and fire rate."
+	return {id=id,name=data.name,icon=data.icon,desc=desc,lv=rank,cost=_price(id)}
 
 
 func _make_offers() -> void:
@@ -249,9 +283,13 @@ func _make_offers() -> void:
 	cheap.shuffle()
 	costly.shuffle()
 	var ids: Array[String]=[]
-	if not cheap.is_empty():
+	if not start_defense.is_empty():
+		ids.append(start_defense)
+		cheap.erase(start_defense)
+		costly.erase(start_defense)
+	if not cheap.is_empty() and (ids.is_empty() or _price(ids[0])>wallet):
 		ids.append(cheap.pop_back())
-	if not costly.is_empty():
+	if not costly.is_empty() and ids.size()<3 and (ids.is_empty() or _price(ids[0])<=wallet or ids.size()==1):
 		ids.append(costly.pop_back())
 	var remaining: Array[String]=cheap+costly
 	remaining.shuffle()
@@ -312,6 +350,7 @@ func _buy(id: String) -> void:
 	if id=="repair":
 		town_max_hp+=12
 		town_hp=minf(town_max_hp,town_hp+60)
+		town.repair_structures(0.35)
 	else:
 		# New tower on first purchase and every third rank. Existing towers
 		# of the same kind gain rate/damage on every purchase.
@@ -323,16 +362,17 @@ func _buy(id: String) -> void:
 	Sound.play("ding")
 
 
-func _defense_target(origin: Vector3, reach: float, ground_only: bool) -> SwarmEnemy:
+func _defense_target(origin: Vector3, reach: float, ground_only: bool, prefer_boss:=false, avoid:SwarmEnemy=null) -> SwarmEnemy:
 	var target: SwarmEnemy=null
 	var best:=INF
 	for e: SwarmEnemy in enemies:
-		if not is_instance_valid(e) or e.hp<=0.0 or not e.visible or e.entry_t>0.0 or is_instance_valid(e.weak_of) or (ground_only and (e.air or alt(e.position)>3*s)):
+		if not is_instance_valid(e) or e==avoid or e.hp<=0.0 or not e.visible or e.entry_t>0.0 or is_instance_valid(e.weak_of) or (ground_only and (e.air or alt(e.position)>3*s)):
 			continue
 		var distance:=origin.distance_to(e.position)
 		if distance>reach:
 			continue
 		var urgency:=e.position.distance_to(town.castle_center)+distance*0.35
+		if prefer_boss and e.boss: urgency-=1000*s
 		if urgency<best:
 			best=urgency
 			target=e
@@ -341,6 +381,7 @@ func _defense_target(origin: Vector3, reach: float, ground_only: bool) -> SwarmE
 
 func _update_defenses(dt: float) -> void:
 	for tower: Dictionary in defenses:
+		if not town.structure_operational(int(tower.structure)): continue
 		tower.t=float(tower.t)-dt
 		if float(tower.t)>0 or defense_shots.size()>=90:
 			continue
@@ -348,7 +389,7 @@ func _update_defenses(dt: float) -> void:
 		var spec: Dictionary=DEFENSES[kind]
 		var rank:=int(defense_lv[kind])
 		var origin: Vector3=tower.position
-		var e:=_defense_target(origin,(float(spec.range)+minf(8.0,rank*0.45))*s,kind=="mine")
+		var e:=_defense_target(origin,(float(spec.range)+minf(8.0,rank*0.45))*s,kind=="mine",kind=="rocket")
 		if e==null:
 			tower.t=0.18
 			continue
@@ -356,20 +397,35 @@ func _update_defenses(dt: float) -> void:
 		var dir:=e.position-origin
 		pivot.rotation.y=atan2(-dir.x,-dir.z)
 		tower.t=maxf(float(spec.rate)*0.42,float(spec.rate)/(1.0+0.07*(rank-1)))
-		_fire_defense(tower,e,float(spec.dmg)*(1.0+0.19*(rank-1)))
+		var count:=1 if rank<3 or not kind in START_DEFENSES else (2 if rank<5 else 3)
+		var dmg:=float(spec.dmg)*(1.0+0.19*(rank-1))/pow(float(count),0.45)
+		for i in count:
+			_fire_defense(tower,e,dmg,i,count)
 	_update_defense_shots(dt)
 
 
-func _fire_defense(tower: Dictionary,e: SwarmEnemy,dmg:float) -> void:
+func _fire_defense(tower: Dictionary,e: SwarmEnemy,dmg:float,lane:=0,count:=1) -> void:
 	var kind:=String(tower.kind)
 	var start: Vector3=tower.position+Vector3.UP*0.35*s
 	var end:=e.position+Vector3.UP*e.radius*0.4
+	var side:Vector3=(tower.pivot as Node3D).global_basis.x
+	var spread:=float(lane)-float(count-1)*0.5
+	start+=side*spread*0.55*s
+	var rank:=int(defense_lv[kind])
 	if kind=="mine":
-		end=ground_point(e.position+e.vel*0.5)+Vector3.UP*0.15*s
+		end=ground_point(e.position+e.vel*0.5+side*spread*4.5*s)+Vector3.UP*0.15*s
 	var col:=Color("#8ef6c4") if kind=="turret" else (Color("#e8c575") if kind=="harpoon" else Color("#f6a64e"))
-	var node:=town._sphere(town.town_root,start,Vector3(0.22,0.22,0.65 if kind=="harpoon" else 0.38)*s,town._glow("guard_shot_"+kind,col,1.4))
+	var node:MeshInstance3D
+	if kind=="rocket":
+		node=MeshInstance3D.new()
+		node.mesh=mm_rocket.multimesh.mesh
+		node.position=start
+		node.scale=Vector3.ONE*0.55*s
+		town.town_root.add_child(node)
+	else:
+		node=town._sphere(town.town_root,start,Vector3(0.22,0.22,0.65 if kind=="harpoon" else 0.38)*s,town._glow("guard_shot_"+kind,col,1.4))
 	var duration:=maxf(0.12,start.distance_to(end)/((55.0 if kind=="turret" else 30.0)*s))
-	defense_shots.append({kind=kind,node=node,start=start,end=end,target=e,dmg=dmg,t=0.0,duration=duration,armed=false,life=12.0})
+	defense_shots.append({kind=kind,node=node,start=start,end=end,target=e,dmg=dmg,t=-0.08*lane,duration=duration,armed=false,life=12.0,rank=rank})
 	play_at("shoot" if kind=="turret" else "launch",start,1.2,-11)
 
 
@@ -380,15 +436,27 @@ func _update_defense_shots(dt:float) -> void:
 		if not is_instance_valid(node) or node.is_queued_for_deletion():
 			continue
 		var kind:=String(shot.kind)
+		var rank:=int(shot.rank)
 		shot.t=float(shot.t)+dt
+		if float(shot.t)<0.0:
+			keep.append(shot)
+			continue
 		if not bool(shot.armed):
 			var k:=minf(1.0,float(shot.t)/float(shot.duration))
 			var e: Variant=shot.target
-			if kind in ["turret","harpoon"] and is_instance_valid(e) and e.hp>0:
+			if kind=="rocket" and (not is_instance_valid(e) or e.hp<=0):
+				e=_defense_target(node.position,12*s,false,true)
+				shot.target=e
+			if kind in ["turret","harpoon","rocket"] and is_instance_valid(e) and e.hp>0:
 				shot.end=e.position+Vector3.UP*e.radius*0.4
 			var p: Vector3=(shot.start as Vector3).lerp(shot.end,k)
 			if kind in ["cannon","mine"]:
 				p.y+=sin(k*PI)*4.0*s
+			if kind=="rocket":
+				p.y+=sin(k*PI)*2.8*s
+				var dir:=p-node.position
+				if dir.length_squared()>0.00001:
+					node.basis=Basis(Quaternion(Vector3.UP,dir.normalized())).scaled_local(Vector3.ONE*0.55*s)
 			node.position=p
 			if k<1.0:
 				keep.append(shot)
@@ -399,6 +467,8 @@ func _update_defense_shots(dt:float) -> void:
 				continue
 			if kind=="cannon":
 				_defense_blast(p,4.0*s,float(shot.dmg),kind)
+			elif kind=="rocket":
+				_defense_blast(p,(4.5 if rank>=2 else 3.2)*s,float(shot.dmg),kind,rank)
 			elif is_instance_valid(e) and e.hp>0:
 				var before:=dmg_src
 				dmg_src="hill_"+kind
@@ -407,13 +477,18 @@ func _update_defense_shots(dt:float) -> void:
 					if not e.boss and e.air:
 						e.position.y=maxf(ground_point(e.position).y+0.3*s,e.position.y-2.0*s)
 				damage(e,float(shot.dmg),p)
+				if kind=="turret" and rank>=4:
+					var ricochet:=_defense_target(p,6*s,false,false,e)
+					if is_instance_valid(ricochet):
+						_spark(ricochet.position,Color("#a1f2c0"),5)
+						damage(ricochet,float(shot.dmg)*0.55,ricochet.position)
 				dmg_src=before
 				_spark(p,Color("#a1f2c0"),4)
 		else:
 			shot.life=float(shot.life)-dt
-			var target:=_defense_target(node.position,3.8*s,true)
+			var target:=_defense_target(node.position,(5.0 if rank>=2 else 3.8)*s,true)
 			if target!=null:
-				_defense_blast(node.position,5.0*s,float(shot.dmg),kind)
+				_defense_blast(node.position,(7.0 if rank>=2 else 5.0)*s,float(shot.dmg),kind,rank)
 			elif float(shot.life)>0:
 				keep.append(shot)
 				continue
@@ -422,14 +497,23 @@ func _update_defense_shots(dt:float) -> void:
 	defense_shots=keep.filter(func(x:Dictionary)->bool: return is_instance_valid(x.node) and not x.node.is_queued_for_deletion())
 
 
-func _defense_blast(p:Vector3,radius:float,dmg:float,kind:String) -> void:
+func _defense_blast(p:Vector3,radius:float,dmg:float,kind:String,rank:=1) -> void:
 	var previous:=dmg_src
 	dmg_src="hill_"+kind
 	for e: SwarmEnemy in enemies.duplicate():
 		if is_instance_valid(e) and e.hp>0 and e.position.distance_to(p)<radius+e.radius:
+			if rank>=4 and kind in ["mine","rocket"]:
+				e.stun_t=maxf(e.stun_t,0.3 if e.boss else 1.1)
+				if not e.boss and not e.anchored:
+					if kind=="mine":
+						var pulled:=e.position.lerp(p,0.52)
+						pulled.y=maxf(ground_point(pulled).y+0.25*s,pulled.y)
+						e.position=pulled
+					elif e.air:
+						e.position.y=maxf(ground_point(e.position).y+0.3*s,e.position.y-2.8*s)
 			damage(e,dmg*(1.0-0.35*clampf(e.position.distance_to(p)/radius,0,1)),p)
 	dmg_src=previous
-	add_fx(p,0.3*s,radius,0.4,Color("#ffc16d"))
+	add_fx(p,0.3*s,radius,0.4,Color("#9f8cff") if rank>=4 and kind in ["rocket","mine"] else Color("#ffc16d"))
 	play_at("boom",p,1.0,-6)
 
 
@@ -437,6 +521,8 @@ func _boss_dead(e: SwarmEnemy) -> void:
 	super._boss_dead(e)
 	_grow_empire()
 	town_hp=minf(town_max_hp,town_hp+town_max_hp*0.055)
+	town.show_integrity(town_hp/town_max_hp)
+	town.repair_structures(0.25)
 	repair_t=REST_SECONDS
 	# Brief recovery between waves; the loot and empire stay intact.
 	for enemy: SwarmEnemy in enemies.duplicate():

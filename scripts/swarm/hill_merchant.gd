@@ -6,6 +6,10 @@ extends CanvasLayer
 var game: TownGame
 var root: Control
 var title: Label
+var skip:Button
+var hint:Label
+var starter:=false
+var badges:Array[Control]=[]
 var cards: Array[Button]=[]
 var items: Array[Dictionary]=[]
 var selected:=0
@@ -43,40 +47,53 @@ func _ready() -> void:
 	for i in 3:
 		var index:=i
 		var b:=UI.button("",func()->void: _choose(index),20)
-		b.custom_minimum_size=Vector2(330,200)
+		b.custom_minimum_size=Vector2(330,245)
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		b.focus_mode=Control.FOCUS_NONE
 		b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		b.mouse_entered.connect(func()->void: selected=index; _restyle())
 		row.add_child(b)
 		cards.append(b)
-	var skip:=UI.button("SKIP  ·  KEEP GOLD",func()->void: _choose(-1),20)
+		var badge:=Control.new()
+		badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		b.add_child(badge)
+		badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		badge.offset_bottom=64
+		badge.draw.connect(func()->void:
+			if index<items.size():
+				SwarmIcons.draw(badge,String(items[index].icon),Vector2(badge.size.x*0.5,35),22,Color("#f5cf7c") if not b.disabled else Color("#827a6e")))
+		badges.append(badge)
+	skip=UI.button("SKIP  ·  KEEP GOLD",func()->void: _choose(-1),20)
 	skip.custom_minimum_size=Vector2(260,50)
 	skip.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	vb.add_child(skip)
-	var hint:=UI.label("Roll / yaw to select  ·  RB or hold throttle to buy  ·  LB / E to skip  ·  1/2/3 or click",15,UI.DIM)
+	hint=UI.label("Roll / yaw to select  ·  RB or hold throttle to buy  ·  LB / E to skip  ·  1/2/3 or click",15,UI.DIM)
 	hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(hint)
 	root.hide()
 
 
-func open(offers:Array[Dictionary]) -> void:
+func open(offers:Array[Dictionary], initial:=false) -> void:
 	if root.visible or offers.size()!=3:
 		return
 	items=offers.duplicate(true)
+	starter=initial
+	skip.visible=not starter
+	hint.text="Roll / yaw to select | RB or hold throttle | 1/2/3 or click" if starter else "Roll / yaw to select | RB / throttle to buy | LB / E to skip | 1/2/3 or click"
 	selected=0
 	_stick_latch=true
 	_thr_ready=false
 	_hold=0.0
 	_lb_latch=true
 	_rb_latch=true
-	title.text="MERCHANT  ·  %d GOLD"%game.wallet
+	title.text="CHOOSE YOUR FIRST DEFENSE" if starter else "MERCHANT  |  %d GOLD"%game.wallet
 	for i in 3:
 		var item:Dictionary=items[i]
 		var verb:="BUILD" if int(item.lv)==1 else "UPGRADE %d"%int(item.lv)
 		if item.id=="repair": verb="REPAIR"
-		cards[i].text="%s\n%s\n\n%s\n\n%d GOLD"%[String(item.name).to_upper(),verb,item.desc,int(item.cost)]
+		cards[i].text="\n\n%s\n%s\n%s\n\n%s"%[String(item.name).to_upper(),verb,item.desc,"FREE" if starter else "%d GOLD"%int(item.cost)]
 		cards[i].disabled=game.wallet<int(item.cost)
+		badges[i].queue_redraw()
 		if cards[selected].disabled and not cards[i].disabled:
 			selected=i
 	_restyle()
@@ -93,7 +110,11 @@ func _restyle() -> void:
 
 
 func _choose(i:int) -> void:
-	if not root.visible or not game.resolve_shop(i):
+	if not root.visible:
+		return
+	if starter:
+		if i<0 or i>=items.size() or not game.choose_start_defense(String(items[i].id)): return
+	elif not game.resolve_shop(i):
 		return
 	root.hide()
 	get_tree().paused=false

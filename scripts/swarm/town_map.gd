@@ -9,18 +9,23 @@ const WOOD := Color("#916745")
 const DARK_WOOD := Color("#614731")
 const LEAF := Color("#72963b")
 const GOLD := Color("#e7bd60")
+const KEY_SCALE := 0.72
 var town_root: Node3D
 var castle_center := Vector3.ZERO
 var depot := Vector3.ZERO
 var villagers: Array[Dictionary] = []
 var roof_panels: Array[MeshInstance3D] = []
 var empire_buildings := 0
+var structures: Array[Dictionary] = []
+var _damage_materials := {}
+var key_structure := -1
 var key_root: Node3D
 var _depot_ring: MeshInstance3D
 var _rng := RandomNumberGenerator.new()
 var _town_boxes: Dictionary = {}
 var _town_sphere: SphereMesh
 var _town_log: CylinderMesh
+var _town_leaf: ArrayMesh
 
 
 func terrain_height(x: float, z: float) -> float:
@@ -72,22 +77,30 @@ func update(_p: Vector3) -> void:
 
 func _build_key_house() -> void:
 	var p := castle_center
+	var first := town_root.get_child_count()
+	var u := s*KEY_SCALE
 	var wood := _mat("key_wood",Color("#a1744f"))
 	var dark := _mat("town_wood_dark",DARK_WOOD)
-	var roof := _mat("key_roof",Color("#6f944b"))
-	var wall := _mat("key_wall",Color("#dfc99e"))
+	var roof := _mat("key_roof",Color("#536d39"))
+	var wall := _mat("key_wall",Color("#755238"))
 	# Actual doorway and open front reveal the glowing key inside.
-	_box(town_root,p+Vector3(0,0.12,0)*s,Vector3(7.5,0.24,6.6)*s,wood,true)
-	_box(town_root,p+Vector3(0,2.1,-3.0)*s,Vector3(7,4.2,0.55)*s,wall,true)
+	_box(town_root,p+Vector3(0,0.12,0)*u,Vector3(7.5,0.24,6.6)*u,wood,true)
+	_box(town_root,p+Vector3(0,2.1,-3.0)*u,Vector3(7,4.2,0.55)*u,wall,true)
 	for side: float in [-1,1]:
-		_box(town_root,p+Vector3(side*3.35,2.1,0)*s,Vector3(0.55,4.2,6)*s,wall,true)
-		_box(town_root,p+Vector3(side*2.7,2.1,3)*s,Vector3(1.25,4.2,0.5)*s,wood,true)
-		_box(town_root,p+Vector3(side*1.98,4.9,0)*s,Vector3(4.5,0.35,7.4)*s,roof,true,Vector3(0,0,-side*29))
+		_box(town_root,p+Vector3(side*3.35,2.1,0)*u,Vector3(0.55,4.2,6)*u,wall,true)
+		_box(town_root,p+Vector3(side*2.7,2.1,3)*u,Vector3(1.25,4.2,0.5)*u,wood,true)
+		_box(town_root,p+Vector3(side*1.98,4.9,0)*u,Vector3(4.5,0.35,7.4)*u,roof,true,Vector3(0,0,-side*29))
+		_leaf_roof(p+Vector3(side*1.98,5.08,0)*u,4.7*u,7.4*u,-side*29.0,5)
 		for z: float in [-3,3]:
-			_log(town_root,p+Vector3(side*3.3,0,z)*s,p+Vector3(side*3.3,4.3,z)*s,0.18*s,dark)
-	_box(town_root,p+Vector3(0,0.75,-0.5)*s,Vector3(1.8,1.3,1.8)*s,dark)
+			_log(town_root,p+Vector3(side*3.3,0,z)*u,p+Vector3(side*3.3,4.3,z)*u,0.18*u,dark)
+	_box(town_root,p+Vector3(0,0.75,-0.5)*u,Vector3(1.8,1.3,1.8)*u,dark)
+	_twig_walls(p,3.35*u,3.0*u,4.2*u,u)
+	_log(town_root,p+Vector3(-3.3,3.9,3.1)*u,p+Vector3(3.3,3.9,3.1)*u,0.20*u,wood)
+	_leaf_tile(town_root,p+Vector3(0,4.15,3.42)*u,2.1*u,2.7*u,Vector3(14,0,0),1)
+	key_structure=_register_structure(first,p,3.8*u,"key",100.0)
 	key_root = Node3D.new()
-	key_root.position = p+Vector3(0,2.5,-0.5)*s
+	key_root.position = p+Vector3(0,2.5,-0.5)*u
+	key_root.scale=Vector3.ONE*KEY_SCALE
 	town_root.add_child(key_root)
 	var gold := _glow("universe_key",Color("#ffd66e"),2.6)
 	var ring := TorusMesh.new()
@@ -102,12 +115,19 @@ func _build_key_house() -> void:
 func _build_market() -> void:
 	depot = at(0,21,0.35)
 	var wood := _mat("town_wood",WOOD)
-	var cloth := _mat("merchant_cloth",Color("#4d9d89"))
+	var cloth := _mat("merchant_cloth",Color("#536d39"))
 	var p := at(6,21)
+	var first:=town_root.get_child_count()
 	_box(town_root,p+Vector3(0,0.9,0)*s,Vector3(4.4,1.8,2.2)*s,wood,true)
 	for x: float in [-1.9,1.9]:
 		_log(town_root,p+Vector3(x,0,0.9)*s,p+Vector3(x,4,0.9)*s,0.15*s,wood)
 	_box(town_root,p+Vector3(0,4,0)*s,Vector3(5.4,0.22,3.8)*s,cloth,true,Vector3(9,0,0))
+	for i in 5:
+		_leaf_tile(town_root,p+Vector3((i-2)*1.03,4.18,0)*s,1.8*s,4.1*s,Vector3(9,0,0),i)
+	for i in 6:
+		var xx:float=(float(i)-2.5)*0.70
+		_log(town_root,p+Vector3(xx,0,1.1)*s,p+Vector3(xx,1.85,1.1)*s,0.14*s,_twig_mat(i))
+	_register_structure(first,p,2.8*s,"market",100.0)
 	_add_villager(at(6,22.7),at(6,19.5),0.2)
 	var ring := TorusMesh.new()
 	ring.inner_radius = 3.2*s
@@ -135,11 +155,13 @@ func grow_empire(rank: int) -> void:
 		_house(x,z,0.55+0.12*float(ring))
 		if i%3 == 2:
 			var p := at(x,z)
+			var first:=town_root.get_child_count()
 			var side := Vector3(cos(angle),0,sin(angle))*4.5*s
 			for k in 3:
 				var q := p+side+Vector3(-sin(angle),0,cos(angle))*float(k-1)*1.6*s
 				q.y = ground_y(q)
 				roof_panels.append(_log(town_root,q,q+Vector3.UP*2.5*s,0.25*s,_mat("town_wood",WOOD)))
+			_register_structure(first,p+side,2.0*s,"fence",45.0)
 		if i in [3,7,15,23]:
 			_build_watchtower(x+cos(angle)*5.5,z+sin(angle)*5.5,ring)
 		empire_buildings += 1
@@ -147,6 +169,7 @@ func grow_empire(rank: int) -> void:
 
 func _build_watchtower(x:float,z:float,ring:int) -> void:
 	var p:=at(x,z)
+	var first:=town_root.get_child_count()
 	var h:=6.0+ring*1.5
 	var wood:=_mat("town_wood",WOOD)
 	var dark:=_mat("town_wood_dark",DARK_WOOD)
@@ -158,9 +181,12 @@ func _build_watchtower(x:float,z:float,ring:int) -> void:
 	_box(town_root,p+Vector3.UP*h*s,Vector3(4.5,0.55,4.5)*s,dark,true)
 	for sx:float in [-1,1]:
 		_box(town_root,p+Vector3(sx*1.25,h+2.0,0)*s,Vector3(3.0,0.3,5.0)*s,_mat("castle_leaf",LEAF),true,Vector3(0,0,-sx*28))
+		_leaf_roof(p+Vector3(sx*1.25,h+2.16,0)*s,3.25*s,5.2*s,-sx*28.0,4)
+		_log(town_root,p+Vector3(sx*1.8,0,-1.8)*s,p+Vector3(sx*1.8,h,1.8)*s,0.16*s,wood)
 	_log(town_root,p+Vector3.UP*(h+2.2)*s,p+Vector3.UP*(h+4.4)*s,0.13*s,dark)
 	_box(town_root,p+Vector3(0.9,h+3.8,0)*s,Vector3(1.7,1.0,0.1)*s,_mat("town_banner",Color("#63a7a5")))
 
+	_register_structure(first,p,2.8*s,"watchtower",95.0)
 
 func _build_outer_grass() -> void:
 	# Paired stems provide real perch locations for the survival snipers and webs.
@@ -185,26 +211,102 @@ func build_defense(kind: String, slot: int) -> Dictionary:
 		p.x += 5*s
 		p.y = ground_y(p)
 	var wood := _mat("town_wood_dark",DARK_WOOD)
-	var steel := _mat("guard_metal",Color("#596c6a"))
+	var steel := _mat("guard_seed_shell",Color("#80603b"))
 	var team := _glow("guard_mark",Color("#63e1c4"),0.85)
+	var first:=town_root.get_child_count()
 	_box(town_root,p+Vector3.UP*0.9*s,Vector3(2.6,1.8,2.6)*s,wood,true)
+	for i in 12:
+		var a:=TAU*float(i)/12.0
+		var q:=p+Vector3(cos(a),0,sin(a))*1.28*s
+		_log(town_root,q,q+Vector3.UP*(1.9+0.12*sin(i*2.9))*s,0.19*s,_twig_mat(i))
+		if i%3==0:
+			_leaf_tile(town_root,q+Vector3.UP*1.45*s,1.05*s,1.6*s,Vector3(64,rad_to_deg(a),0),i)
 	var pivot := Node3D.new()
 	pivot.position = p+Vector3.UP*2.05*s
 	town_root.add_child(pivot)
 	_box(pivot,Vector3.ZERO,Vector3(1.4,0.6,1.4)*s,steel)
+	for side:float in [-1,1]:
+		_leaf_tile(pivot,Vector3(side*0.68,0.10,0.25)*s,0.95*s,1.65*s,Vector3(0,0,side*27),int(side+1))
 	_box(pivot,Vector3(0,0.05,0.6)*s,Vector3(1.7,0.18,0.22)*s,team)
 	if kind == "harpoon":
 		_log(pivot,Vector3(-1.25,0.3,0)*s,Vector3(1.25,0.3,0)*s,0.14*s,wood)
 		_log(pivot,Vector3(0,0.28,0.7)*s,Vector3(0,0.28,-1.7)*s,0.12*s,steel)
+	elif kind == "rocket":
+		for side:float in [-1,1]:
+			_log(pivot,Vector3(side*0.43,0.4,0.55)*s,Vector3(side*0.43,1.15,-1.30)*s,0.31*s,steel)
+			_sphere(pivot,Vector3(side*0.43,1.15,-1.30)*s,Vector3(0.46,0.46,0.53)*s,team)
 	elif kind == "mine":
-		_box(pivot,Vector3(0,0.3,-0.5)*s,Vector3(0.95,0.75,1.5)*s,steel,false,Vector3(-24,0,0))
+		_log(pivot,Vector3(0,0.15,0.65)*s,Vector3(0,0.85,-0.95)*s,0.38*s,steel)
+		_sphere(pivot,Vector3(0,0.85,-0.95)*s,Vector3(0.9,0.52,0.9)*s,_mat("mine_seed",Color("#988354")))
 	elif kind == "cannon":
 		_log(pivot,Vector3(0,0.4,0.55)*s,Vector3(0,0.4,-1.85)*s,0.4*s,steel)
 	else:
 		for side: float in [-1,1]:
 			_log(pivot,Vector3(side*0.28,0.37,0.3)*s,Vector3(side*0.28,0.37,-1.55)*s,0.14*s,steel)
-	return {pivot=pivot,kind=kind,t=0.25,position=pivot.position}
+	var id:=_register_structure(first,p,1.5*s,"defense",85.0)
+	return {pivot=pivot,kind=kind,t=0.25,position=pivot.position,structure=id}
 
+
+func _twig_mat(i:int) -> StandardMaterial3D:
+	var idx:=posmod(i,3)
+	return _mat("twig_bark_%d"%idx,[Color("#795537"),Color("#9b7049"),Color("#b18c60")][idx])
+
+
+## Shared pointed leaf mesh, folded down both sides of the raised centre vein.
+func _craft_leaf() -> ArrayMesh:
+	if _town_leaf!=null: return _town_leaf
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var widths:=[0.0,0.31,0.48,0.50,0.37,0.18,0.0]
+	for i in range(widths.size()-1):
+		var z0:=-0.5+float(i)/6.0
+		var z1:=-0.5+float(i+1)/6.0
+		var a:=Vector3(0,0.085*sin((z0+0.5)*PI),z0)
+		var b:=Vector3(0,0.085*sin((z1+0.5)*PI),z1)
+		for side:float in [-1,1]:
+			var c:=Vector3(side*float(widths[i]),0,z0)
+			var d:=Vector3(side*float(widths[i+1]),0,z1)
+			var normal:=Vector3(side*0.22,1,0).normalized()
+			for v:Vector3 in [a,c,b,b,c,d]:
+				st.set_normal(normal)
+				st.set_color(Color(0.96,1.0,0.76) if absf(v.x)<0.001 else Color(0.62,0.78,0.54))
+				st.add_vertex(v)
+	_town_leaf=st.commit()
+	return _town_leaf
+
+
+func _leaf_tile(parent:Node3D,p:Vector3,width:float,length:float,rot:Vector3,variant:int) -> MeshInstance3D:
+	var idx:=posmod(variant,3)
+	var mat:=_mat("crafted_leaf_%d"%idx,[Color("#729747"),Color("#819d50"),Color("#56783c")][idx])
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo=true
+	mat.vertex_color_is_srgb=true
+	var m:=_mesh(parent,_craft_leaf(),p,mat,rot)
+	m.scale=Vector3(width,length*0.8,length)
+	return m
+
+
+func _leaf_roof(p:Vector3,slope:float,depth:float,roll:float,count:int) -> void:
+	var basis:=Basis(Vector3.BACK,deg_to_rad(roll))*Basis(Vector3.UP,PI*0.5)
+	for i in count:
+		var z:=(float(i)+0.5)/float(count)*depth-depth*0.5
+		var m:=_leaf_tile(town_root,p+Vector3(0,0,z),depth/count*1.62,slope,Vector3.ZERO,i)
+		m.basis=basis.scaled_local(m.scale)
+
+
+func _twig_walls(p:Vector3,x:float,z:float,h:float,u:float) -> void:
+	var fibre:=_mat("vine_binding",Color("#c0a27a"))
+	for side:float in [-1,1]:
+		for i in 8:
+			var zz:=-z+float(i)*z*2.0/7.0
+			var q:=p+Vector3(side*(x+0.08*u),0,zz)
+			_log(town_root,q,q+Vector3(0.07*u,h+sin(i*2.5)*0.13*u,0),0.17*u,_twig_mat(i))
+		for y:float in [0.20,0.76]:
+			_log(town_root,p+Vector3(side*(x+0.23*u),h*y,-z),p+Vector3(side*(x+0.23*u),h*y,z),0.10*u,fibre)
+	for i in 10:
+		var xx:=-x+2.0*x*float(i)/9.0
+		var q:=p+Vector3(xx,0,-z-0.1*u)
+		_log(town_root,q,q+Vector3(0,h+sin(i*1.8)*0.1*u,0),0.17*u,_twig_mat(i))
 
 func _mesh(parent: Node3D, model: Mesh, p: Vector3, mat: Material, rotation_deg := Vector3.ZERO) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -368,8 +470,9 @@ func _road(x: float, z: float, w: float, l: float) -> void:
 
 func _house(x: float, z: float, k: float) -> void:
 	var p := at(x, z)
+	var first:=town_root.get_child_count()
 	var r := _rng.randf()
-	var wall := _mat("house_wall_%d" % int(r * 4), Color("#e0c49a").lerp(Color("#bca77e"), r))
+	var wall := _mat("house_wall_%d" % int(r * 4), Color("#8d6645").lerp(Color("#725b3c"), r))
 	var wood := _mat("town_wood", WOOD)
 	var dark := _mat("town_wood_dark", DARK_WOOD)
 	var roof := _mat("roof_%d" % int(r * 3), LEAF.lerp(Color("#a8b455"), r * 0.65))
@@ -377,9 +480,14 @@ func _house(x: float, z: float, k: float) -> void:
 	var q := 5.2 * k * s
 	var tall := 5.8 * k * s
 	var depth := 4.6 * k * s
-	_box(town_root, p + Vector3(0, tall * 0.5, 0), Vector3(q * 2, tall, depth * 2), wall, true)
+	_box(town_root,p+Vector3(0,0.12*s,0),Vector3(q*2,0.24*s,depth*2),wood,true)
+	_box(town_root,p+Vector3(0,tall*0.5,-depth),Vector3(q*2,tall,0.35*s),wall,true)
+	for side:float in [-1,1]:
+		_box(town_root,p+Vector3(side*q,tall*0.5,0),Vector3(0.35*s,tall,depth*2),wall,true)
+		_box(town_root,p+Vector3(side*q*0.64,tall*0.5,depth),Vector3(q*0.72,tall,0.35*s),wall,true)
 	for sx: float in [-1.0, 1.0]:
 		_box(town_root, p + Vector3(sx * q * 0.57, tall + 1.4 * k * s, 0), Vector3(q * 1.29, 0.38 * s, depth * 2.3), roof, true, Vector3(0, 0, -sx * 27))
+		_leaf_roof(p+Vector3(sx*q*0.57,tall+1.4*k*s+0.25*s,0),q*1.36,depth*2.4,-sx*27,5)
 		for zz: float in [-1.0, 1.0]:
 			_log(town_root, p + Vector3(sx*q, 0, zz*depth), p + Vector3(sx*q, tall + 0.15*s, zz*depth), 0.38*s, dark)
 			var foot := p + Vector3(sx*q,0,zz*depth)
@@ -391,6 +499,8 @@ func _house(x: float, z: float, k: float) -> void:
 	_log(town_root, p + Vector3(-q, tall, depth), p + Vector3(q, tall, depth), 0.22*s, wood)
 	_log(town_root, p + Vector3(0, tall+2.7*k*s, -depth*1.12), p + Vector3(0, tall+2.7*k*s, depth*1.12), 0.32*s, dark)
 	_box(town_root, p + Vector3(0, 1.65*s, depth+0.08*s), Vector3(1.8, 3.3, 0.15)*s, dark)
+	_twig_walls(p,q,depth,tall,k*s)
+	_register_structure(first,p,maxf(q,depth),"house",70.0)
 	var door := at(x, z + depth/s + 0.65)
 	_add_villager(door, at(x + (2.5 if x < 0 else -2.5), z + 8.5), r)
 
@@ -537,13 +647,104 @@ func update_villagers(dt: float, clock: float, enemies: Array, peaceful: bool) -
 		(v.body as MeshInstance3D).position.y = (0.48+0.075*sin(clock*(14 if danger else 5)+float(v.seed)*10))*s
 
 
-func show_integrity(fraction: float) -> void:
-	# The upper exposed twig ends and leaf tiles progressively disappear, but
-	# collision-safe walls remain in place. Repairs visibly restore the defenses.
-	var n := roof_panels.size()
-	for i in n:
-		roof_panels[i].visible = i < maxi(roundi(n*0.54),roundi(n*fraction))
+## Cache original materials and switch geometry/colliders only on a stage change.
+func _register_structure(first:int, p:Vector3, radius:float, kind:String, hp:float) -> int:
+	var parts:Array[Dictionary]=[]
+	for i in range(first,town_root.get_child_count()):
+		var node:=town_root.get_child(i)
+		var meshes:Array[Node]=node.find_children("*","MeshInstance3D",true,false)
+		if node is MeshInstance3D: meshes.push_front(node)
+		for child:Node in meshes:
+			var mesh:=child as MeshInstance3D
+			parts.append({node=mesh,mat=mesh.material_override,colliders=mesh.find_children("*","CollisionShape3D",true,false)})
+	parts.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return a.node.global_position.y>b.node.global_position.y)
+	var rubble:Array[MeshInstance3D]=[]
+	var dark:=_mat("broken_timber",Color("#56442f"))
+	for i in 8:
+		var angle:=float(i)*2.39996
+		var q:=p+Vector3(cos(angle),0,sin(angle))*radius*(0.68+0.12*float(i%3))
+		q.y=ground_y(q)+0.13*s
+		var m:MeshInstance3D
+		if i%3==0:
+			m=_leaf_tile(town_root,q,0.7*s,1.5*s,Vector3(8,rad_to_deg(angle),12),i)
+		else:
+			m=_log(town_root,q,q+Vector3(cos(angle),0.13,sin(angle))*(0.85+float(i%3)*0.45)*s,0.10*s,dark)
+		m.hide()
+		rubble.append(m)
+	structures.append({kind=kind,p=p,radius=radius,hp=hp,max_hp=hp,stage=0,parts=parts,rubble=rubble})
+	return structures.size()-1
 
+
+func _stage_material(original:Material, stage:int) -> Material:
+	if stage==0 or not original is StandardMaterial3D:
+		return original
+	var k:="%d_%d"%[original.get_instance_id(),stage]
+	if not _damage_materials.has(k):
+		var mat:=original.duplicate() as StandardMaterial3D
+		mat.albedo_color=mat.albedo_color.lerp(Color("#5b5040"),0.14*stage)
+		mat.emission_energy_multiplier*=maxf(0.08,1.0-0.23*stage)
+		_damage_materials[k]=mat
+	return _damage_materials[k]
+
+
+func _refresh_structure(id:int) -> void:
+	var b:=structures[id]
+	var f:=clampf(float(b.hp)/float(b.max_hp),0.0,1.0)
+	var stage:=clampi(floori((1.0-f)*5.0+0.0001),0,4)
+	if stage==int(b.stage): return
+	b.stage=stage
+	var parts:Array=b.parts
+	var removed:=mini(parts.size()-1,ceili(parts.size()*[0.0,0.0,0.23,0.56,0.88][stage]))
+	for i in parts.size():
+		var part:Dictionary=parts[i]
+		var mesh:MeshInstance3D=part.node
+		var present:=i>=removed
+		mesh.visible=present
+		mesh.material_override=_stage_material(part.mat,stage)
+		for shape:CollisionShape3D in part.colliders:
+			shape.set_deferred("disabled",not present)
+	for i in b.rubble.size():
+		b.rubble[i].visible=i<stage*2
+
+
+func damage_structure(id:int,amount:float) -> void:
+	if id<0 or id>=structures.size() or id==key_structure: return
+	var b:=structures[id]
+	b.hp=maxf(0.0,float(b.hp)-maxf(amount,0.0))
+	_refresh_structure(id)
+
+
+func damage_near(p:Vector3,amount:float) -> void:
+	var best:=INF
+	var target:=-1
+	for i in structures.size():
+		var b:=structures[i]
+		if i!=key_structure and float(b.hp)<=0.0: continue
+		var d:=Vector2(p.x-b.p.x,p.z-b.p.z).length()-float(b.radius)
+		if d<best:
+			best=d
+			target=i
+	if target>=0 and best<8*s:
+		damage_structure(target,amount)
+
+
+func structure_operational(id:int) -> bool:
+	return id>=0 and id<structures.size() and int(structures[id].stage)<4
+
+
+func repair_structures(fraction:float) -> void:
+	for i in structures.size():
+		if i==key_structure: continue
+		var b:=structures[i]
+		b.hp=minf(float(b.max_hp),float(b.hp)+float(b.max_hp)*fraction)
+		_refresh_structure(i)
+
+
+func show_integrity(fraction: float) -> void:
+	if key_structure<0: return
+	var b:=structures[key_structure]
+	b.hp=clampf(fraction,0.0,1.0)*float(b.max_hp)
+	_refresh_structure(key_structure)
 
 func set_repair_phase(active: bool) -> void:
 	_depot_ring.material_override = _glow("depot_repair",Color("#f0d275"),1.8) if active else _glow("depot_ring",Color("#78e2bb"),1.0)
