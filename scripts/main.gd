@@ -35,6 +35,9 @@ func _ready() -> void:
 	if "--sb-module-click-test" in args:
 		_sb_module_click_test.call_deferred()
 		return
+	if "--dojo-race-test" in args:
+		_dojo_race_test.call_deferred()
+		return
 	if "--dojo-exit-test" in args:
 		_dojo_exit_test.call_deferred()
 		return
@@ -507,6 +510,126 @@ func _dojo_exit_test() -> void:
 	if float(GameState.dojo_best.get("dodge", 0.0)) < 12.5 or float(GameState.dojo_best.get("gates", 0.0)) < 2.0 or float(GameState.dojo_best.get("laser", 0.0)) < 2.0:
 		failures.append("Practice records not preserved on exit")
 	print("DOJO EXIT TEST PASS" if failures.is_empty() else "DOJO EXIT TEST FAIL: %s" % str(failures))
+	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+## Scripted gate sweeps with real scene transforms. Run on an isolated save only.
+func _dojo_race_pass(tr: DojoTraining, index: int, reverse := false, offset := 0.0) -> void:
+	var xf := (tr.gates[index].node as Node3D).global_transform
+	var z := -1.0 if reverse else 1.0
+	tr._prev_p = xf * Vector3(offset * tr.s, 0, z * tr.s)
+	tr.drone.global_position = xf * Vector3(offset * tr.s, 0, -z * tr.s)
+	tr._gates_tick()
+
+
+func _dojo_race_test() -> void:
+	if ProjectSettings.get_setting("application/config/name") != "FPV Trick Run Dojo Regression":
+		push_error("Run --dojo-race-test only on the isolated Dojo regression project.")
+		get_tree().quit(2)
+		return
+	GameState.lore_voice = false
+	GameState.dojo_best = {}
+	start_dojo(1, "gates")
+	var sess := _current as FlightSession
+	var tr := sess.dojo
+	tr.set_physics_process(false)
+	var failures: Array[String] = []
+	var count := tr.gates.size()
+	if count != 14 or tr.race_supports.size() != count * 2 or tr.race_length < 125.0 or tr.race_length > 135.0:
+		failures.append("fixed circuit geometry/count incorrect")
+	var transforms: Array[Transform3D] = []
+	var root := tr._root
+	var left := 0
+	var right := 0
+	var tilted := 0
+	for i in count:
+		var g: Dictionary = tr.gates[i]
+		var xf := (g.node as Node3D).global_transform
+		transforms.append(xf)
+		var prev := (tr.gates[(i + count - 1) % count].node as Node3D).global_position
+		var p := xf.origin
+		var next := (tr.gates[(i + 1) % count].node as Node3D).global_position
+		var in_dir := (p - prev).normalized()
+		var out_dir := (next - p).normalized()
+		var turn := in_dir.cross(out_dir).y
+		left += 1 if turn > 0.05 else 0
+		right += 1 if turn < -0.05 else 0
+		tilted += 1 if absf(xf.basis.z.y) > 0.05 else 0
+		if p.distance_to(prev) < 6.0 * tr.s or in_dir.angle_to(out_dir) > deg_to_rad(120.0):
+			failures.append("too short or too sharp gate transition %d" % i)
+		if -xf.basis.z.dot(in_dir) < 0.4 or -xf.basis.z.dot(out_dir) < 0.4:
+			failures.append("gate faces away from the designed line %d" % i)
+		if absf(p.x) > 19.0 * tr.s or absf(p.z) > 19.0 * tr.s or p.y > 20.0 * tr.s:
+			failures.append("gate too close to the arena boundary")
+		if not String(g.trick).is_empty() or not (g.node as Node3D).visible:
+			failures.append("race gates require tricks or are hidden")
+		for support in tr.race_supports:
+			if tr._race_segment_box(prev, p, support.c, support.h):
+				failures.append("racing line crosses a physical gate support on leg %d" % i)
+		for other: Dictionary in tr.gates:
+			var inv := (other.node as Node3D).global_transform.affine_inverse()
+			for bar: Dictionary in other.pieces:
+				if tr._race_segment_box(inv * prev, inv * p, bar.c, bar.h):
+					failures.append("racing line crosses a gate frame on leg %d" % i)
+					break
+	if left < 2 or right < 2 or tilted < 1:
+		failures.append("course missing varied turns or angled dive")
+	var original_limit := tr.time_limit
+	tr._begin()
+	tr.run_t = tr.time_limit + 5.0
+	tr._physics_process(0.01)
+	if tr.over or not tr.race_waiting_line:
+		failures.append("lap timer starts before timing gate")
+	_dojo_race_pass(tr, count - 1, true)
+	if not tr.race_waiting_line:
+		failures.append("backwards start crossing counted")
+	_dojo_race_pass(tr, count - 1)
+	if tr.race_waiting_line or tr.run_t != 0.0 or tr.gate_i != 0:
+		failures.append("start/finish did not start timed lap")
+	_dojo_race_pass(tr, 1)
+	if tr.gate_i != 0:
+		failures.append("skipped a numbered gate")
+	_dojo_race_pass(tr, 0, true)
+	if tr.gate_i != 0:
+		failures.append("backwards crossing counted")
+	_dojo_race_pass(tr, 0, false, DojoTraining.RACE_GATE_SIZE * 0.5 - 0.03)
+	if tr.gate_i != 0 or tr.run_t - float(tr.gates[0].touch_t) > 0.01:
+		failures.append("clipped frame counted or missed swept collision")
+	tr.run_t += 0.7
+	for lap in 2:
+		for i in count:
+			tr.run_t += 1.2
+			_dojo_race_pass(tr, i)
+		if tr.lv != lap + 2 or tr.gate_i != 0 or tr.over or tr.run_t != 0.0 or tr._root != root:
+			failures.append("lap did not advance seamlessly on the same circuit: %d" % lap)
+		for i in count:
+			if not (tr.gates[i].node as Node3D).global_transform.is_equal_approx(transforms[i]):
+				failures.append("course changed during endless laps")
+	if tr.time_limit >= original_limit or tr._gate_total != 2 * count or tr.race_last_lap <= 0.0:
+		failures.append("lap progression/timing/total incorrect")
+	# The previous record exit path still counts completed laps, then quick retry resets
+	# to the original start, without using the final gate as a random generation seed.
+	tr.run_t = tr.time_limit + 0.01
+	tr._physics_process(0.01)
+	if not tr.over or tr.wait_t > 0.81 or tr.best() < 2.0:
+		failures.append("timeout did not save laps and queue quick retry")
+	tr._physics_process(0.85)
+	if tr.lv != 1 or tr.over or tr.started or not tr.race_waiting_line:
+		failures.append("retry did not reset to timing line")
+	for i in count:
+		if not (tr.gates[i].node as Node3D).global_transform.is_equal_approx(transforms[i]):
+			failures.append("retry rebuilt a different route")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if tr.drone.global_position.distance_to(sess.level.spawn_transform.origin) > 0.25 * tr.s:
+		failures.append("retry did not return to start platform")
+	print("DOJO RACE: %.1f-unit line, %d gates, %d left / %d right corners, %d tilted, first limit %.0fs" % [tr.race_length, count, left, right, tilted, original_limit])
+	start_dojo(2)
+	var campaign := (_current as FlightSession).dojo
+	if campaign.practice != "" or campaign.gates.size() == count or campaign.race_supports.size() != 0:
+		failures.append("campaign Trick Gates changed")
+	await get_tree().process_frame
+	print("DOJO RACE TEST PASS" if failures.is_empty() else "DOJO RACE TEST FAIL: %s" % str(failures))
 	get_tree().quit(0 if failures.is_empty() else 1)
 
 
