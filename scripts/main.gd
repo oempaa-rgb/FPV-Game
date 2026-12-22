@@ -3028,7 +3028,7 @@ func _army_test() -> void:
 	g._update_expansion_buffs(5.1)
 	if not g.storm_clouds.is_empty():
 		failures.append("Thunderstorm cloud failed to expire")
-	# Boss 10: castle, gated 30-second siege construction, metamorphosis and collapse.
+	# Boss 10: castle, gated 16-second siege construction, metamorphosis and collapse.
 	for e: SwarmEnemy in g.enemies:
 		e.queue_free()
 	g.enemies.clear()
@@ -3083,14 +3083,14 @@ func _army_test() -> void:
 		var siege: SwarmEnemy = siege_entry.site
 		for item: Dictionary in siege_entry.workers:
 			item.e.position = item.e.formation_target
-		g._update_aa_sites(29.0)
+		g._update_aa_sites(15.0)
 		siege.timer = 0.0
 		siege._siege_laser(g)
 		if siege.kind != "siege_laser" or siege.construction_progress >= 1.0 or siege.state != 0 or not g.tells.is_empty() or not g.siege_lock_warning().is_empty():
-			failures.append("siege laser became operational before 30 seconds")
+			failures.append("siege laser became operational before 16 seconds")
 		g._update_aa_sites(1.05)
 		if siege.construction_progress < 1.0 or not g._aa_sites.is_empty():
-			failures.append("siege laser did not complete after 30 seconds")
+			failures.append("siege laser did not complete after 16 seconds")
 		g.dpos = siege.position + Vector3(0, 6, -24) * g.s
 		siege.timer = 0.0
 		siege._siege_laser(g)
@@ -3135,14 +3135,92 @@ func _army_test() -> void:
 				failures.append("destroyed siege laser left phantom target lock or fired")
 	if is_instance_valid(g.boss):
 		var queen := g.boss
+		g.dpos = queen.position + Vector3(0, 7, -25) * g.s
+		g.dvel = Vector3.ZERO
+		g.eproj.clear()
+		queen.timer = 0.0
+		queen.update(0.05, g)
+		if g.eproj.size() != 3 or queen.timer > 1.3:
+			failures.append("queen acid volley missing or too slow")
+		# A lethal hit and subsequent damage cannot skip the 75% shield gate.
+		g.damage_direct(queen, queen.hp + 1.0, g.dpos, true)
+		if not queen.shielded or queen.queen_phase != 1 or not is_equal_approx(queen.hp, queen.max_hp * 0.75):
+			failures.append("queen skipped 75% gate")
+		g._update_castle(0.05)
+		if g._queen_generators.size() != 3:
+			failures.append("normal queen has %d instead of 3 grass generators" % g._queen_generators.size())
+		var generators := g._queen_generators.duplicate()
+		var elite_count := 0
+		for e: SwarmEnemy in g.enemies:
+			if e.kind == "elite_wasp" and is_instance_valid(e.queen_guard_home):
+				elite_count += 1
+				var previous := e.position
+				e.update(0.1, g)
+				if previous.is_equal_approx(e.position):
+					failures.append("elite generator wasp does not patrol")
+		if elite_count != 6:
+			failures.append("wrong elite wasp guard count: %d" % elite_count)
+		g.damage_direct(queen, queen.max_hp * 10.0, g.dpos, true)
+		if not is_equal_approx(queen.hp, queen.max_hp * 0.75):
+			failures.append("shielded queen took DoT damage")
+		for gen: SwarmEnemy in generators:
+			if not gen.anchored or gen.perch == Vector3.INF or not is_instance_valid(gen.queen_link) or g.should_relocate(gen):
+				failures.append("generator not anchored to grass with energy link")
+			g.damage_direct(gen, gen.hp + 1.0, g.dpos, true)
+			if gen != generators.back() and not queen.shielded:
+				failures.append("queen shield fell before the last generator")
+		if queen.shielded or queen.queen_phase != 2 or not g.map.queen_perch_chunks.is_empty():
+			failures.append("last generator did not remove queen shield and chunk pins")
+		g.damage_direct(queen, queen.hp + 1.0, g.dpos, true)
+		if queen.queen_phase != 3 or not queen.air or queen.anchored or queen.wings.size() != 2 or not is_equal_approx(queen.hp, queen.max_hp * 0.5):
+			failures.append("queen skipped 50% airborne transformation")
+		var pos_before := queen.position
+		queen.update(1.4, g)
+		if queen.queen_rage_t > 0.0 or queen.position.y <= pos_before.y or queen.wings[0].scale.x < 0.99:
+			failures.append("queen did not take off or grow wings")
+		# Telegraph -> charge -> evade: charge direction is fixed, not a homing instant death.
+		queen.position = Vector3(0, 12, 0) * g.s
+		g.dpos = queen.position + Vector3(0, 2.0, -25.0) * g.s
+		queen.state = 0
+		queen.timer = 0.0
+		queen.update(0.05, g)
+		if queen.state != 1:
+			failures.append("queen did not wind up")
+		var locked := queen.dir
+		g.dpos += Vector3.RIGHT * 18.0 * g.s
+		queen.update(0.85, g)
+		if queen.state != 2 or not queen.dir.is_equal_approx(locked):
+			failures.append("queen charge did not lock after telegraph")
+		queen.update(0.10, g)
+		if g.over:
+			failures.append("queen swallowed an evading drone")
 		g.damage_direct(queen, queen.hp + 1.0, g.dpos, true)
 		if g.boss != null or is_instance_valid(g._castle_root) or not g._castle_turrets.is_empty() or g.wave != 11:
 			failures.append("defeating the queen did not collapse castle and advance wave")
+		# Independent fatal mouth collision: even full shields and i-frames cannot prevent a bite.
+		var bite := g.spawn_enemy("queen_larva", Vector3.ZERO)
+		bite.position = Vector3(0, 12, 0) * g.s
+		bite.queen_enrage(g)
+		bite.queen_rage_t = 0.0
+		bite.state = 2
+		bite.timer = 1.0
+		bite.dir = Vector3.FORWARD
+		bite._orient(1.0)
+		g.dpos = bite.queen_mouth() + Vector3.FORWARD * 2.5 * g.s
+		g.hp = g.max_hp
+		g.inv = 9.0
+		g.shield_t = 9.0
+		g.shield_pool = 100.0
+		g.overcharge_pool = 100.0
+		g.oshield = 100.0
+		bite.update(0.16, g)
+		if not g.over or g.hp != 0.0:
+			failures.append("queen charge mouth collision not fatal through shields")
 	# Laat queue_free en de deferred HUD/audio-updates eerst afhandelen.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if failures.is_empty():
-		print("ARMY TEST PASS: wave-gated ranks and evolutions, five mycelium modules, late difficulty, minimal combat text, boss ten castle, queen metamorphosis, 30s siege cannon/evadable laser, ant tower disassembly, GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, central boss beam/rank 3 DOT/center-only cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, Seeker interception, poison bubble collision")
+		print("ARMY TEST PASS: wave-gated ranks and evolutions, five mycelium modules, late difficulty, minimal combat text, boss ten castle, queen 75% generator gate and guarded perches, 50% rage flight and lethal charge, 16s siege cannon/evadable laser, ant tower disassembly, GI disabled, difficulty gates, moving firing afterimage, continuous beam stroke, Shield Wall, catapult, Brood Carrier, sniper, grass trap/100 shards, Momentum, Afterimage, all 4 evolutions, ant tower assembly/whip, floor bounce/camera, Trippy Spin removed, squads, elites, AA, shield, Static target selection, blood, blaster, central boss beam/rank 3 DOT/center-only cluster retarget, heated salvo/models/20% miss/stun/damage cap, Overcharge souls/5s timer/ring/chain, mine radius, elliptical boomerangs, Shockwave ring/charge, Seeker interception, poison bubble collision")
 		get_tree().quit(0)
 	else:
 		for f: String in failures:

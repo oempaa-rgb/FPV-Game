@@ -27,6 +27,8 @@ const STATS := {
 	"siege_laser": [5.0, 4.1, 0.0, 110.0, 28.0, 22, 800, false],
 	"castle_turret": [2.4, 1.3, 0.0, 48.0, 8.0, 10, 250, false],
 	"queen_larva": [7.6, 5.8, 0.0, 320.0, 18.0, 90, 8000, false],
+	"larva_generator": [2.4, 1.25, 0.0, 65.0, 0.0, 10, 300, false],
+	"elite_wasp": [1.32, 0.63, 6.4, 35.0, 16.0, 8, 180, true],
 	"fly": [0.42, 0.24, 4.8, 2.0, 6.0, 1, 10, true],
 	# Vuurvliegje: door wormen opgeroepen, klein en snel, met een gloeiend achterlijf
 	"firefly": [0.34, 0.22, 5.4, 1.5, 5.0, 1, 10, true],
@@ -117,6 +119,13 @@ var _aa_burst := 0
 var objective := false
 ## Afgeschermd (bv. missiedoel met schild): wapens richten er niet op.
 var shielded := false
+# Queen's ordered health gates: 0 = spit, 1 = generators, 2 = exposed, 3 = airborne rage.
+var queen_phase := 0
+var queen_rage_t := 0.0
+var queen_guard_home: SwarmEnemy
+var queen_guard_slot := 0.0
+var queen_link: MeshInstance3D
+var queen_mouth_open := 0.0
 var _yaw := 0.0
 var _pitch := 0.0
 
@@ -212,6 +221,8 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 		"harpoon_launcher": title = "Harpoon Launcher"
 		"castle_turret": title = "Castle Turret"
 		"queen_larva": title = "Queen Larva"
+		"larva_generator": title = "Shield Generator"
+		"elite_wasp": title = "Elite Wasp"
 	var p := SwarmMeshes.parts(MESH_OF.get(k, k))
 	body = MeshInstance3D.new()
 	body.mesh = p.body
@@ -283,7 +294,7 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 		_tint(TINT_OF[k])
 	if p.has("nose"):
 		nose_local = p.nose
-	if k in ["cricket", "weakspot", "twig_aa", "ant_catapult", "crossbow", "harpoon_launcher", "sniper_spider", "trap_spider", "siege_laser", "castle_turret", "queen_larva"]:
+	if k in ["cricket", "weakspot", "twig_aa", "ant_catapult", "crossbow", "harpoon_launcher", "sniper_spider", "trap_spider", "siege_laser", "castle_turret", "queen_larva", "larva_generator"]:
 		anchored = true
 	if k == "weakspot":
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -443,7 +454,11 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 		"siege_laser":
 			_siege_laser(g)
 		"queen_larva":
+			_queen_larva(dt, g)
+		"larva_generator":
 			vel = Vector3.ZERO
+		"elite_wasp":
+			_queen_wasp(dt, g, dp, to, dist)
 		"ant_catapult":
 			_catapult(dt, g, dp, dist)
 		"brood_carrier":
@@ -907,6 +922,149 @@ func _look_eyes(g: SwarmGame, dt: float) -> void:
 		wm.emission = Color(0.3, 0.28, 0.25).lerp(Color(1.0, 0.15, 0.05), red)
 
 
+## Wasps circle the live generator; dive only when the drone enters their patrol.
+func _queen_wasp(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> void:
+	if not is_instance_valid(queen_guard_home) or queen_guard_home.hp <= 0.0:
+		queen_guard_home = null
+		_wasp(dt, g, dp, to, dist)
+		return
+	var home := queen_guard_home.position
+	if position.distance_to(home) > 18.0 * s:
+		state = 0
+		timer = 0.7
+	if state != 0:
+		_wasp(dt, g, dp, to, dist)
+		return
+	var a := anim * 1.5 + queen_guard_slot
+	var target := home + Vector3(cos(a) * 4.1, 1.5 + sin(a * 2.0) * 0.9, sin(a) * 4.1) * s
+	var want := ((target - position) * 3.0).limit_length(speed * 1.6)
+	vel = vel.lerp(want, 1.0 - exp(-dt * 5.0))
+	position += vel * dt
+	if timer <= 0.0 and dist < 8.5 * s and dp.distance_to(home) < 12.0 * s:
+		state = 1
+		timer = 0.48
+
+
+func queen_shield(active: bool) -> void:
+	shielded = active
+	if not active:
+		if is_instance_valid(_shield_node):
+			_shield_node.queue_free()
+			_shield_node = null
+		return
+	if is_instance_valid(_shield_node):
+		return
+	_shield_node = MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	_shield_node.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(0.12, 0.75, 1.0, 0.20)
+	_shield_node.material_override = mat
+	_shield_node.position = Vector3(0, 0.46, 0)
+	_shield_node.scale = Vector3(1.75, 1.45, 2.45)
+	_shield_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_shield_node)
+
+
+func queen_enrage(g: SwarmGame) -> void:
+	queen_phase = 3
+	queen_rage_t = 1.35
+	anchored = false
+	air = true
+	state = 0
+	timer = 0.0
+	timer2 = 0.0
+	vel = Vector3.ZERO
+	stun_t = 0.0
+	slow_t = 0.0
+	emp_fall_t = 0.0
+	_attach_wings(SwarmMeshes.parts(kind).rage_wings)
+	for wing in wings:
+		wing.scale = Vector3.ONE * 0.03
+	_tint(Color(1.0, 0.38, 0.16))
+	g.add_fx(position + Vector3.UP * radius * 0.5, 1.0 * s, radius * 2.6, 1.1, Color(1.0, 0.18, 0.06, 0.7))
+	g.play_at("boss", position, 0.65)
+	g.add_shake(0.3)
+
+
+func queen_mouth() -> Vector3:
+	return position + transform.basis * Vector3(0, 0.32, -1.15)
+
+
+func _queen_larva(dt: float, g: SwarmGame) -> void:
+	var target := g.dpos
+	var center := position + Vector3.UP * radius * 0.45
+	if queen_phase < 3:
+		vel = Vector3.ZERO
+		dir = (target - center).normalized()
+		if timer <= 0.0 and center.distance_to(target) < 85.0 * s:
+			timer = (2.05 if g.diff == 0 else 1.25) if queen_phase != 1 else (2.4 if g.diff == 0 else 1.6)
+			_orient(1.0)
+			var mouth := queen_mouth()
+			var flight := clampf(mouth.distance_to(target) / (26.0 * s), 0.50, 1.7)
+			var side := dir.cross(Vector3.UP).normalized()
+			for i in (2 if g.diff == 0 else 3):
+				var offset := side * float(i - 1) * 1.35 * s
+				g.enemy_lob(mouth, target + g.dvel.limit_length(22.0 * s) * flight * 0.55 + offset, flight, dmg * 0.65, 0.46 * s)
+			queen_mouth_open = 1.0
+			g.play_at("launch", mouth, 0.74)
+		return
+	if queen_rage_t > 0.0:
+		queen_rage_t = maxf(0.0, queen_rage_t - dt)
+		position.y += dt * 5.5 * s
+		for wing in wings:
+			wing.scale = Vector3.ONE * maxf(0.03, 1.0 - queen_rage_t / 1.35)
+		dir = (target - center).normalized()
+		return
+	match state:
+		0:
+			var to := target - center
+			dir = to.normalized()
+			vel = vel.lerp(dir * (9.0 if g.diff == 0 else 13.0) * s, 1.0 - exp(-dt * 3.0))
+			position += vel * dt
+			if timer <= 0.0 and to.length() < 36.0 * s:
+				state = 1
+				timer = 1.1 if g.diff == 0 else 0.78
+				dir = (target + g.dvel.limit_length(20.0 * s) * 0.18 - center).normalized()
+				g.add_fx(center, radius * 0.7, radius * 1.65, timer, Color(1.0, 0.16, 0.04, 0.7))
+				_orient(1.0)
+				g.play_at("boss", center, 0.86)
+		1:
+			vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-dt * 12.0))
+			position += vel * dt
+			if timer <= 0.0:
+				state = 2
+				timer = 1.15 if g.diff == 0 else 1.35
+				_orient(1.0)
+				g.play_at("launch", queen_mouth(), 0.45)
+		2:
+			var old_mouth := queen_mouth()
+			vel = dir * (26.0 if g.diff == 0 else 35.0) * s
+			position = g.keep_above(position + vel * dt, 0.4 * size * s)
+			_orient(1.0)
+			var new_mouth := queen_mouth()
+			var relative_old := old_mouth - (g.dpos - g.dvel * dt)
+			var relative_new := new_mouth - g.dpos
+			if Geometry3D.get_closest_point_to_segment(Vector3.ZERO, relative_old, relative_new).length() < 2.15 * s:
+				g.queen_devour()
+				return
+			if timer <= 0.0:
+				state = 3
+				timer = 1.8 if g.diff == 0 else 1.15
+		3:
+			vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-dt * 4.0))
+			position += vel * dt
+			if timer <= 0.0:
+				state = 0
+				timer = 0.5
+
+
 func _wasp(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> void:
 	match state:
 		0:  # aanvliegen
@@ -1070,7 +1228,7 @@ func _weaver(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) 
 
 
 func _orient(dt: float) -> void:
-	if kind in ["cricket", "sniper_spider", "trap_spider"] and perch_n != Vector3.ZERO:
+	if kind in ["cricket", "sniper_spider", "trap_spider", "larva_generator"] and perch_n != Vector3.ZERO:
 		# Hangt verticaal tegen de spriet: buik tegen het blad, kop omhoog langs de spriet
 		var yax := perch_n
 		var zax := -(perch_t - yax * perch_t.dot(yax)).normalized()
@@ -1083,8 +1241,8 @@ func _orient(dt: float) -> void:
 				cannon_pivot.basis = Basis.looking_at(local_dir, up)
 		return
 	var v := vel
-	if (kind == "wasp" and state == 1) or (kind == "jumper" and state == 2) or (kind == "weaver" and state == 1) \
-			or kind in ["cricket", "rocket_beetle", "twig_aa", "ant_catapult", "crossbow", "harpoon_launcher", "castle_turret", "siege_laser"] or (kind in RODENTS and state == 1):
+	if (kind in ["wasp", "elite_wasp"] and state == 1) or (kind == "jumper" and state == 2) or (kind == "weaver" and state == 1) \
+			or kind in ["cricket", "rocket_beetle", "twig_aa", "ant_catapult", "crossbow", "harpoon_launcher", "castle_turret", "siege_laser", "queen_larva"] or (kind in RODENTS and state == 1):
 		v = dir
 	var hl := Vector2(v.x, v.z).length()
 	if hl > 0.02 * s:
@@ -1108,7 +1266,13 @@ func _orient(dt: float) -> void:
 
 func _animate(dt: float) -> void:
 	if kind == "queen_larva":
-		body.scale = Vector3(1.0 + 0.035 * sin(anim * 2.2), 1.0 + 0.05 * sin(anim * 2.2), 1.0)
+		var pulse := sin(anim * (15.0 if queen_phase == 3 else 2.2))
+		body.scale = Vector3(1.0 + 0.035 * pulse, 1.0 + 0.05 * pulse, 1.0)
+		queen_mouth_open = move_toward(queen_mouth_open, 1.0 if queen_phase == 3 and state in [1, 2] else 0.0, dt * 4.0)
+		for j in jaws.size():
+			jaws[j].rotation.y = -jaw_side[j] * queen_mouth_open * 0.95
+		if is_instance_valid(_shield_node):
+			_shield_node.scale = Vector3(1.75, 1.45, 2.45) * (1.0 + 0.025 * sin(anim * 10.0))
 	if not legs.is_empty():
 		_walk(dt)
 	if _ff_glow != null:
@@ -1119,7 +1283,10 @@ func _animate(dt: float) -> void:
 		if kind == "butterfly":
 			f = 7.0
 			amp = 1.15
-		elif kind in ["brood_carrier", "baby_beetle", "flying_ant"]:
+		elif kind == "queen_larva":
+			f = 93.0
+			amp = 1.18
+		elif kind in ["brood_carrier", "baby_beetle", "flying_ant", "elite_wasp"]:
 			f = 57.0 if kind == "brood_carrier" else 68.0
 			amp = 1.18
 		var w := sin(anim * f) * amp

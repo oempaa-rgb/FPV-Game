@@ -232,6 +232,10 @@ static func parts(kind: String) -> Dictionary:
 			d = _siege_laser()
 		"queen_larva":
 			d = _queen_larva()
+		"larva_generator":
+			d = _larva_generator()
+		"elite_wasp":
+			d = _wasp({y = Color(0.94, 0.53, 0.10), k = Color(0.15, 0.06, 0.04), g = Color(0.95, 0.20, 0.1)}, true)
 		"ant_catapult":
 			d = _ant_catapult()
 		"brood_carrier", "baby_beetle":
@@ -573,7 +577,33 @@ static func _queen_larva() -> Dictionary:
 	for side: float in [-1.0, 1.0]:
 		b.add("sphere", T(Vector3(side * 0.21, 0.51, -1.03), Vector3(0.20, 0.22, 0.14)), Color(0.95, 0.18, 0.02), true, 2.5)
 		b.seg(Vector3(side * 0.21, 0.65, -0.9), Vector3(side * 0.37, 0.93, -1.04), 0.035, fold)
-	b.add("sphere", T(Vector3(0, 0.30, -1.10), Vector3(0.28, 0.16, 0.10)), Color(0.18, 0.09, 0.04))
+	b.add("sphere", T(Vector3(0, 0.30, -1.10), Vector3(0.37, 0.26, 0.15)), Color(0.10, 0.025, 0.015))
+	var mandibles: Array = []
+	for side: float in [-1.0, 1.0]:
+		var j := Builder.new()
+		j.seg(Vector3.ZERO, Vector3(side * 0.10, -0.07, -0.23), 0.13, Color(0.38, 0.19, 0.10))
+		j.seg(Vector3(side * 0.10, -0.07, -0.23), Vector3(-side * 0.08, -0.09, -0.29), 0.095, Color(0.94, 0.82, 0.48))
+		mandibles.append({mesh = j.mesh(), pos = Vector3(side * 0.19, 0.32, -1.05), side = side})
+	return {body = b.mesh(), jaws = mandibles, rage_wings = {
+		wing_l = _wing(1.67, 0.65, -1.0, Color(0.95, 0.76, 0.45, 0.55), -18.0).mesh(),
+		wing_r = _wing(1.67, 0.65, 1.0, Color(0.95, 0.76, 0.45, 0.55), 18.0).mesh(),
+		wing_pivot = Vector3(0, 0.85, 0.15)}}
+
+
+## A leaf cradle strapped to a grass blade, holding a luminous shield crystal.
+static func _larva_generator() -> Dictionary:
+	Builder.glow_override = Color(0, 0, 0, 0)
+	var b := Builder.new()
+	var bark := Color(0.35, 0.20, 0.09)
+	var leaf := Color(0.26, 0.53, 0.15)
+	for side: float in [-1.0, 1.0]:
+		b.seg(Vector3(side * 0.37, 0.0, -0.5), Vector3(side * 0.31, 0.48, 0.5), 0.15, bark)
+		b.add("lowsphere", T(Vector3(side * 0.33, 0.2, 0), Vector3(0.46, 0.24, 1.18), Vector3(0, 0, side * 33.0)), leaf)
+		b.seg(Vector3(side * 0.38, 0.08, -0.47), Vector3(side * 0.36, 0.2, 0.47), 0.10, Color(0.76, 0.57, 0.29))
+	for z: float in [-0.38, 0.38]:
+		b.seg(Vector3(-0.49, 0.06, z), Vector3(0.49, 0.06, z), 0.16, bark)
+	b.add("sphere", T(Vector3(0, 0.32, 0), Vector3(0.46, 0.48, 0.48)), Color(0.10, 0.85, 1.0), true, 3.0)
+	b.add("cyl", T(Vector3(0, 0.21, 0), Vector3(0.8, 0.11, 0.8)), Color(0.15, 0.68, 0.78))
 	return {body = b.mesh()}
 
 

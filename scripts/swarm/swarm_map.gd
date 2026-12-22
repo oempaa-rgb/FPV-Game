@@ -21,6 +21,8 @@ var dead_hives := {}
 var perches := {}  # Vector2i -> Array[Vector3]
 ## Visible nest mouths, cached in world coordinates with the streamed chunks.
 var burrows: Dictionary = {}  # Vector2i -> Array[Vector3]
+# Keep boss shield generator grass blades loaded until their phase ends.
+var queen_perch_chunks: Dictionary = {}
 
 
 func build_map() -> void:
@@ -73,7 +75,7 @@ func update(p: Vector3) -> void:
 	if c != _center:
 		_center = c
 		for k: Vector2i in chunks.keys():
-			if absi(k.x - c.x) > R + 1 or absi(k.y - c.y) > R + 1:
+			if not queen_perch_chunks.has(k) and (absi(k.x - c.x) > R + 1 or absi(k.y - c.y) > R + 1):
 				(chunks[k] as Node3D).queue_free()
 				chunks.erase(k)
 				perches.erase(k)

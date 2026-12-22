@@ -207,7 +207,7 @@ var _grass_trap_pairs: Array = []
 var _shield_guards: Array[SwarmEnemy] = []
 var _aa_t := 10.0
 var _aa_sites: Array = []
-const SIEGE_BUILD_TIME := 30.0
+const SIEGE_BUILD_TIME := 16.0
 const CASTLE_AURA := 18.0
 var _siege_t := 12.0
 var _castle_root: Node3D
@@ -215,6 +215,9 @@ var _castle_center := Vector3.ZERO
 var _castle_turrets: Array[SwarmEnemy] = []
 var _castle_convert_t := 0.0
 var _castle_brood_t := 0.0
+var _queen_perches: Array[Dictionary] = []
+var _queen_generators: Array[SwarmEnemy] = []
+var _queen_generators_ready := false
 var orbit_discs: Array[Dictionary] = []
 var _disc_angle := 0.0
 var _disc_heading := Vector3.ZERO
@@ -485,6 +488,8 @@ func _process(delta: float) -> void:
 		e.weapon_heat = maxf(0.0, e.weapon_heat - dt * 0.12)
 		e.missile_stun_lockout = maxf(0.0, e.missile_stun_lockout - dt)
 		e.update(dt, self)
+		if over:
+			return
 		if e.is_queued_for_deletion():
 			continue
 		if should_relocate(e):
@@ -568,7 +573,7 @@ func ground_point(p: Vector3) -> Vector3:
 
 
 func should_relocate(e: SwarmEnemy) -> bool:
-	return e.position.distance_to(dpos) > (110.0 if e.kind != "cricket" else 75.0) * s and not e.boss
+	return e.position.distance_to(dpos) > (110.0 if e.kind != "cricket" else 75.0) * s and not e.boss and e.kind != "larva_generator" and not (e.kind == "elite_wasp" and is_instance_valid(e.queen_guard_home) and e.queen_guard_home.hp > 0.0)
 
 
 func _army_target() -> Vector3:
@@ -1055,7 +1060,7 @@ func _spawn_grass_enemies() -> void:
 	var taken: Array = []
 	var snipers := 0
 	for e: SwarmEnemy in enemies:
-		if e.kind in ["cricket", "sniper_spider", "trap_spider"]:
+		if e.kind in ["cricket", "sniper_spider", "trap_spider", "larva_generator"]:
 			taken.append(e.perch)
 		if e.kind == "sniper_spider":
 			snipers += 1
@@ -1383,7 +1388,7 @@ func _spawn_crickets(dt: float) -> void:
 func spawn_cricket() -> SwarmEnemy:
 	var taken: Array = []
 	for e in enemies:
-		if e.kind in ["cricket", "sniper_spider", "trap_spider"]:
+		if e.kind in ["cricket", "sniper_spider", "trap_spider", "larva_generator"]:
 			taken.append(e.perch)
 	var ahead := dpos + Vector3(cam_fwd.x, 0, cam_fwd.z).normalized() * 25.0 * s
 	var pd := map.perch_near(ahead, 0.0, 30.0 * s, rng, taken)
@@ -1688,7 +1693,11 @@ func _spawn_castle_boss() -> void:
 	if diff == 0:
 		boss.hp *= 0.75
 	boss.max_hp = boss.hp
+	boss.timer = 0.9
 	bosses_spawned += 1
+	_prepare_queen_perches()
+	_queen_generators_ready = false
+	_queen_generators.clear()
 	_castle_turrets.clear()
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
@@ -1720,6 +1729,7 @@ func _castle_collision(root: StaticBody3D, at: Vector3, dimensions: Vector3) -> 
 func _update_castle(dt: float) -> void:
 	if not is_instance_valid(_castle_root) or not is_instance_valid(boss) or boss.kind != "queen_larva" or boss.hp <= 0.0:
 		return
+	_update_queen_generators()
 	_castle_brood_t -= dt
 	if _castle_brood_t <= 0.0:
 		_castle_brood_t = 8.0 if diff == 0 else 5.5
@@ -1744,7 +1754,103 @@ func _update_castle(dt: float) -> void:
 		add_fx(e.position + Vector3.UP * 0.35 * s, 0.12 * s, 1.1 * s, 0.45, Color(0.7, 1.0, 0.3, 0.7))
 
 
+## Reserve distinct visible grass blades before the fight. Pin just their chunks, not
+## the arena, so the shield cannot become an invisible or relocated objective.
+func _prepare_queen_perches() -> void:
+	_queen_perches.clear()
+	if not is_instance_valid(map):
+		return
+	map.queen_perch_chunks.clear()
+	var count := 2 if diff == 0 else (4 if diff == 3 else 3)
+	var candidates: Array[Dictionary] = []
+	for chunk in map.perches:
+		for pd: Dictionary in map.perches[chunk]:
+			var p: Vector3 = pd.p
+			var off := p - _castle_center
+			var dist := Vector2(off.x, off.z).length() / s
+			if dist >= 13.5 and dist <= 46.0 and p.y > 1.5 * s:
+				candidates.append({p = p, n = pd.n, t = pd.t, chunk = chunk})
+	for i in count:
+		var az := float(i) * TAU / float(count)
+		var desired := _castle_center + Vector3(cos(az), 7.0 / 24.0, sin(az)) * 24.0 * s
+		var best: Dictionary = {}
+		var best_d := INF
+		for pd in candidates:
+			var p: Vector3 = pd.p
+			var free := true
+			for chosen in _queen_perches:
+				if p.distance_to(chosen.p) < 7.0 * s:
+					free = false
+					break
+			if free and p.distance_squared_to(desired) < best_d:
+				best_d = p.distance_squared_to(desired)
+				best = pd
+		if not best.is_empty():
+			_queen_perches.append(best)
+			map.queen_perch_chunks[best.chunk] = true
+
+
+func _update_queen_generators() -> void:
+	if boss.queen_phase != 1:
+		return
+	if not _queen_generators_ready:
+		_queen_generators_ready = true
+		for pd in _queen_perches:
+			var gen := _spawn_perched("larva_generator", pd)
+			gen._orient(1.0)
+			_queen_generators.append(gen)
+			var link := MeshInstance3D.new()
+			var cylinder := CylinderMesh.new()
+			cylinder.top_radius = 0.065 * s
+			cylinder.bottom_radius = 0.065 * s
+			cylinder.height = 1.0
+			cylinder.radial_segments = 6
+			link.mesh = cylinder
+			link.material_override = _tell_mat(Color(0.10, 0.85, 1.0), 0.85)
+			link.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gen.add_child(link)
+			link.top_level = true
+			gen.queen_link = link
+			var guard_count := 1 if diff == 0 else 2
+			for i in guard_count:
+				var a := float(i) * TAU / float(guard_count)
+				var guard := spawn_enemy("elite_wasp", gen.position + Vector3(cos(a) * 4.1, 1.5, sin(a) * 4.1) * s)
+				guard.queen_guard_home = gen
+				guard.queen_guard_slot = a
+			add_fx(gen.position, 0.3 * s, 3.8 * s, 0.7, Color(0.1, 0.8, 1.0, 0.75))
+		play_at("levelup", boss.position, 0.7)
+	var live := 0
+	for gen in _queen_generators:
+		if not is_instance_valid(gen) or gen.hp <= 0.0 or gen.is_queued_for_deletion():
+			continue
+		live += 1
+		var a := gen.position + gen.transform.basis * Vector3(0, 0.32, 0)
+		var b := boss.position + Vector3.UP * boss.radius * 0.75
+		var delta := b - a
+		if delta.length_squared() > 0.001:
+			var basis := Basis(Quaternion(Vector3.UP, delta.normalized())) * Basis.from_scale(Vector3(1, delta.length(), 1))
+			gen.queen_link.global_transform = Transform3D(basis, (a + b) * 0.5)
+	if live == 0:
+		# Never soft-lock if the last generator is destroyed or no perch was available.
+		boss.queen_phase = 2
+		boss.queen_shield(false)
+		_queen_generators.clear()
+		if is_instance_valid(map):
+			map.queen_perch_chunks.clear()
+		add_fx(boss.position + Vector3.UP * boss.radius * 0.5, boss.radius, boss.radius * 2.4, 0.6, Color(0.15, 0.85, 1.0, 0.7))
+		play_at("boom", boss.position, 0.7)
+
+
 func _collapse_castle() -> void:
+	for gen in _queen_generators:
+		if is_instance_valid(gen) and not gen.is_queued_for_deletion():
+			enemies.erase(gen)
+			gen.queue_free()
+	_queen_generators.clear()
+	_queen_perches.clear()
+	_queen_generators_ready = false
+	if is_instance_valid(map):
+		map.queen_perch_chunks.clear()
 	for turret: SwarmEnemy in _castle_turrets:
 		if is_instance_valid(turret) and not turret.is_queued_for_deletion():
 			enemies.erase(turret)
@@ -3548,7 +3654,7 @@ func _weapon_target_valid(raw: Variant) -> bool:
 	if not is_instance_valid(raw) or not raw is SwarmEnemy:
 		return false
 	var e := raw as SwarmEnemy
-	return e.hp > 0.0 and e.visible and not e.shielded and e.entry_t <= 0.0 and e.emergence_t <= 0.0 and not e.is_queued_for_deletion()
+	return e.hp > 0.0 and e.visible and not e.shielded and e.queen_rage_t <= 0.0 and e.entry_t <= 0.0 and e.emergence_t <= 0.0 and not e.is_queued_for_deletion()
 
 
 func _boss_target(reach: float) -> SwarmEnemy:
@@ -3969,7 +4075,7 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 		return
 	if not e.visible or e.entry_t > 0.0 or e.emergence_t > 0.0:
 		return  # ingegraven / baas komt nog binnen
-	if e._shield_t > 0.0:
+	if e._shield_t > 0.0 or (e.kind == "queen_larva" and (e.shielded or e.queen_rage_t > 0.0)):
 		# Baas met schild: kaatst af
 		if rng.randf() < 0.3:
 			add_fx(e.position + up_at(e.position) * e.radius * 0.6, 0.1 * s, e.radius * 1.3, 0.15, Color(0.4, 0.8, 1.0, 0.6))
@@ -3979,6 +4085,13 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 	var crit := not dot and rng.randf() < crit_chance()
 	if crit:
 		amount *= crit_mult()
+	# Health gates apply to every damage source, crits, splash and DoT included.
+	if e == boss and e.kind == "queen_larva":
+		var gate := 0.75 if e.queen_phase == 0 else (0.50 if e.queen_phase == 2 else 0.0)
+		if gate > 0.0:
+			amount = minf(amount, maxf(0.0, e.hp - e.max_hp * gate))
+			if amount <= 0.0:
+				return
 	# Begrens daadwerkelijke boss-schade van alle treffers en splash in hetzelfde salvo,
 	# inclusief hitte, crits, power en zwakke plekken.
 	if e.boss and dmg_src == "missiles" and not _active_missile_salvo.is_empty():
@@ -4003,6 +4116,14 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 	var actual := minf(amount, e.hp)
 	dmg_by[dsrc] = float(dmg_by.get(dsrc, 0.0)) + actual
 	e.hp -= amount
+	if e == boss and e.kind == "queen_larva":
+		if e.queen_phase == 0 and e.hp <= e.max_hp * 0.75 + 0.0001:
+			e.hp = e.max_hp * 0.75
+			e.queen_phase = 1
+			e.queen_shield(true)
+		elif e.queen_phase == 2 and e.hp <= e.max_hp * 0.50 + 0.0001:
+			e.hp = e.max_hp * 0.50
+			e.queen_enrage(self)
 	if dsrc in ["beam", "missiles"] and actual > 0.0:
 		e.weapon_heat = clampf(e.weapon_heat + actual / 45.0, 0.0, 1.0)
 	if not dot and specials.has("solar_flare") and dsrc in ["blaster", "smart"] and actual > 0.0 and e.hp > 0.0:
@@ -4017,7 +4138,7 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 		e.flash = 0.07
 		if e.hp > 0.0:
 			_bug_blood(e, false)
-	if not dot and not e.boss and not e.kind in SIEGE_CONSTRUCTIONS and not e.kind in ["sniper_spider", "trap_spider", "castle_turret"]:
+	if not dot and not e.boss and not e.kind in SIEGE_CONSTRUCTIONS and not e.kind in ["sniper_spider", "trap_spider", "castle_turret", "larva_generator"]:
 		var push := (e.position - from)
 		if not e.air:
 			var u := up_at(e.position)
@@ -4052,7 +4173,7 @@ func _kill(e: SwarmEnemy) -> void:
 		var op := e.position + Vector3(0, e.radius * 0.6, 0) + off
 		orbs.append({p = op, v = off * 2.0, val = per, t = rng.randf() * 6.0})
 	_bug_blood(e, true)
-	var col := Color(0.4, 1.0, 0.5) if not e.kind in SIEGE_CONSTRUCTIONS and not e.kind in ["fighter", "ace", "bomber", "cruiser", "carrier", "turret"] else Color(0.85, 0.48, 0.20)
+	var col := Color(0.4, 1.0, 0.5) if not e.kind in SIEGE_CONSTRUCTIONS and not e.kind in ["fighter", "ace", "bomber", "cruiser", "carrier", "turret", "larva_generator"] else Color(0.85, 0.48, 0.20)
 	for k in (8 if not e.boss else 40):
 		debris.append({p = e.position + Vector3(0, e.radius * 0.5, 0), v = Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.6), rng.randf_range(-1, 1)) * (3.0 if not e.boss else 9.0) * s,
 			t = 1.0, life = 1.0, col = col if k % 2 == 0 else Color(0.25, 0.12, 0.1), sz = (0.08 if not e.boss else 0.12) * e.size * s, g = 9.0})
@@ -4064,6 +4185,8 @@ func _kill(e: SwarmEnemy) -> void:
 		if "split" in e.traits:
 			_boss_split(e)
 		_boss_dead(e)
+	if e.kind == "larva_generator" and is_instance_valid(boss) and boss.kind == "queen_larva":
+		_update_queen_generators()
 	e.queue_free()
 
 
@@ -4430,10 +4553,24 @@ func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void
 		_game_over()
 
 
+## Swallowed during the actual charge: bypass temporary invulnerability and every shield.
+func queen_devour() -> void:
+	if over:
+		return
+	dmg_taken += hp
+	hp = 0.0
+	overcharge_pool = 0.0
+	shield_pool = 0.0
+	shield_t = 0.0
+	oshield = 0.0
+	inv = 0.0
+	_game_over()
+
+
 func _contacts() -> void:
 	var dr := 0.2 * s
 	for e: SwarmEnemy in query(dpos, 3.5 * s):
-		if e.hp <= 0.0 or e.objective or e.kind in SIEGE_CONSTRUCTIONS or e.kind in ["sniper_spider", "trap_spider", "castle_turret"]:
+		if e.hp <= 0.0 or e.objective or e.kind in SIEGE_CONSTRUCTIONS or e.kind in ["sniper_spider", "trap_spider", "castle_turret", "larva_generator"]:
 			continue
 		var c := e.position + Vector3(0, e.radius * 0.6, 0)
 		var d := c.distance_to(dpos)
@@ -4445,7 +4582,7 @@ func _contacts() -> void:
 			if not e.boss:
 				e.vel = -push * e.speed
 				e.position -= push * 0.4 * s
-				if e.kind == "wasp" and e.state == 2:
+				if e.kind in ["wasp", "elite_wasp"] and e.state == 2:
 					e.state = 3
 					e.timer = 1.0
 
@@ -5253,7 +5390,7 @@ func _update_burns(dt: float) -> void:
 			continue
 		var e := raw as SwarmEnemy
 		# Tijdens een baas-schild of ingraafanimatie pauzeert de burn.
-		if e.shielded or e._shield_t > 0.0 or e.entry_t > 0.0 or e.emergence_t > 0.0 or not e.visible:
+		if e.shielded or e._shield_t > 0.0 or e.queen_rage_t > 0.0 or e.entry_t > 0.0 or e.emergence_t > 0.0 or not e.visible:
 			continue
 		e.weapon_heat = maxf(e.weapon_heat, 0.35)
 		burn.tick = float(burn.tick) + dt
@@ -5476,7 +5613,7 @@ func _update_nums(dt: float) -> void:
 ## Hemolymfe: verzadigde groene druppels en donkere vlekjes, met bestaande MultiMesh-debris.
 ## Geen losse particle-nodes per vijand; grote kettingreacties blijven begrensd.
 func _bug_blood(e: SwarmEnemy, killed: bool) -> void:
-	if not insect_army_enabled() or e.kind in SIEGE_CONSTRUCTIONS or e.kind in ["castle_turret", "weakspot", "hive", "rat", "mouse", "squirrel"]:
+	if not insect_army_enabled() or e.kind in SIEGE_CONSTRUCTIONS or e.kind in ["castle_turret", "larva_generator", "weakspot", "hive", "rat", "mouse", "squirrel"]:
 		return
 	var count := 24 if killed else 5
 	if e.boss:
