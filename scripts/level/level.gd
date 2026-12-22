@@ -318,6 +318,8 @@ func _build_free_map(id: String) -> void:
 			bando = IslandMap.new(self)
 		"swarm":
 			bando = SwarmMap.new(self)
+		"defend_town":
+			bando = TownMap.new(self)
 		"station":
 			bando = SpaceMap.new(self)
 		"circuit":

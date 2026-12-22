@@ -211,7 +211,7 @@ func _survival_card(m: Dictionary, pc: Control, vb: VBoxContainer) -> Control:
 	vb.move_child(art, 0)
 	# De regel met spots/race-record past hier niet: vervangen door het zwerm-record.
 	vb.get_child(vb.get_child_count() - 1).queue_free()
-	var sb: Dictionary = GameState.space_best if m.get("space", false) else GameState.swarm_best
+	var sb: Dictionary = GameState.space_best if m.get("space", false) else (GameState.town_best if m.get("town_defense", false) else GameState.swarm_best)
 	vb.add_child(UI.label("record: wave %d · %s · %d kills" % [int(sb.get("wave", 0)), UI.format_time(float(sb.get("time", 0.0))),
 		int(sb.get("kills", 0))] if not sb.is_empty() else "no record yet", 13, UI.DIM))
 	var row := UI.hbox(10)

@@ -423,6 +423,16 @@ func draw_overlay(c: Control) -> void:
 	SwarmIcons.draw(c, "coin", Vector2(24, 76), 9.0, Color.WHITE)
 	c.draw_string_outline(font, Vector2(40, 82), str(g.loot.collected), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color(0, 0, 0, 0.8))
 	c.draw_string(font, Vector2(40, 82), str(g.loot.collected), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.85, 0.3))
+	if g is TownGame:
+		(g as TownGame).draw_town_hud(c,font,sz)
+	if g.siege_weight_t > 0.0:
+		# Minimal amber down-arrow and segmented duration indicator, no combat text.
+		var pt := mid + Vector2(72,52)
+		var amber := Color("#efaa63")
+		c.draw_colored_polygon(PackedVector2Array([pt+Vector2(-5,-10),pt+Vector2(5,-10),pt+Vector2(5,1),pt+Vector2(10,1),pt+Vector2(0,13),pt+Vector2(-10,1),pt+Vector2(-5,1)]),amber)
+		for i in 5:
+			var on := float(i)/5.0 < g.siege_weight_t/maxf(g.siege_weight_duration,0.01)
+			c.draw_rect(Rect2(pt+Vector2(15+i*8,-3),Vector2(6,8)),amber if on else Color(amber,0.19))
 	if _over or not g.started:
 		return
 	# Vast in een web: een pixel-art web over het beeld
@@ -723,11 +733,11 @@ func _draw_siege_lock(c: Control, _font: Font, mid: Vector2, sz: Vector2) -> voi
 func _draw_army_targets(c: Control, cam: Camera3D, font: Font, sz: Vector2) -> void:
 	var g := game
 	for e: SwarmEnemy in g.enemies:
-		if e.kind not in ["rocket_beetle", "brood_carrier", "twig_aa", "ant_catapult", "siege_laser", "castle_turret", "sniper_spider"] or e.hp <= 0.0:
+		if e.kind not in ["rocket_beetle", "brood_carrier", "twig_aa", "ant_catapult", "crossbow", "harpoon_launcher", "siege_laser", "castle_turret", "sniper_spider"] or e.hp <= 0.0:
 			continue
 		var p := e.position + Vector3.UP * e.radius * 1.5
-		var marker_range := 90.0 if e.kind == "siege_laser" or e.kind == "castle_turret" else 46.0
-		var construction := e.kind in ["twig_aa", "ant_catapult", "siege_laser"] and e.construction_progress < 1.0
+		var marker_range := 90.0 if e.kind == "siege_laser" or e.kind == "castle_turret" else (64.0 if e.kind in ["crossbow","harpoon_launcher"] else 46.0)
+		var construction := e.kind in SwarmGame.SIEGE_CONSTRUCTIONS and e.construction_progress < 1.0
 		if p.distance_to(cam.global_position) > marker_range * g.s:
 			continue
 		var sp := _to_screen(cam, p)

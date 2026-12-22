@@ -1,0 +1,390 @@
+class_name TownMap
+extends SwarmMap
+## A persistent, handcrafted village in whoop metres. The elevated plateau
+## has generous streets, a market square, four open castle gates and a river.
+
+const TERRAIN_HALF := 204.0
+const TERRAIN_STEP := 4.0
+const CASTLE_Z := -32.0
+const WOOD := Color("#916745")
+const DARK_WOOD := Color("#614731")
+const LEAF := Color("#72963b")
+const GOLD := Color("#e7bd60")
+var town_root: Node3D
+var castle_center := Vector3.ZERO
+var depot := Vector3.ZERO
+var villagers: Array[Dictionary] = []
+var roof_panels: Array[MeshInstance3D] = []
+var _depot_ring: MeshInstance3D
+var _rng := RandomNumberGenerator.new()
+
+
+func terrain_height(x: float, z: float) -> float:
+	var radius := Vector2(x, z).length()
+	var hill := 9.0 * (1.0 - smoothstep(56.0, 100.0, radius))
+	var channel := absf(x - river_x(z))
+	return lerpf(hill, -1.3, 1.0 - smoothstep(4.5, 10.0, channel))
+
+
+func river_x(z: float) -> float:
+	return 94.0 + sin(z * 0.035) * 9.0 + sin(z * 0.012) * 7.0
+
+
+func ground_y(p: Vector3) -> float:
+	return terrain_height(p.x / s, p.z / s) * s
+
+
+func at(x: float, z: float, h := 0.0) -> Vector3:
+	return Vector3(x, terrain_height(x, z) + h, z) * s
+
+
+func build_map() -> void:
+	s = L.s
+	_rng.seed = 31807
+	town_root = Node3D.new()
+	town_root.name = "Willowhaven"
+	L.add_child(town_root)
+	_build_terrain()
+	_build_river()
+	# All dimensions are local whoop units, subsequently multiplied by build scale.
+	# The main street is 18m wide, the market 36m, side lanes at least 11m.
+	_road(0, 17, 18, 88)
+	_road(0, 15, 110, 13)
+	_road(0, 43, 110, 12)
+	_road(0, -12, 72, 12)
+	_road(0, 15, 34, 34)
+	_build_castle()
+	for z: float in [-3.0, 29.0, 58.0]:
+		for x: float in [-44.0, -24.0, 24.0, 44.0]:
+			_house(x, z, _rng.randf_range(0.90, 1.12))
+	for side: float in [-1.0, 1.0]:
+		_field(side * 57.0, 69.0, 23.0, 17.0)
+		_field(side * 66.0, 13.0, 18.0, 25.0)
+	for z: float in [-48.0, 43.0]:
+		_town_bridge(z)
+	_build_depot()
+	_build_landmarks()
+	# Wide launch platform facing the market and castle, not a cramped cockpit.
+	_box(town_root, at(0, 48, 0.15), Vector3(7, 0.3, 7) * s, _mat("town_pad", Color("#b4ad82")), true)
+	L.spawn_transform = Transform3D(Basis.IDENTITY, at(0, 48, 0.7))
+
+
+func update(_p: Vector3) -> void:
+	# Unlike Swarm, the town is persistent. No buildings vanish when flying away.
+	pass
+
+
+func _mesh(parent: Node3D, model: Mesh, p: Vector3, mat: Material, rotation_deg := Vector3.ZERO) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = model
+	m.material_override = mat
+	m.position = p
+	m.rotation_degrees = rotation_deg
+	parent.add_child(m)
+	return m
+
+
+func _box(parent: Node3D, p: Vector3, dim: Vector3, mat: Material, solid := false, rot := Vector3.ZERO) -> MeshInstance3D:
+	var b := BoxMesh.new()
+	b.size = dim
+	var m := _mesh(parent, b, p, mat, rot)
+	if solid:
+		var body := StaticBody3D.new()
+		m.add_child(body)
+		var c := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = dim
+		c.shape = shape
+		body.add_child(c)
+	return m
+
+
+func _log(parent: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material) -> MeshInstance3D:
+	var cy := CylinderMesh.new()
+	cy.top_radius = radius * 0.85
+	cy.bottom_radius = radius
+	cy.height = a.distance_to(b)
+	cy.radial_segments = 7
+	var m := _mesh(parent, cy, (a + b) * 0.5, mat)
+	m.basis = Basis(Quaternion(Vector3.UP, (b - a).normalized()))
+	return m
+
+
+func _sphere(parent: Node3D, p: Vector3, dim: Vector3, mat: Material) -> MeshInstance3D:
+	var sp := SphereMesh.new()
+	sp.radius = 0.5
+	sp.height = 1.0
+	sp.radial_segments = 9
+	sp.rings = 5
+	var m := _mesh(parent, sp, p, mat)
+	m.scale = dim
+	return m
+
+
+func _terrain_vertex(st: SurfaceTool, x: float, z: float) -> void:
+	var h := terrain_height(x, z)
+	var noise := sin(x * 0.15 + z * 0.11) * 0.045 + sin(z * 0.27 - x * 0.13) * 0.028
+	var color := Color("#769852").lerp(Color("#b4bc70"), clampf(h / 12.0, 0.0, 1.0))
+	if absf(x - river_x(z)) < 10.0:
+		color = color.lerp(Color("#bda279"), 1.0 - smoothstep(5.0, 10.0, absf(x - river_x(z))))
+	st.set_color(color.lightened(noise) if noise > 0 else color.darkened(-noise))
+	st.add_vertex(Vector3(x, h, z) * s)
+
+
+func _build_terrain() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var n := roundi(TERRAIN_HALF * 2.0 / TERRAIN_STEP)
+	for ix in n:
+		for iz in n:
+			var x := -TERRAIN_HALF + ix * TERRAIN_STEP
+			var z := -TERRAIN_HALF + iz * TERRAIN_STEP
+			var x1 := x + TERRAIN_STEP
+			var z1 := z + TERRAIN_STEP
+			_terrain_vertex(st, x, z)
+			_terrain_vertex(st, x1, z)
+			_terrain_vertex(st, x1, z1)
+			_terrain_vertex(st, x, z)
+			_terrain_vertex(st, x1, z1)
+			_terrain_vertex(st, x, z1)
+	st.index()
+	st.generate_normals()
+	var mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 1.0
+	ground = _mesh(town_root, mesh, Vector3.ZERO, mat)
+	var body := StaticBody3D.new()
+	body.name = "TownTerrain"
+	town_root.add_child(body)
+	var c := CollisionShape3D.new()
+	c.shape = mesh.create_trimesh_shape()
+	body.add_child(c)
+	# Outside the scenic area, a lower endless floor prevents falling into void.
+	var floor_body := StaticBody3D.new()
+	town_root.add_child(floor_body)
+	var floor_shape := CollisionShape3D.new()
+	floor_shape.shape = WorldBoundaryShape3D.new()
+	floor_shape.position.y = -2.0 * s
+	floor_body.add_child(floor_shape)
+	_box(town_root, Vector3(0, -2.2, 0) * s, Vector3(1600, 0.2, 1600) * s, _mat("hinterland", Color("#789356")))
+
+
+func _build_river() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 100:
+		var z0 := -200.0 + i * 4.0
+		var z1 := z0 + 4.0
+		var a := Vector3(river_x(z0) - 6, 0.04, z0) * s
+		var b := Vector3(river_x(z0) + 6, 0.04, z0) * s
+		var c := Vector3(river_x(z1) + 6, 0.04, z1) * s
+		var d := Vector3(river_x(z1) - 6, 0.04, z1) * s
+		for p: Vector3 in [a, b, c, a, c, d]:
+			st.set_uv(Vector2(p.x, p.z) / (20.0 * s))
+			st.add_vertex(p)
+	st.generate_normals()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/town_water.gdshader")
+	_mesh(town_root, st.commit(), Vector3.ZERO, mat)
+
+
+func _road(x: float, z: float, w: float, l: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx := maxi(1, ceili(w / 4))
+	var nz := maxi(1, ceili(l / 4))
+	for i in nx:
+		for j in nz:
+			var a := x - w * 0.5 + w * i / nx
+			var b := z - l * 0.5 + l * j / nz
+			var aa := a + w / nx
+			var bb := b + l / nz
+			for p: Vector3 in [at(a,b,0.07), at(aa,b,0.07), at(aa,bb,0.07), at(a,b,0.07), at(aa,bb,0.07), at(a,bb,0.07)]:
+				st.add_vertex(p)
+	st.generate_normals()
+	_mesh(town_root, st.commit(), Vector3.ZERO, _mat("town_road", Color("#c8b188")))
+
+
+func _house(x: float, z: float, k: float) -> void:
+	var p := at(x, z)
+	var r := _rng.randf()
+	var wall := _mat("house_wall_%d" % int(r * 4), Color("#e0c49a").lerp(Color("#bca77e"), r))
+	var wood := _mat("town_wood", WOOD)
+	var dark := _mat("town_wood_dark", DARK_WOOD)
+	var roof := _mat("roof_%d" % int(r * 3), LEAF.lerp(Color("#a8b455"), r * 0.65))
+	var lamp := _glow("town_window", Color("#ffcd84"), 0.45)
+	var q := 5.2 * k * s
+	var tall := 5.8 * k * s
+	var depth := 4.6 * k * s
+	_box(town_root, p + Vector3(0, tall * 0.5, 0), Vector3(q * 2, tall, depth * 2), wall, true)
+	for sx: float in [-1.0, 1.0]:
+		_box(town_root, p + Vector3(sx * q * 0.57, tall + 1.4 * k * s, 0), Vector3(q * 1.29, 0.38 * s, depth * 2.3), roof, true, Vector3(0, 0, -sx * 27))
+		for zz: float in [-1.0, 1.0]:
+			_log(town_root, p + Vector3(sx*q, 0, zz*depth), p + Vector3(sx*q, tall + 0.15*s, zz*depth), 0.38*s, dark)
+			var foot := p + Vector3(sx*q,0,zz*depth)
+			var floor := Vector3(foot.x,ground_y(foot)-0.25*s,foot.z)
+			if floor.y < foot.y:
+				_log(town_root,floor,foot+Vector3.UP*0.2*s,0.40*s,dark)
+		_box(town_root, p + Vector3(sx * q * 0.61, tall * 0.61, depth+0.03*s), Vector3(1.7, 1.7, 0.13)*s, dark)
+		_box(town_root, p + Vector3(sx * q * 0.61, tall * 0.61, depth+0.12*s), Vector3(1.35, 1.35, 0.09)*s, lamp)
+	_log(town_root, p + Vector3(-q, tall, depth), p + Vector3(q, tall, depth), 0.22*s, wood)
+	_log(town_root, p + Vector3(0, tall+2.7*k*s, -depth*1.12), p + Vector3(0, tall+2.7*k*s, depth*1.12), 0.32*s, dark)
+	_box(town_root, p + Vector3(0, 1.65*s, depth+0.08*s), Vector3(1.8, 3.3, 0.15)*s, dark)
+	var door := at(x, z + depth/s + 0.65)
+	_add_villager(door, at(x + (2.5 if x < 0 else -2.5), z + 8.5), r)
+
+
+func _build_castle() -> void:
+	castle_center = at(0, CASTLE_Z)
+	var wood := _mat("town_wood", WOOD)
+	var dark := _mat("town_wood_dark", DARK_WOOD)
+	var leaf := _mat("castle_leaf", Color("#658c36"))
+	var banner := _mat("town_banner", Color("#63a7a5"))
+	var amber := _glow("town_lantern", GOLD, 0.8)
+	# Four 14m gaps; wall segments, wooden battlements and leaf-roofed turrets.
+	for side: float in [-1.0, 1.0]:
+		for offset: float in [-1.0, 1.0]:
+			var a := castle_center + Vector3(offset * 15, 3.6, side * 20) * s
+			_box(town_root, a, Vector3(16, 7.2, 1.5)*s, dark, true)
+			var b := castle_center + Vector3(side * 23, 3.6, offset * 14) * s
+			_box(town_root, b, Vector3(1.5, 7.2, 12)*s, dark, true)
+			for i in 11:
+				var xx := offset * 15 + (i - 5) * 1.45
+				var h := 7.9 + _rng.randf_range(-0.2, 0.7)
+				roof_panels.append(_log(town_root, castle_center + Vector3(xx,0,side*20.8)*s, castle_center+Vector3(xx,h,side*20.8)*s, 0.67*s, wood))
+			for i in 8:
+				var zz := offset*14 + (i-3.5)*1.5
+				_log(town_root,castle_center+Vector3(side*23.8,0,zz)*s,castle_center+Vector3(side*23.8,8,zz)*s,0.67*s,wood)
+		for zside: float in [-1.0, 1.0]:
+			var p := castle_center + Vector3(side * 23, 0, zside*20)*s
+			_box(town_root, p + Vector3(0,5.5,0)*s, Vector3(8,11,8)*s, wood, true)
+			_box(town_root, p + Vector3(0,10.6,0)*s, Vector3(9.4,0.7,9.4)*s, dark, true)
+			for sx: float in [-1.0,1.0]:
+				_box(town_root,p+Vector3(sx*2.7,13,0)*s,Vector3(6,0.55,10)*s,leaf,true,Vector3(0,0,-sx*32))
+			_log(town_root,p+Vector3(0,14.4,0)*s,p+Vector3(0,18,0)*s,0.18*s,dark)
+			_box(town_root,p+Vector3(1.6,16.9,0)*s,Vector3(3.2,1.7,0.08)*s,banner)
+			_sphere(town_root,p+Vector3(0,7.9,4.2)*s,Vector3.ONE*0.8*s,amber)
+	# High timber arch over front gap: plenty of space below it for a drone.
+	for sx: float in [-1.0,1.0]:
+		_log(town_root,castle_center+Vector3(sx*7.5,0,20)*s,castle_center+Vector3(sx*7.5,11,20)*s,0.6*s,wood)
+	_box(town_root,castle_center+Vector3(0,11.3,20)*s,Vector3(16.2,0.75,2.4)*s,leaf,true)
+	_road(0, CASTLE_Z, 14, 43)
+
+
+func _field(x: float, z: float, w: float, depth: float) -> void:
+	for i in 10:
+		var xx := x - w*0.5 + (i+0.5)*w/10
+		var p := at(xx,z,0.045)
+		_box(town_root,p,Vector3(w/10*0.80,0.12,depth)*s,_mat("field_soil",Color("#98714b")))
+		for j in 9:
+			var zz := z - depth*0.5 + (j+0.5)*depth/9
+			var sz := _rng.randf_range(0.48,1.1)
+			_sphere(town_root,at(xx,zz,0.36*sz),Vector3(0.65,0.9,0.65)*sz*s,_mat("crops_%d"%(i%2),Color("#8da53b") if i%2==0 else Color("#c0ad47")))
+
+
+func _town_bridge(z: float) -> void:
+	var x := river_x(z)
+	var center := Vector3(x, 1.3, z) * s
+	var wood := _mat("town_wood", WOOD)
+	_box(town_root, center, Vector3(22,0.65,10)*s,wood,true)
+	for i in 12:
+		_box(town_root,center+Vector3(-10.2+i*1.85,0.35,0)*s,Vector3(1.7,0.12,9.7)*s,_mat("plank_light", Color("#a67e50")))
+	for side: float in [-1,1]:
+		_log(town_root,center+Vector3(-10.5,1.8,side*4.8)*s,center+Vector3(10.5,1.8,side*4.8)*s,0.20*s,wood)
+		for i in 5:
+			var p := center + Vector3(-10.5+i*5.25,0.3,side*4.8)*s
+			_log(town_root,p,p+Vector3.UP*1.8*s,0.19*s,wood)
+
+
+func _build_depot() -> void:
+	depot = at(0, 5, 0.4)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 4.4*s
+	ring.outer_radius = 4.65*s
+	_depot_ring = _mesh(town_root,ring,depot,_glow("depot_ring",Color("#78e2bb"),1.0))
+	_box(town_root,depot-Vector3.UP*0.3*s,Vector3(8,0.22,8)*s,_mat("market", Color("#c9a673")),true)
+	# Central stockpile with a low leaf canopy; fly over or through the arc.
+	for i in 5:
+		var a := depot + Vector3(-3.3,0.3+i*0.12,-2.3+i*0.55)*s
+		_log(town_root, a, a+Vector3.RIGHT*2.5*s,0.28*s,_mat("town_wood", WOOD))
+
+
+func _build_landmarks() -> void:
+	var wood := _mat("town_wood", WOOD)
+	var trees := _mat("town_tree",Color("#588044"))
+	var tree2 := _mat("town_tree2",Color("#90a755"))
+	for i in 48:
+		var a := _rng.randf()*TAU
+		var radius := _rng.randf_range(103,173)
+		var x := cos(a)*radius
+		var z := sin(a)*radius
+		if absf(x-river_x(z)) < 13:
+			continue
+		var p := at(x,z)
+		var h := _rng.randf_range(8,19)
+		_log(town_root,p,p+Vector3(0,h,0)*s,0.55*s,wood)
+		_sphere(town_root,p+Vector3(0,h,0)*s,Vector3(h*0.88,h*0.7,h*0.78)*s,trees if i%2==0 else tree2)
+	# Gardens and small flowers framed along the quiet square, clear of the street.
+	for i in 32:
+		var x := (-1.0 if i%2==0 else 1.0)*_rng.randf_range(9.5,14.0)
+		var z := _rng.randf_range(7.5,26.0)
+		var p := at(x,z,0.3)
+		_log(town_root,p-Vector3.UP*0.3*s,p+Vector3.UP*0.45*s,0.05*s,trees)
+		_sphere(town_root,p+Vector3.UP*0.5*s,Vector3(0.42,0.24,0.42)*s,_mat("flower_%d"%(i%3),[Color("#f3d37e"),Color("#e9a1a1"),Color("#e7e2c5")][i%3]))
+
+
+func _add_villager(home: Vector3, stroll: Vector3, seed: float) -> void:
+	var root := Node3D.new()
+	town_root.add_child(root)
+	root.position = stroll
+	var cloth := _mat("villager_%d"%int(seed*4),Color("#73baa3").lerp(Color("#d4ae71"), seed))
+	var body := _sphere(root,Vector3(0,0.48,0.12)*s,Vector3(0.56,0.58,0.77)*s,cloth)
+	_sphere(root,Vector3(0,0.78,-0.23)*s,Vector3.ONE*0.48*s,_mat("villager_head",Color("#ac8052")))
+	for sign_x: float in [-1,1]:
+		_log(root,Vector3(sign_x*0.16,0.83,-0.29)*s,Vector3(sign_x*0.27,1.16,-0.37)*s,0.035*s,_mat("town_wood_dark",DARK_WOOD))
+		for i in 3:
+			_log(root,Vector3(sign_x*0.16,0.42,(i-1)*0.20)*s,Vector3(sign_x*0.43,0.04,(i-1)*0.24)*s,0.045*s,_mat("town_wood_dark",DARK_WOOD))
+	villagers.append({node=root, body=body, home=home, stroll=stroll, seed=seed, hidden=false})
+
+
+func update_villagers(dt: float, clock: float, enemies: Array, peaceful: bool) -> void:
+	for v: Dictionary in villagers:
+		var root: Node3D = v.node
+		var danger := false
+		if not peaceful:
+			for e: SwarmEnemy in enemies:
+				if is_instance_valid(e) and e.hp > 0.0 and root.position.distance_squared_to(e.position) < pow(15.0*s,2):
+					danger = true
+					break
+		if bool(v.hidden) and not peaceful:
+			continue
+		if bool(v.hidden):
+			v.hidden = false
+			root.visible = true
+		var destination: Vector3 = v.home if danger else v.stroll + Vector3(sin(clock*0.38+float(v.seed)*TAU)*2.5*s,0,0)
+		var flat := destination-root.position
+		flat.y = 0.0
+		if danger and flat.length() < 0.5*s:
+			v.hidden = true
+			root.visible = false
+			continue
+		if flat.length() > 0.06*s:
+			var next := root.position.move_toward(root.position+flat, (5.0 if danger else 1.2)*s*dt)
+			next.y = ground_y(next)
+			root.position = next
+			root.rotation.y = lerp_angle(root.rotation.y,atan2(-flat.x,-flat.z),minf(1,dt*9))
+		(v.body as MeshInstance3D).position.y = (0.48+0.075*sin(clock*(14 if danger else 5)+float(v.seed)*10))*s
+
+
+func show_integrity(fraction: float) -> void:
+	# The upper exposed twig ends and leaf tiles progressively disappear, but
+	# collision-safe walls remain in place. Repairs visibly restore the defenses.
+	var n := roof_panels.size()
+	for i in n:
+		roof_panels[i].visible = i < maxi(roundi(n*0.54),roundi(n*fraction))
+
+
+func set_repair_phase(active: bool) -> void:
+	_depot_ring.material_override = _glow("depot_repair",Color("#f0d275"),1.8) if active else _glow("depot_ring",Color("#78e2bb"),1.0)

@@ -69,6 +69,7 @@ var lore_voice: bool = true
 ## Zwerm-survival: gekozen moeilijkheid (0 makkelijk, 1 normaal, 2 zwaar) en beste run.
 var swarm_difficulty: int = 1
 var swarm_best: Dictionary = {}
+var town_best: Dictionary = {}
 ## Ruimtestation-survival: beste run.
 var space_best: Dictionary = {}
 ## Survival-perks (SwarmPerks): totalen over alle runs (kills per wapen-id, "_time" in seconden),
@@ -407,6 +408,7 @@ func save_game() -> void:
 	cfg.set_value("settings", "lore_voice", lore_voice)
 	cfg.set_value("settings", "swarm_difficulty", swarm_difficulty)
 	cfg.set_value("progress", "swarm_best", swarm_best)
+	cfg.set_value("progress", "town_best", town_best)
 	cfg.set_value("progress", "space_best", space_best)
 	cfg.set_value("settings", "osd_preset", osd_preset)
 	cfg.set_value("settings", "fisheye", fisheye)
@@ -450,6 +452,7 @@ func load_game() -> bool:
 	lore_voice = cfg.get_value("settings", "lore_voice", true)
 	swarm_difficulty = cfg.get_value("settings", "swarm_difficulty", 1)
 	swarm_best = cfg.get_value("progress", "swarm_best", {})
+	town_best = cfg.get_value("progress", "town_best", {})
 	space_best = cfg.get_value("progress", "space_best", {})
 	osd_preset = cfg.get_value("settings", "osd_preset", "betaflight")
 	fisheye = cfg.get_value("settings", "fisheye", "light")

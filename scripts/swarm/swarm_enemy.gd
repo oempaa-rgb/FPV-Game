@@ -22,6 +22,8 @@ const STATS := {
 	"spitter": [0.85, 0.42, 2.3, 9.0, 8.0, 2, 25, false],
 	"rocket_beetle": [1.50, 0.80, 3.2, 34.0, 12.0, 9, 180, false],
 	"twig_aa": [1.85, 1.05, 0.0, 45.0, 9.0, 10, 250, false],
+	"crossbow": [2.05, 1.1, 0.0, 42.0, 9.0, 9, 240, false],
+	"harpoon_launcher": [2.35, 1.25, 0.0, 64.0, 13.0, 12, 340, false],
 	"siege_laser": [5.0, 4.1, 0.0, 110.0, 28.0, 22, 800, false],
 	"castle_turret": [2.4, 1.3, 0.0, 48.0, 8.0, 10, 250, false],
 	"queen_larva": [7.6, 5.8, 0.0, 320.0, 18.0, 90, 8000, false],
@@ -199,6 +201,8 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 		"trap_spider": title = "Trap Weaver"
 		"flying_ant": title = "Flying Ant"
 		"siege_laser": title = "Siege Laser"
+		"crossbow": title = "Twig Crossbow"
+		"harpoon_launcher": title = "Harpoon Launcher"
 		"castle_turret": title = "Castle Turret"
 		"queen_larva": title = "Queen Larva"
 	var p := SwarmMeshes.parts(MESH_OF.get(k, k))
@@ -272,7 +276,7 @@ func setup(k: String, scale_s: float, hp_mult: float, speed_mult: float, dmg_mul
 		_tint(TINT_OF[k])
 	if p.has("nose"):
 		nose_local = p.nose
-	if k in ["cricket", "weakspot", "twig_aa", "ant_catapult", "sniper_spider", "trap_spider", "siege_laser", "castle_turret", "queen_larva"]:
+	if k in ["cricket", "weakspot", "twig_aa", "ant_catapult", "crossbow", "harpoon_launcher", "sniper_spider", "trap_spider", "siege_laser", "castle_turret", "queen_larva"]:
 		anchored = true
 	if k == "weakspot":
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -374,7 +378,7 @@ func update(dt: float, g: SwarmGame) -> void:
 		position += _dash_v * dt
 		vel = _dash_v
 		if not air:
-			position.y = 0.0
+			position = g.ground_point(position)
 		busy = true
 	elif _hold > 0.0:
 		_hold -= dt
@@ -384,7 +388,7 @@ func update(dt: float, g: SwarmGame) -> void:
 		pass
 	elif formation_active:
 		# Bewegingsslot en aanval zijn onafhankelijk: de achterhoede vuurt ook tijdens de mars.
-		_march(dt)
+		_march(dt, g)
 		if not army_worker:
 			match kind:
 				"brood_carrier":
@@ -417,13 +421,15 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 			dir = flat / maxf(fdist, 0.001)
 			vel = vel.lerp(dir * speed * (0.25 if fdist < 3.0 * s else 1.0), 1.0 - exp(-dt * 6.0))
 			position += vel * dt
-			position.y = 0.0
+			position = g.ground_point(position)
 		"spitter", "titan", "acidspitter":
 			_spitter(dt, g, dp, flat, fdist, dist)
 		"rocket_beetle":
 			_rocket_beetle(dt, g, to, dist, flat, fdist)
 		"twig_aa", "castle_turret":
 			_twig_aa(g, dp, dist)
+		"crossbow", "harpoon_launcher":
+			_siege_bow(g)
 		"siege_laser":
 			_siege_laser(g)
 		"queen_larva":
@@ -460,7 +466,7 @@ func _ai(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float, flat: V
 
 
 ## Alleen voor de insectenlegermodus. Een vaste plaats in een marcherende formatie.
-func _march(dt: float) -> void:
+func _march(dt: float, g: SwarmGame) -> void:
 	var target := formation_target
 	if army_worker:
 		target += Vector3(sin(anim * 3.2 + seed_f), 0, cos(anim * 3.2 + seed_f)) * 0.15 * s
@@ -472,7 +478,7 @@ func _march(dt: float) -> void:
 	vel = vel.lerp(want, 1.0 - exp(-dt * 7.0))
 	position += vel * dt
 	if not air:
-		position.y = 0.0
+		position = g.ground_point(position)
 
 
 func set_army_worker(active: bool) -> void:
@@ -540,7 +546,7 @@ func _rocket_beetle(dt: float, g: SwarmGame, _to: Vector3, _dist: float, flat: V
 		want = Vector3(-d.z, 0, d.x) * speed * 0.6 * signf(sin(seed_f + anim * 0.35))
 	vel = vel.lerp(want, 1.0 - exp(-dt * 5.0))
 	position += vel * dt
-	position.y = 0.0
+	position = g.ground_point(position)
 	_rocket_attack(g, g.dpos - position, position.distance_to(g.dpos))
 
 
@@ -596,6 +602,32 @@ func _twig_aa(g: SwarmGame, dp: Vector3, dist: float) -> void:
 			timer = randf_range(4.0, 6.0)
 
 
+func _siege_bow(g: SwarmGame) -> void:
+	vel = Vector3.ZERO
+	if construction_progress < 1.0:
+		state = 0
+		return
+	var harpoon := kind == "harpoon_launcher"
+	var mouth := position+Vector3.UP*size*s*0.88
+	var distance := mouth.distance_to(g.dpos)
+	var projectile_speed := (31.0 if harpoon else 42.0)*s
+	var predicted := g.dpos+g.dvel*clampf(distance/projectile_speed,0.0,0.8)
+	if state == 0:
+		dir = (predicted-mouth).normalized()
+		if timer <= 0.0 and distance < 64.0*s and distance > 2.0*s:
+			state = 1
+			timer2 = 1.35 if harpoon else 0.7
+			# Visible charge; aim freezes until launch, allowing an evasive dodge.
+			g.add_fx(mouth,0.15*s,1.6*s,timer2,Color("#efaa63"))
+			g.play_at("zap",mouth,0.7 if harpoon else 1.5,-5.0)
+	elif timer2 <= 0.0:
+		state = 0
+		timer = 7.5 if harpoon else 4.5
+		if distance < 72.0*s:
+			g.siege_bolt(mouth,dir,dmg,harpoon)
+			flash = 0.14
+
+
 ## Catapult: bouw eerst af, trek de werparm achteruit en werp een explosief zaad.
 func _catapult(dt: float, g: SwarmGame, dp: Vector3, dist: float) -> void:
 	vel = Vector3.ZERO
@@ -612,7 +644,7 @@ func _catapult(dt: float, g: SwarmGame, dp: Vector3, dist: float) -> void:
 		state = 0
 		timer = 5.5
 		var mouth := position + Vector3.UP * 1.5 * s
-		g.catapult_seed(mouth, dp + g.dvel * 0.8, dmg)
+		g.catapult_seed(mouth, g.catapult_target(dp), dmg)
 
 
 func _brood_carrier(dt: float, g: SwarmGame, _dp: Vector3, to: Vector3, dist: float) -> void:
@@ -709,7 +741,7 @@ func _rodent(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) 
 		vel = vel.lerp(want, 1.0 - exp(-dt * 3.0))
 		vel.y = 0.0
 		position += vel * dt
-		position.y = 0.0
+		position = g.ground_point(position)
 		if timer2 <= 0.0 and fdist < 30.0 * s:
 			state = 1
 			timer = 2.4
@@ -725,7 +757,7 @@ func _rodent(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) 
 			state = 0
 			timer2 = randf_range(7.0, 10.0)
 	# Op de achterpoten: lijf kantelt, voorkant omhoog
-	position.y = maxf(0.0, sin(_pitch)) * 0.45 * size * s
+	position = g.ground_point(position) + Vector3.UP*maxf(0.0, sin(_pitch))*0.45*size*s
 
 
 func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) -> void:
@@ -739,8 +771,8 @@ func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: 
 		vel = vel.lerp((d + side) * speed, 1.0 - exp(-dt * 6.0))
 		vel.y = 0.0
 		position += vel * dt
-		position.y = 0.0
-		if fdist < reach and dp.y < jump_h and timer <= 0.0:
+		position = g.ground_point(position)
+		if fdist < reach and g.alt(dp) < jump_h and timer <= 0.0:
 			# Sprong naar de drone toe
 			var h := maxf(dp.y - position.y + 0.4 * s, 0.6 * s)
 			var vy := sqrt(2.0 * G * s * h)
@@ -756,8 +788,8 @@ func _ground_chaser(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: 
 	else:
 		vel.y -= G * s * dt
 		position += vel * dt
-		if position.y <= 0.0:
-			position.y = 0.0
+		if g.alt(position) <= 0.0:
+			position = g.ground_point(position)
 			state = 0
 			if kind == "queen":
 				g.shockwave(position, 6.0 * s, dmg * 0.6)
@@ -781,7 +813,7 @@ func _spitter(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float,
 	vel = vel.lerp(want, 1.0 - exp(-dt * 4.0))
 	vel.y = 0.0
 	position += vel * dt
-	position.y = 0.0
+	position = g.ground_point(position)
 	if not eyes.is_empty():
 		_look_eyes(g, dt)
 	_spitter_attack(g, dp, d, fdist, dist)
@@ -963,8 +995,8 @@ func _jumper(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) 
 			vel = vel.lerp(want, 1.0 - exp(-dt * 14.0))
 			vel.y = 0.0
 			position += vel * dt
-			position.y = 0.0
-			if fdist < 11.0 * s and dp.y < 12.0 * s and timer <= 0.0:
+			position = g.ground_point(position)
+			if fdist < 11.0 * s and g.alt(dp) < 12.0 * s and timer <= 0.0:
 				state = 2
 				timer = 0.5
 				g.play_at("hit", position, 0.5, -4.0)
@@ -983,8 +1015,8 @@ func _jumper(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) 
 		1:
 			vel.y -= G * s * dt
 			position += vel * dt
-			if position.y <= 0.0 and vel.y < 0.0:
-				position.y = 0.0
+			if g.alt(position) <= 0.0 and vel.y < 0.0:
+				position = g.ground_point(position)
 				vel = Vector3(vel.x, 0, vel.z) * 0.3
 				state = 3
 				timer2 = 0.7
@@ -1012,7 +1044,7 @@ func _weaver(dt: float, g: SwarmGame, dp: Vector3, flat: Vector3, fdist: float) 
 		vel = vel.lerp(want, 1.0 - exp(-dt * 3.0))
 		vel.y = 0.0
 		position += vel * dt
-		position.y = 0.0
+		position = g.ground_point(position)
 		if timer <= 0.0 and fdist < 30.0 * s:
 			state = 1
 			timer2 = 0.8
@@ -1042,7 +1074,7 @@ func _orient(dt: float) -> void:
 		return
 	var v := vel
 	if (kind == "wasp" and state == 1) or (kind == "jumper" and state == 2) or (kind == "weaver" and state == 1) \
-			or kind in ["cricket", "rocket_beetle", "twig_aa", "ant_catapult", "castle_turret", "siege_laser"] or (kind in RODENTS and state == 1):
+			or kind in ["cricket", "rocket_beetle", "twig_aa", "ant_catapult", "crossbow", "harpoon_launcher", "castle_turret", "siege_laser"] or (kind in RODENTS and state == 1):
 		v = dir
 	var hl := Vector2(v.x, v.z).length()
 	if hl > 0.02 * s:

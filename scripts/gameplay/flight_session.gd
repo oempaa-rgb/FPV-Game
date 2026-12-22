@@ -188,7 +188,7 @@ func _ready() -> void:
 				add_child(swarm)
 			elif level_def.get("survival", false):
 				# Star Fortress: eindeloze geregisseerde operaties (FortressOps)
-				swarm = FortressOps.new() if level_def.get("space", false) else SwarmGame.new()
+				swarm = FortressOps.new() if level_def.get("space", false) else (TownGame.new() if level_def.get("town_defense", false) else SwarmGame.new())
 				swarm.setup(self)
 				add_child(swarm)
 			else:

@@ -9,6 +9,7 @@ extends Node
 ## - Er zijn geen randen: de grond gaat eindeloos door en de zwerm komt van alle kanten.
 
 const WAVE_LEN := 60.0
+const SIEGE_CONSTRUCTIONS := ["twig_aa", "ant_catapult", "crossbow", "harpoon_launcher", "siege_laser"]
 const BOSSES := ["queen", "mother", "titan"]
 const DIFF := [
 	# naam, vijand-snelheid, schade, hp, spawn-tempo, richthulp-extra
@@ -33,6 +34,10 @@ var over := false
 var time := 0.0
 var wave := 1
 var wave_time := 0.0
+var siege_weight_t := 0.0
+var siege_weight_duration := 1.0
+var siege_weight_multiplier := 1.0
+var _siege_base_mass := 0.0
 var boss: SwarmEnemy = null
 var boss_spawned := false
 
@@ -445,6 +450,7 @@ func _process(delta: float) -> void:
 		_render()
 		return
 	var dt := delta
+	_tick_siege_weight(dt)
 	time += dt
 	wave_time += dt
 	inv = maxf(0.0, inv - dt)
@@ -481,7 +487,7 @@ func _process(delta: float) -> void:
 		e.update(dt, self)
 		if e.is_queued_for_deletion():
 			continue
-		if e.position.distance_to(dpos) > (110.0 if e.kind != "cricket" else 75.0) * s and not e.boss:
+		if should_relocate(e):
 			_relocate(e)
 	_rebuild_grid()
 	_separate(dt)
@@ -559,6 +565,14 @@ func grav_dir(p: Vector3) -> Vector3:
 ## Het punt op de grond onder p.
 func ground_point(p: Vector3) -> Vector3:
 	return p - up_at(p) * alt(p)
+
+
+func should_relocate(e: SwarmEnemy) -> bool:
+	return e.position.distance_to(dpos) > (110.0 if e.kind != "cricket" else 75.0) * s and not e.boss
+
+
+func _army_target() -> Vector3:
+	return dpos
 
 
 ## Zorg dat p minstens h boven de grond ligt.
@@ -754,12 +768,19 @@ func _army_spawn(dt: float, cap: int) -> void:
 		_aa_t = rng.randf_range(24.0, 34.0) / sqrt(float(DIFF[diff][4]))
 		var cannons := 0
 		for e: SwarmEnemy in enemies:
-			if e.kind in ["twig_aa", "ant_catapult"] and e.hp > 0.0:
+			if e.kind in SIEGE_CONSTRUCTIONS and e.kind != "siege_laser" and e.hp > 0.0:
 				cannons += 1
 		var limit := mini(4, 1 + floori(wave / 2.0))
 		if cannons < limit and enemies.size() <= cap - 4:
 			_construction_serial += 1
-			_spawn_aa_site("ant_catapult" if wave >= (6 if diff == 0 else 5) and _construction_serial % 2 == 0 else "twig_aa")
+			var kinds: Array[String] = ["twig_aa"]
+			if wave >= (5 if diff == 0 else 4):
+				kinds.append("crossbow")
+			if wave >= (6 if diff == 0 else 5):
+				kinds.append("ant_catapult")
+			if wave >= (8 if diff == 0 else 7):
+				kinds.append("harpoon_launcher")
+			_spawn_aa_site(kinds[(_construction_serial - 1) % kinds.size()])
 	if (wave >= (6 if diff == 0 else 5) or _sniper_unlocked()) and map != null:
 		_grass_enemy_t -= dt
 		if _grass_enemy_t <= 0.0 and enemies.size() < cap - 3:
@@ -776,7 +797,8 @@ func _spawn_army_squad(cap: int) -> void:
 	var air_group := variant == 1
 	var n := mini(room, mini(10, 4 + wave) if diff == 0 else mini(18, 6 + wave + diff))
 	var c := _spawn_point(air_group)
-	var f := Vector3(dpos.x - c.x, 0, dpos.z - c.z).normalized()
+	var objective := _army_target()
+	var f := Vector3(objective.x - c.x, 0, objective.z - c.z).normalized()
 	if f.length_squared() < 0.1:
 		f = Vector3.FORWARD
 	var side := Vector3(-f.z, 0, f.x)
@@ -842,7 +864,8 @@ func _update_army_squads(dt: float) -> void:
 	var keep: Array = []
 	for sq: Dictionary in _army_squads:
 		var c: Vector3 = sq.center
-		var to := dpos - c
+		var target := _army_target()
+		var to := target - c
 		var flat := Vector3(to.x, 0, to.z)
 		var heading: Vector3 = sq.heading
 		if flat.length_squared() > 0.25 * s * s:
@@ -856,7 +879,9 @@ func _update_army_squads(dt: float) -> void:
 		var release := gap < 14.0 * s or float(sq.age) >= 6.0
 		c += heading * float(sq.speed) * dt
 		if bool(sq.air):
-			c.y = move_toward(c.y, maxf(1.7 * s, dpos.y), dt * 2.5 * s)
+			c.y = move_toward(c.y, maxf(1.7 * s, target.y), dt * 2.5 * s)
+		else:
+			c = ground_point(c)
 		sq.center = c
 		var side := Vector3(-heading.z, 0, heading.x)
 		var alive := 0
@@ -878,22 +903,26 @@ func _update_army_squads(dt: float) -> void:
 
 
 ## Werkmieren leveren takjes/bladeren. Het kanon is tijdens bouw al raakbaar.
-func _spawn_aa_site(site_kind := "twig_aa") -> void:
-	var siege := site_kind == "siege_laser"
-	if siege and not _siege_unlocked():
-		return
+func _aa_site_position(siege: bool) -> Vector3:
 	var angle := rng.randf_range(-1.3, 1.3)
 	var distance := rng.randf_range(22.0, 34.0)
 	if siege:
 		angle = rng.randf_range(0.9, 1.5) * (-1.0 if rng.randf() < 0.5 else 1.0)
 		distance = rng.randf_range(42.0, 52.0)
-	var p := ground_point(spawn_rel(angle, distance * s, 0.0))
+	return ground_point(spawn_rel(angle, distance * s, 0.0))
+
+
+func _spawn_aa_site(site_kind := "twig_aa") -> void:
+	var siege := site_kind == "siege_laser"
+	if siege and not _siege_unlocked():
+		return
+	var p := _aa_site_position(siege)
 	if is_instance_valid(_castle_root) and p.distance_to(_castle_center) < (CASTLE_AURA + 8.0) * s:
 		return
 	for e: SwarmEnemy in enemies:
 		if e.kind == "siege_laser" and siege:
 			return
-		if e.kind in ["twig_aa", "ant_catapult", "siege_laser"] and e.position.distance_to(p) < 12.0 * s:
+		if e.kind in SIEGE_CONSTRUCTIONS and e.position.distance_to(p) < 12.0 * s:
 			return
 	var site := spawn_enemy(site_kind, p)
 	site.set_construction_progress(0.0 if siege else 0.08)
@@ -1355,6 +1384,55 @@ func army_seed_shot(from: Vector3, dir: Vector3, dmg: float) -> void:
 	play_at("launch", from, 1.8, -7.0)
 
 
+## Physical bolts use the same swept hit and Seeker interception code as
+## other enemy projectiles. Harpoons impart a greater, longer weight penalty.
+func siege_bolt(from: Vector3, dir: Vector3, dmg: float, harpoon: bool) -> void:
+	if eproj.size() >= 240:
+		return
+	eproj.append({p=from, v=dir*(31.0 if harpoon else 42.0)*s, dmg=dmg,
+		life=2.6, r=(0.20 if harpoon else 0.12)*s, col=Color("#efaa63") if harpoon else Color("#ffdb9c"),
+		g=0.0, kind="bolt", what="harpoon" if harpoon else "crossbow bolt",
+		weight=1.65 if harpoon else 1.25, weight_time=5.0 if harpoon else 3.0})
+	play_at("launch",from,0.7 if harpoon else 1.7,-5.0)
+
+
+func _apply_siege_weight(multiplier: float, duration: float) -> void:
+	if not insect_army_enabled() or over or duration <= 0.0:
+		return
+	if siege_weight_t <= 0.0:
+		_siege_base_mass = drone.mass
+		siege_weight_multiplier = 1.0
+	siege_weight_multiplier = maxf(siege_weight_multiplier,multiplier)
+	siege_weight_t = maxf(siege_weight_t,duration)
+	siege_weight_duration = maxf(siege_weight_duration,duration)
+	# Motor power stays unchanged: extra rigid-body mass genuinely reduces
+	# thrust-to-weight and responsiveness. Repeated hits are capped, not stacked.
+	drone.mass = _siege_base_mass*siege_weight_multiplier
+	_pulse_ring(1.45*s,0.35,Color("#efaa63"))
+	_play2d("hit",0.6,-4.0)
+
+
+func _tick_siege_weight(dt: float) -> void:
+	if siege_weight_t <= 0.0:
+		return
+	siege_weight_t = maxf(0.0,siege_weight_t-dt)
+	if siege_weight_t <= 0.0:
+		_reset_siege_weight()
+
+
+func _reset_siege_weight() -> void:
+	if _siege_base_mass > 0.0 and is_instance_valid(drone):
+		drone.mass = _siege_base_mass
+	_siege_base_mass = 0.0
+	siege_weight_t = 0.0
+	siege_weight_duration = 1.0
+	siege_weight_multiplier = 1.0
+
+
+func catapult_target(dp: Vector3) -> Vector3:
+	return dp + dvel*0.8
+
+
 ## One telegraphed, fixed beam rather than an unavoidable tracking ray.
 func siege_laser_fire(from: Vector3, end: Vector3, dmg: float) -> void:
 	var hit := world_block(from, end)
@@ -1417,10 +1495,11 @@ func spawn_enemy(k: String, p: Vector3) -> SwarmEnemy:
 		return w
 	var e := SwarmEnemy.new()
 	e.setup(k, s, hpm, _enemy_speed_mult(), _enemy_damage_mult())
-	if e.air and p.y < 1.0 * s:
+	if e.air and alt(p) < 1.0 * s:
 		p.y = clampf(dpos.y + rng.randf_range(-4.0, 9.0) * s, 1.5 * s, dpos.y + 15.0 * s)
+		p = keep_above(p, 1.5*s)
 	if not e.air:
-		p.y = 0.0
+		p = ground_point(p)
 	e.position = p
 	level.get_parent().add_child(e)
 	enemies.append(e)
@@ -1434,29 +1513,34 @@ func _relocate(e: SwarmEnemy) -> void:
 		return
 	if e.formation_active or e.army_worker:
 		_release_army_member(e)
-	if e.kind in ["cricket", "twig_aa", "ant_catapult", "sniper_spider", "trap_spider", "siege_laser"]:
+	if e.kind in SIEGE_CONSTRUCTIONS or e.kind in ["cricket", "sniper_spider", "trap_spider"]:
 		# Krekel te ver weg: hij verdwijnt (er komt vanzelf een nieuwe op een spriet in de buurt)
 		enemies.erase(e)
 		e.queue_free()
 		return
 	var p := _spawn_point(e.air)
 	if not e.air:
-		p.y = 0.0
+		p = ground_point(p)
 	e.position = p
 	e.vel = Vector3.ZERO
 
 
+func _boss_spawn_point() -> Vector3:
+	var p := dpos + Vector3(cam_fwd.x, 0, cam_fwd.z).normalized() * 34.0 * s
+	p.y = dpos.y + 4.0 * s
+	return p
+
+
 func _spawn_boss() -> void:
 	boss_spawned = true
-	if insect_army_enabled() and wave == 10:
+	if insect_army_enabled() and wave == 10 and not session.level_def.get("town_defense",false):
 		_spawn_castle_boss()
 		return
 	# 50 eindbazen na elkaar (SwarmBosses); daarna opnieuw, maar taaier
 	# Elke 10e golf een reuzenknaagdier, anders de volgende insect-baas
 	var v := SwarmBosses.for_wave(wave)
 	var cycle := (wave - 1) / (SwarmBosses.LIST.size() + SwarmBosses.LIST.size() / 9)
-	var p := dpos + Vector3(cam_fwd.x, 0, cam_fwd.z).normalized() * 34.0 * s
-	p.y = dpos.y + 4.0 * s
+	var p := _boss_spawn_point()
 	# Extra trucs: libellen schieten bliksem, knaagdieren dashen en stampen
 	var tr: Array = (v.traits as Array).duplicate()
 	if String(v.base) == "dragonfly" and not "lightning" in tr:
@@ -3719,9 +3803,12 @@ func _update_eproj(dt: float) -> void:
 			_spark(p.p, p.col, 4)
 		if alive:
 			var cp := Geometry3D.get_closest_point_to_segment(dpos, old, p.p)
-			if cp.distance_to(dpos) < dr + float(p.r):
+			if cp.distance_to(dpos) < dr + float(p.r) and (not p.has("weight") or world_block(old,cp).is_empty()):
 				alive = false
+				var before := hp
 				hurt(float(p.dmg), String(p.get("what", "acid" if float(p.g) > 0.0 else ("laser" if String(p.get("kind", "")) == "bolt" else "stinger"))), p.v)
+				if p.has("weight") and hp < before:
+					_apply_siege_weight(float(p.weight),float(p.weight_time))
 				_spark(p.p, p.col, 6)
 		if alive:
 			var wh := world_block(old, p.p)
@@ -3864,7 +3951,7 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 		e.flash = 0.07
 		if e.hp > 0.0:
 			_bug_blood(e, false)
-	if not dot and not e.boss and not e.kind in ["twig_aa", "ant_catapult", "sniper_spider", "trap_spider", "siege_laser", "castle_turret"]:
+	if not dot and not e.boss and not e.kind in SIEGE_CONSTRUCTIONS and not e.kind in ["sniper_spider", "trap_spider", "castle_turret"]:
 		var push := (e.position - from)
 		if not e.air:
 			var u := up_at(e.position)
@@ -3899,7 +3986,7 @@ func _kill(e: SwarmEnemy) -> void:
 		var op := e.position + Vector3(0, e.radius * 0.6, 0) + off
 		orbs.append({p = op, v = off * 2.0, val = per, t = rng.randf() * 6.0})
 	_bug_blood(e, true)
-	var col := Color(0.4, 1.0, 0.5) if not e.kind in ["fighter", "ace", "bomber", "cruiser", "carrier", "turret", "twig_aa"] else Color(0.85, 0.48, 0.20)
+	var col := Color(0.4, 1.0, 0.5) if not e.kind in SIEGE_CONSTRUCTIONS and not e.kind in ["fighter", "ace", "bomber", "cruiser", "carrier", "turret"] else Color(0.85, 0.48, 0.20)
 	for k in (8 if not e.boss else 40):
 		debris.append({p = e.position + Vector3(0, e.radius * 0.5, 0), v = Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.6), rng.randf_range(-1, 1)) * (3.0 if not e.boss else 9.0) * s,
 			t = 1.0, life = 1.0, col = col if k % 2 == 0 else Color(0.25, 0.12, 0.1), sz = (0.08 if not e.boss else 0.12) * e.size * s, g = 9.0})
@@ -4280,7 +4367,7 @@ func hurt(amount: float, what: String, from_dir: Vector3 = Vector3.ZERO) -> void
 func _contacts() -> void:
 	var dr := 0.2 * s
 	for e: SwarmEnemy in query(dpos, 3.5 * s):
-		if e.hp <= 0.0 or e.objective or e.kind in ["twig_aa", "ant_catapult", "sniper_spider", "trap_spider", "siege_laser", "castle_turret"]:
+		if e.hp <= 0.0 or e.objective or e.kind in SIEGE_CONSTRUCTIONS or e.kind in ["sniper_spider", "trap_spider", "castle_turret"]:
 			continue
 		var c := e.position + Vector3(0, e.radius * 0.6, 0)
 		var d := c.distance_to(dpos)
@@ -5004,12 +5091,17 @@ func free_upgrade() -> void:
 		_open_choice()
 
 
+func loss_title() -> String:
+	return "DRONE DESTROYED"
+
+
 func _game_over() -> void:
 	over = true
+	_reset_siege_weight()
 	if choosing:
 		get_tree().paused = false
 		choosing = false
-	hud.show_message("DRONE DESTROYED", Color(1.0, 0.25, 0.2), 0.0)
+	hud.show_message(loss_title(), Color(1.0, 0.25, 0.2), 0.0)
 	Sound.play("boom_big")
 	explode(dpos, 2.0 * s, 0.0)
 	drone.input_enabled = false
@@ -5316,7 +5408,7 @@ func _update_nums(dt: float) -> void:
 ## Hemolymfe: verzadigde groene druppels en donkere vlekjes, met bestaande MultiMesh-debris.
 ## Geen losse particle-nodes per vijand; grote kettingreacties blijven begrensd.
 func _bug_blood(e: SwarmEnemy, killed: bool) -> void:
-	if not insect_army_enabled() or e.kind in ["twig_aa", "siege_laser", "castle_turret", "weakspot", "hive", "rat", "mouse", "squirrel"]:
+	if not insect_army_enabled() or e.kind in SIEGE_CONSTRUCTIONS or e.kind in ["castle_turret", "weakspot", "hive", "rat", "mouse", "squirrel"]:
 		return
 	var count := 24 if killed else 5
 	if e.boss:

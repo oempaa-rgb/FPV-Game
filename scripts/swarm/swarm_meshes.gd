@@ -226,6 +226,8 @@ static func parts(kind: String) -> Dictionary:
 			d = _rocket_beetle()
 		"twig_aa":
 			d = _twig_aa()
+		"crossbow", "harpoon_launcher":
+			d = _siege_bow(kind == "harpoon_launcher")
 		"siege_laser":
 			d = _siege_laser()
 		"queen_larva":
@@ -459,6 +461,46 @@ static func _twig_aa() -> Dictionary:
 		c.add("lowsphere", T(Vector3(sx * 0.28, 0.035, -0.09), Vector3(0.10, 0.36, 0.54), Vector3(0, 0, sx * -25.0)), leaf2)
 		c.seg(Vector3(sx * 0.28, 0.09, 0.14), Vector3(sx * 0.28, 0.09, -0.30), 0.025, pale)
 	return {body = b.mesh(), cannon = c.mesh(), cannon_pivot = hub}
+
+
+## Two visibly different twig-built bows: a compact recurve crossbow and a
+## long harpoon launcher with a woven fibre spool and barbed leaf spear.
+static func _siege_bow(harpoon: bool) -> Dictionary:
+	var base := Builder.new()
+	var bark := Color("#674327")
+	var pale := Color("#b18753")
+	var leaf := Color("#7d9d3e")
+	var fibre := Color("#d6bd88")
+	var hub := Vector3(0,0.87,0)
+	for i in 4:
+		var a := i*TAU/4+0.38
+		var foot := Vector3(cos(a)*0.66,0.06,sin(a)*0.66)
+		base.seg(foot,hub,0.11,bark)
+		base.seg(foot,Vector3(0,0.27,0),0.075,pale)
+		base.add("lowsphere",T(foot+Vector3.UP*0.08,Vector3(0.35,0.13,0.44)),leaf)
+	base.add("cyl",T(hub,Vector3(0.34,0.16,0.34)),pale)
+	var bow := Builder.new()
+	var reach := 0.9 if harpoon else 0.58
+	bow.seg(Vector3(0,0,0.51),Vector3(0,0,-reach),0.145,bark)
+	bow.seg(Vector3(0,0.11,0.5),Vector3(0,0.11,-reach),0.065,pale)
+	var width := 0.83 if harpoon else 0.72
+	for sx: float in [-1,1]:
+		var start := Vector3(0,0,-0.24)
+		var elbow := Vector3(sx*width*0.67,0,-0.36)
+		var tip := Vector3(sx*width,0,0.03)
+		bow.seg(start,elbow,0.088,leaf)
+		bow.seg(elbow,tip,0.075,bark)
+		bow.seg(tip,Vector3(0,0.045,0.38),0.024,fibre)
+	# Loaded bolt/harpoon head and its crossbar.
+	bow.seg(Vector3(0,0.13,0.37),Vector3(0,0.13,-reach-0.18),0.055,pale)
+	bow.add("cone",T(Vector3(0,0.13,-reach-0.12),Vector3(0.15,0.26,0.15),Vector3(-90,0,0)),Color("#e5c779"))
+	if harpoon:
+		for sx: float in [-1,1]:
+			bow.seg(Vector3(0,0.13,-reach-0.14),Vector3(sx*0.16,0.13,-reach+0.07),0.045,leaf)
+		bow.add("cyl",T(Vector3(0,0.0,0.50),Vector3(0.34,0.49,0.34),Vector3(0,0,90)),fibre)
+		for i in 5:
+			bow.add("cyl",T(Vector3((i-2)*0.08,0,0.50),Vector3(0.35,0.035,0.35),Vector3(0,0,90)),bark)
+	return {body=base.mesh(),cannon=bow.mesh(),cannon_pivot=hub}
 
 
 ## Large, naturally engineered seed-lens cannon on a lattice of twigs.

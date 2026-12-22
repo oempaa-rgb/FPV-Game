@@ -23,6 +23,9 @@ func _ready() -> void:
 	if "--armytest" in args:
 		_army_test.call_deferred()
 		return
+	if "--town-test" in args:
+		_town_test.call_deferred()
+		return
 	for a in args:
 		if a.begins_with("--jungletest="):
 			_jungle_test.call_deferred(a.trim_prefix("--jungletest="))
@@ -1672,6 +1675,110 @@ func _swarm_test(dir: String) -> void:
 			get_viewport().get_texture().get_image().save_png("%s/swarm_%03d.png" % [dir, int(t)])
 	print("KLAAR: t=%.0f golf %d kills %d lv %d hp %.0f (min %.0f) over=%s, gem. fps %.0f" % [t, g.wave, g.kills, g.lvl, g.hp, hp_min, g.over, frames / maxf(t, 0.01)])
 	tree.quit()
+
+
+## --town-test: build the real map and check objective, residents, salvage and siege bolts.
+func _town_test() -> void:
+	start_level("defend_town")
+	var sess := _current as FlightSession
+	var g := sess.swarm as TownGame
+	if g == null:
+		push_error("TOWN TEST FAIL: mode not instantiated")
+		get_tree().quit(1)
+		return
+	g.set_process(false)
+	g.started = true
+	g.auto_pick = true
+	g.diff = 1
+	g.rng.seed = 4207
+	var failures: Array[String] = []
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var map := g.town
+	if map.villagers.size() < 12 or map.ground_y(Vector3.ZERO) < 8.0*g.s or map.ground_y(Vector3(0,0,120)*g.s) > 2.0*g.s:
+		failures.append("large hill map or residents missing")
+	var ray := g.world_block(map.at(0,64,5),map.at(0,64,-4))
+	if ray.is_empty() or absf(float(ray.position.y)-map.ground_y(ray.position)) > 1.0*g.s:
+		failures.append("real terrain collision is not aligned with hill")
+	var villager: Dictionary = map.villagers[0]
+	var resident: Node3D = villager.node
+	var threat := g.spawn_enemy("ant",(resident.position+Vector3.RIGHT*g.s))
+	for i in 35:
+		map.update_villagers(0.15,float(i)*0.15,[threat],false)
+	if not bool(villager.hidden) or resident.visible:
+		failures.append("threatened resident did not flee into shelter")
+	map.update_villagers(0.1,6.0,[],true)
+	if bool(villager.hidden) or not resident.visible:
+		failures.append("resident did not emerge during intermission")
+	g.enemies.erase(threat)
+	threat.queue_free()
+	# Destroy a real catapult, physically collect its timber and deliver it.
+	var cat := g.spawn_enemy("ant_catapult",map.at(54,-54))
+	if absf(cat.position.y-map.ground_y(cat.position)) > 0.02*g.s:
+		failures.append("ground enemy is not aligned to terrain")
+	g.dmg_src = "blaster"
+	g._kill(cat)
+	if g.wood_drops.size() != 1:
+		failures.append("destroyed catapult did not drop timber")
+	else:
+		g.dpos = (g.wood_drops[0].node as Node3D).position
+		g._collect_wood(0.01)
+		if g.carried_wood != 6:
+			failures.append("timber pickup failed")
+		g.dpos = map.depot
+		g._collect_wood(0.01)
+		if g.carried_wood != 0 or g.stored_wood != 6:
+			failures.append("timber deposit failed")
+	g.damage_town(60)
+	var damaged := g.town_hp
+	g.repair_from_stock()
+	if g.town_hp != damaged or g.stored_wood != 6:
+		failures.append("town repaired during active attack")
+	var b := g.spawn_enemy("queen",map.at(0,-95))
+	g.boss = b
+	g.boss_spawned = true
+	g._kill(b)
+	if g.repair_t != TownGame.REPAIR_SECONDS or g.wave != 2 or not g.enemies.is_empty():
+		failures.append("boss did not start safe repair interval")
+	g.repair_from_stock()
+	if g.town_hp != damaged+TownGame.WOOD_HP or g.stored_wood != 5:
+		failures.append("post boss repair did not consume stock")
+	g.repair_t = 0.0
+	g.wave = 8
+	g._spawn_aa_site("crossbow")
+	g._spawn_aa_site("harpoon_launcher")
+	if not g.enemies.any(func(e: SwarmEnemy) -> bool: return e.kind == "crossbow") or not g.enemies.any(func(e: SwarmEnemy) -> bool: return e.kind == "harpoon_launcher"):
+		# Random positions can reject a nearby site, so try further valid sites.
+		for i in 10:
+			if not g.enemies.any(func(e: SwarmEnemy) -> bool: return e.kind == "harpoon_launcher"):
+				g._spawn_aa_site("harpoon_launcher")
+	if not g.enemies.any(func(e: SwarmEnemy) -> bool: return e.kind=="crossbow" and e.construction_progress<1.0) or not g.enemies.any(func(e: SwarmEnemy) -> bool: return e.kind=="harpoon_launcher" and e.construction_progress<1.0):
+		failures.append("crossbows/harpoons not constructed by ants")
+	# Shoot into a high, unobstructed section of the real world.
+	g.dpos = map.at(0,70,30)
+	g.inv = 0.0
+	g.hp = g.max_hp
+	var mass_before := g.drone.mass
+	g.siege_bolt(g.dpos+Vector3.FORWARD*4.0*g.s,Vector3.BACK,5.0,false)
+	g._update_eproj(0.12)
+	if g.hp >= g.max_hp or not is_equal_approx(g.drone.mass,mass_before*1.25):
+		failures.append("crossbow hit did not increase physical mass")
+	g.inv = 0.0
+	g.siege_bolt(g.dpos+Vector3.FORWARD*4.0*g.s,Vector3.BACK,5.0,true)
+	g._update_eproj(0.16)
+	if not is_equal_approx(g.drone.mass,mass_before*1.65) or g.siege_weight_t < 4.9:
+		failures.append("harpoon weight is missing or stacks without limit")
+	g._tick_siege_weight(5.1)
+	if not is_equal_approx(g.drone.mass,mass_before) or g.siege_weight_t>0.0:
+		failures.append("harpoon did not restore drone mass")
+	await get_tree().process_frame
+	if failures.is_empty():
+		print("TOWN TEST PASS: large terrain and collision, villager flee/hide/return, siege construction, salvage delivery, boss-only repairs, crossbow/harpoon physical weight and recovery")
+		get_tree().quit(0)
+	else:
+		for f: String in failures:
+			push_error("TOWN TEST FAIL: "+f)
+		get_tree().quit(1)
 
 
 ## --armytest: korte, deterministische mechaniek-test voor de insectenlegermodus.
