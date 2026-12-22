@@ -394,7 +394,12 @@ func _open_pause() -> void:
 
 
 func _quit_session() -> void:
-	if mp != null:
+	if dojo != null:
+		# Dojo progress/records are independent of normal trick-run scores.
+		dojo.save_practice_record()
+		done = true
+		quit_requested.emit()
+	elif mp != null:
 		quit_requested.emit()
 	elif level_def.has("sb"):
 		quit_requested.emit()  # Starbreaker regelt zelf de uitslag
@@ -664,6 +669,9 @@ func finish_now() -> void:
 
 func _on_finished() -> void:
 	if done:
+		return
+	if dojo != null:
+		_quit_session()
 		return
 	done = true
 	if mp != null:

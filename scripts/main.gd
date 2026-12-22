@@ -32,6 +32,9 @@ func _ready() -> void:
 	if "--sb-module-click-test" in args:
 		_sb_module_click_test.call_deferred()
 		return
+	if "--dojo-exit-test" in args:
+		_dojo_exit_test.call_deferred()
+		return
 	for a in args:
 		if a.begins_with("--jungletest="):
 			_jungle_test.call_deferred(a.trim_prefix("--jungletest="))
@@ -430,12 +433,78 @@ func start_dojo(lv: int, practice: String = "") -> void:
 	def.scale = TrickLessons.TIER_SCALE.get(build.tier(), 1.0)
 	var session := FlightSession.new()
 	session.setup(def, build)
-	session.run_finished.connect(show_results)
+	# Dojo owns its progress; it is not a registered trick-run level.
+	session.run_finished.connect(func(_result: Dictionary) -> void: show_menu())
 	session.quit_requested.connect(show_menu)
 	session.garage_requested.connect(func() -> void:
-		show_garage(func() -> void: start_dojo(session.dojo.lv if session.dojo != null and practice == "" else lv, practice)))
+		# Capture state before the session is freed by the garage screen.
+		var resume_lv := session.dojo.lv if session.dojo != null and practice == "" else lv
+		if session.dojo != null:
+			session.dojo.save_practice_record()
+		show_garage(func() -> void: start_dojo(resume_lv, practice)))
 	_swap(session)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+## Exiting a scored Dojo session must never enter the normal level-results flow.
+func _dojo_exit_test() -> void:
+	# This test changes progress and saves records. Never run on a player's save.
+	if ProjectSettings.get_setting("application/config/name") != "FPV Trick Run Dojo Regression":
+		push_error("Run --dojo-exit-test only on an isolated project copy named FPV Trick Run Dojo Regression.")
+		get_tree().quit(2)
+		return
+	GameState.lore_voice = false
+	GameState.dojo_cleared = 7
+	GameState.dojo_best = {}
+	var saved_credits := GameState.credits
+	var failures: Array[String] = []
+	for item: Array in [[8, ""], [1, "dodge"], [3, "gates"], [3, "laser"]]:
+		for score in [0, 25]:
+			start_dojo(int(item[0]), String(item[1]))
+			var session := _current as FlightSession
+			await get_tree().process_frame
+			session.combo.score = score
+			if score > 0:
+				session.dojo._begin()
+				session.dojo.run_t = 12.5
+			session._open_pause()
+			session._pause._leave(session._pause.quit)
+			await get_tree().process_frame
+			if not (_current is MainMenu):
+				# Wait for the old generic finish path to expose the regression.
+				await get_tree().create_timer(1.7).timeout
+				failures.append("%s score=%d: did not return directly to menu" % [item, score])
+			if is_instance_valid(session):
+				failures.append("%s score=%d: session not freed" % [item, score])
+			if get_tree().paused:
+				failures.append("%s score=%d: tree stayed paused" % [item, score])
+			print("Dojo exit %s score=%d: %s" % [item, score, _current is MainMenu])
+	# Garage's callback must not read the original (already freed) FlightSession.
+	start_dojo(8)
+	var before_garage := _current as FlightSession
+	before_garage.dojo._load_level(9)
+	before_garage._open_pause()
+	before_garage._pause._leave(before_garage._pause.edit_drone)
+	await get_tree().process_frame
+	if not (_current is Garage) or is_instance_valid(before_garage):
+		failures.append("Did not leave Dojo for garage")
+	else:
+		(_current as Garage).back.emit()
+		await get_tree().process_frame
+		if not (_current is FlightSession) or (_current as FlightSession).dojo.lv != 9:
+			failures.append("Garage return did not preserve current Dojo level")
+		else:
+			(_current as FlightSession)._quit_session()
+			await get_tree().process_frame
+	var guard := GameState.record_result("dojo", 100, true)
+	if guard.get("credits", -1) != 0:
+		failures.append("Unregistered training result was not ignored")
+	if GameState.dojo_cleared != 7 or GameState.credits != saved_credits:
+		failures.append("Regular level progress or credits changed")
+	if float(GameState.dojo_best.get("dodge", 0.0)) < 12.5 or float(GameState.dojo_best.get("gates", 0.0)) < 2.0 or float(GameState.dojo_best.get("laser", 0.0)) < 2.0:
+		failures.append("Practice records not preserved on exit")
+	print("DOJO EXIT TEST PASS" if failures.is_empty() else "DOJO EXIT TEST FAIL: %s" % str(failures))
+	get_tree().quit(0 if failures.is_empty() else 1)
 
 
 ## Dojo-test: per level een paar seconden "spelen" (zonder falen) en een screenshot.

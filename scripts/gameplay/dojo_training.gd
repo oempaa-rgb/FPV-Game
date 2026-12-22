@@ -188,6 +188,19 @@ func best() -> float:
 	return float(GameState.dojo_best.get(practice, 0.0))
 
 
+## Save the time/completed rounds on failure or voluntary exit, without giving
+## ordinary trick-run credits or advancing the campaign's belt progression.
+func save_practice_record() -> bool:
+	if practice == "":
+		return false
+	var val := run_t if practice == "dodge" else float(lv if won else lv - 1)
+	if val <= best():
+		return false
+	GameState.dojo_best[practice] = val
+	GameState.save_game()
+	return true
+
+
 func unlocked() -> int:
 	return mini(GameState.dojo_cleared + 1, MAX_LEVEL)
 
@@ -932,11 +945,7 @@ func _fail(reason: String) -> void:
 	fail_reason = reason
 	wait_t = RETRY_DELAY
 	if practice != "":
-		var val := run_t if practice == "dodge" else float(lv - 1)
-		var rec := val > best()
-		if rec:
-			GameState.dojo_best[practice] = val
-			GameState.save_game()
+		var rec := save_practice_record()
 		var res := ("SURVIVED %.1f s · %d LASERS" % [run_t, lasers]) if practice == "dodge" else ("%d ROUNDS · %d GATES" % [lv - 1, _gate_total])
 		fail_reason = reason + "   ·   " + res + ("   ·   NEW BEST!" if rec else "")
 		wait_t = RETRY_DELAY + 1.2

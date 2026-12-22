@@ -313,11 +313,14 @@ func level_unlocked(level: Dictionary) -> bool:
 ## Verwerkt een gevlogen run. Geeft info terug voor het resultatenscherm.
 func record_result(level_id: String, score: int, finished: bool, extra: Dictionary = {}) -> Dictionary:
 	var level := LevelDefs.get_level(level_id)
-	_add_history(level_id, score, extra)
 	var result := {
 		"credits": 0, "new_best": false, "goal_reached": false,
 		"first_goal": false, "tier_unlocked": 0,
 	}
+	# Dynamic training modes have their own results and no registered score goal.
+	if not level.has("goal") or not level.has("tier"):
+		return result
+	_add_history(level_id, score, extra)
 	var earned := int(score / 10.0)
 	if not finished:
 		earned = int(earned * 0.5)
