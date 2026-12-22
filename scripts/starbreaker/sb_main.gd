@@ -283,7 +283,9 @@ func _course_card(i: int) -> Control:
 	else:
 		vb.add_child(UI.label("no runs yet", 15, UI.DIM))
 	if open:
-		vb.add_child(_btn("▶  FLY", col, func() -> void: start_training(String(c.id)), 22, true))
+		var fly := _btn("▶  FLY", col, func() -> void: start_training(String(c.id)), 22, true)
+		fly.set_meta("sim_course", String(c.id))
+		vb.add_child(fly)
 	else:
 		vb.add_child(_wrap("🔒 Reach %d m in %s" % [int(SBSave.PASS_DIST), String(SBStory.COURSES[i - 1].name)], 14, UI.DIM))
 	return p

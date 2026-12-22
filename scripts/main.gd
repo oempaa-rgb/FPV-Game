@@ -29,6 +29,9 @@ func _ready() -> void:
 	if "--town-launch-test" in args:
 		_town_launch_test.call_deferred()
 		return
+	if "--sb-module-click-test" in args:
+		_sb_module_click_test.call_deferred()
+		return
 	for a in args:
 		if a.begins_with("--jungletest="):
 			_jungle_test.call_deferred(a.trim_prefix("--jungletest="))
@@ -3162,6 +3165,50 @@ func _sb_mission_test(dir: String) -> void:
 
 
 ## --sbmenu=<dir>: screenshots van alle Starbreaker-schermen (zonder op te slaan).
+## Verify actual pointer hit testing, not just emitting a button's signal.
+func _sb_module_click_test() -> void:
+	SBSave._loaded = true
+	SBSave.training = {}
+	for course: Dictionary in SBStory.COURSES:
+		SBSave.training[course.id] = {dist = 400.0, score = 1000}
+	var m := SBMain.new()
+	m.test_mode = true
+	add_child(m)
+	for id: String in ["yaw", "combined"]:
+		m.show_training()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var target: Button = null
+		for button in m._current.find_children("*", "Button", true, false):
+			if button.get_meta("sim_course", "") == id:
+				target = button
+				break
+		if target == null:
+			push_error("MODULE CLICK TEST FAIL: unlocked course button missing " + id)
+			get_tree().quit(1)
+			return
+		var pos := target.get_global_rect().get_center()
+		var motion := InputEventMouseMotion.new()
+		motion.position = pos
+		motion.global_position = pos
+		get_viewport().push_input(motion, true)
+		for down: bool in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.position = pos
+			click.global_position = pos
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = down
+			get_viewport().push_input(click, true)
+		await get_tree().process_frame
+		if m._last_id != id or not m._current is FlightSession:
+			push_error("MODULE CLICK TEST FAIL: pointer blocked on " + id)
+			get_tree().quit(1)
+			return
+		print("MODULE CLICK PASS: " + id)
+	print("MODULE CLICK TEST PASS: middle courses start with real mouse input")
+	get_tree().quit(0)
+
+
 func _sb_menu_test(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	SBSave._loaded = true

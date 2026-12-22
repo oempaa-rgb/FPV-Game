@@ -83,11 +83,23 @@ func _ready() -> void:
 	_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(_text)
 	_panel.modulate.a = 0.0
+	# Radio and subtitles are display-only. A transparent parent does not make
+	# its children click-through: containers and the portrait used to swallow
+	# clicks on the two middle simulator course cards.
+	_ignore_mouse_tree(root)
+	_panel.hide()
 	_blip = AudioStreamPlayer.new()
 	_blip.bus = "SFX"
 	_blip.stream = Sound.stream("blip")
 	add_child(_blip)
 	_setup_tts()
+
+
+func _ignore_mouse_tree(node: Node) -> void:
+	if node is Control:
+		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child: Node in node.get_children():
+		_ignore_mouse_tree(child)
 
 
 func _setup_tts() -> void:
@@ -136,8 +148,11 @@ func _process(delta: float) -> void:
 	if _cur.is_empty():
 		if _queue.is_empty():
 			_panel.modulate.a = maxf(0.0, _panel.modulate.a - delta * 3.0)
+			if _panel.modulate.a <= 0.0:
+				_panel.hide()
 			return
 		_start(_queue.pop_front())
+	_panel.show()
 	_panel.modulate.a = minf(1.0, _panel.modulate.a + delta * 5.0)
 	var total: int = String(_cur.text).length()
 	var before := int(_shown)
