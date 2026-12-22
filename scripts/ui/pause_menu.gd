@@ -9,6 +9,7 @@ signal restart
 signal edit_drone
 signal quit
 signal settings_closed
+signal dojo_level_selected(level: int)
 
 const TIPS := [
 	"Rest your thumbs for a moment. Shake out your hands.",
@@ -26,6 +27,12 @@ var subtitle := ""
 var can_restart := true
 var can_edit := false
 var quit_text := "MAIN MENU"
+## Only enabled by the campaign Dojo, not the endless practice modes.
+var dojo_level := 0
+var dojo_max_level := 0
+var _dojo_picker: VBoxContainer
+var _dojo_options: OptionButton
+var _dojo_button: Button
 var _box: Control
 var _settings: Control
 var _was_paused := false
@@ -80,6 +87,8 @@ func _ready() -> void:
 	MainMenu._accent_button(first, accent, true)
 	_btn("↺  RESTART LEVEL", func() -> void: _leave(restart), 20).visible = can_restart
 	_btn("🔧  EDIT DRONE", func() -> void: _leave(edit_drone), 20).visible = can_edit
+	if dojo_max_level > 0:
+		_dojo_button = _btn("CHOOSE DOJO LEVEL", _open_dojo_picker, 20)
 	_btn("⚙  SETTINGS", _open_settings, 20)
 	_btn("◀  " + quit_text, func() -> void: _leave(quit), 20)
 	_box.add_child(UI.label("Esc = resume  ·  R = flip upright  ·  R R (twice fast) = restart", 14, UI.DIM))
@@ -96,10 +105,64 @@ func _btn(text: String, cb: Callable, size: int) -> Button:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if _settings != null:
+		if _dojo_picker != null:
+			_close_dojo_picker()
+		elif _settings != null:
 			_close_settings()
 		else:
 			_close()
+
+
+func _open_dojo_picker() -> void:
+	if dojo_max_level < 1 or _dojo_picker != null:
+		return
+	_box.visible = false
+	_dojo_picker = VBoxContainer.new()
+	_dojo_picker.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_dojo_picker.custom_minimum_size = Vector2(460, 0)
+	_dojo_picker.position = Vector2(-230, -145)
+	_dojo_picker.add_theme_constant_override("separation", 14)
+	_box.get_parent().add_child(_dojo_picker)
+	var heading := UI.neon_label("CHOOSE DOJO LEVEL", 32, accent)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dojo_picker.add_child(heading)
+	var detail := UI.label("Unlocked: 1 - %d" % dojo_max_level, 18, UI.TEXT)
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dojo_picker.add_child(detail)
+	_dojo_options = OptionButton.new()
+	_dojo_options.custom_minimum_size.y = 48
+	for n in range(1, dojo_max_level + 1):
+		_dojo_options.add_item("LEVEL %d%s" % [n, "  -  EXAM" if n % 10 == 0 else ""], n)
+	_dojo_options.select(clampi(dojo_level - 1, 0, dojo_max_level - 1))
+	_dojo_picker.add_child(_dojo_options)
+	var choose := UI.button("LOAD LEVEL", _confirm_dojo_level, 22)
+	MainMenu._accent_button(choose, accent, true)
+	_dojo_picker.add_child(choose)
+	_dojo_picker.add_child(UI.button("BACK", _close_dojo_picker, 18))
+	_dojo_options.grab_focus()
+
+
+func _close_dojo_picker() -> void:
+	if _dojo_picker == null:
+		return
+	_dojo_picker.queue_free()
+	_dojo_picker = null
+	_dojo_options = null
+	_box.visible = true
+	if is_instance_valid(_dojo_button):
+		_dojo_button.grab_focus()
+
+
+func _confirm_dojo_level() -> void:
+	if not is_instance_valid(_dojo_options) or _dojo_options.selected < 0:
+		return
+	var n := _dojo_options.get_selected_id()
+	if n < 1 or n > dojo_max_level:
+		return
+	get_tree().paused = _was_paused
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	queue_free()
+	dojo_level_selected.emit(n)
 
 
 func _open_settings() -> void:

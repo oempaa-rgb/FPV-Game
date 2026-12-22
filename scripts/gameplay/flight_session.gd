@@ -368,6 +368,10 @@ func _open_pause() -> void:
 	_pause.can_restart = not sb and not level_def.get("arena", false) and mp == null
 	_pause.can_edit = not sb and mp == null
 	_pause.quit_text = "ABORT MISSION" if sb else "MAIN MENU"
+	if dojo != null and dojo.practice == "":
+		_pause.dojo_level = dojo.lv
+		_pause.dojo_max_level = dojo.unlocked()
+		_pause.dojo_level_selected.connect(dojo.select_level)
 	# Thema van het pauzescherm
 	_pause.subtitle = String(level_def.get("name", ""))
 	if sb:

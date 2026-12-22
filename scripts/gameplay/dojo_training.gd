@@ -65,7 +65,6 @@ var time_limit := 0.0
 var fail_reason := ""
 var wait_t := 0.0
 var attempts := 0
-var _stick_lock := false
 var _rng := RandomNumberGenerator.new()
 var _root: Node3D
 var _box: BoxMesh
@@ -1076,28 +1075,20 @@ func _physics_process(dt: float) -> void:
 	session.combo.score = lv
 
 
+## Free-flight between lessons must never interpret flight axes or UI navigation
+## actions as level selection. Only a confirmed choice in the paused menu does that.
 func _wait_start() -> void:
-	# Level kiezen met links/rechts (en de roll-stick als je niet gearmd bent)
-	var dir := 0
-	if Input.is_action_just_pressed("ui_left"):
-		dir = -1
-	elif Input.is_action_just_pressed("ui_right"):
-		dir = 1
-	if not drone.armed:
-		var r := float(drone.sticks.roll)
-		if absf(r) > 0.75 and not _stick_lock:
-			_stick_lock = true
-			dir = signi(int(signf(r)))
-		elif absf(r) < 0.3:
-			_stick_lock = false
-	if dir != 0 and practice == "":
-		var n := clampi(lv + dir, 1, unlocked())
-		if n != lv:
-			Sound.play("ding", 1.2)
-			_load_level(n)
-		return
 	if drone.armed and in_mark():
 		_begin()
+
+
+func select_level(n: int) -> bool:
+	if practice != "" or n < 1 or n > unlocked():
+		return false
+	attempts = 0
+	_load_level(n)
+	_reset_drone()
+	return true
 
 
 func _sdf_box(p: Vector3, c: Vector3, h: Vector3) -> float:
@@ -1349,7 +1340,7 @@ class DojoHUD:
 				var f := ThemeDB.fallback_font
 				_c.draw_multiline_string(f, dr.position + Vector2(14, 70), g.task(), HORIZONTAL_ALIGNMENT_CENTER, dr.size.x - 28, 16, 2, Color(1, 1, 1, 0.85))
 				if g.practice == "":
-					_text(Vector2(cx, dr.position.y + 126), "◀ ▶  choose level  (1 – %d unlocked)" % g.unlocked(), 15, Color(col, 0.9), 3)
+					_text(Vector2(cx, dr.position.y + 126), "Pause menu: choose level  (1 - %d unlocked)" % g.unlocked(), 15, Color(col, 0.9), 3)
 			# Pijl naar de rode markering
 			var cam := g.drone.camera
 			var mp := g.mark_p * g.s + Vector3(0, 1.0, 0) * g.s

@@ -38,6 +38,9 @@ func _ready() -> void:
 	if "--dojo-race-test" in args:
 		_dojo_race_test.call_deferred()
 		return
+	if "--dojo-level-select-test" in args:
+		_dojo_level_select_test.call_deferred()
+		return
 	if "--dojo-exit-test" in args:
 		_dojo_exit_test.call_deferred()
 		return
@@ -450,6 +453,91 @@ func start_dojo(lv: int, practice: String = "") -> void:
 		show_garage(func() -> void: start_dojo(resume_lv, practice)))
 	_swap(session)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+## Exam victory must not be undone by the flight controls between lessons.
+func _dojo_level_select_test() -> void:
+	if ProjectSettings.get_setting("application/config/name") != "FPV Trick Run Dojo Regression":
+		push_error("Run --dojo-level-select-test only on the isolated Dojo regression project.")
+		get_tree().quit(2)
+		return
+	GameState.lore_voice = false
+	GameState.dojo_cleared = 29
+	var failures: Array[String] = []
+	start_dojo(30)
+	var sess := _current as FlightSession
+	var tr := sess.dojo
+	tr.set_physics_process(false)
+	tr._begin()
+	tr._win()
+	tr._physics_process(tr.wait_t + 0.1)
+	if tr.lv != 31 or GameState.dojo_cleared != 30 or tr.started:
+		failures.append("exam 30 did not unlock and load level 31")
+	var lesson_root := tr._root
+	# Celebrate outside the red mark with full stick rolls, keyboard roll arrows,
+	# UI navigation actions, a crash and a brief disarm.
+	tr.drone.global_position = Vector3(15, 4, 10) * tr.s
+	if tr.in_mark():
+		failures.append("test drone must be outside the start circle")
+	for armed: bool in [true, false, true]:
+		tr.drone.armed = armed
+		for dir in [-1, 0, 1, 0, -1]:
+			tr.drone.sticks.roll = float(dir)
+			var action := "ui_left" if dir < 0 else "ui_right"
+			if dir != 0:
+				Input.action_press(action)
+			tr._physics_process(0.016)
+			Input.action_release(action)
+			if not armed:
+				tr.drone.crashed.emit(15.0)
+			if tr.lv != 31 or tr.started or tr.over or tr._root != lesson_root:
+				failures.append("flight/roll or crash changed the waiting lesson")
+	if GameState.dojo_cleared != 30:
+		failures.append("celebration modified saved progress")
+	# The only manual selector lives behind pause and requires confirmation.
+	sess._open_pause()
+	var pause := sess._pause
+	if pause.dojo_level != 31 or pause.dojo_max_level != 31:
+		failures.append("pause picker did not expose all unlocked lessons")
+	pause._open_dojo_picker()
+	if not is_instance_valid(pause._dojo_options) or pause._dojo_options.item_count != 31:
+		failures.append("Dojo level options missing")
+	else:
+		pause._dojo_options.select(26)
+		if tr.lv != 31 or not get_tree().paused:
+			failures.append("highlighting a level changed the active lesson before confirmation")
+		pause._close_dojo_picker()
+		if tr.lv != 31:
+			failures.append("cancelling picker changed the lesson")
+		pause._open_dojo_picker()
+		pause._dojo_options.select(26)
+		pause._confirm_dojo_level()
+		if tr.lv != 27 or tr.started or tr.over or get_tree().paused:
+			failures.append("confirming level 27 did not switch and resume")
+	if GameState.dojo_cleared != 30 or tr.unlocked() != 31:
+		failures.append("intentional replay lowered saved progress")
+	if tr.select_level(32) or tr.lv != 27:
+		failures.append("locked level was accessible")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if tr.drone.global_position.distance_to(sess.level.spawn_transform.origin) > 0.35 * tr.s:
+		failures.append("explicit level change did not reset to launch pad")
+	# Selecting the next unlocked lesson is possible straight from the menu.
+	if not tr.select_level(31) or tr.lv != 31:
+		failures.append("could not return to unlocked level 31")
+	sess._quit_session()
+	await get_tree().process_frame
+	if not (_current is MainMenu) or GameState.dojo_cleared != 30:
+		failures.append("return to menu lost exam progress")
+	start_dojo(1, "gates")
+	sess = _current as FlightSession
+	sess._open_pause()
+	if sess._pause.dojo_max_level != 0 or sess.dojo.select_level(2):
+		failures.append("campaign selector leaked into Endless Gates")
+	sess._pause._leave(sess._pause.quit)
+	await get_tree().process_frame
+	print("DOJO LEVEL SELECT TEST PASS" if failures.is_empty() else "DOJO LEVEL SELECT TEST FAIL: %s" % str(failures))
+	get_tree().quit(0 if failures.is_empty() else 1)
 
 
 ## Exiting a scored Dojo session must never enter the normal level-results flow.
