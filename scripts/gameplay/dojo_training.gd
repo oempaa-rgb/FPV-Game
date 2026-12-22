@@ -88,7 +88,7 @@ var _done_tricks := {}
 var trick_window := INF
 var _prev_p := Vector3.ZERO
 
-## Fixed original racing line inspired by MultiGP obstacle design. Positions are in
+## Opening racing line inspired by MultiGP obstacle design. Positions are in
 ## dojo units, not a reproduction of a qualifier course or real-world dimensions.
 ## Start/finish, S-slalom, sweeping climb, high flyover, angled dive, tight return corner.
 const RACE_CENTERS := [
@@ -103,6 +103,8 @@ var race_waiting_line := false
 var race_length := 0.0
 var race_last_lap := 0.0
 var race_supports: Array[Dictionary] = []
+var race_next_centers: Array[Vector3] = []
+var race_next_slot := 1
 # laser
 var beams: Array = []
 var finish_z := 0.0
@@ -181,7 +183,7 @@ func task() -> String:
 		"dodge":
 			return "Lasers keep firing and never switch off. Your space gets smaller and smaller. How long do you last?"
 		"gates":
-			return "Cross the timing gate, then follow the numbered race line. Every lap has less time. Miss a gate? Come around and try again."
+			return "Follow the green gate. Each pass builds a new gate for the next lap. The timing gate stays put. Every lap has less time."
 		"laser":
 			return "Laser course after laser course, each one harder and somewhere else in the dojo."
 	match kind:
@@ -230,6 +232,8 @@ func _clear_level() -> void:
 	shots.clear()
 	gates.clear()
 	race_supports.clear()
+	race_next_centers.clear()
+	race_next_slot = 1
 	beams.clear()
 	_done_tricks.clear()
 	gate_i = 0
@@ -514,8 +518,8 @@ func _fire(sh: Dictionary) -> void:
 
 # ------------------------------------------------------------------ gates
 
-## Unlike campaign Trick Gates this is a repeatable circuit. Timing gate is last in
-## the array: first crossing on launch, then last gate of each completed lap.
+## Rolling queue: the fixed timing gate separates this lap from the next.
+## The opening line is known; future gates appear one at a time as old gates pass.
 func _make_race_gates() -> void:
 	race_waiting_line = true
 	race_last_lap = 0.0
@@ -528,26 +532,9 @@ func _make_race_gates() -> void:
 		var prev: Vector3 = RACE_CENTERS[(j + count - 1) % count]
 		var after: Vector3 = RACE_CENTERS[(j + 1) % count]
 		race_length += prev.distance_to(p)
-		var incoming := (p - prev).normalized()
-		var outgoing := (after - p).normalized()
-		# Face the bisector of entry and exit, leaving room to build momentum.
-		var tangent := (incoming + outgoing).normalized()
-		var flat := Vector3(tangent.x, 0, tangent.z).normalized()
-		var yaw := atan2(-flat.x, -flat.z)
-		_add_gate(p, yaw, RACE_GATE_SIZE, "", j)
-		var gate: Dictionary = gates.back()
-		var node := gate.node as Node3D
-		# Angled dive gate on the falling leg, as in professional obstacle design.
-		if j == 9:
-			node.basis = Basis.looking_at(tangent, Vector3.UP)
-		gate.race_number = j + 1
-		gate.col = Color(1.0, 0.74, 0.27) if j == 0 else Color(0.25, 0.76, 0.92)
-		(gate.label as Label3D).text = "START / FINISH" if j == 0 else "%02d" % (j + 1)
-		_add_race_supports(node)
-		if j in [1, 2, 3, 10, 13]:
-			_add_race_flag(node, incoming, outgoing)
-		_add_race_arrows(prev, p)
+		_make_race_gate(p, prev, after, j, 1)
 		if j == 0:
+			var yaw := (gates.back().node as Node3D).rotation.y
 			for tile in 8:
 				var patch := _mesh(_box, Color(0.93, 0.90, 0.74) if tile % 2 == 0 else Color(0.13, 0.16, 0.19), 0.0)
 				patch.basis = Basis(Vector3.UP, yaw)
@@ -556,6 +543,137 @@ func _make_race_gates() -> void:
 				_root.add_child(patch)
 	_race_set_limit()
 	_race_visuals()
+
+
+func _race_basis(p: Vector3, prev: Vector3, after: Vector3, slot: int) -> Basis:
+	var tangent := ((p - prev).normalized() + (after - p).normalized()).normalized()
+	if slot == 9:
+		return Basis.looking_at(tangent, Vector3.UP)
+	return Basis.looking_at(Vector3(tangent.x, 0, tangent.z).normalized(), Vector3.UP)
+
+
+func _make_race_gate(p: Vector3, prev: Vector3, after: Vector3, slot: int, lap: int) -> void:
+	_add_gate(p, 0.0, RACE_GATE_SIZE, "", slot)
+	var gate: Dictionary = gates.back()
+	var node := gate.node as Node3D
+	node.basis = _race_basis(p, prev, after, slot)
+	gate.race_number = slot + 1
+	gate.race_lap = 0 if slot == 0 else lap
+	gate.col = Color(1.0, 0.74, 0.27) if slot == 0 else Color(0.25, 0.76, 0.92)
+	(gate.label as Label3D).text = "START / FINISH" if slot == 0 else "%02d" % (slot + 1)
+	var decor := Node3D.new()
+	_root.add_child(decor)
+	gate.race_decor = decor
+	_add_race_supports(node, decor, int(gate.race_lap))
+	if slot in [1, 2, 3, 10, 13]:
+		_add_race_flag(node, (p - prev).normalized(), (after - p).normalized(), decor)
+	var arrows := Node3D.new()
+	decor.add_child(arrows)
+	gate.race_arrows = arrows
+	_add_race_arrows(prev, p, arrows)
+
+
+## Plan a flowing, closed route before exposing any of it. Alternate the direction
+## around the arena and vary each sector's lateral position and height. This avoids
+## an arbitrary last gate that cannot sensibly lead back to the fixed finish.
+func _race_plan_next() -> void:
+	var mirror := -1.0 if lv % 2 == 1 else 1.0
+	var count := RACE_CENTERS.size()
+	race_next_centers.clear()
+	race_next_slot = 1
+	for attempt in 65:
+		var candidate: Array[Vector3] = [RACE_CENTERS[0]]
+		for j in range(1, count):
+			var p: Vector3 = RACE_CENTERS[j]
+			p.x *= mirror
+			if attempt < 64:
+				p.x = clampf(p.x + _rng.randf_range(-2.3, 2.3), -18.5, 18.5)
+				p.z = clampf(p.z + _rng.randf_range(-2.3, 2.3), -18.5, 18.5)
+				p.y = clampf(p.y + _rng.randf_range(-1.0, 2.5), 2.3, 15.0)
+			candidate.append(p)
+		if _race_route_clear(candidate) or attempt == 64:
+			race_next_centers = candidate
+			return
+
+
+## Check the candidate centerline against its own frames and upright supports,
+## including both sides of the permanent timing gate.
+func _race_route_clear(points: Array[Vector3]) -> bool:
+	var count := points.size()
+	var frames: Array[Transform3D] = []
+	var supports: Array[Dictionary] = []
+	var half := RACE_GATE_SIZE * 0.5
+	for j in count:
+		var p := points[j]
+		var prev := points[(j + count - 1) % count]
+		var after := points[(j + 1) % count]
+		var incoming := (p - prev).normalized()
+		var outgoing := (after - p).normalized()
+		if p.distance_to(prev) < 6.0 or incoming.angle_to(outgoing) > deg_to_rad(115.0):
+			return false
+		var basis := _race_basis(p, prev, after, j) if j != 0 else _race_basis(RACE_CENTERS[0], RACE_CENTERS[count - 1], RACE_CENTERS[1], 0)
+		if -basis.z.dot(incoming) < 0.4 or -basis.z.dot(outgoing) < 0.4:
+			return false
+		var xf := Transform3D(basis, p * s)
+		frames.append(xf)
+		for side: float in [-1.0, 1.0]:
+			var bottom := xf * (Vector3(side * (half + 0.09), -half - 0.18, 0) * s)
+			var h := Vector3(0.075 * s, maxf(bottom.y, 0.04 * s) * 0.5, 0.075 * s)
+			supports.append({c = Vector3(bottom.x, h.y, bottom.z), h = h})
+	for j in count:
+		var a := points[(j + count - 1) % count] * s
+		var b := points[j] * s
+		for support in supports:
+			if _race_segment_box(a, b, support.c, support.h):
+				return false
+		for xf in frames:
+			var inv := xf.affine_inverse()
+			for side: float in [-1.0, 1.0]:
+				if _race_segment_box(inv * a, inv * b, Vector3(0, side * (half + 0.09), 0) * s, Vector3(half + 0.18, 0.09, 0.09) * s):
+					return false
+				if _race_segment_box(inv * a, inv * b, Vector3(side * (half + 0.09), 0, 0) * s, Vector3(0.09, half, 0.09) * s):
+					return false
+	return true
+
+
+func _race_replace_gate(gate: Dictionary) -> void:
+	var node := gate.node as Node3D
+	var decor := gate.race_decor as Node3D
+	# Remove supports immediately as well as visuals; no invisible old obstacles.
+	race_supports = race_supports.filter(func(support: Dictionary) -> bool: return support.owner != node)
+	gates.pop_front()
+	_root.remove_child(node)
+	_root.remove_child(decor)
+	node.queue_free()
+	decor.queue_free()
+	if race_next_slot == 1:
+		_race_plan_next()
+	var j := race_next_slot
+	var count := race_next_centers.size()
+	_make_race_gate(race_next_centers[j], race_next_centers[j - 1], race_next_centers[(j + 1) % count], j, lv + 1)
+	race_next_slot += 1
+
+
+func _race_complete_lap() -> void:
+	# Move the finish only in the queue, not in the world.
+	var finish: Dictionary = gates.pop_front()
+	gates.append(finish)
+	race_last_lap = run_t
+	lv += 1
+	run_t = 0.0
+	race_length = 0.0
+	for j in race_next_centers.size():
+		race_length += race_next_centers[j].distance_to(race_next_centers[(j + 1) % race_next_centers.size()])
+	# Its incoming guide follows the new approach; the checkerboard, frame and
+	# support legs of the timing gate remain untouched throughout the run.
+	var arrows := finish.race_arrows as Node3D
+	for child in arrows.get_children():
+		arrows.remove_child(child)
+		child.queue_free()
+	_add_race_arrows(race_next_centers.back(), race_next_centers.front(), arrows)
+	race_next_slot = 1
+	_race_reset_touches()
+	_race_set_limit()
 
 
 func _race_set_limit() -> void:
@@ -568,7 +686,7 @@ func race_active_index() -> int:
 	return gates.size() - 1 if race_waiting_line else gate_i
 
 
-func _add_race_supports(node: Node3D) -> void:
+func _add_race_supports(node: Node3D, decor: Node3D, lap: int) -> void:
 	# Upright legs reach the floor even when the frame is tilted. No central pole.
 	for side: float in [-1.0, 1.0]:
 		var bottom := node.transform * (Vector3(side * (RACE_GATE_SIZE * 0.5 + 0.09), -RACE_GATE_SIZE * 0.5 - 0.18, 0) * s)
@@ -578,11 +696,11 @@ func _add_race_supports(node: Node3D) -> void:
 		var mi := _mesh(_box, Color(0.20, 0.25, 0.29), 0.0)
 		mi.position = c
 		mi.scale = 2.0 * h
-		_root.add_child(mi)
-		race_supports.append({c = c, h = h})
+		decor.add_child(mi)
+		race_supports.append({c = c, h = h, owner = node, lap = lap})
 
 
-func _add_race_flag(node: Node3D, incoming: Vector3, outgoing: Vector3) -> void:
+func _add_race_flag(node: Node3D, incoming: Vector3, outgoing: Vector3, decor: Node3D) -> void:
 	# Inside-of-turn flags attached to gates, rather than hidden checkpoints.
 	var side := -signf(incoming.cross(outgoing).y)
 	if side == 0.0:
@@ -591,15 +709,15 @@ func _add_race_flag(node: Node3D, incoming: Vector3, outgoing: Vector3) -> void:
 	var post := _mesh(_box, Color(0.25, 0.29, 0.31), 0.0)
 	post.position = top + Vector3.UP * 0.82 * s
 	post.scale = Vector3(0.10, 1.64, 0.10) * s
-	_root.add_child(post)
+	decor.add_child(post)
 	var panel := _mesh(_box, Color(0.90, 0.63, 0.20), 0.65)
 	panel.basis = Basis(Vector3.UP, node.rotation.y)
 	panel.position = top + Vector3.UP * 0.95 * s + panel.basis.x * side * 0.40 * s
 	panel.scale = Vector3(0.78, 1.22, 0.045) * s
-	_root.add_child(panel)
+	decor.add_child(panel)
 
 
-func _add_race_arrows(a: Vector3, b: Vector3) -> void:
+func _add_race_arrows(a: Vector3, b: Vector3, decor: Node3D) -> void:
 	var direction := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 	var sideways := direction.cross(Vector3.UP).normalized()
 	var mid := a.lerp(b, 0.54)
@@ -612,7 +730,7 @@ func _add_race_arrows(a: Vector3, b: Vector3) -> void:
 		arm.basis = Basis.looking_at(along.normalized(), Vector3.UP)
 		arm.position = (start + end) * 0.5
 		arm.scale = Vector3(0.19 * s, 0.025 * s, along.length())
-		_root.add_child(arm)
+		decor.add_child(arm)
 
 
 func _make_gates(mult: float) -> void:
@@ -766,21 +884,25 @@ func _race_visuals() -> void:
 		var g: Dictionary = gates[i]
 		var cur := i == current
 		var upcoming := i == next
+		var preview := int(g.race_lap) > lv
+		var finish := int(g.race_number) == 1
 		var touched := cur and run_t - float(g.touch_t) < 0.6
-		var style := 3 if touched else (2 if cur else (1 if upcoming else 0))
+		var style := 4 if preview else (3 if touched else (2 if cur else (1 if upcoming else 0)))
 		if int(g.get("race_style", -1)) == style:
 			continue
 		g.race_style = style
 		var base: Color = g.col
-		var c := Color(1.0, 0.24, 0.13) if touched else (Color(0.36, 1.0, 0.50) if cur else (base if upcoming else base.lerp(Color(0.12, 0.19, 0.23), 0.58)))
+		var c := Color(0.67, 0.42, 0.94, 0.42) if preview else (Color(1.0, 0.24, 0.13) if touched else (Color(0.36, 1.0, 0.50) if cur else (base if upcoming or finish else base.lerp(Color(0.12, 0.19, 0.23), 0.58))))
 		for piece: Dictionary in g.pieces:
 			var mat := (piece.mi as MeshInstance3D).material_override as StandardMaterial3D
 			mat.albedo_color = c
 			mat.emission = c
-			mat.emission_energy_multiplier = 2.0 if cur else (0.75 if upcoming else 0.15)
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if preview else BaseMaterial3D.TRANSPARENCY_DISABLED
+			mat.emission_energy_multiplier = 0.3 if preview else (2.0 if cur else (0.75 if upcoming or finish else 0.15))
+		(g.race_decor as Node3D).visible = not preview
 		var label := g.label as Label3D
 		label.modulate = c
-		label.visible = cur or upcoming
+		label.visible = not preview and (cur or upcoming or finish)
 
 
 func _race_gates_tick() -> void:
@@ -811,17 +933,12 @@ func _race_gates_tick() -> void:
 				Sound.play("checkpoint")
 			else:
 				_gate_total += 1
-				if index == gates.size() - 1:
-					race_last_lap = run_t
-					lv += 1
-					gate_i = 0
-					run_t = 0.0
-					_race_reset_touches()
-					_race_set_limit()
+				if int(gate.race_number) == 1:
+					_race_complete_lap()
 					Sound.play("checkpoint")
 				else:
-					gate_i += 1
-					Sound.play("gap", 1.0 + 0.025 * gate_i)
+					_race_replace_gate(gate)
+					Sound.play("gap", 1.0 + 0.025 * (race_next_slot - 2))
 	_race_visuals()
 
 
@@ -1121,6 +1238,8 @@ func _check_hits() -> void:
 			return
 	if practice == "gates":
 		for support in race_supports:
+			if int(support.lap) > lv:
+				continue
 			if _race_segment_box(_prev_p, p, support.c, support.h):
 				_fail("HIT THE GATE SUPPORT")
 				return
@@ -1193,7 +1312,7 @@ func _sensei_intro() -> void:
 			"dodge":
 				sensei.say("Here the lasers never switch off. Your space gets smaller and smaller. Use every corner and all of the height.")
 			"gates":
-				sensei.say("Follow the green gate, then look ahead to the next. Cross the timing gate for every lap. Smooth turns and a clean dive will save more time than frantic sticks.")
+				sensei.say("Follow the green gate. Each gate you pass builds another for your next lap. The timing gate stays in place. Smooth turns and a clean dive will save more time than frantic sticks.")
 			"laser":
 				sensei.say("Course after course, each one somewhere else. Read the lasers before you enter.")
 		return
