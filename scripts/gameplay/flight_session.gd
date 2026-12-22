@@ -113,6 +113,8 @@ func _ready() -> void:
 		Sound.play("checkpoint"))
 
 	drone = Drone.new()
+	# Keep the original controls for shared multiplayer and space physics.
+	drone.realistic_physics = GameState.flight_physics == "realistic" and not level_def.get("space", false) and not level_def.has("mp")
 	drone.setup(build)
 	world.add_child(drone)
 	drone.global_transform = level.spawn_transform
