@@ -13,6 +13,7 @@ signal crashed(impact_speed: float)
 signal armed_changed(is_armed: bool)
 signal recovered(kind: String)
 
+const REAL_FLIGHT := preload("res://scripts/drone/realistic_flight.gd")
 const ARM_THROTTLE := 0.05
 ## Thrust = output^THRUST_EXPO. Lager = meer punch onderin de throttle.
 const THRUST_EXPO := 1.3
@@ -24,6 +25,9 @@ var armed: bool = false
 var input_enabled: bool = true
 var sticks: Dictionary = {"throttle": 0.0, "yaw": 0.0, "pitch": 0.0, "roll": 0.0}
 var motor_output: float = 0.0
+## Opt-in per flight; the old arcade controller remains intact.
+var realistic_physics: bool = false
+var _real_flight := REAL_FLIGHT.new()
 var used_mah: float = 0.0
 var camera: Camera3D
 var touching: bool = false
@@ -55,6 +59,8 @@ func setup(b: DroneBuild) -> void:
 	_ang_resp = b.angular_response()
 	_max_amps = b.max_amps()
 	_crash_speed = b.crash_speed()
+	if realistic_physics:
+		_real_flight.configure(b)
 
 	gravity_scale = 1.0
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
@@ -95,6 +101,7 @@ func flip_upright() -> void:
 func reset_to(t: Transform3D) -> void:
 	_pending_reset = t
 	motor_output = 0.0
+	_real_flight.reset()
 	_set_armed(false)
 
 
@@ -142,24 +149,34 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	# --- Motoren & thrust ---
 	var target := throttle if armed else 0.0
-	motor_output += (target - motor_output) * (1.0 - exp(-dt * _motor_resp))
 	if assist != "":
+		motor_output += (target - motor_output) * (1.0 - exp(-dt * _motor_resp))
 		_assist(state, dt)
 		_prev_velocity = state.linear_velocity
 		return
+
 	var charge := battery_charge()
-	# Spanning zakt in naarmate de lipo leeg raakt; helemaal leeg = nog maar 45%.
-	var sag := 0.45 + 0.55 * sqrt(charge) if charge > 0.0 else 0.3
-	var thrust := pow(motor_output, THRUST_EXPO) * _max_thrust * sag
-	state.apply_central_force(state.transform.basis.y * thrust)
-
-	# --- Luchtweerstand ---
 	var v := state.linear_velocity
-	state.apply_central_force(-v * v.length() * _drag)
+	var net_force := Vector3.ZERO
+	var amps := 0.0
+	if realistic_physics:
+		var active := armed and (input_enabled or not stick_override.is_empty())
+		_real_flight.step(state, target, _target_body_rates() if active else Vector3.ZERO,
+			active, recovering > 0.0 or touching, charge, _max_thrust, _drag, _max_amps, mass)
+		motor_output = _real_flight.mean_speed
+		net_force = _real_flight.net_force
+		amps = _real_flight.current_amps
+	else:
+		motor_output += (target - motor_output) * (1.0 - exp(-dt * _motor_resp))
+		# Original arcade thrust and drag (unchanged).
+		var sag := 0.45 + 0.55 * sqrt(charge) if charge > 0.0 else 0.3
+		var thrust := pow(motor_output, THRUST_EXPO) * _max_thrust * sag
+		net_force = state.transform.basis.y * thrust - v * v.length() * _drag
+		state.apply_central_force(net_force)
+		amps = _max_amps * pow(motor_output, THRUST_EXPO) + 0.3
 
-	# --- Batterij ---
 	if armed and not infinite_battery:
-		used_mah += (_max_amps * pow(motor_output, THRUST_EXPO) + 0.3) * dt / 3.6
+		used_mah += amps * dt / 3.6
 
 	# --- Turtle mode: op z'n kop op de grond + gas = omdraaien ---
 	var up := state.transform.basis.y
@@ -186,23 +203,24 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		elif angle > 3.0:
 			level_w = state.transform.basis.z * 14.0  # precies op z'n kop: om de roll-as
 		state.angular_velocity = state.angular_velocity.lerp(level_w, 1.0 - exp(-dt * 25.0))
-	# --- Rate mode: sticks -> gewenste draaisnelheid ---
-	elif armed:
-		var rp: Dictionary = GameState.rate_for("pitch")
-		var ry: Dictionary = GameState.rate_for("yaw")
-		var rr: Dictionary = GameState.rate_for("roll")
-		var pitch_rate := deg_to_rad(DroneBuild.actual_rate(sticks["pitch"], rp["center"], rp["max"], rp["expo"]))
-		var yaw_rate := deg_to_rad(DroneBuild.actual_rate(sticks["yaw"], ry["center"], ry["max"], ry["expo"]))
-		var roll_rate := deg_to_rad(DroneBuild.actual_rate(sticks["roll"], rr["center"], rr["max"], rr["expo"]))
-		# Godot: X = rechts, Y = omhoog, -Z = vooruit.
-		# pitch + = neus omlaag, yaw + = neus naar rechts, roll + = rechts omlaag.
-		var local_w := Vector3(-pitch_rate, -yaw_rate, -roll_rate)
-		var target_w := state.transform.basis * local_w
+	# --- Original arcade rate mode ---
+	elif armed and not realistic_physics:
+		var target_w := state.transform.basis * _target_body_rates()
 		var k := 1.0 - exp(-dt * _ang_resp)
 		state.angular_velocity = state.angular_velocity.lerp(target_w, k)
 
-	_prev_velocity = state.linear_velocity + (state.transform.basis.y * thrust / mass
-		- v * v.length() * _drag / mass) * dt + state.total_gravity * dt
+	_prev_velocity = state.linear_velocity + net_force / mass * dt + state.total_gravity * dt
+
+
+func _target_body_rates() -> Vector3:
+	var rp: Dictionary = GameState.rate_for("pitch")
+	var ry: Dictionary = GameState.rate_for("yaw")
+	var rr: Dictionary = GameState.rate_for("roll")
+	var pitch_rate := deg_to_rad(DroneBuild.actual_rate(sticks["pitch"], rp["center"], rp["max"], rp["expo"]))
+	var yaw_rate := deg_to_rad(DroneBuild.actual_rate(sticks["yaw"], ry["center"], ry["max"], ry["expo"]))
+	var roll_rate := deg_to_rad(DroneBuild.actual_rate(sticks["roll"], rr["center"], rr["max"], rr["expo"]))
+	# Same stick directions and Betaflight Actual rate curve in both models.
+	return Vector3(-pitch_rate, -yaw_rate, -roll_rate)
 
 
 ## De tuin heeft een oneindig vlak op y=0. Houd zowel het gekantelde frame als de
