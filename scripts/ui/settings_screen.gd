@@ -105,6 +105,19 @@ func _ready() -> void:
 	_volume(grid, "Motors", "vol_motor")
 
 	vb.add_child(HSeparator.new())
+	# ---------- Flight model ----------
+	vb.add_child(UI.label("FLIGHT PHYSICS", 16, UI.BLUE))
+	var physics_grid := GridContainer.new()
+	physics_grid.columns = 2
+	physics_grid.add_theme_constant_override("h_separation", 20)
+	vb.add_child(physics_grid)
+	_option(physics_grid, "Flight model", "flight_physics", [
+		["realistic", "Realistic (experimental four-motor model)"],
+		["arcade", "Arcade (original flight model)"]])
+	var physics_hint := UI.label("Applies to the next flight. Assisted training, space and multiplayer use the original model.", 14, UI.DIM)
+	physics_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(physics_hint)
+	vb.add_child(HSeparator.new())
 	# ---------- Rates & beeld ----------
 	vb.add_child(UI.label("RATES (Betaflight actual) & DISPLAY", 16, UI.BLUE))
 	var g2 := GridContainer.new()
