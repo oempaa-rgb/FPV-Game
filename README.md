@@ -380,17 +380,19 @@ Per level en per vrije map je **top 5** (score, datum, tijd, crashes, drone), me
 - [Analoog vs digitaal FPV (uavmodel)](https://blog.uavmodel.com/digital-vs-analog-fpv/)
 
 ## DOJO: bewegingstraining 🥋
-In het hoofdmenu (Freestyle) staat **DOJO**: een groot vierkant trainingsveld, zoals een voetbalveld, met tatami-vloer, lijnen, rode palen, lantaarns en een torii-poort. Geen wapens en geen upgrades: alleen vliegen.
+In het hoofdmenu (Freestyle) staat **DOJO**: een groot vierkant trainingsveld, zoals een voetbalveld, met tatami-vloer, lijnen, rode palen, lantaarns, een torii-poort en hoge hoektorens met vlaggen. Je kunt tot **24 m hoog**. Geen wapens en geen upgrades: alleen vliegen.
 
 - **100 levels**, van makkelijk tot heel moeilijk. Elke 20 levels krijg je een nieuwe band: wit, geel, groen, bruin en zwart.
+- **Geen resets:** de levels lopen in elkaar over. Na elk level (gehaald of niet) bouwt de dojo het volgende op. Vlieg dan naar de **rode markering** (een rode ring met een lichtzuil, en een pijl op je scherm) om het te starten.
 - De soorten wisselen elkaar af:
-  - **Dodge:** overleef een aantal seconden. Vanaf de zijkanten komen ballen, stuiterballen, lange balken (eroverheen of eronderdoor) en muren met een gat. De lanceerplek licht eerst op.
-  - **Trick Gates:** vlieg in volgorde door de gates. Een gele gate met een trick-naam (Roll, Front Flip … Corkscrew) telt pas als je die trick eerst doet. Vanaf ongeveer level 40 moet dat vlak vóór de gate.
+  - **Dodge:** overleef een aantal seconden. Lasers vuren dwars door het veld, vlak bij waar je bent: eerst knippert een gele waarschuwingslijn, dan gaat de laser aan en **blijft hij aan tot het level klaar is**. Later komen er ook balken (eroverheen of eronderdoor) en muren met een gat.
+  - **Trick Gates:** vlieg in volgorde door de gates. **Raak je een gate, dan telt die doorgang niet** (de gate wordt even rood), maar je bent niet dood. Vanaf **level 10** komen er trick-gates (eerst Roll, dan Front Flip … tot Corkscrew): die tellen pas als je de trick eerst doet. Vanaf level 40 moet dat vlak vóór de gate.
   - **Laser Parkour:** een baan vol lasers (onder/over, slalom, een net met één gat, draaiende en bewegende lasers) naar de groene ring.
-  - **Examen** (elk 10e level): gates en ontwijken tegelijk. Level 100 is het Black Belt-examen.
-- Eén aanraking, te hoog of de tijd op: dan begin je het level opnieuw. Arm opnieuw (gas omlaag) en het aftellen begint.
-- Kies een level met **◀ ▶** (of de roll-stick) zolang je niet gearmd bent. Je kunt alle levels kiezen die je al vrijgespeeld hebt.
-- Code: `scripts/level/dojo_map.gd` (het veld) en `scripts/gameplay/dojo_training.gd` (de levels).
+  - **Examen** (elk 10e level): gates en lasers tegelijk. Level 100 is het Black Belt-examen.
+- Een laser raken, te hoog of de dojo uit, of de tijd op: dan moet je het level opnieuw doen. Je vliegt gewoon terug naar de rode markering.
+- **Sensei Kaito** (linksonder) geeft tips: bij elke nieuwe soort level, bij elke nieuwe trick (hoe je hem vliegt) en als het misgaat. Staat spraak aan in de instellingen, dan praat hij ook.
+- Kies een level met **◀ ▶** (of met de roll-stick als je niet gearmd bent). Je kunt alle levels kiezen die je al vrijgespeeld hebt.
+- Code: `scripts/level/dojo_map.gd` (het veld) en `scripts/gameplay/dojo_training.gd` (de levels en de sensei).
 - Test: `-- --dojotest=<map>` maakt screenshots van een paar levels.
 
 ## Trick School

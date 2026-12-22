@@ -440,7 +440,7 @@ func start_dojo(lv: int) -> void:
 ## Dojo-test: per level een paar seconden "spelen" (zonder falen) en een screenshot.
 func _dojo_test(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
-	for lv: int in [1, 2, 3, 10, 35, 62, 99, 100]:
+	for lv: int in [1, 2, 3, 10, 35, 61, 99, 100]:
 		var session := FlightSession.new()
 		var def := dojo_def(lv)
 		session.setup(def, GameState.current_build())
@@ -448,9 +448,15 @@ func _dojo_test(dir: String) -> void:
 		await get_tree().physics_frame
 		var tr := session.dojo
 		tr.god = true
-		tr.started = true
+		if lv == 1:
+			for k in 30:
+				await get_tree().physics_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/dojo_%03d_wait.png" % [dir, lv])
+		tr._begin()
 		var t := 0.0
-		while t < 3.0:
+		var dur := 12.0 if tr.kind == "dodge" else 3.0
+		while t < dur:
 			await get_tree().physics_frame
 			t += get_physics_process_delta_time()
 		await RenderingServer.frame_post_draw

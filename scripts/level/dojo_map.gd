@@ -19,7 +19,7 @@ const LINE_C := Color(0.95, 0.93, 0.85)
 func build_map() -> void:
 	s = L.s
 	W = HALF * 2.0
-	H = 14.0
+	H = 26.0
 	var root := Node3D.new()
 	L.add_child(root)
 	_floor(root)
@@ -115,7 +115,26 @@ func _pillars(root: Node3D) -> void:
 		# Lantaarn
 		var lm := neon(Color(1.0, 0.7, 0.35), 2.2)
 		bx(root, v(p.x, 7.2, p.y) + v(0, 0, 0), Vector3(0.7, 0.9, 0.7), lm, Vector3.ZERO, false)
-	for c: Vector2 in [Vector2(-e, -e), Vector2(e, -e), Vector2(-e, e), Vector2(e, e), Vector2(0, -e), Vector2(0, e)]:
+	# Hoge torens op de hoeken: de dojo gaat ook de hoogte in (tot 24 m)
+	for c: Vector2 in [Vector2(-e, -e), Vector2(e, -e), Vector2(-e, e), Vector2(e, e)]:
+		bx(root, v(c.x, 12.0, c.y), Vector3(1.2, 24.0, 1.2), mat(TORII_RED, 0.5))
+		bx(root, v(c.x, 24.3, c.y), Vector3(2.4, 0.6, 2.4), mat(WOOD_B, 0.6))
+		for hgt: float in [12.0, 18.0, 23.0]:
+			bx(root, v(c.x, hgt, c.y), Vector3(1.5, 1.1, 1.5), neon(Color(1.0, 0.7, 0.35), 2.2), Vector3.ZERO, false)
+		lamp(v(c.x * 0.9, 18.0, c.y * 0.9), Color(1.0, 0.68, 0.35), 2.5, 40.0)
+	# Vlaggen tussen de torens, hoog boven het veld: zo zie je hoe hoog je bent
+	for k in 4:
+		var horiz := k < 2
+		var sgn := -1.0 if k % 2 == 0 else 1.0
+		var n := 9
+		for i in n:
+			var f := -e + (i + 0.5) * e * 2.0 / n
+			var pos := v(f, 22.5, sgn * e) if horiz else v(sgn * e, 22.5, f)
+			var col := TORII_RED if i % 2 == 0 else Color(0.95, 0.9, 0.8)
+			bx(root, pos, Vector3(1.4, 2.0, 0.06) if horiz else Vector3(0.06, 2.0, 1.4), mat(col, 0.8), Vector3.ZERO, false)
+		var rope := v(0, 23.6, sgn * e) if horiz else v(sgn * e, 23.6, 0)
+		bx(root, rope, Vector3(e * 2.0, 0.05, 0.05) if horiz else Vector3(0.05, 0.05, e * 2.0), mat(WOOD_B), Vector3.ZERO, false)
+	for c: Vector2 in [Vector2(0, -e), Vector2(0, e)]:
 		lamp(v(c.x, 7.2, c.y), Color(1.0, 0.68, 0.35), 3.0, 34.0)
 
 

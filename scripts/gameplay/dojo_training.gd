@@ -12,20 +12,26 @@ extends Node
 ## - exam:   gates én ontwijken tegelijk.
 ## Eén aanraking (of te hoog, of de tijd op) = opnieuw. Lukt het, dan gaat het volgende level open.
 ##
+## Geen resets: na een level (gehaald of niet) bouwt de dojo het volgende op en vlieg je naar de
+## rode markering om het te starten. Sensei Kaito geeft tips (tekst, en spraak als die aan staat).
+##
 ## Botsingen rekenen we zelf uit (bol tegen doos/capsule): de obstakels hebben geen physics.
 
 const MAX_LEVEL := 100
 const R_DRONE := 0.14
 const HALF := DojoMap.HALF
-const CEIL := 12.0
+const CEIL := 24.0
+const MARK_R := 2.2
+const MARK_H := 9.0
 const BEAM_R := 0.05
 const RETRY_DELAY := 1.3
-const NEXT_DELAY := 2.2
+const NEXT_DELAY := 1.6
 
-## Tricks voor de trick-gates, met het niveau (0..1) waarop ze erbij komen.
-const TRICKS := [["Roll", 0.04], ["Front Flip", 0.1], ["Back Flip", 0.18], ["360 Yaw", 0.26],
-	["Barrel Roll", 0.34], ["Split-S", 0.43], ["Power Loop", 0.52], ["Reverse Split-S", 0.6],
-	["Matty Flip", 0.7], ["Corkscrew", 0.8]]
+## Tricks voor de trick-gates, met het level waarop ze erbij komen (geen tricks vóór level 10).
+const TRICKS := [["Roll", 10], ["Front Flip", 13], ["Back Flip", 18], ["360 Yaw", 24],
+	["Barrel Roll", 31], ["Split-S", 40], ["Power Loop", 48], ["Reverse Split-S", 57],
+	["Matty Flip", 67], ["Corkscrew", 78]]
+const TRICK_FROM := 10
 const BELTS := [["WHITE BELT", Color(0.95, 0.95, 0.95)], ["YELLOW BELT", Color(1.0, 0.85, 0.2)],
 	["GREEN BELT", Color(0.35, 0.9, 0.4)], ["BROWN BELT", Color(0.75, 0.45, 0.2)], ["BLACK BELT", Color(1.0, 0.3, 0.25)]]
 
@@ -41,7 +47,12 @@ var god := false  # tests: nooit falen
 var started := false
 var over := false
 var won := false
-var counting := 0.0
+var mark_p := Vector3.ZERO
+var _mark: Node3D
+var _first_load := true
+var sensei: Sensei
+var _seen_kinds := {}
+var _seen_tricks := {}
 var run_t := 0.0
 var time_limit := 0.0
 var fail_reason := ""
@@ -63,6 +74,7 @@ var speed := 6.0
 var projs: Array = []
 var launchers: Array = []
 var shots: Array = []
+var lasers := 0
 # gates
 var gates: Array = []
 var gate_i := 0
@@ -110,6 +122,9 @@ func _ready() -> void:
 	ui = DojoHUD.new()
 	ui.g = self
 	add_child(ui)
+	sensei = Sensei.new()
+	add_child(sensei)
+	sensei.say("Welcome, young pilot. In this dojo there are no guns. Only you, your sticks and your patience.")
 	_load_level(lv)
 
 
@@ -139,12 +154,12 @@ func title() -> String:
 func task() -> String:
 	match kind:
 		"dodge":
-			return "Survive %d seconds. Stay inside the dojo, dodge everything that flies in." % int(survive_t)
+			return "Survive %d seconds. Every laser that fires stays on until the level ends: keep finding new space." % int(survive_t)
 		"gates":
-			return "Fly through %d gates in order. A gate with a trick name needs that trick first." % gates.size()
+			return "Fly cleanly through %d gates in order. Touch a gate and the pass doesn't count. A gate with a trick name needs that trick first." % gates.size()
 		"laser":
 			return "Reach the green ring. Don't touch a single laser."
-	return "Fly all %d gates while the dojo throws things at you." % gates.size()
+	return "Fly all %d gates while the dojo fires lasers at you." % gates.size()
 
 
 func unlocked() -> int:
@@ -174,8 +189,8 @@ func _load_level(n: int) -> void:
 	started = false
 	over = false
 	won = false
-	counting = 0.0
 	run_t = 0.0
+	lasers = 0
 	wait_t = 0.0
 	fail_reason = ""
 	match kind:
@@ -188,7 +203,11 @@ func _load_level(n: int) -> void:
 		"exam":
 			_make_gates(0.85)
 			_make_dodge(0.6)
-	_reset_drone()
+	_make_mark()
+	if _first_load:
+		_first_load = false
+		_reset_drone()
+	_sensei_intro()
 
 
 func _reset_drone() -> void:
@@ -200,15 +219,72 @@ func _reset_drone() -> void:
 	session.combo.score = 0
 
 
+## Rode markering: vlieg erin om het level te starten. Zo hoeft de drone nooit gereset te worden.
+func _make_mark() -> void:
+	mark_p = Vector3(0, 0, HALF - 3.0) if kind == "laser" else Vector3.ZERO
+	_mark = Node3D.new()
+	_mark.position = mark_p * s
+	_root.add_child(_mark)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = (MARK_R - 0.2) * s
+	tm.outer_radius = MARK_R * s
+	ring.mesh = tm
+	ring.material_override = _mat(Color(1.0, 0.1, 0.08), 3.0)
+	ring.position = Vector3(0, 0.06, 0) * s
+	_mark.add_child(ring)
+	var col := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = MARK_R * s
+	cm.bottom_radius = MARK_R * s
+	cm.height = MARK_H * s
+	cm.cap_top = false
+	cm.cap_bottom = false
+	col.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(1.0, 0.1, 0.05, 0.16)
+	col.material_override = m
+	col.position = Vector3(0, MARK_H * 0.5, 0) * s
+	col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mark.add_child(col)
+	var lb := Label3D.new()
+	lb.text = "LEVEL %d\n%s" % [lv, title()]
+	lb.font_size = 96
+	lb.pixel_size = 0.012 * s
+	lb.outline_size = 14
+	lb.modulate = Color(1.0, 0.35, 0.3)
+	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lb.position = Vector3(0, MARK_H + 1.0, 0) * s
+	_mark.add_child(lb)
+
+
+func in_mark() -> bool:
+	var p := drone.global_position / s - mark_p
+	return Vector2(p.x, p.z).length() < MARK_R and p.y < MARK_H
+
+
+func _begin() -> void:
+	started = true
+	run_t = 0.0
+	_mark.visible = false
+	_done_tricks.clear()
+	_prev_p = drone.global_position
+	Sound.play("arm", 1.2)
+	ui.flash("GO!", belt(lv)[1], 0.8)
+
+
 # ------------------------------------------------------------------ ontwijken
 
 func _make_dodge(mult: float) -> void:
 	survive_t = roundf(lerpf(15.0, 40.0, d))
-	spawn_iv = lerpf(1.35, 0.4, d) / mult
-	speed = lerpf(6.0, 15.0, d)
+	spawn_iv = lerpf(2.4, 0.9, d) / mult
+	speed = lerpf(6.0, 14.0, d)
 	_spawn_t = 1.0
 	time_limit = survive_t
-	# Lanceerplekken: 3 per zijde, in de rand
+	# Lanceerplekken voor balken en muren: 3 per zijde, in de rand
 	for side in 4:
 		for k in 3:
 			var f := (k - 1) * HALF * 0.55
@@ -227,9 +303,6 @@ func _make_dodge(mult: float) -> void:
 				_:
 					pos = Vector3(HALF + 0.4, 0, f)
 					dir = Vector3(-1, 0, 0)
-			# Niet recht achter het startplatform
-			if side == 1 and k == 1:
-				continue
 			var mi := _mesh(_box, Color(0.25, 0.2, 0.2), 0.2)
 			mi.position = (pos + Vector3(0, 1.6, 0)) * s
 			mi.scale = Vector3(1.4 if dir.x == 0.0 else 0.5, 1.2, 1.4 if dir.z == 0.0 else 0.5) * s
@@ -240,12 +313,16 @@ func _make_dodge(mult: float) -> void:
 func _dodge_tick(dt: float) -> void:
 	_spawn_t -= dt
 	if _spawn_t <= 0.0:
-		_spawn_t = spawn_iv * _rng.randf_range(0.75, 1.25)
+		_spawn_t = spawn_iv * _rng.randf_range(0.8, 1.2)
 		_queue_shot()
 	for sh: Dictionary in shots:
 		sh.t = float(sh.t) - dt
-		var ln: Dictionary = launchers[int(sh.l)]
-		ln.glow = maxf(float(ln.glow), 1.0)
+		if sh.has("l"):
+			var ln: Dictionary = launchers[int(sh.l)]
+			ln.glow = maxf(float(ln.glow), 1.0)
+		elif sh.has("mi"):
+			# Waarschuwingslijn knippert sneller vlak voor hij aangaat
+			(sh.mi as MeshInstance3D).visible = fmod(float(sh.t) * (6.0 if float(sh.t) > 0.3 else 14.0), 1.0) < 0.6
 		if float(sh.t) <= 0.0:
 			_fire(sh)
 	shots = shots.filter(func(sh: Dictionary) -> bool: return float(sh.t) > 0.0)
@@ -255,14 +332,7 @@ func _dodge_tick(dt: float) -> void:
 		((ln.mi as MeshInstance3D).material_override as StandardMaterial3D).emission_energy_multiplier = 0.2 + g * 4.0
 	var keep: Array = []
 	for pr: Dictionary in projs:
-		var v: Vector3 = pr.v
-		if bool(pr.get("bounce", false)):
-			v.y -= 9.0 * s * dt
-		pr.c = (pr.c as Vector3) + v * dt
-		if bool(pr.get("bounce", false)) and (pr.c as Vector3).y < float(pr.r):
-			pr.c = Vector3((pr.c as Vector3).x, float(pr.r), (pr.c as Vector3).z)
-			v.y = absf(v.y) * 0.85
-		pr.v = v
+		pr.c = (pr.c as Vector3) + (pr.v as Vector3) * dt
 		(pr.mi as MeshInstance3D).position = pr.c
 		var c: Vector3 = pr.c
 		if absf(c.x) > (HALF + 14.0) * s or absf(c.z) > (HALF + 14.0) * s:
@@ -273,44 +343,61 @@ func _dodge_tick(dt: float) -> void:
 
 
 func _queue_shot() -> void:
-	var li := _rng.randi_range(0, launchers.size() - 1)
-	var ty := "ball"
 	var r := _rng.randf()
-	if d > 0.6 and r < 0.18:
-		ty = "wall"
-	elif d > 0.25 and r < 0.4:
-		ty = "bar"
-	elif d > 0.4 and r < 0.55:
-		ty = "bounce"
-	shots.append({l = li, t = lerpf(0.9, 0.45, d) * (1.4 if ty == "wall" else 1.0), ty = ty})
+	if d > 0.6 and r < 0.12:
+		shots.append({l = _rng.randi_range(0, launchers.size() - 1), t = lerpf(1.2, 0.7, d), ty = "wall"})
+	elif d > 0.25 and r < 0.3:
+		shots.append({l = _rng.randi_range(0, launchers.size() - 1), t = lerpf(0.9, 0.5, d), ty = "bar"})
+	else:
+		_aim_laser()
+
+
+## Een laser die dwars door het veld gaat, vlak bij waar je nu bent. Eerst een knipperende
+## waarschuwingslijn, dan gaat hij aan en blijft hij aan tot het level klaar is.
+func _aim_laser() -> void:
+	var p := drone.global_position / s
+	var spread := lerpf(3.5, 0.6, d)
+	var tgt := p + Vector3(_rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread) * 0.6, _rng.randf_range(-spread, spread))
+	tgt = Vector3(clampf(tgt.x, -HALF + 1.0, HALF - 1.0), clampf(tgt.y, 0.7, CEIL - 1.0), clampf(tgt.z, -HALF + 1.0, HALF - 1.0))
+	# Richting: meestal vlak, later ook schuin omhoog/omlaag
+	var ang := _rng.randf() * TAU
+	var dir := Vector3(cos(ang), _rng.randf_range(-1.0, 1.0) * lerpf(0.05, 0.45, d), sin(ang)).normalized()
+	var a := _box_exit(tgt, -dir)
+	var b := _box_exit(tgt, dir)
+	var line := _mesh(_cyl, Color(1.0, 0.85, 0.3), 1.5)
+	_place_beam(line, a * s, b * s, 0.015 * s)
+	_root.add_child(line)
+	shots.append({a = a, b = b, mi = line, t = lerpf(1.1, 0.55, d), ty = "laser"})
+
+
+## Waar een lijn vanaf punt p in richting dir het dojo-blok verlaat.
+func _box_exit(p: Vector3, dir: Vector3) -> Vector3:
+	var t := INF
+	for ax in 3:
+		var v := dir[ax]
+		if absf(v) < 0.0001:
+			continue
+		var lim := (HALF if ax != 1 else (CEIL if v > 0.0 else 0.0))
+		var edge := (lim if v > 0.0 else -lim) if ax != 1 else lim
+		t = minf(t, (edge - p[ax]) / v)
+	return p + dir * t
 
 
 func _fire(sh: Dictionary) -> void:
+	var sp := speed * s
+	if String(sh.ty) == "laser":
+		(sh.mi as MeshInstance3D).queue_free()
+		_beam(sh.a, sh.b)
+		lasers += 1
+		Sound.play("ding", 0.5, -4.0)
+		return
 	var ln: Dictionary = launchers[int(sh.l)]
 	var dir: Vector3 = ln.dir
 	var side := Vector3(dir.z, 0, -dir.x)
-	var p := drone.global_position
-	var sp := speed * s
 	match String(sh.ty):
-		"ball", "bounce":
-			var rad := lerpf(0.65, 0.45, d)
-			var start := (ln.pos as Vector3) * s + Vector3(0, 1.6 * s, 0)
-			# Mikken op waar je straks bent (steeds beter)
-			var lead := lerpf(0.0, 0.85, d)
-			var tgt := p + drone.linear_velocity * (p.distance_to(start) / sp) * lead
-			tgt.y = clampf(tgt.y, rad * s, (CEIL - 1.0) * s)
-			var v := (tgt - start).normalized() * sp
-			var bounce := String(sh.ty) == "bounce"
-			if bounce:
-				v = Vector3(v.x, 4.0 * s, v.z)
-			var col := Color(1.0, 0.45, 0.15) if not bounce else Color(0.4, 0.85, 1.0)
-			var mi := _mesh(_ball, col, 1.2)
-			mi.scale = Vector3.ONE * rad * 2.0 * s
-			_root.add_child(mi)
-			projs.append({c = start, v = v, r = rad * s, mi = mi, bounce = bounce})
 		"bar":
 			# Lange balk die het hele veld oversteekt: eroverheen of eronderdoor
-			var h := _rng.randf_range(1.2, 3.6 + 2.0 * d)
+			var h := _rng.randf_range(1.2, 3.6 + 6.0 * d)
 			var mi := _mesh(_box, Color(0.9, 0.2, 0.15), 1.0)
 			var half := Vector3(absf(side.x) * HALF + 0.2, 0.25, absf(side.z) * HALF + 0.2)
 			mi.scale = half * 2.0 * s
@@ -321,8 +408,8 @@ func _fire(sh: Dictionary) -> void:
 			# Muur met één gat erin
 			var gap := lerpf(3.4, 2.4, d)
 			var gx := _rng.randf_range(-HALF + 4.0, HALF - 4.0)
-			var gy := _rng.randf_range(1.5, 4.5)
-			var top := 7.0
+			var gy := _rng.randf_range(1.5, 6.0)
+			var top := 9.0
 			var col := Color(0.85, 0.3, 0.7)
 			var base := Vector3((ln.pos as Vector3).x * absf(dir.x), 0, (ln.pos as Vector3).z * absf(dir.z))
 			var parts := [
@@ -344,12 +431,11 @@ func _fire(sh: Dictionary) -> void:
 				mi.scale = half * 2.0 * s
 				_root.add_child(mi)
 				projs.append({c = c, v = dir * sp * 0.45, h = half * s, mi = mi})
-			# Gat duidelijk aangeven
 			var rim := _mesh(_box, Color(1.0, 0.95, 0.5), 2.5)
 			rim.scale = Vector3(absf(side.x) * gap + 0.05, gap, absf(side.z) * gap + 0.05) * s * 1.02
 			_root.add_child(rim)
 			projs.append({c = (base + side.abs() * gx + Vector3(0, gy, 0)) * s, v = dir * sp * 0.45, h = Vector3.ZERO, mi = rim, ghost = true})
-	Sound.play("launch" if ResourceLoader.exists("res://assets/sounds/launch.wav") else "ding", 0.7, -6.0)
+	Sound.play("ding", 0.7, -6.0)
 
 
 # ------------------------------------------------------------------ gates
@@ -359,17 +445,17 @@ func _make_gates(mult: float) -> void:
 	var gsize := lerpf(3.4, 1.7, d)
 	var pool: Array = []
 	for t: Array in TRICKS:
-		if d >= float(t[1]):
+		if lv >= int(t[1]):
 			pool.append(String(t[0]))
-	var trick_p := 0.0 if d < 0.04 else lerpf(0.35, 1.0, d)
-	trick_window = INF if d < 0.4 else lerpf(6.0, 2.5, (d - 0.4) / 0.6)
-	var prev := Vector3(0, 1.0, HALF - 3.0)
+	var trick_p := 0.0 if lv < TRICK_FROM else lerpf(0.35, 1.0, d)
+	trick_window = INF if lv < 40 else lerpf(6.0, 2.5, (d - 0.4) / 0.6)
+	var prev := Vector3(0, 1.0, 0)
 	var per_gate := lerpf(9.0, 5.0, d)
 	time_limit = 6.0
 	for i in n:
 		var pos := Vector3.ZERO
 		for tries in 30:
-			pos = Vector3(_rng.randf_range(-HALF + 4.0, HALF - 4.0), _rng.randf_range(1.6, 2.2 + 5.0 * d), _rng.randf_range(-HALF + 4.0, HALF - 7.0))
+			pos = Vector3(_rng.randf_range(-HALF + 4.0, HALF - 4.0), _rng.randf_range(1.6, 2.4 + 12.0 * d), _rng.randf_range(-HALF + 4.0, HALF - 7.0))
 			var dist := Vector2(pos.x - prev.x, pos.z - prev.z).length()
 			if dist > 9.0 and dist < 26.0:
 				break
@@ -431,7 +517,7 @@ func _add_gate(pos: Vector3, yaw: float, size: float, trick: String, idx: int) -
 	lb.no_depth_test = false
 	lb.position = Vector3(0, (half + 0.9), 0) * s
 	node.add_child(lb)
-	gates.append({node = node, half = half * s, pieces = pieces, trick = trick, label = lb, col = col})
+	gates.append({node = node, half = half * s, pieces = pieces, trick = trick, label = lb, col = col, touch_t = -99.0})
 
 
 func _gates_tick() -> void:
@@ -442,7 +528,8 @@ func _gates_tick() -> void:
 		var cur := i == gate_i
 		var done := i < gate_i
 		node.visible = not done
-		var c: Color = Color(0.4, 1.0, 0.5) if cur and _trick_ok(g) else g.col
+		var touched := run_t - float(g.touch_t) < 0.6
+		var c: Color = Color(1.0, 0.2, 0.15) if touched else (Color(0.4, 1.0, 0.5) if cur and _trick_ok(g) else g.col)
 		for pc: Dictionary in g.pieces:
 			var m := (pc.mi as MeshInstance3D).material_override as StandardMaterial3D
 			m.albedo_color = c
@@ -462,7 +549,11 @@ func _gates_tick() -> void:
 		var hit := a.lerp(b, f)
 		var h := float(g.half)
 		if absf(hit.x) < h and absf(hit.y) < h:
-			if _trick_ok(g):
+			if run_t - float(g.touch_t) < 0.6:
+				Sound.play("ding", 0.5)
+				ui.flash("TOUCHED THE GATE: DOESN'T COUNT", Color(1.0, 0.45, 0.3), 1.3)
+				sensei.tip("A gate you touch does not count. Come around and pass it cleanly.", "touch")
+			elif _trick_ok(g):
 				gate_i += 1
 				_done_tricks.clear()
 				Sound.play("gap", 1.0 + 0.05 * gate_i)
@@ -492,7 +583,7 @@ func _on_trick(n: String, _p: int) -> void:
 	# Een Barrel Roll telt ook als Roll
 	if n == "Barrel Roll":
 		_done_tricks["Roll"] = run_t
-	if gate_i < gates.size() and String(gates[gate_i].trick) == n:
+	if gate_i < gates.size() and String(gates[gate_i].trick) == n and _trick_ok(gates[gate_i]):
 		ui.flash(n.to_upper() + "  ✓", Color(0.4, 1.0, 0.5), 0.8)
 
 
@@ -500,7 +591,7 @@ func _on_trick(n: String, _p: int) -> void:
 
 func _make_laser() -> void:
 	lane = lerpf(7.0, 5.0, d)
-	lane_h = lerpf(6.5, 5.0, d)
+	lane_h = lerpf(7.0, 10.0, d)
 	var z0 := HALF - 7.0
 	finish_z = -HALF + 3.0
 	var spacing := lerpf(5.2, 3.2, d)
@@ -607,8 +698,8 @@ func _net(z: float, hx: float, hy: float, hole: float) -> void:
 		_root.add_child(m)
 
 
-func _beam(a: Vector3, b: Vector3, col: Color = Color(1.0, 0.12, 0.1)) -> Dictionary:
-	var mi := _mesh(_cyl, col, 1.6 if col.g < 0.15 else 0.7)
+func _beam(a: Vector3, b: Vector3, col: Color = Color(1.0, 0.08, 0.06)) -> Dictionary:
+	var mi := _mesh(_cyl, col, 1.1 if col.g < 0.15 else 0.7)
 	_root.add_child(mi)
 	var bm := {a = a * s, b = b * s, mi = mi}
 	_place_beam(mi, bm.a, bm.b, BEAM_R * s)
@@ -659,7 +750,7 @@ func _physics_process(dt: float) -> void:
 	if kind == "laser":
 		_laser_tick()
 	if not started:
-		_wait_start(dt)
+		_wait_start()
 		_prev_p = drone.global_position
 		return
 	run_t += dt
@@ -676,40 +767,30 @@ func _physics_process(dt: float) -> void:
 	session.combo.score = lv
 
 
-func _wait_start(dt: float) -> void:
-	# Level kiezen met links/rechts (of de roll-stick) zolang je nog niet gearmd bent
-	if not drone.armed and counting <= 0.0:
-		var dir := 0
-		if Input.is_action_just_pressed("ui_left"):
-			dir = -1
-		elif Input.is_action_just_pressed("ui_right"):
-			dir = 1
+func _wait_start() -> void:
+	# Level kiezen met links/rechts (en de roll-stick als je niet gearmd bent)
+	var dir := 0
+	if Input.is_action_just_pressed("ui_left"):
+		dir = -1
+	elif Input.is_action_just_pressed("ui_right"):
+		dir = 1
+	if not drone.armed:
 		var r := float(drone.sticks.roll)
 		if absf(r) > 0.75 and not _stick_lock:
 			_stick_lock = true
 			dir = signi(int(signf(r)))
 		elif absf(r) < 0.3:
 			_stick_lock = false
-		if dir != 0:
-			var n := clampi(lv + dir, 1, unlocked())
-			if n != lv:
-				Sound.play("ding", 1.2)
-				_load_level(n)
+	if dir != 0:
+		var n := clampi(lv + dir, 1, unlocked())
+		if n != lv:
+			Sound.play("ding", 1.2)
+			_load_level(n)
 		return
-	if counting > 0.0:
-		var before := ceili(counting)
-		counting -= dt
-		if ceili(counting) != before and counting > 0.0:
-			Sound.play("ding", 1.0 + (3 - ceili(counting)) * 0.1)
-		if counting <= 0.0:
-			started = true
-			run_t = 0.0
-			Sound.play("arm", 1.2)
-			ui.flash("GO!", belt(lv)[1], 0.8)
-		return
-	if drone.armed:
-		counting = 1.0 if attempts > 0 else 3.0
-		Sound.play("ding", 1.0)
+	if kind == "gates":
+		_gates_tick()
+	if drone.armed and in_mark():
+		_begin()
 
 
 func _sdf_box(p: Vector3, c: Vector3, h: Vector3) -> float:
@@ -745,8 +826,9 @@ func _check_hits() -> void:
 		var lp := (g.node as Node3D).global_transform.affine_inverse() * p
 		for pc: Dictionary in g.pieces:
 			if _sdf_box(lp, pc.c, pc.h) < r:
-				_fail("HIT A GATE")
-				return
+				if run_t - float(g.touch_t) > 0.6:
+					Sound.play("hit", 1.4, -6.0)
+				g.touch_t = run_t
 	if p.y > CEIL * s:
 		_fail("TOO HIGH")
 	elif absf(p.x) > (HALF + 0.5) * s or absf(p.z) > (HALF + 0.5) * s:
@@ -762,6 +844,7 @@ func _fail(reason: String) -> void:
 	wait_t = RETRY_DELAY
 	Sound.play("crash", 1.0)
 	ui.fail()
+	sensei.fail_tip(reason)
 
 
 func _win() -> void:
@@ -778,6 +861,36 @@ func _win() -> void:
 	Sound.play("fanfare" if lv % 10 == 0 or lv == MAX_LEVEL else "checkpoint")
 	var nb := lv % 20 == 0
 	ui.flash(("%s EARNED!" % belt(lv + 1)[0]) if nb and lv < MAX_LEVEL else ("DOJO MASTERED!" if lv == MAX_LEVEL else "LEVEL %d CLEAR" % lv), UI.GOOD, NEXT_DELAY)
+	if nb and lv < MAX_LEVEL:
+		sensei.say("A new belt. Wear it with humility, and keep training.")
+	elif lv == MAX_LEVEL:
+		sensei.say("There is nothing left for me to teach you. Now you teach yourself.")
+	else:
+		sensei.say(["Good.", "Your hands are learning.", "Better. Again.", "Calm. That was calm.", "Hm. Not bad."][_rng.randi_range(0, 4)])
+
+
+## Tips van de sensei bij het begin van een level: per soort level en per nieuwe trick.
+func _sensei_intro() -> void:
+	if not _seen_kinds.has(kind):
+		_seen_kinds[kind] = true
+		match kind:
+			"dodge":
+				sensei.say("Each laser that fires stays on until you finish. Do not fly into old mistakes: keep space around you, and use the height.")
+			"gates":
+				sensei.say("Gates. A gate you touch does not count. Look through the next gate before you reach this one.")
+			"laser":
+				sensei.say("Lasers. Slow is smooth, smooth is fast. Small corrections on the right stick.")
+			"exam":
+				sensei.say("An exam. Breathe. Everything you learned, all at once.")
+		return
+	for g: Dictionary in gates:
+		var t := String(g.trick)
+		if t != "" and not _seen_tricks.has(t):
+			_seen_tricks[t] = true
+			sensei.say(Sensei.TRICK_TIPS.get(t, "A new trick: %s. Do it before the gate." % t))
+			return
+	if lv == 40 and kind != "laser":
+		sensei.say("From now on the trick must come just before the gate. Not long before.")
 
 
 # ================================================================== helpers
@@ -866,7 +979,7 @@ class DojoHUD:
 		if g.started:
 			match g.kind:
 				"dodge":
-					st = "SURVIVE  %.1f s" % maxf(0.0, g.survive_t - g.run_t)
+					st = "SURVIVE  %.1f s   ·   LASERS %d" % [maxf(0.0, g.survive_t - g.run_t), g.lasers]
 				"laser":
 					st = "TIME  %.1f s" % maxf(0.0, g.time_limit - g.run_t)
 				_:
@@ -877,16 +990,30 @@ class DojoHUD:
 		if st != "":
 			_text(Vector2(cx, 140), st, 22, Color(1, 1, 1, 0.95))
 		if not g.started and not g.over:
-			if g.counting > 0.0:
-				_text(Vector2(cx, sz.y * 0.45), str(ceili(g.counting)), 110, Color(col, 0.95))
-			else:
+			if true:
 				var dr := Rect2(cx - 380, sz.y * 0.36, 760, 140)
 				_c.draw_rect(dr, Color(0.05, 0.02, 0.02, 0.72))
 				_c.draw_rect(dr, Color(col, 0.6), false, 1.0)
-				_text(Vector2(cx, dr.position.y + 36), "THROTTLE DOWN TO ARM" if not g.drone.armed else "", 26, Color.WHITE)
+				_text(Vector2(cx, dr.position.y + 36), "THROTTLE DOWN TO ARM" if not g.drone.armed else "FLY INTO THE RED MARK TO START", 26, Color.WHITE if not g.drone.armed else Color(1.0, 0.4, 0.35))
 				var f := ThemeDB.fallback_font
 				_c.draw_multiline_string(f, dr.position + Vector2(14, 70), g.task(), HORIZONTAL_ALIGNMENT_CENTER, dr.size.x - 28, 16, 2, Color(1, 1, 1, 0.85))
 				_text(Vector2(cx, dr.position.y + 126), "◀ ▶  choose level  (1 – %d unlocked)" % g.unlocked(), 15, Color(col, 0.9), 3)
+			# Pijl naar de rode markering
+			var cam := g.drone.camera
+			var mp := g.mark_p * g.s + Vector3(0, 1.0, 0) * g.s
+			if cam != null and not g.in_mark():
+				var behind := cam.is_position_behind(mp)
+				# De camera zit in een (kleinere) SubViewport: omrekenen naar schermpixels
+				var vs := cam.get_viewport().get_visible_rect().size
+				var sp := cam.unproject_position(mp) * (sz / vs)
+				var vr := Rect2(Vector2(40, 40), sz - Vector2(80, 80))
+				if behind or not vr.has_point(sp):
+					var dir2 := (sp - sz * 0.5).normalized() * (-1.0 if behind else 1.0)
+					var at := sz * 0.5 + dir2 * minf(sz.x, sz.y) * 0.42
+					var n := Vector2(-dir2.y, dir2.x)
+					_c.draw_colored_polygon(PackedVector2Array([at + dir2 * 22, at - dir2 * 10 + n * 14, at - dir2 * 10 - n * 14]), Color(1.0, 0.2, 0.15, 0.9))
+				else:
+					_c.draw_arc(sp, 26.0, 0.0, TAU, 24, Color(1.0, 0.2, 0.15, 0.9), 3.0)
 		if _msg_t > 0.0:
 			var a := clampf(_msg_t * 3.0, 0.0, 1.0)
 			_text(Vector2(cx, sz.y * 0.3), _msg, 36, Color(_msg_col, a))
@@ -895,3 +1022,121 @@ class DojoHUD:
 			_c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.6, 0.0, 0.0, 0.22 * a))
 			_text(Vector2(cx, sz.y * 0.44), "TRY AGAIN", 52, Color(1.0, 0.35, 0.25, a))
 			_text(Vector2(cx, sz.y * 0.44 + 40), g.fail_reason, 22, Color(1, 1, 1, a))
+
+
+# ================================================================== sensei
+
+## Sensei Kaito: een oude meester linksonder in beeld die tips geeft (tekst, en spraak als die aan staat).
+class Sensei:
+	extends CanvasLayer
+
+	const TRICK_TIPS := {
+		"Roll": "Your first trick: a roll. Snap the right stick sideways, keep some throttle, level out. Then the gate.",
+		"Front Flip": "A front flip. Pitch forward hard, ease the throttle at the top, punch it when you see the floor again.",
+		"Back Flip": "A back flip. Pull the right stick back, let the drone turn over, catch it with the throttle.",
+		"360 Yaw": "Spin on the yaw: left stick sideways, keep your height with the throttle. Eyes calm.",
+		"Barrel Roll": "A barrel roll. Roll while you keep moving forward. Wide and smooth, not fast and sharp.",
+		"Split-S": "Split-S: half roll upside down, then pull through. You come out lower, going the other way.",
+		"Power Loop": "Power loop. Full throttle, pull back over the top, cut the throttle when inverted, catch it on the way down.",
+		"Reverse Split-S": "Reverse Split-S: pull up into a half loop, then roll level. You end up higher, going back.",
+		"Matty Flip": "Matty flip: a backwards flip while you keep moving forward. Punch out at the end.",
+		"Corkscrew": "The corkscrew. Roll and pull at the same time. Do not force it. Let it flow.",
+	}
+	const FAIL_TIPS := {
+		"TOUCHED A LASER": ["The laser did not move. You did.", "Find the space first, then fly into it."],
+		"HIT BY A BEAM": ["When the beam comes, go over it or under it. Never wait for it.", "Height is your friend."],
+		"HIT THE WALL": ["The hole in the wall is the only door. Look for it early."],
+		"TIME'S UP": ["Find a line through the gates before you go.", "Smooth lines are faster than sharp ones."],
+		"LEFT THE DOJO": ["Respect the walls of the dojo."],
+		"TOO HIGH": ["The sky is not part of the lesson."],
+		"CRASHED": ["Land the drone in your mind before you land it in the dojo.", "Recover, breathe, return to the red mark."],
+	}
+	const FACE := [
+		"....ssssss....",
+		"...ssssssss...",
+		"..rrrrrrrrrr..",
+		"..ssssssssss..",
+		".wwwwsssswwww.",
+		"..sksssssks...",
+		"..ssssnnssss..",
+		"..swwwwwwwws..",
+		"..wwwwwwwwww..",
+		"...wwwwwwww...",
+		"dd..wwwwww..dd",
+		"ddd..wwww..ddd",
+		"dddd..ww..dddd",
+	]
+	const PAL := {s = Color("d9a77a"), k = Color("1c1414"), n = Color("b98455"), w = Color("f2efe8"), r = Color("c0201a"), d = Color("3a2a50")}
+
+	var _c: Control
+	var _queue: Array = []
+	var _line := ""
+	var _t := 0.0
+	var _shown := 0.0
+	var _said := {}
+	var _rng := RandomNumberGenerator.new()
+
+	func _ready() -> void:
+		layer = 6
+		_rng.randomize()
+		_c = Control.new()
+		_c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_c.draw.connect(_draw_it)
+		add_child(_c)
+
+	func say(t: String) -> void:
+		if t == _line or t in _queue:
+			return
+		if _queue.size() >= 2:
+			_queue.pop_front()
+		_queue.append(t)
+
+	## Een tip maar één keer per sessie.
+	func tip(t: String, key: String) -> void:
+		if _said.has(key):
+			return
+		_said[key] = true
+		say(t)
+
+	func fail_tip(reason: String) -> void:
+		if not FAIL_TIPS.has(reason):
+			return
+		var arr: Array = FAIL_TIPS[reason]
+		if not _said.has(reason) or _rng.randf() < 0.35:
+			_said[reason] = true
+			say(String(arr[_rng.randi_range(0, arr.size() - 1)]))
+
+	func _process(dt: float) -> void:
+		Speech.poll()
+		if _t > 0.0:
+			_t -= dt
+			_shown += dt * 45.0
+		elif not _queue.is_empty():
+			_line = String(_queue.pop_front())
+			_t = 2.8 + _line.length() * 0.055
+			_shown = 0.0
+			Speech.speak(_line, Speech.voice(2), GameState.vol_master * 85.0, 0.7, 0.85)
+		_c.queue_redraw()
+
+	func _draw_it() -> void:
+		if _t <= 0.0 or _line == "":
+			return
+		var a := clampf(_t * 3.0, 0.0, 1.0)
+		var sz := _c.size
+		var px := 6.0
+		var face := Vector2(24, sz.y - 300)
+		var box := Rect2(face + Vector2(-8, -8), Vector2(560, 14 * px + 40))
+		_c.draw_rect(box, Color(0.08, 0.04, 0.03, 0.78 * a))
+		_c.draw_rect(box, Color(1.0, 0.75, 0.35, 0.8 * a), false, 2.0)
+		for j in FACE.size():
+			var row: String = FACE[j]
+			for i in row.length():
+				var ch := row[i]
+				if PAL.has(ch):
+					_c.draw_rect(Rect2(face + Vector2(i, j) * px, Vector2(px, px)), Color(PAL[ch], a))
+		var f := ThemeDB.fallback_font
+		var tx := face + Vector2(14 * px + 16, 18)
+		_c.draw_string(f, tx, "SENSEI KAITO", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.75, 0.35, a))
+		var shown := _line.substr(0, int(_shown))
+		_c.draw_multiline_string(f, tx + Vector2(0, 24), shown, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - (tx.x - box.position.x) - 12, 16, 4, Color(1, 1, 1, a))
