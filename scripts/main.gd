@@ -171,6 +171,7 @@ func show_menu() -> void:
 	m.open_multiplayer.connect(show_multiplayer)
 	m.just_fly.connect(just_fly)
 	m.open_dojo.connect(func() -> void: start_dojo(mini(GameState.dojo_cleared + 1, DojoTraining.MAX_LEVEL)))
+	m.open_dojo_practice.connect(func(mode: String) -> void: start_dojo(1, mode))
 	m.open_starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
 	_swap(m)
 
@@ -411,28 +412,28 @@ const TIER_FITS := {1: [1], 2: [2], 3: [3], 4: [4], 5: [2, 3], 6: [1]}
 
 
 ## De Dojo: groot vierkant trainingsveld met 100 levels bewegingstraining (zie DojoTraining).
-static func dojo_def(lv: int) -> Dictionary:
+static func dojo_def(lv: int, practice: String = "") -> Dictionary:
 	return {id = "dojo", name = "Dojo", icon = "🥋", color = Color("ff5a3d"), tier = 1, seed = 51, segments = 0,
 		scale = 1.0, indoor = false, theme = "park", goal = 999999, par = 0.0, map = "dojo", open = true,
 		fog_density = 0.003, moon = 0.6, bonus = true, free = true, link_range = 100000.0,
-		dojo = true, dojo_level = lv}
+		dojo = true, dojo_level = lv, dojo_practice = practice}
 
 
-func start_dojo(lv: int) -> void:
-	GameState.crumb("dojo %d" % lv)
+func start_dojo(lv: int, practice: String = "") -> void:
+	GameState.crumb("dojo %d %s" % [lv, practice])
 	Sound.play_music_for("menu")
 	var build := GameState.current_build()
 	if not build.is_valid():
 		show_garage()
 		return
-	var def := dojo_def(lv)
+	var def := dojo_def(lv, practice)
 	def.scale = TrickLessons.TIER_SCALE.get(build.tier(), 1.0)
 	var session := FlightSession.new()
 	session.setup(def, build)
 	session.run_finished.connect(show_results)
 	session.quit_requested.connect(show_menu)
 	session.garage_requested.connect(func() -> void:
-		show_garage(func() -> void: start_dojo(session.dojo.lv if session.dojo != null else lv)))
+		show_garage(func() -> void: start_dojo(session.dojo.lv if session.dojo != null and practice == "" else lv, practice)))
 	_swap(session)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
@@ -440,9 +441,10 @@ func start_dojo(lv: int) -> void:
 ## Dojo-test: per level een paar seconden "spelen" (zonder falen) en een screenshot.
 func _dojo_test(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
-	for lv: int in [1, 2, 3, 10, 35, 61, 99, 100]:
+	for item: Array in [[1, ""], [3, ""], [33, ""], [99, ""], [1, "dodge"], [5, "laser"], [3, "gates"]]:
+		var lv := int(item[0])
 		var session := FlightSession.new()
-		var def := dojo_def(lv)
+		var def := dojo_def(lv, String(item[1]))
 		session.setup(def, GameState.current_build())
 		_swap(session)
 		await get_tree().physics_frame
@@ -455,20 +457,20 @@ func _dojo_test(dir: String) -> void:
 			get_viewport().get_texture().get_image().save_png("%s/dojo_%03d_wait.png" % [dir, lv])
 		tr._begin()
 		var t := 0.0
-		var dur := 12.0 if tr.kind == "dodge" else 3.0
+		var dur := (25.0 if tr.practice == "dodge" else 12.0) if tr.kind == "dodge" else 3.0
 		while t < dur:
 			await get_tree().physics_frame
 			t += get_physics_process_delta_time()
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("%s/dojo_%03d_%s.png" % [dir, lv, tr.kind])
-		if lv <= 3:
+		get_viewport().get_texture().get_image().save_png("%s/dojo_%03d_%s%s.png" % [dir, lv, tr.kind, tr.practice])
+		if lv <= 3 and tr.practice == "":
 			# Ook een blik van boven op het veld
 			session.drone.reset_to(Transform3D(Basis.from_euler(Vector3(deg_to_rad(-25), 0, 0)), Vector3(0, 8, DojoMap.HALF + 1.0) * session.level.s))
 			await get_tree().physics_frame
 			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/dojo_%03d_high.png" % [dir, lv])
-		print("dojo lv %d %s: gates %d beams %d projs %d launchers %d limit %.0f" % [lv, tr.kind, tr.gates.size(), tr.beams.size(), tr.projs.size(), tr.launchers.size(), tr.time_limit])
+		print("dojo %s lv %d %s: gates %d beams %d projs %d launchers %d limit %.0f" % [tr.practice, lv, tr.kind, tr.gates.size(), tr.beams.size(), tr.projs.size(), tr.launchers.size(), tr.time_limit])
 	get_tree().quit()
 
 

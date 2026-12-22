@@ -16,6 +16,7 @@ signal open_starbreaker
 signal open_multiplayer
 signal just_fly
 signal open_dojo
+signal open_dojo_practice(mode: String)
 
 var showroom: DroneShowroom
 
@@ -80,6 +81,17 @@ func _ready() -> void:
 	dojo.disabled = err != ""
 	dojo.tooltip_text = "Movement training only: dodge, trick gates and laser parkour. No guns, no upgrades."
 	left.add_child(dojo)
+	# Dojo-oefenmodus: elk onderdeel los en eindeloos
+	var prow := UI.hbox(6)
+	for pm: Array in [["LASER SURVIVAL", "dodge"], ["ENDLESS GATES", "gates"], ["PARKOUR RUN", "laser"]]:
+		var mode := String(pm[1])
+		var pb := UI.button(String(pm[0]), func() -> void: open_dojo_practice.emit(mode), 15)
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pb.disabled = err != ""
+		var bst := float(GameState.dojo_best.get(mode, 0.0))
+		pb.tooltip_text = "Dojo practice. Best: " + ("%.1f s" % bst if mode == "dodge" else "%d rounds" % int(bst))
+		prow.add_child(pb)
+	left.add_child(prow)
 	var free := UI.button("🌍  FREE FLIGHT  ·  bando, island, school…", func() -> void: open_free.emit(), 19)
 	_accent_button(free, Color("c25bff"), false)
 	free.disabled = err != ""

@@ -50,6 +50,13 @@ var won := false
 var mark_p := Vector3.ZERO
 var _mark: Node3D
 var _first_load := true
+## Oefenmodus: "" = de 100 levels; "dodge" = Laser Survival (eindeloos, lasers blijven staan),
+## "gates" = Endless Gates (rondes), "laser" = Parkour Run (rondes).
+var practice := ""
+var _gate_total := 0
+var lane_xf := Transform3D.IDENTITY
+var _in_lane := false
+var _finish_warned := false
 var sensei: Sensei
 var _seen_kinds := {}
 var _seen_tricks := {}
@@ -96,6 +103,7 @@ func setup(sess: FlightSession) -> void:
 	hud = sess.hud
 	s = sess.level.s
 	lv = clampi(int(sess.level_def.get("dojo_level", 1)), 1, MAX_LEVEL)
+	practice = String(sess.level_def.get("dojo_practice", ""))
 
 
 func _ready() -> void:
@@ -141,6 +149,8 @@ static func belt(n: int) -> Array:
 
 
 func title() -> String:
+	if practice != "":
+		return {"dodge": "LASER SURVIVAL", "gates": "ENDLESS GATES", "laser": "PARKOUR RUN"}[practice]
 	match kind:
 		"dodge":
 			return "DODGE"
@@ -152,6 +162,13 @@ func title() -> String:
 
 
 func task() -> String:
+	match practice:
+		"dodge":
+			return "Lasers keep firing and never switch off. Your space gets smaller and smaller. How long do you last?"
+		"gates":
+			return "Round after round of gates, each round harder. Run out of time and you start over."
+		"laser":
+			return "Laser course after laser course, each one harder and somewhere else in the dojo."
 	match kind:
 		"dodge":
 			return "Survive %d seconds. Every laser that fires stays on until the level ends: keep finding new space." % int(survive_t)
@@ -160,6 +177,15 @@ func task() -> String:
 		"laser":
 			return "Reach the green ring. Don't touch a single laser."
 	return "Fly all %d gates while the dojo fires lasers at you." % gates.size()
+
+
+## Level waar tricks en moeilijkheid op afgestemd zijn (in de oefenmodus volgt het de ronde).
+func eff_lv() -> int:
+	return lv if practice == "" else 1 + int(d * 99.0)
+
+
+func best() -> float:
+	return float(GameState.dojo_best.get(practice, 0.0))
 
 
 func unlocked() -> int:
@@ -181,16 +207,27 @@ func _clear_level() -> void:
 
 
 func _load_level(n: int) -> void:
-	lv = clampi(n, 1, MAX_LEVEL)
-	kind = kind_of(lv)
-	d = float(lv - 1) / float(MAX_LEVEL - 1)
-	_rng.seed = 7919 * lv + 13
+	if practice != "":
+		lv = maxi(n, 1)
+		kind = practice
+		d = clampf(0.08 + (lv - 1) * 0.07, 0.0, 1.0) if practice != "dodge" else 0.1
+		_rng.seed = int(Time.get_ticks_usec())
+		if lv == 1:
+			_gate_total = 0
+	else:
+		lv = clampi(n, 1, MAX_LEVEL)
+		kind = kind_of(lv)
+		d = float(lv - 1) / float(MAX_LEVEL - 1)
+		# Elke poging een andere indeling (zelfde moeilijkheid)
+		_rng.seed = 7919 * lv + 13 + attempts * 104729
 	_clear_level()
 	started = false
 	over = false
 	won = false
 	run_t = 0.0
 	lasers = 0
+	_finish_warned = false
+	lane_xf = Transform3D.IDENTITY
 	wait_t = 0.0
 	fail_reason = ""
 	match kind:
@@ -208,6 +245,9 @@ func _load_level(n: int) -> void:
 		_first_load = false
 		_reset_drone()
 	_sensei_intro()
+	# Endless Gates: na de eerste ronde meteen door, zonder rode markering
+	if practice == "gates" and lv > 1:
+		_begin()
 
 
 func _reset_drone() -> void:
@@ -221,7 +261,7 @@ func _reset_drone() -> void:
 
 ## Rode markering: vlieg erin om het level te starten. Zo hoeft de drone nooit gereset te worden.
 func _make_mark() -> void:
-	mark_p = Vector3(0, 0, HALF - 3.0) if kind == "laser" else Vector3.ZERO
+	mark_p = lane_xf * Vector3(0, 0, HALF - 3.0) if kind == "laser" else Vector3.ZERO
 	_mark = Node3D.new()
 	_mark.position = mark_p * s
 	_root.add_child(_mark)
@@ -251,7 +291,7 @@ func _make_mark() -> void:
 	col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mark.add_child(col)
 	var lb := Label3D.new()
-	lb.text = "LEVEL %d\n%s" % [lv, title()]
+	lb.text = ("LEVEL %d\n%s" % [lv, title()]) if practice == "" else ("%s\nROUND %d" % [title(), lv] if practice != "dodge" else title())
 	lb.font_size = 96
 	lb.pixel_size = 0.012 * s
 	lb.outline_size = 14
@@ -279,7 +319,7 @@ func _begin() -> void:
 # ------------------------------------------------------------------ ontwijken
 
 func _make_dodge(mult: float) -> void:
-	survive_t = roundf(lerpf(15.0, 40.0, d))
+	survive_t = roundf(lerpf(15.0, 40.0, d)) if practice == "" else INF
 	spawn_iv = lerpf(2.4, 0.9, d) / mult
 	speed = lerpf(6.0, 14.0, d)
 	_spawn_t = 1.0
@@ -311,6 +351,10 @@ func _make_dodge(mult: float) -> void:
 
 
 func _dodge_tick(dt: float) -> void:
+	if practice == "dodge":
+		# Steeds iets sneller en preciezer gericht, maar de lasers zelf maken het pas echt krap
+		d = minf(1.0, 0.1 + run_t / 120.0)
+		spawn_iv = maxf(0.7, 1.7 - run_t * 0.012)
 	_spawn_t -= dt
 	if _spawn_t <= 0.0:
 		_spawn_t = spawn_iv * _rng.randf_range(0.8, 1.2)
@@ -343,7 +387,7 @@ func _dodge_tick(dt: float) -> void:
 
 
 func _queue_shot() -> void:
-	var r := _rng.randf()
+	var r := _rng.randf() if practice == "" else 1.0
 	if d > 0.6 and r < 0.12:
 		shots.append({l = _rng.randi_range(0, launchers.size() - 1), t = lerpf(1.2, 0.7, d), ty = "wall"})
 	elif d > 0.25 and r < 0.3:
@@ -445,11 +489,13 @@ func _make_gates(mult: float) -> void:
 	var gsize := lerpf(3.4, 1.7, d)
 	var pool: Array = []
 	for t: Array in TRICKS:
-		if lv >= int(t[1]):
+		if eff_lv() >= int(t[1]):
 			pool.append(String(t[0]))
-	var trick_p := 0.0 if lv < TRICK_FROM else lerpf(0.35, 1.0, d)
-	trick_window = INF if lv < 40 else lerpf(6.0, 2.5, (d - 0.4) / 0.6)
+	var trick_p := 0.0 if eff_lv() < TRICK_FROM else lerpf(0.35, 1.0, d)
+	trick_window = INF if eff_lv() < 40 else lerpf(6.0, 2.5, (d - 0.4) / 0.6)
 	var prev := Vector3(0, 1.0, 0)
+	if practice == "gates" and lv > 1:
+		prev = drone.global_position / s
 	var per_gate := lerpf(9.0, 5.0, d)
 	time_limit = 6.0
 	for i in n:
@@ -555,11 +601,14 @@ func _gates_tick() -> void:
 				sensei.tip("A gate you touch does not count. Come around and pass it cleanly.", "touch")
 			elif _trick_ok(g):
 				gate_i += 1
+				_gate_total += 1
 				_done_tricks.clear()
 				Sound.play("gap", 1.0 + 0.05 * gate_i)
 				if gate_i >= gates.size():
 					if kind == "gates" or kind == "exam":
 						_win()
+					else:
+						ui.flash("ALL GATES! NOW THE GREEN RING", UI.GOOD, 1.0)
 				else:
 					ui.flash("GATE %d / %d" % [gate_i, gates.size()], UI.GOOD, 0.7)
 			else:
@@ -592,59 +641,85 @@ func _on_trick(n: String, _p: int) -> void:
 func _make_laser() -> void:
 	lane = lerpf(7.0, 5.0, d)
 	lane_h = lerpf(7.0, 10.0, d)
+	# Elke baan ligt ergens anders: een van vier richtingen en een stukje opzij
+	var yaw := float(_rng.randi_range(0, 3)) * PI * 0.5
+	var off := _rng.randf_range(-(HALF - lane - 2.0), HALF - lane - 2.0)
+	var bas := Basis(Vector3.UP, yaw)
+	lane_xf = Transform3D(bas, bas * Vector3(off, 0, 0))
+	_in_lane = true
 	var z0 := HALF - 7.0
 	finish_z = -HALF + 3.0
-	var spacing := lerpf(5.2, 3.2, d)
+	var spacing := lerpf(5.6, 3.6, d)
 	var z := z0
 	var kinds := ["hbar", "vbars"]
-	if d > 0.15:
+	if d > 0.12:
 		kinds.append("net")
-	if d > 0.3:
+	if d > 0.25:
 		kinds.append("sweep")
-	if d > 0.45:
+	if d > 0.4:
 		kinds.append("mover")
 	if d > 0.6:
 		kinds.append("double")
+	var drift_p := lerpf(0.35, 0.9, d)
 	var prev_y := 2.5
+	var walls: Array = []
 	while z > finish_z + 2.0:
 		var k := String(kinds[_rng.randi_range(0, kinds.size() - 1)])
+		walls.append(z)
 		match k:
 			"hbar":
 				var y := _rng.randf_range(1.0, lane_h - 1.0)
-				_beam(Vector3(-lane, y, z), Vector3(lane, y, z))
+				var b := _beam(Vector3(-lane, y, z), Vector3(lane, y, z))
+				if _rng.randf() < drift_p:
+					_drift(b, Vector3.UP, _rng.randf_range(0.6, 1.6), _rng.randf_range(0.25, 0.6))
 			"vbars":
-				var gap := lerpf(3.2, 1.7, d)
+				var gap := lerpf(3.4, 1.8, d)
 				var x := -lane + _rng.randf_range(0.3, 1.5)
+				var drift := _rng.randf() < drift_p
+				var sp := _rng.randf_range(0.2, 0.5)
+				var ph := _rng.randf() * TAU
 				while x < lane:
-					_beam(Vector3(x, 0.0, z), Vector3(x, lane_h, z))
+					var b := _beam(Vector3(x, 0.0, z), Vector3(x, lane_h, z))
+					if drift:
+						_drift(b, Vector3.RIGHT, minf(1.0, gap * 0.3), sp, ph)
 					x += gap + _rng.randf_range(0.0, 0.8)
 			"net", "double":
-				var hole := lerpf(2.8, 1.5, d)
+				var hole := lerpf(2.8, 1.6, d)
 				var hx := _rng.randf_range(-lane + hole, lane - hole)
-				var hy := clampf(prev_y + _rng.randf_range(-2.0, 2.0), hole * 0.5 + 0.5, lane_h - hole * 0.5 - 0.3)
+				var hy := clampf(prev_y + _rng.randf_range(-2.5, 2.5), hole * 0.5 + 0.5, lane_h - hole * 0.5 - 0.3)
 				prev_y = hy
 				_net(z, hx, hy, hole)
 				if k == "double":
 					var z2 := z - spacing * 0.6
 					var hx2 := clampf(hx + _rng.randf_range(-4.0, 4.0), -lane + hole, lane - hole)
-					var hy2 := clampf(hy + _rng.randf_range(-2.0, 2.0), hole * 0.5 + 0.5, lane_h - hole * 0.5 - 0.3)
+					var hy2 := clampf(hy + _rng.randf_range(-2.5, 2.5), hole * 0.5 + 0.5, lane_h - hole * 0.5 - 0.3)
 					_net(z2, hx2, hy2, hole)
 					z = z2
 			"sweep":
 				var c := Vector3(_rng.randf_range(-lane * 0.4, lane * 0.4), lane_h * 0.5, z)
 				var b := _beam(c, c)
-				b.rot = lerpf(0.7, 2.0, d) * (1.0 if _rng.randf() < 0.5 else -1.0)
+				b.rot = lerpf(0.5, 1.6, d) * (1.0 if _rng.randf() < 0.5 else -1.0)
 				b.len = lane * 1.1
 				b.ang = _rng.randf() * TAU
-				b.center = c * s
+				b.center = lane_xf * c * s
+				b.ax = bas * Vector3.RIGHT
 			"mover":
-				var b := _beam(Vector3(-lane, 1.0, z), Vector3(lane, 1.0, z))
-				b.mv = Vector3(0, (lane_h - 2.0) * 0.5, 0) * s
-				b.base_a = Vector3(-lane, lane_h * 0.5, z) * s
-				b.base_b = Vector3(lane, lane_h * 0.5, z) * s
-				b.sp = lerpf(1.0, 2.2, d)
-				b.ph = _rng.randf() * TAU
+				var b := _beam(Vector3(-lane, lane_h * 0.5, z), Vector3(lane, lane_h * 0.5, z))
+				_drift(b, Vector3.UP, (lane_h - 2.0) * 0.5, lerpf(0.8, 1.8, d))
 		z -= spacing
+	# Gates in de baan, tussen de laserwanden in
+	var n_g := 1 + int(d * 3.0)
+	var slots := range(walls.size() - 1)
+	slots.shuffle()
+	slots = slots.slice(0, mini(n_g, slots.size()))
+	slots.sort()
+	var gsize := lerpf(2.6, 1.7, d)
+	var gi := 0
+	for si: int in slots:
+		var gz := (float(walls[si]) + float(walls[si + 1])) * 0.5
+		var gp := Vector3(_rng.randf_range(-lane + gsize, lane - gsize), _rng.randf_range(gsize * 0.5 + 0.6, lane_h - gsize * 0.5 - 0.4), gz)
+		_add_gate(lane_xf * gp, yaw, gsize, "", gi)
+		gi += 1
 	# Zijkanten en plafond van de baan: lange lasers, zodat je er niet omheen vliegt
 	var zl := z0 + 2.0
 	for sx: float in [-1.0, 1.0]:
@@ -656,6 +731,7 @@ func _make_laser() -> void:
 	while x <= lane + 0.01:
 		_beam(Vector3(x, lane_h + 0.2, zl), Vector3(x, lane_h + 0.2, finish_z), Color(1.0, 0.2, 0.5))
 		x += 2.0
+	_in_lane = false
 	# Finish-ring
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
@@ -663,10 +739,18 @@ func _make_laser() -> void:
 	tm.outer_radius = 1.85 * s
 	ring.mesh = tm
 	ring.material_override = _mat(Color(0.3, 1.0, 0.45), 2.5)
-	ring.rotation_degrees = Vector3(90, 0, 0)
-	ring.position = Vector3(0, lane_h * 0.5, finish_z) * s
+	ring.transform = Transform3D(bas * Basis(Vector3.RIGHT, PI * 0.5), lane_xf * Vector3(0, lane_h * 0.5, finish_z) * s)
 	_root.add_child(ring)
-	time_limit = roundf(lerpf(40.0, 30.0, d))
+	time_limit = roundf(lerpf(45.0, 32.0, d)) + 4.0 * gates.size()
+
+
+## Laat een laser langzaam heen en weer bewegen (richting in baan-coördinaten).
+func _drift(b: Dictionary, dir: Vector3, amp: float, sp: float, ph: float = -1.0) -> void:
+	b.base_a = b.a
+	b.base_b = b.b
+	b.mv = lane_xf.basis * dir * amp * s
+	b.sp = sp
+	b.ph = _rng.randf() * TAU if ph < 0.0 else ph
 
 
 func _net(z: float, hx: float, hy: float, hole: float) -> void:
@@ -694,13 +778,16 @@ func _net(z: float, hx: float, hy: float, hole: float) -> void:
 		var p0: Vector2 = cs[k]
 		var p1: Vector2 = cs[(k + 1) % 4]
 		var m := _mesh(_cyl, Color(1.0, 0.9, 0.3), 2.0)
-		_place_beam(m, Vector3(p0.x, p0.y, z) * s, Vector3(p1.x, p1.y, z) * s, 0.03 * s)
+		_place_beam(m, lane_xf * Vector3(p0.x, p0.y, z) * s, lane_xf * Vector3(p1.x, p1.y, z) * s, 0.03 * s)
 		_root.add_child(m)
 
 
 func _beam(a: Vector3, b: Vector3, col: Color = Color(1.0, 0.08, 0.06)) -> Dictionary:
 	var mi := _mesh(_cyl, col, 1.1 if col.g < 0.15 else 0.7)
 	_root.add_child(mi)
+	if _in_lane:
+		a = lane_xf * a
+		b = lane_xf * b
 	var bm := {a = a * s, b = b * s, mi = mi}
 	_place_beam(mi, bm.a, bm.b, BEAM_R * s)
 	beams.append(bm)
@@ -722,7 +809,7 @@ func _laser_tick() -> void:
 	for bm: Dictionary in beams:
 		if bm.has("rot"):
 			var ang := float(bm.ang) + float(bm.rot) * t
-			var off := Vector3(cos(ang), sin(ang), 0) * float(bm.len) * s
+			var off := ((bm.ax as Vector3) * cos(ang) + Vector3.UP * sin(ang)) * float(bm.len) * s
 			bm.a = (bm.center as Vector3) - off
 			bm.b = (bm.center as Vector3) + off
 			_place_beam(bm.mi, bm.a, bm.b, BEAM_R * s)
@@ -731,8 +818,12 @@ func _laser_tick() -> void:
 			bm.a = (bm.base_a as Vector3) + o
 			bm.b = (bm.base_b as Vector3) + o
 			_place_beam(bm.mi, bm.a, bm.b, BEAM_R * s)
-	if started and not over and drone.global_position.z < finish_z * s:
-		_win()
+	if started and not over and (lane_xf.affine_inverse() * (drone.global_position / s)).z < finish_z:
+		if gate_i >= gates.size():
+			_win()
+		elif not _finish_warned:
+			_finish_warned = true
+			ui.flash("PASS ALL GATES FIRST!", Color(1.0, 0.6, 0.2), 1.4)
 
 
 # ================================================================== lus
@@ -742,10 +833,10 @@ func _physics_process(dt: float) -> void:
 		wait_t -= dt
 		if wait_t <= 0.0:
 			if won:
-				_load_level(mini(lv + 1, MAX_LEVEL))
+				_load_level(lv + 1 if practice != "" else mini(lv + 1, MAX_LEVEL))
 			else:
 				attempts += 1
-				_load_level(lv)
+				_load_level(1 if practice != "" else lv)
 		return
 	if kind == "laser":
 		_laser_tick()
@@ -756,7 +847,7 @@ func _physics_process(dt: float) -> void:
 	run_t += dt
 	if kind == "dodge" or kind == "exam":
 		_dodge_tick(dt)
-	if kind == "gates" or kind == "exam":
+	if kind == "gates" or kind == "exam" or (kind == "laser" and not gates.is_empty()):
 		_gates_tick()
 	_check_hits()
 	if kind == "dodge" and run_t >= survive_t and not over:
@@ -781,14 +872,12 @@ func _wait_start() -> void:
 			dir = signi(int(signf(r)))
 		elif absf(r) < 0.3:
 			_stick_lock = false
-	if dir != 0:
+	if dir != 0 and practice == "":
 		var n := clampi(lv + dir, 1, unlocked())
 		if n != lv:
 			Sound.play("ding", 1.2)
 			_load_level(n)
 		return
-	if kind == "gates":
-		_gates_tick()
 	if drone.armed and in_mark():
 		_begin()
 
@@ -842,6 +931,15 @@ func _fail(reason: String) -> void:
 	won = false
 	fail_reason = reason
 	wait_t = RETRY_DELAY
+	if practice != "":
+		var val := run_t if practice == "dodge" else float(lv - 1)
+		var rec := val > best()
+		if rec:
+			GameState.dojo_best[practice] = val
+			GameState.save_game()
+		var res := ("SURVIVED %.1f s · %d LASERS" % [run_t, lasers]) if practice == "dodge" else ("%d ROUNDS · %d GATES" % [lv - 1, _gate_total])
+		fail_reason = reason + "   ·   " + res + ("   ·   NEW BEST!" if rec else "")
+		wait_t = RETRY_DELAY + 1.2
 	Sound.play("crash", 1.0)
 	ui.fail()
 	sensei.fail_tip(reason)
@@ -854,6 +952,12 @@ func _win() -> void:
 	won = true
 	wait_t = NEXT_DELAY
 	attempts = 0
+	if practice != "":
+		Sound.play("checkpoint")
+		ui.flash("ROUND %d CLEAR" % lv, UI.GOOD, NEXT_DELAY)
+		if practice == "gates":
+			wait_t = 0.6
+		return
 	var first := lv > GameState.dojo_cleared
 	if first:
 		GameState.dojo_cleared = lv
@@ -871,6 +975,17 @@ func _win() -> void:
 
 ## Tips van de sensei bij het begin van een level: per soort level en per nieuwe trick.
 func _sensei_intro() -> void:
+	if practice != "" and not _seen_kinds.has("p_" + practice):
+		_seen_kinds["p_" + practice] = true
+		_seen_kinds[kind] = true
+		match practice:
+			"dodge":
+				sensei.say("Here the lasers never switch off. Your space gets smaller and smaller. Use every corner and all of the height.")
+			"gates":
+				sensei.say("Endless gates. Each round a little harder. Find your rhythm and keep it.")
+			"laser":
+				sensei.say("Course after course, each one somewhere else. Read the lasers before you enter.")
+		return
 	if not _seen_kinds.has(kind):
 		_seen_kinds[kind] = true
 		match kind:
@@ -971,17 +1086,25 @@ class DojoHUD:
 		var pr := Rect2(cx - 260, 14, 520, 96)
 		_c.draw_rect(pr, Color(0.05, 0.02, 0.02, 0.65))
 		_c.draw_rect(pr, Color(col, 0.8), false, 2.0)
-		_c.draw_rect(Rect2(pr.position + Vector2(0, pr.size.y - 6), Vector2(pr.size.x * float(g.lv) / DojoTraining.MAX_LEVEL, 6)), col)
-		_text(Vector2(cx, 40), "DOJO  ·  LEVEL %d / %d  ·  %s" % [g.lv, DojoTraining.MAX_LEVEL, b[0]], 18, col)
+		if g.practice == "":
+			_c.draw_rect(Rect2(pr.position + Vector2(0, pr.size.y - 6), Vector2(pr.size.x * float(g.lv) / DojoTraining.MAX_LEVEL, 6)), col)
+			_text(Vector2(cx, 40), "DOJO  ·  LEVEL %d / %d  ·  %s" % [g.lv, DojoTraining.MAX_LEVEL, b[0]], 18, col)
+		elif g.practice == "dodge":
+			_text(Vector2(cx, 40), "DOJO PRACTICE  ·  BEST %.1f s" % g.best(), 18, col)
+		else:
+			_text(Vector2(cx, 40), "DOJO PRACTICE  ·  ROUND %d  ·  BEST %d" % [g.lv, int(g.best())], 18, col)
 		_text(Vector2(cx, 78), g.title(), 32, Color.WHITE)
 		# Status
 		var st := ""
 		if g.started:
 			match g.kind:
 				"dodge":
-					st = "SURVIVE  %.1f s   ·   LASERS %d" % [maxf(0.0, g.survive_t - g.run_t), g.lasers]
+					if g.practice == "dodge":
+						st = "TIME  %.1f s   ·   LASERS %d" % [g.run_t, g.lasers]
+					else:
+						st = "SURVIVE  %.1f s   ·   LASERS %d" % [maxf(0.0, g.survive_t - g.run_t), g.lasers]
 				"laser":
-					st = "TIME  %.1f s" % maxf(0.0, g.time_limit - g.run_t)
+					st = "GATES %d / %d   ·   TIME  %.1f s" % [g.gate_i, g.gates.size(), maxf(0.0, g.time_limit - g.run_t)]
 				_:
 					var nxt := ""
 					if g.gate_i < g.gates.size() and String(g.gates[g.gate_i].trick) != "":
@@ -997,7 +1120,8 @@ class DojoHUD:
 				_text(Vector2(cx, dr.position.y + 36), "THROTTLE DOWN TO ARM" if not g.drone.armed else "FLY INTO THE RED MARK TO START", 26, Color.WHITE if not g.drone.armed else Color(1.0, 0.4, 0.35))
 				var f := ThemeDB.fallback_font
 				_c.draw_multiline_string(f, dr.position + Vector2(14, 70), g.task(), HORIZONTAL_ALIGNMENT_CENTER, dr.size.x - 28, 16, 2, Color(1, 1, 1, 0.85))
-				_text(Vector2(cx, dr.position.y + 126), "◀ ▶  choose level  (1 – %d unlocked)" % g.unlocked(), 15, Color(col, 0.9), 3)
+				if g.practice == "":
+					_text(Vector2(cx, dr.position.y + 126), "◀ ▶  choose level  (1 – %d unlocked)" % g.unlocked(), 15, Color(col, 0.9), 3)
 			# Pijl naar de rode markering
 			var cam := g.drone.camera
 			var mp := g.mark_p * g.s + Vector3(0, 1.0, 0) * g.s

@@ -93,6 +93,8 @@ var score_history: Dictionary = {}
 var spots_done: Dictionary = {}
 ## Dojo: hoogste level dat je gehaald hebt (0..100).
 var dojo_cleared: int = 0
+## Dojo-oefenmodus: beste resultaat per onderdeel (Laser Survival: seconden, de rest: rondes).
+var dojo_best: Dictionary = {}
 ## Snelste race-tijd per vrije map (seconden).
 var race_times: Dictionary = {}
 
@@ -167,6 +169,7 @@ func new_game() -> void:
 	score_history = {}
 	spots_done = {}
 	dojo_cleared = 0
+	dojo_best = {}
 	race_times = {}
 	save_game()
 
@@ -408,6 +411,7 @@ func save_game() -> void:
 	cfg.set_value("player", "score_history", score_history)
 	cfg.set_value("player", "spots_done", spots_done)
 	cfg.set_value("player", "dojo_cleared", dojo_cleared)
+	cfg.set_value("player", "dojo_best", dojo_best)
 	cfg.set_value("player", "race_times", race_times)
 	cfg.set_value("settings", "day_mode", day_mode)
 	cfg.set_value("settings", "lore_voice", lore_voice)
@@ -454,6 +458,7 @@ func load_game() -> bool:
 	score_history = cfg.get_value("player", "score_history", {})
 	spots_done = cfg.get_value("player", "spots_done", {})
 	dojo_cleared = int(cfg.get_value("player", "dojo_cleared", 0))
+	dojo_best = cfg.get_value("player", "dojo_best", {})
 	race_times = cfg.get_value("player", "race_times", {})
 	day_mode = cfg.get_value("settings", "day_mode", false)
 	lore_voice = cfg.get_value("settings", "lore_voice", true)

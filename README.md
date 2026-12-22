@@ -387,10 +387,16 @@ In het hoofdmenu (Freestyle) staat **DOJO**: een groot vierkant trainingsveld, z
 - De soorten wisselen elkaar af:
   - **Dodge:** overleef een aantal seconden. Lasers vuren dwars door het veld, vlak bij waar je bent: eerst knippert een gele waarschuwingslijn, dan gaat de laser aan en **blijft hij aan tot het level klaar is**. Later komen er ook balken (eroverheen of eronderdoor) en muren met een gat.
   - **Trick Gates:** vlieg in volgorde door de gates. **Raak je een gate, dan telt die doorgang niet** (de gate wordt even rood), maar je bent niet dood. Vanaf **level 10** komen er trick-gates (eerst Roll, dan Front Flip … tot Corkscrew): die tellen pas als je de trick eerst doet. Vanaf level 40 moet dat vlak vóór de gate.
-  - **Laser Parkour:** een baan vol lasers (onder/over, slalom, een net met één gat, draaiende en bewegende lasers) naar de groene ring.
+  - **Laser Parkour:** een baan vol lasers (onder/over, slalom, een net met één gat, draaiende en bewegende lasers) naar de groene ring. **Elke baan ligt ergens anders** (andere richting en plek in de dojo, ook bij een nieuwe poging), veel lasers schuiven langzaam heen en weer, en er staan **gates in de baan** die je eerst moet halen.
   - **Examen** (elk 10e level): gates en lasers tegelijk. Level 100 is het Black Belt-examen.
 - Een laser raken, te hoog of de dojo uit, of de tijd op: dan moet je het level opnieuw doen. Je vliegt gewoon terug naar de rode markering.
 - **Sensei Kaito** (linksonder) geeft tips: bij elke nieuwe soort level, bij elke nieuwe trick (hoe je hem vliegt) en als het misgaat. Staat spraak aan in de instellingen, dan praat hij ook.
+- Gates tellen pas als het level gestart is (dus nadat je in de rode markering bent geweest).
+- **Dojo-oefenmodus** (de drie knoppen onder DOJO in het hoofdmenu), elk onderdeel los en eindeloos, met je beste score:
+  - **Laser Survival:** de lasers blijven komen en gaan nooit meer uit. Je ruimte wordt kleiner en kleiner. Hoe lang hou je het vol?
+  - **Endless Gates:** ronde na ronde gates, elke ronde moeilijker (vanzelf ook met tricks). De volgende ronde start meteen.
+  - **Parkour Run:** laserbaan na laserbaan, steeds moeilijker en steeds ergens anders.
+  - Mis je, dan begin je weer bij ronde 1 (en bij Laser Survival met een lege dojo).
 - Kies een level met **◀ ▶** (of met de roll-stick als je niet gearmd bent). Je kunt alle levels kiezen die je al vrijgespeeld hebt.
 - Code: `scripts/level/dojo_map.gd` (het veld) en `scripts/gameplay/dojo_training.gd` (de levels en de sensei).
 - Test: `-- --dojotest=<map>` maakt screenshots van een paar levels.
