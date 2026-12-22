@@ -85,6 +85,15 @@ func battery_charge() -> float:
 	return clampf(1.0 - used_mah / build.battery_mah(), 0.0, 1.0)
 
 
+## OSD values from exactly the same model that drives thrust and consumes charge.
+func simulated_voltage() -> float:
+	return 4.2 * build.part("battery").cells * _real_flight.voltage_ratio
+
+
+func simulated_current() -> float:
+	return _real_flight.current_amps
+
+
 func speed() -> float:
 	return linear_velocity.length()
 
