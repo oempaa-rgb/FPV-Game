@@ -412,6 +412,9 @@ func _make_dodge(mult: float) -> void:
 
 func _dodge_tick(dt: float) -> void:
 	if practice == "dodge":
+		# Elke 30 s overleefd: de sensei deelt een wijsheid
+		if int(run_t / 30.0) > int((run_t - dt) / 30.0):
+			sensei.wisdom("thumb")
 		# Steeds iets sneller en preciezer gericht, maar de lasers zelf maken het pas echt krap
 		d = minf(1.0, 0.1 + run_t / 120.0)
 		spawn_iv = maxf(0.7, 1.7 - run_t * 0.012)
@@ -1673,7 +1676,10 @@ func _win() -> void:
 	elif lv == MAX_LEVEL:
 		sensei.say("There is nothing left for me to teach you. Now you teach yourself.", "laugh")
 	else:
-		sensei.say(["Good.", "Your hands are learning.", "Better. Again.", "Calm. That was calm.", "Hm. Not bad."][_rng.randi_range(0, 4)], "thumb")
+		if kind == "dodge" and _rng.randf() < 0.5:
+			sensei.wisdom("thumb")
+		else:
+			sensei.say(["Good.", "Your hands are learning.", "Better. Again.", "Calm. That was calm.", "Hm. Not bad."][_rng.randi_range(0, 4)], "thumb")
 
 
 ## Tips van de sensei bij het begin van een level: per soort level en per nieuwe trick.
@@ -1901,6 +1907,7 @@ class Sensei:
 		"Corkscrew": "The corkscrew. Roll and pull at the same time. Do not force it. Let it flow.",
 	}
 	const FAIL_TIPS := {
+		"HIT BY A BALL": ["You watched the ball. Watch the space it will leave behind."],
 		"TOUCHED A LASER": ["The laser did not move. You did.", "Find the space first, then fly into it."],
 		"HIT BY A BEAM": ["When the beam comes, go over it or under it. Never wait for it.", "Height is your friend."],
 		"HIT THE WALL": ["Every wall has more than one window. Pick yours early.", "Look through the windows: the best one is the one that leads to open space."],
@@ -1984,7 +1991,41 @@ class Sensei:
 		_said[key] = true
 		say(t, mood)
 
+	## Wijsheden: de lasers als leermeester. Komen na een val, na een gehaald level en als je
+	## lang overleeft in Laser Survival.
+	const WISDOM := [
+		"Every laser that stays on is a choice you made. The room remembers. So does life.",
+		"The lasers do not hunt you. They only show you where you should not be.",
+		"A small room is still a room. Freedom is not space. It is knowing where the space is.",
+		"Do not fight the beam. Water does not fight the rock. It finds the gap.",
+		"You cannot dodge what you do not see. Look ahead. The present is already too late.",
+		"Panic is a second laser, and it fires from inside you.",
+		"The red line teaches patience. It waits. So can you.",
+		"Each mistake stays lit, like a memory. Fly around your past. Do not fly through it.",
+		"The floor feels safe. That is why it is a trap. Comfort is where the lesson ends.",
+		"A master is not someone who is never hit. He is someone who stands up calmer each time.",
+		"Height is a way out. When the ground is crowded, rise. In flight as in life.",
+		"Slow hands, clear mind. The beam is fast. Your thoughts do not have to be.",
+		"Every gap closes, sooner or later. Leave it before it leaves you.",
+		"The dojo grows smaller, not you. Stay as large as your calm.",
+		"You did not lose. The laser simply finished its sentence before you finished yours.",
+		"The way through is never the way you came. Turn. Look. Choose again.",
+	]
+	var _wis_i := -1
+
+	## Een wijsheid (nooit twee keer achter elkaar dezelfde).
+	func wisdom(mood: String = "") -> void:
+		var i := _rng.randi_range(0, WISDOM.size() - 1)
+		if i == _wis_i:
+			i = (i + 1) % WISDOM.size()
+		_wis_i = i
+		say(String(WISDOM[i]), mood)
+
 	func fail_tip(reason: String) -> void:
+		# Bij lasers/balken/muren soms een wijsheid in plaats van een praktische tip
+		if reason in ["TOUCHED A LASER", "HIT BY A BEAM", "HIT BY A BALL", "HIT THE WALL", "LANDED"] and _rng.randf() < 0.45:
+			wisdom()
+			return
 		if not FAIL_TIPS.has(reason):
 			return
 		var arr: Array = FAIL_TIPS[reason]
