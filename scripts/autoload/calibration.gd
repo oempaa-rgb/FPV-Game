@@ -30,6 +30,9 @@ var reset_button: int = -1
 ## {} = niet ingesteld; {kind = "button", index} of {kind = "axis", axis, on, off}.
 var arm_input: Dictionary = {}
 var reset_input: Dictionary = {}
+## Menu: knop/schakelaar voor "klikken" en "terug" (naast LB/RB op een gamepad).
+var click_input: Dictionary = {}
+var back_input: Dictionary = {}
 
 ## Voor tests/automatisering: als niet leeg, vervangt dit alle input.
 var override_sticks: Dictionary = {}
@@ -216,6 +219,16 @@ func reset_switch_pressed(bumper: bool = true) -> bool:
 	return aux_active(reset_input) or (bumper and bumper_pressed(false))
 
 
+## Menu klikken: LB/L1 of de ingeleerde CLICK-knop/schakelaar.
+func menu_click_pressed() -> bool:
+	return bumper_pressed(true) or aux_active(click_input)
+
+
+## Menu terug: RB/R1, de ingeleerde BACK-knop, of (als die er niet is) de RESET-schakelaar.
+func menu_back_pressed() -> bool:
+	return bumper_pressed(false) or aux_active(back_input if not back_input.is_empty() else reset_input)
+
+
 ## Welk apparaat de AUX-schakelaars levert: de zender als die er is, anders de eerste gamepad.
 func aux_device() -> int:
 	return active_pad()
@@ -306,6 +319,8 @@ func save() -> void:
 	cfg.set_value("device", "reset_button", reset_button)
 	cfg.set_value("device", "arm_input", arm_input)
 	cfg.set_value("device", "reset_input", reset_input)
+	cfg.set_value("device", "click_input", click_input)
+	cfg.set_value("device", "back_input", back_input)
 	for ch in channels:
 		cfg.set_value("channels", ch, channels[ch])
 	cfg.save(SAVE_PATH)
@@ -322,6 +337,8 @@ func _load() -> void:
 	reset_button = cfg.get_value("device", "reset_button", -1)
 	arm_input = {}  # arm-knop bestaat niet meer
 	reset_input = cfg.get_value("device", "reset_input", {})
+	click_input = cfg.get_value("device", "click_input", {})
+	back_input = cfg.get_value("device", "back_input", {})
 	channels = {}
 	if cfg.has_section("channels"):
 		for ch in cfg.get_section_keys("channels"):

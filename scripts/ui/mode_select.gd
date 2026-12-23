@@ -235,7 +235,7 @@ func _stick_input(delta: float) -> void:
 	if thr < 0.55:
 		_thr_armed = true
 	# Linker bumper = kiezen
-	var lb := Calibration.bumper_pressed(true)
+	var lb := Calibration.menu_click_pressed()
 	if lb and not _lb_latch:
 		_choose(_sel)
 	_lb_latch = lb

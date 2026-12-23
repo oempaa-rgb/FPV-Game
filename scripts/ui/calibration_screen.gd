@@ -140,9 +140,13 @@ func _aux_row() -> Control:
 	var r := UI.hbox()
 	r.add_child(UI.label("Switches:", 18, UI.DIM))
 	r.add_child(UI.button("Learn RESET switch", func() -> void: _start_learn("reset"), 16))
+	r.add_child(UI.button("Learn MENU CLICK", func() -> void: _start_learn("menu click"), 16))
+	r.add_child(UI.button("Learn MENU BACK", func() -> void: _start_learn("menu back"), 16))
 	r.add_child(UI.button("Clear switches", func() -> void:
 		Calibration.arm_input = {}
 		Calibration.reset_input = {}
+		Calibration.click_input = {}
+		Calibration.back_input = {}
 		Calibration.save()
 		_learning = ""
 		_update_aux_label(), 16))
@@ -171,7 +175,7 @@ func _update_aux_label() -> void:
 	if _learning != "":
 		_aux_label.text = "Flip your %s switch now (or press the button)…  %d" % [_learning.to_upper(), ceili(_learn_t)]
 		return
-	_aux_label.text = "RESET: %s\nOn a radio, the switch must be on a channel (e.g. CH6 in the model's mixer). Without a radio: RB = reset. The drone arms by itself when the throttle is down." % Calibration.aux_label(Calibration.reset_input)
+	_aux_label.text = "RESET: %s   ·   MENU CLICK: %s   ·   MENU BACK: %s\nOn a radio, a switch must be on a channel (e.g. CH5/CH6/CH7 in the model's mixer); a momentary switch (like SH) works best for MENU CLICK. Without a radio: LB = click, RB = back/reset. MENU BACK falls back to the RESET switch. The drone arms by itself when the throttle is down." % [Calibration.aux_label(Calibration.reset_input), Calibration.aux_label(Calibration.click_input), Calibration.aux_label(Calibration.back_input)]
 
 
 func _learn_tick(delta: float) -> void:
@@ -180,10 +184,15 @@ func _learn_tick(delta: float) -> void:
 	_learn_t -= delta
 	var got := Calibration.aux_learn(_learn_before, Calibration.aux_device())
 	if not got.is_empty():
-		if _learning == "arm":
-			Calibration.arm_input = got
-		else:
-			Calibration.reset_input = got
+		match _learning:
+			"arm":
+				Calibration.arm_input = got
+			"menu click":
+				Calibration.click_input = got
+			"menu back":
+				Calibration.back_input = got
+			_:
+				Calibration.reset_input = got
 		Calibration.save()
 		_learning = ""
 	elif _learn_t <= 0.0:

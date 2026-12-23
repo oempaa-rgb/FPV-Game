@@ -47,8 +47,8 @@ func _active() -> bool:
 
 
 func _process(delta: float) -> void:
-	var lb := Calibration.bumper_pressed(true)
-	var rb := Calibration.bumper_pressed(false)
+	var lb := Calibration.menu_click_pressed()
+	var rb := Calibration.menu_back_pressed()
 	if not _active():
 		_lb_held = lb
 		_rb_held = rb
