@@ -484,6 +484,7 @@ func _process(delta: float) -> void:
 		_update_aa_sites(dt)
 		_update_spider_traps(dt)
 		_update_castle(dt)
+	_update_stage_boss()
 	for e: SwarmEnemy in enemies.duplicate():
 		e.weapon_heat = maxf(0.0, e.weapon_heat - dt * 0.12)
 		e.missile_stun_lockout = maxf(0.0, e.missile_stun_lockout - dt)
@@ -1614,9 +1615,10 @@ func _spawn_boss() -> void:
 	var p := _boss_spawn_point()
 	# Extra trucs: libellen schieten bliksem, knaagdieren dashen en stampen
 	var tr: Array = (v.traits as Array).duplicate()
+	var staged := v.has("phases")
 	if String(v.base) == "dragonfly" and not "lightning" in tr:
 		tr.append("lightning")
-	if bool(v.rodent):
+	if bool(v.rodent) and not staged:
 		for t: String in ["dash", "pulse", "meteor", "claw", "scream", "burrow"]:
 			if not t in tr:
 				tr.append(t)
@@ -1626,7 +1628,7 @@ func _spawn_boss() -> void:
 			if not t in tr:
 				tr.append(t)
 	# Elke baas heeft een schild óf regenereert
-	if not "shield" in tr and not "regen" in tr:
+	if not "shield" in tr and not "regen" in tr and not staged:
 		tr.append("shield" if wave % 2 == 0 else "regen")
 	v.traits = tr
 	boss = spawn_enemy(String(v.base), p)
@@ -1648,8 +1650,15 @@ func _spawn_boss() -> void:
 		# Late-game boss pressure grows independently of the army. Easy remains gentle.
 		boss.hp *= (0.75 if diff == 0 else 1.0) * (1.0 + clampi(wave - 10, 0, 10) * [0.005, 0.02, 0.025][diff])
 		boss.max_hp = boss.hp
-	if wave >= (7 if insect_army_enabled() and diff == 0 else 5 if insect_army_enabled() else 4) and not bool(v.rodent):
+	if wave >= (7 if insect_army_enabled() and diff == 0 else 5 if insect_army_enabled() else 4) and not bool(v.rodent) and not staged:
 		_boss_guards(boss, v)
+	if staged:
+		# Fase-baas: meer leven (hij is ook een tijd onkwetsbaar achter zijn schild)
+		boss.hp *= 1.3 * (1.0 + 0.5 * float(v.get("cycle", 0)))
+		boss.max_hp = boss.hp
+		boss.stage_cfg = v
+		boss.stage = 0
+		_stage_clear()
 	# Entree: uit de grond klimmen (of uit de lucht duiken), daarna een brul
 	boss.roar_t = 7.0
 	boss.start_entry(self, 2.4)
@@ -1659,8 +1668,122 @@ func _spawn_boss() -> void:
 		_add_weakspot(boss)
 		info = "WEAK SPOT: hit the glowing nose for 2× damage" + ((" · " + info) if info != "" else "")
 		hud.show_message("⚠  GIANT BOSS: %s  ⚠\n%s" % [boss.display_name(), info], Color(1.0, 0.45, 0.2), 4.0)
+	elif v.has("phases"):
+		hud.show_message("⚠  BOSS %d: %s  ⚠\n%d PHASES · %s" % [int(v.num), boss.display_name(), (v.phases as Array).size() + 1, info], Color(1.0, 0.3, 0.3), 4.0)
 	else:
 		hud.show_message("⚠  BOSS %d: %s  ⚠%s" % [int(v.num), boss.display_name(), ("\n" + info) if info != "" else ""], Color(1.0, 0.3, 0.3), 3.5)
+	Sound.play("boss")
+
+
+# ------------------------------------------------------------------ fase-bazen
+
+var _stage_objs: Array[SwarmEnemy] = []
+var _stage_links: Array[MeshInstance3D] = []
+var _stage_pending: Dictionary = {}
+
+
+func _stage_clear() -> void:
+	for o in _stage_objs:
+		if is_instance_valid(o) and o.hp > 0.0:
+			o.hp = 0.0
+			o.queue_free()
+	for l in _stage_links:
+		if is_instance_valid(l):
+			l.queue_free()
+	_stage_objs.clear()
+	_stage_links.clear()
+	_stage_pending = {}
+
+
+func _update_stage_boss() -> void:
+	if not is_instance_valid(boss) or boss.stage_cfg.is_empty() or boss.hp <= 0.0:
+		return
+	var phases: Array = boss.stage_cfg.phases
+	if boss.stage_lock:
+		var live := 0
+		for i in _stage_objs.size():
+			var o := _stage_objs[i]
+			var l := _stage_links[i] if i < _stage_links.size() else null
+			var alive := is_instance_valid(o) and o.hp > 0.0 and not o.is_queued_for_deletion()
+			if alive:
+				live += 1
+			if is_instance_valid(l):
+				l.visible = alive
+				if alive:
+					var a := o.position + Vector3.UP * o.radius * 0.8
+					var b := boss.position + Vector3.UP * boss.radius * 0.6
+					var d := b - a
+					if d.length_squared() > 0.01:
+						l.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())) * Basis.from_scale(Vector3(1, d.length(), 1)), a + d * 0.5)
+		if live == 0:
+			boss.stage_lock = false
+			boss.queen_shield(false)
+			for l in _stage_links:
+				if is_instance_valid(l):
+					l.queue_free()
+			_stage_links.clear()
+			_stage_objs.clear()
+			add_fx(boss.position + Vector3.UP * boss.radius * 0.5, 0.5 * s, boss.radius * 3.0, 0.9, Color(0.4, 0.85, 1.0, 0.8))
+			for t: String in _stage_pending.get("add", []):
+				boss.add_trait(t)
+			hud.show_message("SHIELD DOWN!  PHASE %d\n%s" % [boss.stage + 1, SwarmBosses.describe(_stage_pending.get("add", []))], Color(0.5, 0.9, 1.0), 3.0)
+			play_at("boss", boss.position, 0.9)
+			_stage_pending = {}
+		return
+	if boss.stage >= phases.size() or boss.hp > boss.max_hp * float(phases[boss.stage].at) + 0.01:
+		return
+	var ph: Dictionary = phases[boss.stage]
+	boss.stage += 1
+	add_shake(0.3)
+	var mn: Array = ph.get("minions", [])
+	if mn.size() == 2:
+		for i in int(mn[1]) + (1 if diff >= 2 else 0):
+			var a := float(i) * TAU / maxf(1.0, float(mn[1])) + rng.randf() * 0.4
+			spawn_enemy(String(mn[0]), keep_above(boss.position + Vector3(cos(a), 0.3, sin(a)) * (boss.radius + 4.0 * s), 0.3 * s))
+	if ph.has("obj"):
+		_stage_pending = ph
+		boss.stage_lock = true
+		boss.queen_shield(true)
+		var n := int(ph.n) - (1 if diff == 0 else 0)
+		var center := ground_point(boss.position)
+		for i in n:
+			var a := float(i) * TAU / float(n) + rng.randf_range(-0.3, 0.3)
+			var gp := ground_point(center + Vector3(cos(a), 0, sin(a)) * rng.randf_range(16.0, 22.0) * s)
+			var o: SwarmEnemy
+			if String(ph.obj) == "pylons":
+				o = spawn_enemy("castle_turret", gp)
+				o.timer = rng.randf_range(1.5, 3.5)
+			else:
+				o = spawn_enemy("larva_generator", gp)
+				for k in (1 if diff == 0 else 2):
+					var ga := float(k) * PI
+					var guard := spawn_enemy("elite_wasp", gp + Vector3(cos(ga) * 4.0, 1.5, sin(ga) * 4.0) * s)
+					guard.queen_guard_home = o
+					guard.queen_guard_slot = ga
+			o.position = gp
+			_stage_objs.append(o)
+			var link := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.07 * s
+			cyl.bottom_radius = 0.07 * s
+			cyl.height = 1.0
+			cyl.radial_segments = 6
+			link.mesh = cyl
+			link.material_override = _tell_mat(Color(1.0, 0.35, 0.2) if String(ph.obj) == "pylons" else Color(0.1, 0.85, 1.0), 0.85)
+			link.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			link.top_level = true
+			o.add_child(link)
+			_stage_links.append(link)
+			add_fx(gp, 0.3 * s, 3.8 * s, 0.7, Color(1.0, 0.5, 0.2, 0.75))
+		hud.show_message("⚠  PHASE %d  ⚠\n%s" % [boss.stage + 1, String(ph.msg)], Color(1.0, 0.55, 0.2), 4.0)
+		Sound.play("boss")
+		return
+	for t: String in ph.get("add", []):
+		boss.add_trait(t)
+	if bool(ph.get("rage", false)):
+		boss.stage_rage(self)
+	var info := SwarmBosses.describe(ph.get("add", []))
+	hud.show_message("⚠  PHASE %d  ⚠\n%s%s" % [boss.stage + 1, String(ph.msg), ("\n" + info) if info != "" else ""], Color(1.0, 0.3, 0.25), 3.5)
 	Sound.play("boss")
 
 
@@ -3654,7 +3777,7 @@ func _weapon_target_valid(raw: Variant) -> bool:
 	if not is_instance_valid(raw) or not raw is SwarmEnemy:
 		return false
 	var e := raw as SwarmEnemy
-	return e.hp > 0.0 and e.visible and not e.shielded and e.queen_rage_t <= 0.0 and e.entry_t <= 0.0 and e.emergence_t <= 0.0 and not e.is_queued_for_deletion()
+	return e.hp > 0.0 and e.visible and not e.shielded and not e.stage_lock and e.queen_rage_t <= 0.0 and e.entry_t <= 0.0 and e.emergence_t <= 0.0 and not e.is_queued_for_deletion()
 
 
 func _boss_target(reach: float) -> SwarmEnemy:
@@ -3682,25 +3805,68 @@ func _hot_target(from: Vector3, reach: float) -> SwarmEnemy:
 	return best
 
 
-## Alle raketten horen tot precies één salvo. Het baasdoel gaat vóór elk ander heat-signature.
+## Willekeurig doel in de buurt (gewogen: wie meer schiet/dichterbij is, iets vaker).
+func _random_target(from: Vector3, reach: float) -> SwarmEnemy:
+	var pool: Array[SwarmEnemy] = []
+	var w: Array[float] = []
+	var tot := 0.0
+	for e: SwarmEnemy in enemies:
+		if not _weapon_target_valid(e) or e.weak_of != null:
+			continue
+		var d := e.position.distance_to(from)
+		if d > reach:
+			continue
+		var wt := 1.0 + e.weapon_heat * 2.0 + (1.0 - d / reach)
+		pool.append(e)
+		w.append(wt)
+		tot += wt
+	if pool.is_empty():
+		return null
+	var r := rng.randf() * tot
+	for i in pool.size():
+		r -= w[i]
+		if r <= 0.0:
+			return pool[i]
+	return pool.back()
+
+
+## Elke raket kiest zijn eigen doel: 75% kans op de baas (als die er is), anders een
+## willekeurige vijand in de buurt. Het salvo (FULL SALVO-stun) telt alleen de baasraketten.
 func _launch_salvo(st: Dictionary) -> void:
-	var tg := _boss_target(INF)
-	if tg == null:
-		tg = _hot_target(dpos, 55.0 * s)
-	if tg == null:
+	var bt := _boss_target(INF)
+	var count := int(st.count)
+	var targets: Array[SwarmEnemy] = []
+	var boss_n := 0
+	for k in count:
+		var tg: SwarmEnemy = null
+		if bt != null and rng.randf() < 0.75:
+			tg = bt
+		else:
+			tg = _random_target(dpos, 55.0 * s)
+			if tg == null:
+				tg = bt
+		if tg == null:
+			continue
+		if tg == bt:
+			boss_n += 1
+		targets.append(tg)
+	if targets.is_empty():
 		return
 	_salvo_serial += 1
-	var count := int(st.count)
 	var speed := float(st.speed) * s * _mult_speed()
-	var life := maxf(6.0, dpos.distance_to(tg.position) / maxf(speed, 0.01) + 3.0)
+	var life := 6.0
+	for tg in targets:
+		life = maxf(life, dpos.distance_to(tg.position) / maxf(speed, 0.01) + 3.0)
 	life = minf(life, 18.0)
-	missile_salvos[_salvo_serial] = {pending = count, total = count, hits = 0, target_id = 0, failed = false, ttl = life + 1.0, boss_damage = {}}
-	var up := up_at(tg.position)
-	var side := (tg.position - dpos).cross(up).normalized()
-	if side.length_squared() < 0.001:
-		side = up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
-	var clearance := maxf(4.5 * s, tg.radius + (float(st.radius) + 2.0) * s)
-	for k in count:
+	if boss_n > 0:
+		missile_salvos[_salvo_serial] = {pending = boss_n, total = boss_n, hits = 0, target_id = 0, failed = false, ttl = life + 1.0, boss_damage = {}}
+	for k in targets.size():
+		var tg := targets[k]
+		var up := up_at(tg.position)
+		var side := (tg.position - dpos).cross(up).normalized()
+		if side.length_squared() < 0.001:
+			side = up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
+		var clearance := maxf(4.5 * s, tg.radius + (float(st.radius) + 2.0) * s)
 		var will_miss := rng.randf() < MISSILE_MISS_CHANCE
 		var miss_offset := side * clearance * (-1.0 if k % 2 == 0 else 1.0) + up * 1.2 * s
 		var miss_point := keep_above(tg.position + up * tg.radius * 0.4 + miss_offset, 0.15 * s)
@@ -3709,6 +3875,8 @@ func _launch_salvo(st: Dictionary) -> void:
 			col = Color(1.0, 0.35, 0.3), pierce = 0, kind = "missile", src = "missiles", target = tg, sp = speed,
 			blast = float(st.radius) * s, hit = [], heat = 0.0, salvo = _salvo_serial,
 			will_miss = will_miss, miss_offset = miss_offset, miss_point = miss_point})
+		if tg != bt:
+			proj.back().salvo = -1  # bijdoel: telt niet mee voor de salvo-stun
 	_play2d("launch", 1.3, -9.0)
 
 
@@ -4075,7 +4243,7 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 		return
 	if not e.visible or e.entry_t > 0.0 or e.emergence_t > 0.0:
 		return  # ingegraven / baas komt nog binnen
-	if e._shield_t > 0.0 or (e.kind == "queen_larva" and (e.shielded or e.queen_rage_t > 0.0)):
+	if e._shield_t > 0.0 or e.stage_lock or (e.kind == "queen_larva" and (e.shielded or e.queen_rage_t > 0.0)):
 		# Baas met schild: kaatst af
 		if rng.randf() < 0.3:
 			add_fx(e.position + up_at(e.position) * e.radius * 0.6, 0.1 * s, e.radius * 1.3, 0.15, Color(0.4, 0.8, 1.0, 0.6))
@@ -4092,6 +4260,12 @@ func damage_direct(e: SwarmEnemy, amount: float, from: Vector3, dot := false) ->
 			amount = minf(amount, maxf(0.0, e.hp - e.max_hp * gate))
 			if amount <= 0.0:
 				return
+	# Fase-baas: leven stopt bij de volgende fasegrens tot die fase begonnen is
+	if e == boss and not e.stage_cfg.is_empty() and e.stage < (e.stage_cfg.phases as Array).size():
+		var sg := float((e.stage_cfg.phases as Array)[e.stage].at)
+		amount = minf(amount, maxf(0.0, e.hp - e.max_hp * sg))
+		if amount <= 0.0:
+			return
 	# Begrens daadwerkelijke boss-schade van alle treffers en splash in hetzelfde salvo,
 	# inclusief hitte, crits, power en zwakke plekken.
 	if e.boss and dmg_src == "missiles" and not _active_missile_salvo.is_empty():
@@ -4464,6 +4638,8 @@ func _update_pools(dt: float) -> void:
 func _boss_dead(e: SwarmEnemy) -> void:
 	if e.kind == "queen_larva":
 		_collapse_castle()
+	if not e.stage_cfg.is_empty():
+		_stage_clear()
 	boss = null
 	add_fx(e.position, 1.0 * s, 14.0 * s, 0.8, Color(1.0, 0.8, 0.3, 0.8))
 	Sound.play("boom_big")

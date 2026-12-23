@@ -91,9 +91,73 @@ const RODENTS := [
 ]
 
 
+## Fase-bazen (golf 20, 30, 40, ...): een echt baasgevecht zoals de Queen Larva op golf 10.
+## Elke fase begint bij een deel van zijn leven ("at"). Een fase met "obj" zet een schild op de
+## baas dat pas zakt als je alle objectives kapotmaakt (pylons = schietende torentjes,
+## generators = schildgeneratoren met elite-wespen als bewakers); daarna krijgt de baas de
+## trucs uit "add". "rage" = woedefase (sneller, kortere cooldowns, rood). "minions" komen
+## bij het begin van de fase. Na de lijst begint de reeks opnieuw, maar taaier.
+const STAGED := [
+	{name = "IRON COLOSSUS", base = "titan", tint = Color(0.32, 0.34, 0.4), size = 1.9, hp = 3.4, spd = 1.0,
+		traits = ["pulse", "claw"], minion = "spitter", phases = [
+		{at = 0.7, obj = "pylons", n = 3, add = ["meteor", "nova"], minions = ["spitter", 4],
+			msg = "The colossus raises an iron shield!\nDestroy the 3 ARTILLERY PYLONS."},
+		{at = 0.35, rage = true, add = ["dash", "lightning"], minions = ["rocket_beetle", 2],
+			msg = "MELTDOWN! The colossus overheats."}]},
+	{name = "SHADOW MOUSE QUEEN", base = "mouse", tint = Color(0.22, 0.18, 0.28), size = 8.5, hp = 3.0, spd = 1.05,
+		traits = ["dash", "claw"], minion = "", phases = [
+		{at = 0.7, obj = "generators", n = 3, add = ["burrow", "scream"], minions = ["mite", 8],
+			msg = "She hides behind a shadow shield!\nDestroy the 3 SHIELD GENERATORS."},
+		{at = 0.4, add = ["mines", "teleport"], minions = ["jumper", 5],
+			msg = "She splits the shadows: mines and teleports!"},
+		{at = 0.15, rage = true, add = ["pulse"], minions = [],
+			msg = "LAST STAND! She goes berserk."}]},
+	{name = "SQUIRREL WARLORD", base = "squirrel", tint = Color(0.55, 0.2, 0.12), size = 10.0, hp = 3.6, spd = 1.05,
+		traits = ["acorns", "dash"], minion = "", phases = [
+		{at = 0.75, obj = "pylons", n = 3, add = ["meteor"], minions = ["wasp", 6],
+			msg = "The warlord builds a fortress!\nDestroy the 3 ARTILLERY PYLONS."},
+		{at = 0.45, obj = "generators", n = 4, add = ["lightning", "web"], minions = ["elite_wasp", 2],
+			msg = "His royal guard powers a new shield!\nDestroy the 4 SHIELD GENERATORS."},
+		{at = 0.2, rage = true, add = ["nova", "pulse"], minions = [],
+			msg = "THE WARLORD IS FURIOUS!"}]},
+	{name = "PLAGUE COLOSSUS", base = "titan", tint = Color(0.28, 0.5, 0.14), size = 2.0, hp = 3.8, spd = 1.0,
+		traits = ["acid", "brood"], minion = "acidspitter", phases = [
+		{at = 0.75, add = ["web", "dust"], minions = ["acidspitter", 5],
+			msg = "Toxic spores fill the air!"},
+		{at = 0.55, obj = "generators", n = 3, add = ["meteor", "mines"], minions = ["brood_carrier", 2],
+			msg = "A plague cocoon surrounds it!\nDestroy the 3 SHIELD GENERATORS."},
+		{at = 0.3, obj = "pylons", n = 4, add = ["lightning"], minions = ["spitter", 4],
+			msg = "Infected artillery protects the colossus!\nDestroy the 4 ARTILLERY PYLONS."},
+		{at = 0.12, rage = true, add = ["nova", "dash"], minions = [],
+			msg = "FINAL MUTATION!"}]},
+	{name = "STORM EMPEROR", base = "titan", tint = Color(0.75, 0.62, 0.18), size = 2.1, hp = 4.0, spd = 1.05,
+		traits = ["lightning", "claw"], minion = "elite_wasp", phases = [
+		{at = 0.8, obj = "pylons", n = 3, add = ["nova"], minions = ["firefly", 10],
+			msg = "Storm pylons charge his shield!\nDestroy the 3 ARTILLERY PYLONS."},
+		{at = 0.55, add = ["teleport", "meteor"], minions = ["dragonfly", 4],
+			msg = "The storm breaks: he blinks through the sky!"},
+		{at = 0.35, obj = "generators", n = 4, add = ["mines", "scream"], minions = ["elite_wasp", 3],
+			msg = "The emperor's guard raises the last shield!\nDestroy the 4 SHIELD GENERATORS."},
+		{at = 0.15, rage = true, add = ["pulse", "dash"], minions = [],
+			msg = "THE EYE OF THE STORM!"}]},
+]
+
+
+static func staged_for_wave(w: int) -> Dictionary:
+	var i := w / 10 - 2
+	var c: Dictionary = STAGED[i % STAGED.size()]
+	var v := c.duplicate(true)
+	v["num"] = w / 10
+	v["rodent"] = String(c.base) in ["mouse", "squirrel"]
+	v["cycle"] = i / STAGED.size()
+	return v
+
+
 ## Welke baas er op golf w komt: elke 10e een knaagdier, anders de volgende uit LIST
-## (zo wordt er geen insect-baas overgeslagen).
+## (zo wordt er geen insect-baas overgeslagen). Vanaf golf 20 is elke 10e een fase-baas.
 static func for_wave(w: int) -> Dictionary:
+	if w % 10 == 0 and w >= 20:
+		return staged_for_wave(w)
 	if w % 10 == 0:
 		var r: Array = RODENTS[(w / 10 - 1) % RODENTS.size()]
 		return {name = r[0], base = r[1], tint = r[2], size = r[3], hp = r[4], spd = r[5], traits = r[6], minion = r[7],

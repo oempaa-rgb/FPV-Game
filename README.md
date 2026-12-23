@@ -425,6 +425,8 @@ Alles wordt in code gemaakt, er zijn geen audiobestanden:
 - **Startscherm-muziek:** Gymnopédie No. 1 van Erik Satie (1888, publiek domein; Mutopia CC0) als 16-bit chiptune: bel-melodie, pad-akkoorden, driehoeksbas, ping-pong-echo. Gemaakt met `tools/gymnopedie_chiptune.py`.
 - **Dojo laser-dodge:** de muren met ramen zijn nu bamboemuren (stengels met knopen en touwbanden), met rood gloeiende kozijnen rond de ramen. Over een muur heen vliegen is af (OVER THE WALL), en in de laser-dodge ook buiten de dojo komen (LEFT THE DOJO).
 - **Menu tijdens het vliegen:** de linker bumper (of de ingeleerde MENU CLICK-knop) opent in elke flight-modus het pauzemenu, net als Esc.
+- **Survival – fase-bazen (golf 20, 30, 40, 50, 60, daarna opnieuw en taaier):** echte baasgevechten zoals de Queen Larva op golf 10, met 3 tot 5 fases. Bij een levensgrens krijgt de baas een schild en moet je eerst objectives slopen: **Artillery Pylons** (schieten terug) of **Shield Generators** (bewaakt door elite-wespen); beide met een gloeiende lijn naar de baas. Daarna zakt het schild en krijgt de baas nieuwe trucs. Elke baas eindigt in een woedefase (sneller, rood, korte cooldowns). Bazen: Iron Colossus (20), Shadow Mouse Queen (30), Squirrel Warlord (40), Plague Colossus (50), Storm Emperor (60).
+- **Survival – raketten:** elke raket kiest zijn eigen doel: 75% kans op de baas, anders een willekeurige vijand in de buurt. De FULL SALVO-stun telt alleen de raketten die op de baas afgingen.
 
 ## Races: duiken, dash en grotere eerste levels
 - **Grotere eerste levels:** *Living Room Run* (tier 1) en *Gym* (tier 2) zijn 20% groter, zodat de 65mm-whoop er niet te snel doorheen schiet (par-tijd iets ruimer).

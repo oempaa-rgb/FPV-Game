@@ -123,6 +123,10 @@ var shielded := false
 var queen_phase := 0
 var queen_rage_t := 0.0
 var queen_guard_home: SwarmEnemy
+## Fase-baas (golf 20, 30, ...): config, huidige fase en of het fase-schild op staat
+var stage_cfg: Dictionary = {}
+var stage := 0
+var stage_lock := false
 var queen_guard_slot := 0.0
 var queen_link: MeshInstance3D
 var queen_mouth_open := 0.0
@@ -1529,6 +1533,30 @@ func _burrow(dt: float, g: SwarmGame) -> void:
 
 func on_hit() -> void:
 	_since_hit = 0.0
+
+
+## Nieuwe truc erbij (fase-baas): eerste keer na 1,5-3,5 s.
+func add_trait(t: String) -> void:
+	if t in traits:
+		return
+	traits.append(t)
+	_tt[t] = 1.5 + randf_range(0.0, 2.0)
+
+
+## Woedefase: sneller, korte cooldowns, rood aangelopen.
+func stage_rage(g: SwarmGame) -> void:
+	if not _frenzy:
+		_frenzy = true
+		speed *= 1.45
+	for t: String in _tt:
+		_tt[t] = minf(float(_tt[t]), 1.5)
+	if _tint_mat == null:
+		_tint(Color(1.0, 0.3, 0.25))
+	else:
+		_tint_mat.albedo_color = _tint_mat.albedo_color.lerp(Color(1.6, 0.3, 0.25), 0.6)
+	g.add_fx(position + Vector3.UP * radius * 0.5, 1.0 * s, radius * 3.0, 1.1, Color(1.0, 0.18, 0.06, 0.7))
+	g.play_at("boss", position, 0.7)
+	g.add_shake(0.35)
 
 
 func _tick_traits(dt: float, g: SwarmGame) -> void:
