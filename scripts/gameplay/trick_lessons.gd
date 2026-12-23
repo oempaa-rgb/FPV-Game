@@ -176,8 +176,11 @@ static func get_lesson(id: String) -> Dictionary:
 	return {}
 
 
-## Schaal van de oefenarena per tier (zelfde als de levels van die tier).
-const TIER_SCALE := {1: 1.0, 2: 1.6, 3: 3.0, 4: 6.0}
+## Schaal van maps die met je drone meeschalen (arena, Dojo, vrij vliegen, multiplayer).
+## Bewust KLEINER dan de snelheidsverhouding tussen de drones (topsnelheid ongeveer
+## whoop 46, 75mm 61, 3" 100, 5" 146 km/h): zo voelt een grotere drone ook echt sneller
+## in de map. Met de oude schaal (5" = 6x) was een whoop relatief zelfs sneller dan een 5".
+const TIER_SCALE := {1: 1.0, 2: 1.15, 3: 1.6, 4: 2.0}
 
 
 static func arena_def(b: DroneBuild) -> Dictionary:
