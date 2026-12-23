@@ -40,6 +40,8 @@ var drone: Drone
 var hud: HUD
 var s := 1.0
 var lv := 1
+## Hoe lang de drone al ergens op staat (Laser-ontwijken: landen is af)
+var _land_t := 0.0
 var kind := "dodge"
 var d := 0.0
 var god := false  # tests: nooit falen
@@ -360,6 +362,7 @@ func in_mark() -> bool:
 func _begin() -> void:
 	started = true
 	run_t = 0.0
+	_land_t = 0.0
 	_mark.visible = false
 	_done_tricks.clear()
 	_prev_p = drone.global_position
@@ -1587,6 +1590,14 @@ func _check_hits() -> void:
 	# Te hoog is af; de muren van de dojo niet (je mag er gewoon even buiten komen).
 	if p.y > CEIL * s:
 		_fail("TOO HIGH")
+		return
+	# Laser-ontwijken: landen of ergens op blijven staan (vloer, paal, rand, muur) is af.
+	# Een korte tik (stuiteren) mag; langer dan 0,3 s contact telt als landen.
+	if kind == "dodge":
+		var step := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()
+		_land_t = _land_t + step if drone.touching else 0.0
+		if _land_t > 0.3:
+			_fail("LANDED")
 
 
 func _fail(reason: String) -> void:
@@ -1838,6 +1849,7 @@ class Sensei:
 		"TIME'S UP": ["Find a line through the gates before you go.", "Smooth lines are faster than sharp ones."],
 		"LEFT THE DOJO": ["Respect the walls of the dojo."],
 		"TOO HIGH": ["The sky is not part of the lesson."],
+		"LANDED": ["A dodger who lands is a target. Stay in the air.", "No resting on the floor or the pillars. Keep moving."],
 		"CRASHED": ["Land the drone in your mind before you land it in the dojo.", "Recover, breathe, return to the red mark."],
 	}
 	const FACE := [

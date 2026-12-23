@@ -471,7 +471,8 @@ func _on_trick(n: String, p: int) -> void:
 	if _quiet_tricks():
 		if hud.trick_score:
 			hud.trick_score = false
-		if not n.begins_with("Gap"):
+		# In de Dojo helemaal geen trick-geluiden (pure bewegingstraining)
+		if not n.begins_with("Gap") and dojo == null:
 			Sound.play("trick", 1.0, -8.0)
 		return
 	hud.add_feed("%s  +%d" % [n, p])
