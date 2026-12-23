@@ -14,6 +14,8 @@ extends SwarmEnemy
 const SPACE := {
 	# size, radius, speed, hp, dmg, xp, punten
 	"turret": [1.0, 0.95, 0.0, 9.0, 5.0, 2, 40],
+	# Sluipschutter op de grond (Canyon Run): lockt je langzaam, dan één harde, snelle kogel
+	"sniper": [1.0, 0.95, 0.0, 14.0, 22.0, 4, 150],
 	"fighter": [1.0, 0.75, 15.0, 4.0, 4.0, 2, 35],
 	"bomber": [1.35, 1.1, 8.0, 13.0, 9.0, 4, 60],
 	"ace": [1.5, 1.2, 19.0, 240.0, 9.0, 50, 5000],
@@ -27,7 +29,7 @@ const SPACE := {
 }
 const SPACE_NAMES := {"ace": "SHADOW ACE", "cruiser": "CRUISER", "carrier": "ESCORT CARRIER"}
 const SPACE_TITLES := {"gunship": "GUNSHIP"}
-const SPACE_DUTCH := {"turret": "turret", "fighter": "fighter", "bomber": "bomber", "interceptor": "interceptor", "talon": "TALON LEAD"}
+const SPACE_DUTCH := {"sniper": "SNIPER", "turret": "turret", "fighter": "fighter", "bomber": "bomber", "interceptor": "interceptor", "talon": "TALON LEAD"}
 
 var head: MeshInstance3D
 var turn := 1.6
@@ -47,6 +49,10 @@ var leader: SpaceEnemy = null
 var slot := Vector3.ZERO
 var tgt: Node3D = null
 var lock_t := 0.0
+## Op een rijdende truck: hoogte boven de grond (0 = op de grond)
+var mount_h := 0.0
+var _beam: MeshInstance3D
+var _snipe_cd := 2.0
 var missile_cd := 4.0
 var _retarget := 0.0
 var _evade_t := 0.0
@@ -65,14 +71,14 @@ func setup_space(k: String, scale_s: float, hp_mult: float, speed_mult: float, d
 	dmg = float(st[4]) * dmg_mult
 	xp = st[5]
 	points = st[6]
-	air = k != "turret"
-	anchored = k == "turret"
+	air = k != "turret" and k != "sniper"
+	anchored = k == "turret" or k == "sniper"
 	boss = SPACE_NAMES.has(k)
 	turn = {"fighter": 1.7, "bomber": 0.9, "ace": 2.6, "cruiser": 0.25, "carrier": 0.22, "interceptor": 2.3, "talon": 2.7, "gunship": 0.7}.get(k, 1.0)
 	seed_f = randf() * 100.0
 	timer = randf_range(0.5, 2.0)
 	_fire_cd = randf_range(0.8, 2.0)
-	var p := SpaceMeshes.get_parts(k)
+	var p := SpaceMeshes.get_parts("turret" if k == "sniper" else k)
 	body = MeshInstance3D.new()
 	body.mesh = p.body
 	add_child(body)
@@ -81,8 +87,10 @@ func setup_space(k: String, scale_s: float, hp_mult: float, speed_mult: float, d
 		head.mesh = p.head
 		head.position = Vector3(0, float(p.head_y), 0)
 		add_child(head)
-	if k == "turret":
+	if k == "turret" or k == "sniper":
 		_rise = 0.0
+	if k == "sniper":
+		_tint(Color(0.55, 0.12, 0.1))
 	if k == "gunship":
 		_tint(Color(0.6, 0.18, 0.14))
 	scale = Vector3.ONE * size * s
@@ -105,6 +113,8 @@ func update(dt: float, g: SwarmGame) -> void:
 	match kind:
 		"turret":
 			_turret(dt, g, dp, to, dist)
+		"sniper":
+			_sniper(dt, g, dp, to, dist)
 		"fighter", "ace":
 			_fighter(dt, g, dp, to, dist)
 		"bomber", "gunship":
@@ -130,7 +140,7 @@ func _turret(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> 
 	var ax := u.cross(Vector3.FORWARD if absf(u.z) < 0.9 else Vector3.RIGHT).normalized()
 	var bas := Basis(ax, u, ax.cross(u))
 	var sink := (1.0 - ease(_rise, 0.4)) * 1.6 * s
-	transform = Transform3D(bas.scaled(Vector3.ONE * size * s), g.ground_point(position) - u * sink)
+	transform = Transform3D(bas.scaled(Vector3.ONE * size * s), g.ground_point(position) - u * sink + u * mount_h)
 	if _rise < 1.0 or head == null:
 		return
 	# Kop draait naar de drone (in de lokale ruimte van de voet)
@@ -152,6 +162,67 @@ func _turret(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> 
 		g.enemy_laser(muzzle + side, d * sp, dmg)
 		g.enemy_laser(muzzle - side, d * sp, dmg)
 		g.play_at("zap", muzzle, 0.7, -6.0)
+
+
+## Sluipschutter: staat stil op de grond. Ziet hij je (binnen bereik en niets ertussen), dan
+## bouwt hij een lock op (LOCK WARNING + een rode richtstraal die steeds feller wordt). Is de
+## lock vol, dan vuurt hij één snelle, harde kogel. Breek de lock door achter de rotswand te
+## duiken of uit bereik te vliegen.
+func _sniper(dt: float, g: SwarmGame, dp: Vector3, to: Vector3, dist: float) -> void:
+	var u := g.up_at(position)
+	if _rise < 1.0:
+		_rise = minf(1.0, _rise + dt / 1.3)
+	var ax := u.cross(Vector3.FORWARD if absf(u.z) < 0.9 else Vector3.RIGHT).normalized()
+	var bas := Basis(ax, u, ax.cross(u))
+	var sink := (1.0 - ease(_rise, 0.4)) * 1.6 * s
+	transform = Transform3D(bas.scaled(Vector3.ONE * size * s), g.ground_point(position) - u * sink)
+	if _rise < 1.0 or head == null:
+		return
+	var local := bas.inverse() * to
+	head.rotation = Vector3(clampf(atan2(local.y - 0.75 * s, Vector2(local.x, local.z).length()), -0.1, 1.3),
+		lerp_angle(head.rotation.y, atan2(-local.x, -local.z), 1.0 - exp(-dt * 3.0)), 0)
+	var muzzle := head.global_position + Vector3.UP * 0.4 * s
+	var sees := dist < 95.0 * s and dist > 6.0 * s and (not g.has_method("los_clear") or bool(g.call("los_clear", muzzle, dp)))
+	_snipe_cd -= dt
+	if sees and _snipe_cd <= 0.0:
+		lock_t += dt
+	else:
+		lock_t = maxf(0.0, lock_t - dt * 2.5)
+	var need: float = (g.call("lock_time") if g.has_method("lock_time") else 2.4) * 1.25
+	_draw_beam(muzzle, dp, lock_t / need if sees else 0.0)
+	if lock_t >= need:
+		lock_t = 0.0
+		_snipe_cd = randf_range(3.5, 5.0)
+		var sp := 110.0 * s
+		var aim := dp + g.dvel * (dist / sp) * 0.7
+		g.enemy_laser(muzzle, (aim - muzzle).normalized() * sp, dmg, Color(1.0, 0.1, 0.08))
+		g.play_at("zap", muzzle, 0.5, 0.0)
+
+
+## Rode richtstraal tijdens het locken (dun en vaag, op het eind fel en knipperend).
+func _draw_beam(a: Vector3, b: Vector3, k: float) -> void:
+	if _beam == null:
+		_beam = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1, 1, 1)
+		_beam.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1.0, 0.1, 0.05, 0.5)
+		_beam.material_override = m
+		_beam.top_level = true
+		add_child(_beam)
+	_beam.visible = k > 0.02
+	if not _beam.visible:
+		return
+	var len := a.distance_to(b)
+	var mid := (a + b) * 0.5
+	var t := Transform3D(Basis.looking_at((b - a).normalized(), Vector3.UP if absf((b - a).normalized().y) < 0.95 else Vector3.RIGHT), mid)
+	var w := (0.03 + 0.05 * k) * s
+	_beam.global_transform = t.scaled_local(Vector3(w, w, len))
+	var blink := 1.0 if k < 0.75 else (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.03))
+	(_beam.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.12, 0.05, (0.15 + 0.6 * k) * blink)
 
 
 # ------------------------------------------------------------------ jagers

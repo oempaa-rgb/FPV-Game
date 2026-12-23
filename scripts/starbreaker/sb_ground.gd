@@ -322,13 +322,38 @@ func _spawn_trucks() -> void:
 		level.get_parent().add_child(tr)
 		enemies.append(tr)
 		list.append(tr)
-		trucks.append({t = tr, d = -i * 16.0 * s})
+		var entry := {t = tr, d = -i * 16.0 * s}
+		# Een paar trucks hebben een geschutskoepel op het dak
+		if i in phase.get("turret_trucks", []):
+			var tur := spawn_space("turret", _truck_pos(0.0)) as SpaceEnemy
+			if tur != null:
+				tur.mount_h = 2.4 * s
+				entry.turret = tur
+		trucks.append(entry)
 	objectives = list
+	# Sluipschutters op de randen van de kloof, om en om links en rechts van de route
+	var ns := int(phase.get("snipers", 0))
+	for i in ns:
+		var d := truck_len * (i + 1.0) / (ns + 1.0)
+		var p := _truck_pos(d)
+		var q := _truck_pos(d + 4.0 * s)
+		var side := (q - p).cross(Vector3.UP).normalized() * (1.0 if i % 2 == 0 else -1.0)
+		var at := p + side * rng.randf_range(20.0, 28.0) * s
+		spawn_space("sniper", Vector3(at.x, pmap.height(at.x, at.z), at.z))
 	for n: int in phase.get("escort", []):
 		_element(n, rng.randf_range(-1.0, 1.0), false)
 	_move_trucks(0.0)
 	reach_p = _truck_pos(0.0)
 	hud.show_message("CONVOY: %d FUEL TRUCKS" % list.size(), Color(1.0, 0.85, 0.3), 2.5)
+
+
+## Zicht tussen twee punten: zit er geen terrein (canyonwand, heuvel) tussen?
+func los_clear(a: Vector3, b: Vector3) -> bool:
+	for i in range(1, 12):
+		var p := a.lerp(b, i / 12.0)
+		if pmap.height(p.x, p.z) > p.y + 0.4 * s:
+			return false
+	return true
 
 
 func _truck_pos(d: float) -> Vector3:
@@ -352,11 +377,12 @@ func _move_trucks(dt: float) -> void:
 	var lead := -1e9
 	for tk: Dictionary in trucks:
 		# Eerst controleren: een kapotgeschoten truck is al vrijgegeven (toewijzen aan een getypte var faalt dan)
-		if not is_instance_valid(tk.t):
+		if not is_instance_valid(tk.t) or (tk.t as SBTarget).hp <= 0.0:
+			# Truck kapot: de koepel erop gaat mee
+			if tk.has("turret") and is_instance_valid(tk.turret) and (tk.turret as SpaceEnemy).hp > 0.0:
+				damage_direct(tk.turret, (tk.turret as SpaceEnemy).hp + 1.0, (tk.turret as SpaceEnemy).position)
 			continue
 		var tr: SBTarget = tk.t
-		if tr.hp <= 0.0:
-			continue
 		tk.d = float(tk.d) + sp * dt
 		var p := _truck_pos(maxf(float(tk.d), 0.0))
 		var q := _truck_pos(maxf(float(tk.d), 0.0) + 4.0 * s)
@@ -364,6 +390,8 @@ func _move_trucks(dt: float) -> void:
 		dir.y = 0.0
 		var b := Basis.looking_at(dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD, Vector3.UP)
 		tr.place(p, b)
+		if tk.has("turret") and is_instance_valid(tk.turret):
+			(tk.turret as SpaceEnemy).position = p
 		lead = maxf(lead, float(tk.d))
 		reach_p = p
 	if lead >= truck_len:
