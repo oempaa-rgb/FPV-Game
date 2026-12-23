@@ -87,6 +87,61 @@ func _build_music_button() -> void:
 	_music_btn.pressed.connect(toggle_music)
 	_music_layer.add_child(_music_btn)
 	_update_music_btn()
+	# Opties onder de muziekknop: dag/nacht, radio kalibreren, instellingen (in elk menu)
+	_opt_btn = Button.new()
+	_opt_btn.focus_mode = Control.FOCUS_NONE
+	_opt_btn.add_theme_font_size_override("font_size", 15)
+	_opt_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_opt_btn.position = Vector2(-150, 42)
+	_opt_btn.size = Vector2(140, 30)
+	_opt_btn.text = "⚙ OPTIONS"
+	_opt_btn.modulate = Color(1, 1, 1, 0.85)
+	_opt_btn.pressed.connect(func() -> void: _opt_box.visible = not _opt_box.visible)
+	_music_layer.add_child(_opt_btn)
+	_opt_box = VBoxContainer.new()
+	_opt_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_opt_box.position = Vector2(-190, 76)
+	_opt_box.size = Vector2(180, 0)
+	_opt_box.visible = false
+	_music_layer.add_child(_opt_box)
+	_day_btn = _opt_item("", func() -> void:
+		GameState.day_mode = not GameState.day_mode
+		GameState.save_game()
+		_update_day_btn()
+		_open_option("day"))
+	_update_day_btn()
+	_opt_item("🎮 RADIO / CALIBRATE", func() -> void: _open_option("radio"))
+	_opt_item("⚙ SETTINGS", func() -> void: _open_option("settings"))
+
+
+var _opt_btn: Button
+var _opt_box: VBoxContainer
+var _day_btn: Button
+
+
+func _opt_item(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 15)
+	b.custom_minimum_size = Vector2(180, 32)
+	b.text = text
+	b.pressed.connect(cb)
+	_opt_box.add_child(b)
+	return b
+
+
+func _update_day_btn() -> void:
+	if _day_btn != null:
+		_day_btn.text = "☀ DAY" if GameState.day_mode else "☾ NIGHT"
+
+
+## Laat het hoofdscript het scherm openen (terug brengt je naar waar je was).
+func _open_option(kind: String) -> void:
+	if kind != "day":
+		_opt_box.visible = false
+	var main := get_tree().current_scene
+	if main != null and main.has_method("open_option"):
+		main.call("open_option", kind)
 
 
 func toggle_music() -> void:
@@ -105,6 +160,12 @@ func _update_music_btn() -> void:
 func _process(_dt: float) -> void:
 	if _music_btn != null:
 		_music_btn.visible = Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
+		# Opties alleen in de menu's (niet in het pauzemenu tijdens een vlucht)
+		var main := get_tree().current_scene
+		var ok: bool = _music_btn.visible and main != null and main.has_method("option_allowed") and bool(main.call("option_allowed"))
+		_opt_btn.visible = ok
+		if not ok:
+			_opt_box.visible = false
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

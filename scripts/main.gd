@@ -386,10 +386,52 @@ func show_school() -> void:
 	_swap(t)
 
 
-func show_settings() -> void:
+func show_settings(back_to: Callable = show_menu) -> void:
 	var st := SettingsScreen.new()
-	st.back.connect(show_menu)
+	st.back.connect(back_to)
 	_swap(st)
+
+
+## Opties-knop rechtsboven (onder MUSIC): alleen in de menu's, niet tijdens een vlucht.
+func option_allowed() -> bool:
+	return _current != null and not (_current is FlightSession) and not (_current is IntroReel)
+
+
+func open_option(kind: String) -> void:
+	if not option_allowed():
+		return
+	var back := _back_for_current()
+	match kind:
+		"radio":
+			show_calibration(back)
+		"settings":
+			show_settings(back)
+		"day":
+			# Schermen met een 3D-drone tonen meteen dag/nacht
+			if _current is MainMenu:
+				show_menu()
+
+
+## Waar "terug" heen moet vanaf het huidige scherm.
+func _back_for_current() -> Callable:
+	if _current is CalibrationScreen or _current is SettingsScreen:
+		return _last_back if _last_back.is_valid() else Callable(self, "show_mode_select")
+	if _current is ModeSelect:
+		_last_back = show_mode_select
+	elif _current is DojoScreen:
+		_last_back = show_dojo
+	elif _current is MultiplayerScreen:
+		_last_back = show_multiplayer
+	elif _current is MainMenu:
+		_last_back = show_menu
+	elif _current is FreeFlyScreen:
+		_last_back = show_survival if (_current as FreeFlyScreen).survival_only else show_free
+	else:
+		_last_back = show_mode_select
+	return _last_back
+
+
+var _last_back: Callable
 
 
 ## Trick School: oefenen in de arena. Leeg id = vrij vliegen.
@@ -414,9 +456,9 @@ func show_garage(on_back: Callable = Callable()) -> void:
 	_swap(g)
 
 
-func show_calibration() -> void:
+func show_calibration(back_to: Callable = show_menu) -> void:
 	var c := CalibrationScreen.new()
-	c.back.connect(show_menu)
+	c.back.connect(back_to)
 	_swap(c)
 
 

@@ -80,28 +80,10 @@ func _ready() -> void:
 	free.tooltip_text = "Open maps with no timer and no empty battery. Each map has a race option."
 	left.add_child(free)
 	left.add_child(UI.button("GARAGE  ·  build your drone", func() -> void: open_garage.emit(), 22))
-	var row := UI.hbox(8)
-	var cal := UI.button("RADIO", func() -> void: open_calibration.emit(), 18)
-	cal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cal.tooltip_text = "Calibrate radio"
-	row.add_child(cal)
-	var st := UI.button("SETTINGS", func() -> void: open_settings.emit(), 18)
-	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(st)
-	left.add_child(row)
 	var row2 := UI.hbox(8)
 	var sb := UI.button("🏆 SCOREBOARD", func() -> void: open_scores.emit(), 18)
 	sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(sb)
-	var dn := UI.button("☀ DAY" if GameState.day_mode else "☾ NIGHT", func() -> void: pass, 18)
-	dn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dn.tooltip_text = "Choose whether you fly by day or by night"
-	dn.pressed.connect(func() -> void:
-		GameState.day_mode = not GameState.day_mode
-		GameState.save_game()
-		dn.text = "☀ DAY" if GameState.day_mode else "☾ NIGHT"
-		showroom.set_day(GameState.day_mode))
-	row2.add_child(dn)
 	left.add_child(row2)
 	left.add_child(UI.button("QUIT", func() -> void: get_tree().quit(), 16))
 
