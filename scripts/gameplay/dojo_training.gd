@@ -1688,15 +1688,11 @@ class DojoHUD:
 		if st != "":
 			_text(Vector2(cx, 140), st, 22, Color(1, 1, 1, 0.95))
 		if not g.started and not g.over:
-			if true:
-				var dr := Rect2(cx - 380, sz.y * 0.36, 760, 140)
-				_c.draw_rect(dr, Color(0.05, 0.02, 0.02, 0.72))
-				_c.draw_rect(dr, Color(col, 0.6), false, 1.0)
-				_text(Vector2(cx, dr.position.y + 36), "THROTTLE DOWN TO ARM" if not g.drone.armed else "FLY INTO THE RED MARK TO START", 26, Color.WHITE if not g.drone.armed else Color(1.0, 0.4, 0.35))
-				var f := ThemeDB.fallback_font
-				_c.draw_multiline_string(f, dr.position + Vector2(14, 70), g.task(), HORIZONTAL_ALIGNMENT_CENTER, dr.size.x - 28, 16, 2, Color(1, 1, 1, 0.85))
-				if g.practice == "":
-					_text(Vector2(cx, dr.position.y + 126), "Pause menu: choose level  (1 - %d unlocked)" % g.unlocked(), 15, Color(col, 0.9), 3)
+			# Subtiel: een kleine regel onderin, geen grote box
+			var ty := sz.y * 0.74
+			_text(Vector2(cx, ty), "THROTTLE DOWN TO ARM" if not g.drone.armed else "RETURN TO MARK", 17, Color(1, 1, 1, 0.55) if not g.drone.armed else Color(1.0, 0.55, 0.5, 0.6))
+			if g.practice == "":
+				_text(Vector2(cx, ty + 24), "pause menu: choose level", 12, Color(1, 1, 1, 0.3))
 			# Pijl naar de rode markering
 			var cam := g.drone.camera
 			var mp := g.mark_p * g.s + Vector3(0, 1.0, 0) * g.s
