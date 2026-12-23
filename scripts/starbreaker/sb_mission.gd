@@ -590,6 +590,18 @@ func radar_range() -> float:
 	return 260.0
 
 
+## Radar: alleen vijanden die echt in de wereld zijn (zichtbaar, niet meer onder de romp
+## of de grond) en niet ver boven/onder je (de radar is plat; anders lijken ze vlakbij).
+func radar_shows(e: SwarmEnemy) -> bool:
+	if not e.is_visible_in_tree():
+		return false
+	var se := e as SpaceEnemy
+	if se != null and (se.kind == "turret" or se.kind == "sniper") and se._rise < 1.0:
+		return false
+	var up := up_at(dpos)
+	return absf((e.position - dpos).dot(up)) < radar_range() * s * 0.35
+
+
 ## Voor de testpiloot: waar kijkt hij heen? (null = in de vliegrichting)
 func test_look() -> Variant:
 	return null
@@ -1039,7 +1051,7 @@ class MissionHUD:
 				objs[o] = true
 				blip.call((o as SwarmEnemy).position, Color(1.0, 0.85, 0.25), 1)
 		for e in g.enemies:
-			if is_instance_valid(e) and e.hp > 0.0 and not objs.has(e) and not (e is SBTarget):
+			if is_instance_valid(e) and e.hp > 0.0 and not objs.has(e) and not (e is SBTarget) and g.radar_shows(e):
 				blip.call(e.position, Color(1.0, 0.25, 0.2), 0)
 		for p in g.radar_friends():
 			blip.call(p, Color(0.4, 1.0, 0.5), 2)

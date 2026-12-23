@@ -598,6 +598,13 @@ func radar_range() -> float:
 	return 220.0
 
 
+## In de tunnels zie je de vijanden aan de oppervlakte niet op je radar.
+func radar_shows(e: SwarmEnemy) -> bool:
+	if pmap != null and pmap.under and e.position.y > pmap.height(e.position.x, e.position.z) - 1.0 * s:
+		return false
+	return super.radar_shows(e)
+
+
 ## Testpiloot: waar kijkt hij heen als hij er is (afluisteren: naar de antenne).
 func test_look() -> Variant:
 	if String(phase.get("type", "")) == "listen":
