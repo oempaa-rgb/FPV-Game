@@ -374,19 +374,6 @@ const MISSIONS2 := [
 		fail = [["reyes", "Thomas! We lost you in the fire! Pull back and try again."]],
 		debrief = [["kit", "No more drill, no more black milk from Kessel. What's left is on a convoy."],
 			["reyes", "Fuel trucks, heading through the canyon to Iron Root. Stop them."]]},
-]
-
-## Missies van campagne 2 die nog gebouwd worden (staan op slot in het menu).
-const SOON2 := [
-	{title = "CANYON RUN", sub = "Ambush the fuel convoy"},
-	{title = "BLACKOUT", sub = "Take out the radar dishes at night"},
-	{title = "AIR SUPERIORITY", sub = "The Dominion ace and his wingmen"},
-	{title = "LIFELINE", sub = "Free the colonists"},
-	{title = "IRON ROOT", sub = "Assault the main base"},
-]
-
-## Missie 5 t/m 9: geschreven maar nog niet getest; staan als "coming soon" in het menu.
-const MISSIONS2_LATER := [
 	{id = "g5", campaign = 2, title = "CANYON RUN", sub = "Ambush the fuel convoy", col = Color("ffcf3d"), level = 5,
 		tod = "planet", squad = true,
 		goal = "A convoy of fuel trucks drives through the canyon to the west, guarded by interceptors. Destroy every truck before the convoy gets out of the canyon. Fly low between the walls: up high the escorts see you coming.",
@@ -409,6 +396,18 @@ const MISSIONS2_LATER := [
 		done = [["reyes", "Not one truck got through. Good hunting."]],
 		debrief = [["kit", "Iron Root still has eyes: radar station Halo is back up. They patched it."],
 			["reyes", "Then we take its eyes out for good. Tonight."]]},
+]
+
+## Missies van campagne 2 die nog gebouwd worden (staan op slot in het menu).
+const SOON2 := [
+	{title = "BLACKOUT", sub = "Take out the radar dishes at night"},
+	{title = "AIR SUPERIORITY", sub = "The Dominion ace and his wingmen"},
+	{title = "LIFELINE", sub = "Free the colonists"},
+	{title = "IRON ROOT", sub = "Assault the main base"},
+]
+
+## Missie 6 t/m 9: geschreven maar nog niet getest; staan als "coming soon" in het menu.
+const MISSIONS2_LATER := [
 	{id = "g6", campaign = 2, title = "BLACKOUT", sub = "Take out the radar dishes at night", col = Color("6a8cff"), level = 6,
 		tod = "planet_night", squad = true, lights = true, alarm_spawn = true,
 		goal = "Night attack on radar station Halo. Searchlights sweep the station: if they hold you too long, the alarm goes off and interceptors scramble. Destroy the three radar dishes on their towers and the station's power core, then return to the LZ.",

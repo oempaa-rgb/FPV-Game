@@ -351,8 +351,11 @@ func _move_trucks(dt: float) -> void:
 	var sp := float(phase.get("speed", 7.0)) * s
 	var lead := -1e9
 	for tk: Dictionary in trucks:
+		# Eerst controleren: een kapotgeschoten truck is al vrijgegeven (toewijzen aan een getypte var faalt dan)
+		if not is_instance_valid(tk.t):
+			continue
 		var tr: SBTarget = tk.t
-		if not is_instance_valid(tr) or tr.hp <= 0.0:
+		if tr.hp <= 0.0:
 			continue
 		tk.d = float(tk.d) + sp * dt
 		var p := _truck_pos(maxf(float(tk.d), 0.0))
