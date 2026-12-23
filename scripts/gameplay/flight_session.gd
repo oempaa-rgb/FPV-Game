@@ -222,11 +222,7 @@ func _ready() -> void:
 				hud.add_feed("Spots: %d/%d left to find (see README)" % [open_spots.size(), spots.size()])
 
 	hud.show_message("Throttle down to arm", UI.TEXT, 0.0)
-	# Dash (gas-punch: vol, dicht, vol) in de races
-	if race_battery and not level_def.has("mp"):
-		dash = PunchDash.new()
-		dash.setup(self)
-		add_child(dash)
+	# Geen dash in de races (pure vliegskill); PunchDash blijft bestaan voor andere modi.
 	if level_def.has("mp"):
 		mp = MpMatch.new()
 		mp.setup(self)

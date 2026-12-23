@@ -83,7 +83,7 @@ func _ready() -> void:
 	jr.add_child(jb)
 	v.add_child(jr)
 
-	_status = UI.label("Your drone from the garage is the one you fly. Dash: full throttle, let go, full throttle again.", 17, Color(0.8, 0.85, 1.0))
+	_status = UI.label("Your drone from the garage is the one you fly. Dogfight dash: full throttle, let go, full throttle again.", 17, Color(0.8, 0.85, 1.0))
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(_status)
 

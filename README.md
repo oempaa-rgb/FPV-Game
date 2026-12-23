@@ -425,7 +425,7 @@ Alles wordt in code gemaakt, er zijn geen audiobestanden:
 
 ## Races: duiken, dash en grotere eerste levels
 - **Grotere eerste levels:** *Living Room Run* (tier 1) en *Gym* (tier 2) zijn 20% groter, zodat de 65mm-whoop er niet te snel doorheen schiet (par-tijd iets ruimer).
-- **Dash:** ook in de races. Gas vol → dicht → weer vol (binnen ~0,6 s) geeft een korte boost in je vliegrichting; cooldown 2,5 s (zacht klikje als hij weer klaar is).
+- **Dash:** niet in de races (ook niet in de gewone races), alleen in dogfight.
 - **Duiken:** in sommige races een extra hoge kamer met een oranje gate vlak onder het plafond en een gele gate vlak boven de vloer, met neon pijlen ertussen. Haal je de lage gate binnen 3 s na de hoge, dan krijg je de **DIVE BOMB**-bonus (+1500).
 
 ## Survival: schild

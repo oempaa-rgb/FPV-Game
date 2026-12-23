@@ -10,7 +10,7 @@ extends Node
 ##   De schutter bepaalt of het raak is en stuurt "hit"; wie op 0 HP komt meldt "dead" en
 ##   respawnt. Wie het eerst KILLS_TO_WIN kills heeft, wint.
 ## Race: dezelfde baan met gates, 3-2-1-GO tegelijk; wie het eerst alle gates heeft, wint.
-## Dash (beide modi): throttle punch, hard gas, los en meteen weer hard gas.
+## Dash (alleen dogfight): throttle punch, hard gas, los en meteen weer hard gas.
 
 const SEND_RATE := 30.0
 const KILLS_TO_WIN := 5
@@ -331,8 +331,8 @@ func _process(dt: float) -> void:
 			_leave()
 		return
 	if started:
-		_update_dash(dt)
 		if mode == "dogfight":
+			_update_dash(dt)
 			_update_dogfight(dt)
 		elif mode == "coop":
 			_update_coop(dt)
