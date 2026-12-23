@@ -112,6 +112,9 @@ var race_next_plan: Array[Dictionary] = []
 var race_fallbacks := 0
 var race_tries := 0
 var gate_fallbacks := 0
+var _cluster := 0
+## Zachte ghost-gates van de volgende ronde (verschijnen na gate 12)
+var _race_ghost: Node3D
 ## Halve gate + rand: afstand van het midden tot een gedeelde scharnierbalk (per parcours).
 var _hinge := RACE_GATE_SIZE * 0.5 + 0.09
 const RACE_COUNT := 14
@@ -244,6 +247,7 @@ func _clear_level() -> void:
 	shots.clear()
 	gates.clear()
 	race_supports.clear()
+	_race_ghost = null
 	race_next_plan.clear()
 	race_next_centers.clear()
 	race_next_slot = 1
@@ -680,7 +684,9 @@ func _course_try(start: Vector3, f: Vector3, n: int, dd: float, closed: bool) ->
 			var res := _module("single" if first else _pick_module(dd, budget - added), c, nf, dd)
 			if not _spots_free(plan, res.gates, closed):
 				continue
+			_cluster += 1
 			for e: Dictionary in res.gates:
+				e.cl = _cluster
 				plan.append(e)
 			added += res.gates.size()
 			c = res.c
@@ -748,6 +754,12 @@ func _pick_module(dd: float, left: int) -> String:
 		opts.append(["hairpin", 1.4])
 	if dd >= 0.45:
 		opts.append(["stack", 0.9])
+	# Clusters van 3 en 4 gekoppelde gates
+	if left >= 3:
+		opts.append(["zigzag", 1.2])
+		opts.append(["dive3", 1.0 if dd >= 0.05 else 0.5])
+	if left >= 4 and dd >= 0.12:
+		opts.append(["diamond", 1.0])
 	if left < 2:
 		return "single"
 	var tot := 0.0
@@ -813,6 +825,41 @@ func _module(mod: String, c: Vector3, f: Vector3, dd: float) -> Dictionary:
 			return {gates = [{p = a, b = ba, pair = true},
 				{p = b, b = Basis.looking_at(-f, up), shared = hinge, linked = true, legs = 2, extra = 8.0, kind = "stack"}],
 				c = b, f = -f, linked = true}
+		"zigzag":
+			# Trap van drie: door de eerste, haaks opzij door de tweede, weer haaks vooruit door de derde
+			var h1 := a + r * sgn * hg
+			var b := h1 + f * hg
+			var h2 := h1 + f * hg * 2.0
+			var c3 := h2 + r * sgn * hg
+			var side := int(signf((h1 - a).dot(ba.x)))
+			return {gates = [{p = a, b = ba, legs = side, pair = true},
+				{p = b, b = Basis.looking_at(r * sgn, up), shared = h1, linked = true, extra = 1.5, kind = "corner"},
+				{p = c3, b = ba, shared = h2, linked = true, extra = 1.5, kind = "zig"}],
+				c = c3, f = f, linked = true}
+		"dive3":
+			# Hoog erdoor, omlaag door de liggende gate, en onderlangs vooruit door de hangende gate
+			a.y = _rng.randf_range(5.4, 6.6 + 4.0 * dd)
+			var h1 := a - up * hg
+			var b := h1 + f * hg
+			var h2 := h1 + f * hg * 2.0
+			var c3 := h2 - up * hg
+			return {gates = [{p = a, b = ba, pair = true},
+				{p = b, b = Basis.looking_at(Vector3.DOWN, f), shared = h1, linked = true, legs = 2, extra = 2.0, kind = "dive"},
+				{p = c3, b = ba, shared = h2, linked = true, legs = 2, extra = 2.0, kind = "dive3"}],
+				c = c3, f = f, linked = true}
+		"diamond":
+			# Ruit: vier gates rond een vierkant (van boven gezien een ruit). Achter erin, rechts eruit,
+			# om de hoek, voor erin, links eruit.
+			var m := a + f * hg
+			var pa := m - f * hg
+			var pb := m + r * sgn * hg
+			var pc := m + f * hg
+			var pd := m - r * sgn * hg
+			return {gates = [{p = pa, b = ba, pair = true},
+				{p = pb, b = Basis.looking_at(r * sgn, up), shared = m + (r * sgn - f) * hg, linked = true, extra = 1.5, kind = "corner"},
+				{p = pc, b = Basis.looking_at(-f, up), shared = m + (r * sgn + f) * hg, linked = true, extra = 6.0, kind = "diamond"},
+				{p = pd, b = Basis.looking_at(-r * sgn, up), shared = m + (f - r * sgn) * hg, linked = true, extra = 1.5, kind = "diamond"}],
+				c = pd, f = -r * sgn, linked = true}
 	return {gates = [{p = a, flag = _rng.randf() < 0.3}], c = a, f = f, linked = false}
 
 
@@ -826,7 +873,7 @@ func _plan_clear(plan: Array[Dictionary], closed: bool) -> bool:
 			return false
 	for i in count:
 		for j in range(i + 1, count):
-			if j == i + 1 and plan[j].get("linked", false):
+			if (j == i + 1 and plan[j].get("linked", false)) or int(plan[i].get("cl", -1)) == int(plan[j].get("cl", -2)):
 				continue
 			if (plan[i].p as Vector3).distance_to(plan[j].p) < 3.4:
 				return false
@@ -869,6 +916,28 @@ func _plan_clear(plan: Array[Dictionary], closed: bool) -> bool:
 func _race_replace_gate(gate: Dictionary) -> void:
 	_race_remove_gate(gate)
 	gates.pop_front()
+	# Na gate 12: de volgende ronde alvast als zachte ghost-gates laten zien
+	if int(gate.race_number) == 12 and _race_ghost == null:
+		race_next_plan = _race_generate(lv + 1)
+		_race_ghost = Node3D.new()
+		_root.add_child(_race_ghost)
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.albedo_color = Color(0.75, 0.8, 1.0, 0.16)
+		var half := RACE_GATE_SIZE * 0.5
+		var t := 0.18
+		for j in range(1, race_next_plan.size()):
+			var holder := Node3D.new()
+			holder.transform = Transform3D(_plan_basis(race_next_plan, j), (race_next_plan[j].p as Vector3) * s)
+			_race_ghost.add_child(holder)
+			for k in 4:
+				var mi := MeshInstance3D.new()
+				mi.mesh = _box
+				mi.material_override = gm
+				mi.position = (Vector3(0, half + t * 0.5, 0) if k == 0 else Vector3(0, -half - t * 0.5, 0) if k == 1 else Vector3(-half - t * 0.5, 0, 0) if k == 2 else Vector3(half + t * 0.5, 0, 0)) * s
+				mi.scale = (Vector3((half + t) * 2.0, t, t) if k < 2 else Vector3(t, half * 2.0, t)) * s
+				holder.add_child(mi)
 	# The remaining half of a linked obstacle keeps its visible hinge.
 	if not gates.is_empty() and gates.front().has("race_shared_bar"):
 		var next: Dictionary = gates.front()
@@ -894,7 +963,13 @@ func _race_complete_lap() -> void:
 	race_last_lap = run_t
 	lv += 1
 	run_t = 0.0
-	race_next_plan = _race_generate(lv)
+	# Het plan van de ghost-gates wordt de echte ronde (anders alsnog een nieuw plan)
+	if _race_ghost != null:
+		_root.remove_child(_race_ghost)
+		_race_ghost.queue_free()
+		_race_ghost = null
+	else:
+		race_next_plan = _race_generate(lv)
 	race_length = _plan_length(race_next_plan)
 	for j in range(1, race_next_plan.size()):
 		_make_race_gate(race_next_plan, j, lv)
