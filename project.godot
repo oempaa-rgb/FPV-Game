@@ -24,6 +24,7 @@ general/text_to_speech=true
 Calibration="*res://scripts/autoload/calibration.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 Sound="*res://scripts/autoload/sound.gd"
+MenuPad="*res://scripts/autoload/menu_pad.gd"
 Net="*res://scripts/net/net_client.gd"
 
 [display]

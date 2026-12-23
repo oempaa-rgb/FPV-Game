@@ -1277,6 +1277,7 @@ func _build_choices() -> void:
 	choice_root = Control.new()
 	choice_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	choice_root.visible = false
+	choice_root.add_to_group("own_pad")  # eigen stick-besturing bij de upgrade-keuze
 	add_child(choice_root)
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.03, 0.05, 0.6)

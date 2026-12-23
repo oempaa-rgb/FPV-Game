@@ -21,6 +21,7 @@ var _rb_latch:=true
 
 
 func _ready() -> void:
+	add_to_group("own_pad")  # eigen stick/bumper-besturing
 	layer=25
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	root=Control.new()

@@ -38,7 +38,12 @@ static func col_of(i: int) -> Color:
 	return [SB_COL, SV_COL, DJ_COL, FPV_COL, MP_COL][i]
 
 
+var _lb_latch := true
+
+
 func _ready() -> void:
+	# Eigen stick-besturing (roll kiest, LB start), niet die van MenuPad
+	add_to_group("own_pad")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UI.theme()
 	var bg := ColorRect.new()
@@ -229,6 +234,11 @@ func _stick_input(delta: float) -> void:
 	var thr: float = st.get("throttle", 0.0)
 	if thr < 0.55:
 		_thr_armed = true
+	# Linker bumper = kiezen
+	var lb := Calibration.bumper_pressed(true)
+	if lb and not _lb_latch:
+		_choose(_sel)
+	_lb_latch = lb
 	if absf(roll) > 0.6:
 		if not _roll_latch:
 			_roll_latch = true

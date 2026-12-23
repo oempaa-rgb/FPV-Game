@@ -48,6 +48,7 @@ var music: AudioStreamPlayer
 
 
 func _ready() -> void:
+	add_to_group("own_pad")  # eigen stick/bumper-besturing
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	rng.seed = 7
 	vc = SubViewportContainer.new()

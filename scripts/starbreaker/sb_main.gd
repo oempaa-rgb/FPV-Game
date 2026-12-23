@@ -657,6 +657,7 @@ func _badges(root: Control, r: Dictionary, col: Color) -> void:
 	_badge_pick(0, medals, texts, info)
 	# Sticks: roll = links/rechts, pitch = rij omhoog/omlaag
 	var nav := BadgeNav.new()
+	nav.add_to_group("own_pad")
 	nav.count = medals.size()
 	nav.on_move = func(i: int) -> void: _badge_pick(i, medals, texts, info)
 	root.add_child(nav)
