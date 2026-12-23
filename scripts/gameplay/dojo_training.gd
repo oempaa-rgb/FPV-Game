@@ -126,8 +126,6 @@ var race_next_slot := 1
 var beams: Array = []
 var finish_z := 0.0
 var lane := 6.0
-## Parkour: hoeveel banen je al gehaald hebt (bepaalt de richting: elke keer 90° naar links)
-var _laser_turn := 0
 var lane_h := 6.0
 
 var ui: DojoHUD
@@ -1309,10 +1307,9 @@ func _on_trick(n: String, _p: int) -> void:
 func _make_laser() -> void:
 	lane = lerpf(7.0, 5.0, d)
 	lane_h = lerpf(7.0, 10.0, d)
-	# De banen lopen langs de muren, steeds 90° naar links: je eindigt in een hoek en de
-	# volgende baan begint vlak daarnaast in diezelfde hoek (nooit bovenop je).
-	var yaw := float(_laser_turn % 4) * PI * 0.5
-	var off := HALF - lane - 2.0
+	# Elke baan ligt ergens anders: een van vier richtingen en een stukje opzij
+	var yaw := float(_rng.randi_range(0, 3)) * PI * 0.5
+	var off := _rng.randf_range(-(HALF - lane - 2.0), HALF - lane - 2.0)
 	var bas := Basis(Vector3.UP, yaw)
 	lane_xf = Transform3D(bas, bas * Vector3(off, 0, 0))
 	_in_lane = true
@@ -1625,8 +1622,6 @@ func _win() -> void:
 		return
 	over = true
 	won = true
-	if kind == "laser":
-		_laser_turn += 1  # volgende parkourbaan: 90° naar links, één muur verder
 	wait_t = NEXT_DELAY
 	attempts = 0
 	if practice != "":
