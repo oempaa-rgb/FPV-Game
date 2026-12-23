@@ -1688,8 +1688,8 @@ class DojoHUD:
 		if st != "":
 			_text(Vector2(cx, 140), st, 22, Color(1, 1, 1, 0.95))
 		if not g.started and not g.over:
-			# Subtiel: een kleine regel midden op je OSD-marker, geen grote box
-			var ty := sz.y * 0.5 + 16.0
+			# Subtiel: een kleine regel net onder je OSD-marker (geen overlap), geen grote box
+			var ty := sz.y * 0.5 + sz.y * 0.15
 			_text(Vector2(cx, ty), "THROTTLE DOWN TO ARM" if not g.drone.armed else "RETURN TO MARK", 17, Color(1, 1, 1, 0.55) if not g.drone.armed else Color(1.0, 0.55, 0.5, 0.6))
 			if g.practice == "":
 				_text(Vector2(cx, ty + 24), "pause menu: choose level", 12, Color(1, 1, 1, 0.3))
