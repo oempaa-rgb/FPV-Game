@@ -562,7 +562,7 @@ func _fire(sh: Dictionary) -> void:
 				for e: Array in [[Vector3(0, gap * 0.5, 0), Vector3(gap, t, gap)], [Vector3(0, -gap * 0.5, 0), Vector3(gap, t, gap)],
 						[side.abs() * gap * 0.5, Vector3(t, gap, t)], [-side.abs() * gap * 0.5, Vector3(t, gap, t)]]:
 					var sz: Vector3 = e[1]
-					var rim := _mesh(_box, Color(0.85, 0.12, 0.08), 0.5)
+					var rim := _mesh(_box, Color(1.0, 0.86, 0.52), 3.0)  # warm lantaarnlicht
 					rim.scale = Vector3(absf(side.x) * sz.x + absf(dir.x) * 0.45, sz.y, absf(side.z) * sz.z + absf(dir.z) * 0.45) * s
 					_root.add_child(rim)
 					projs.append({c = (hc + (e[0] as Vector3)) * s, v = dir * sp * 0.45, h = Vector3.ZERO, mi = rim, ghost = true})
