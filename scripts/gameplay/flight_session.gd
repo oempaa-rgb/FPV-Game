@@ -467,7 +467,7 @@ func _now() -> float:
 
 ## Survival en Starbreaker: trickpunten tellen niet en worden niet getoond of genoemd.
 func _quiet_tricks() -> bool:
-	return swarm != null or sb_training != null or (mp != null and mp.mode == "coop")
+	return swarm != null or sb_training != null or dojo != null or (mp != null and mp.mode == "coop")
 
 
 func _on_trick(n: String, p: int) -> void:
