@@ -135,6 +135,8 @@ func setup(sess: FlightSession) -> void:
 	session = sess
 	drone = sess.drone
 	hud = sess.hud
+	# Dojo: geen OSD-info rechtsonder (spanning, mAh, link, bron)
+	hud.osd_right.visible = false
 	s = sess.level.s
 	lv = clampi(int(sess.level_def.get("dojo_level", 1)), 1, MAX_LEVEL)
 	practice = String(sess.level_def.get("dojo_practice", ""))
@@ -343,8 +345,11 @@ func _make_mark() -> void:
 	col.position = Vector3(0, MARK_H * 0.5, 0) * s
 	col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mark.add_child(col)
+	# Oefenmodi: geen tekst boven de markering (zo min mogelijk tekst)
+	if practice != "":
+		return
 	var lb := Label3D.new()
-	lb.text = ("LEVEL %d\n%s" % [lv, title()]) if practice == "" else ("%s\nROUND %d" % [title(), lv] if practice != "dodge" else title())
+	lb.text = "LEVEL %d\n%s" % [lv, title()]
 	lb.font_size = 96
 	lb.pixel_size = 0.012 * s
 	lb.outline_size = 14
@@ -1778,6 +1783,24 @@ class DojoHUD:
 		var cx := sz.x * 0.5
 		var b: Array = DojoTraining.belt(g.lv)
 		var col: Color = b[1]
+		if g.practice != "":
+			# Oefenmodi: alleen één kleine regel bovenin, geen kader of titel
+			var line := ""
+			match g.practice:
+				"dodge":
+					line = ("%.1f s   ·   BEST %.1f s" % [g.run_t, g.best()]) if g.started else ("BEST %.1f s" % g.best())
+				"gates":
+					if g.started and not g.gates.is_empty():
+						var active := g.race_active_index()
+						var n := int(g.gates[active].race_number)
+						line = "START" if g.race_waiting_line else ("FINISH" if n == 1 else "%02d / %02d" % [n, g.gates.size()]) + "   ·   %.1f s" % maxf(0.0, g.time_limit - g.run_t)
+					else:
+						line = "LAP %d   ·   BEST %d" % [g.lv, maxi(int(g.best()), g.lv - 1)]
+				_:
+					line = ("ROUND %d   ·   %.0f s" % [g.lv, maxf(0.0, g.time_limit - g.run_t)]) if g.started else ("ROUND %d   ·   BEST %d" % [g.lv, int(g.best())])
+			_text(Vector2(cx, 30), line, 18, Color(1, 1, 1, 0.75))
+			_draw_mark_hint(sz, cx)
+			return
 		var pr := Rect2(cx - 260, 14, 520, 96)
 		_c.draw_rect(pr, Color(0.05, 0.02, 0.02, 0.65))
 		_c.draw_rect(pr, Color(col, 0.8), false, 2.0)
@@ -1815,6 +1838,11 @@ class DojoHUD:
 				st += "  |  LAST %.1f s" % g.race_last_lap
 		if st != "":
 			_text(Vector2(cx, 140), st, 22, Color(1, 1, 1, 0.95))
+		_draw_mark_hint(sz, cx)
+
+
+	## Arm-hint, pijl naar de rode markering, korte meldingen en TRY AGAIN (ook in de oefenmodi).
+	func _draw_mark_hint(sz: Vector2, cx: float) -> void:
 		if not g.started and not g.over:
 			# Subtiel: een kleine regel net onder je OSD-marker (geen overlap), geen grote box
 			var ty := sz.y * 0.5 + sz.y * 0.15
