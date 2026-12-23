@@ -169,9 +169,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var net_force := Vector3.ZERO
 	var amps := 0.0
 	if realistic_physics:
+		_real_flight.contact = touching
 		var active := armed and (input_enabled or not stick_override.is_empty())
 		_real_flight.step(state, target, _target_body_rates() if active else Vector3.ZERO,
-			active, recovering > 0.0 or touching, charge, _max_thrust, _drag, _max_amps, mass)
+			active, recovering > 0.0, charge, _max_thrust, _drag, _max_amps, mass)
 		motor_output = _real_flight.mean_speed
 		net_force = _real_flight.net_force
 		amps = _real_flight.current_amps

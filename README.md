@@ -30,7 +30,7 @@ Bij het opstarten kies je je spel in **drie vakken naast elkaar**: **Starbreaker
 ## Besturing
 De drone armt vanzelf als je gas laag is. Met **LB** zet je hem uit (DISARMED); nog een keer LB en hij armt weer zodra je gas dicht is. In Defend the Town zijn LB en RB voor de winkel, daar werken ze niet als arm/reset.
 
-**Zender (bijv. RadioMaster Pocket):** een zender heeft geen bumpers; de schakelaars komen via USB binnen als extra kanalen. Zet in EdgeTX in je model bij **MIXES** een schakelaar op **CH5** (arm, bijv. SA) en een op **CH6** (reset, bijv. de drukknop SE of een veerschakelaar). Ga in het spel naar **Calibrate radio** en klik **Learn ARM switch** / **Learn RESET switch**, en zet dan die schakelaar om. De ARM-schakelaar werkt daarna zoals echt: aan = armen (gas dicht), uit = disarmed.
+**Zender (bijv. RadioMaster Pocket):** een zender heeft geen bumpers; de schakelaars komen via USB binnen als extra kanalen. Zet in EdgeTX in je model bij **MIXES** een schakelaar op **CH5** (arm, bijv. SA) en een op **CH6** (reset: in één keer terug naar het begin, bijv. de drukknop SE of een veerschakelaar). Ga in het spel naar **Calibrate radio** en klik **Learn ARM switch** / **Learn RESET switch**, en zet dan die schakelaar om. De ARM-schakelaar werkt daarna zoals echt: aan = armen (gas dicht), uit = disarmed.
 
 | | Zender (aanbevolen) | Gamepad (Mode 2) | Toetsenbord |
 |---|---|---|---|
@@ -38,8 +38,8 @@ De drone armt vanzelf als je gas laag is. Met **LB** zet je hem uit (DISARMED); 
 | Yaw | linker stick links/rechts | linker stick links/rechts | A / D |
 | Pitch | rechter stick op/neer | rechter stick op/neer | ↑ / ↓ |
 | Roll | rechter stick links/rechts | rechter stick links/rechts | ← / → |
-| Rechtzetten (turtle) | RB/R1 | Y of RB | R (1×) |
-| Level herstarten | RB RB (2× snel) | Y Y of RB RB (2× snel) | R R (2× snel) of Backspace |
+| Rechtzetten (turtle) | – | Y | R (1×) |
+| Reset (terug naar het begin) | RESET-schakelaar of RB/R1 | RB of Y Y (2× snel) | R R (2× snel) of Backspace |
 | Arm / disarm | LB/L1 | LB | – |
 | Pixelgrootte wisselen | | | F2 |
 | Camerahoek ±5° | | | [ / ] (of Page Up / Page Down) |

@@ -77,6 +77,7 @@ var trip_time: float = 0.0
 const TRIP_DURATION := 6.0
 var _reset_held: bool = false
 var _arm_held: bool = false
+var _hard_reset_held: bool = false
 var _r_last: int = -10000
 var _pause: PauseMenu
 ## Zwerm-survival (alleen op de zwerm-map) en extra velden voor de uitslag.
@@ -328,6 +329,15 @@ func _process(_delta: float) -> void:
 			_r_last = now
 			drone.flip_upright()
 	_reset_held = reset
+	# RESET-schakelaar / RB: in één keer terug naar het begin
+	var hard: bool = Calibration.reset_switch_pressed(not level_def.get("town_defense", false))
+	if hard and not _hard_reset_held and not done:
+		if level_def.has("sb") or mp != null:
+			drone.flip_upright()
+		else:
+			_restart()
+			hud.show_message("RESET", UI.YELLOW, 0.8)
+	_hard_reset_held = hard
 	# Arm/disarm: een ingeleerde ARM-schakelaar op de zender (stand telt, zoals echt),
 	# of als drukknop LB/L1 (niet in Defend the Town: daar opent LB de winkel).
 	var town: bool = level_def.get("town_defense", false)

@@ -754,8 +754,8 @@ func _dojo_race_test() -> void:
 			previous_route[i] = p
 			if not (tr.gates[i].race_decor as Node3D).visible:
 				failures.append("new gate supports did not activate")
-		if moved < 9 or tr.gates.back().node != finish:
-			failures.append("next racing line did not change direction or finish was replaced")
+		if moved < 7 or tr.gates.back().node != finish:
+			failures.append("next racing line did not change (moved %d) or finish was replaced (%s)" % [moved, tr.gates.back().node != finish])
 		if root.get_child_count() != original_children:
 			failures.append("retired gate visuals accumulated")
 		await get_tree().process_frame

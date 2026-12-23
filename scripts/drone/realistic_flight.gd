@@ -24,6 +24,9 @@ var mean_speed := 0.0
 var current_amps := 0.0
 var voltage_ratio := 1.0
 var net_force := Vector3.ZERO
+## Raakt de drone iets (muur, vloer)? De regeling blijft dan gewoon werken, zoals bij een
+## echte drone, maar de I-term loopt niet op (anders schiet hij na het loskomen weg).
+var contact := false
 
 
 func configure(b: DroneBuild) -> void:
@@ -130,7 +133,7 @@ func step(state: PhysicsDirectBodyState3D, throttle: float, rates: Vector3,
 		_gyro_accel = _gyro_accel.lerp((gyro - _last_gyro) / dt, 1.0 - exp(-dt / 0.018))
 		_last_gyro = gyro
 		var error := _setpoint - gyro
-		if not _was_saturated:
+		if not _was_saturated and not contact:
 			_integral += error * dt
 			_integral = _integral.clamp(Vector3(-2.0, -2.0, -2.0), Vector3(2.0, 2.0, 2.0))
 		else:

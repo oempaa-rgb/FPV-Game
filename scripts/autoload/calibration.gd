@@ -172,17 +172,17 @@ func button_diagnostics(pad: int = -1) -> String:
 func reset_pressed(bumper: bool = true) -> bool:
 	if Input.is_physical_key_pressed(KEY_R):
 		return true
-	if aux_active(reset_input):
-		return true
-	# RB/R1 is ook reset (1x rechtzetten, 2x snel = level opnieuw)
-	if bumper and bumper_pressed(false):
-		return true
 	if transmitter_connected() and reset_button >= 0:
 		return Input.is_joy_button_pressed(device, reset_button)
 	for pad in Input.get_connected_joypads():
 		if pad != device and Input.is_joy_button_pressed(pad, JOY_BUTTON_Y):
 			return true
 	return false
+
+
+## RESET-schakelaar op de zender of RB/R1: meteen terug naar het begin (geen turtle).
+func reset_switch_pressed(bumper: bool = true) -> bool:
+	return aux_active(reset_input) or (bumper and bumper_pressed(false))
 
 
 ## Welk apparaat de AUX-schakelaars levert: de zender als die er is, anders de eerste gamepad.
