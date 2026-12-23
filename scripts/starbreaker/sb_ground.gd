@@ -186,6 +186,9 @@ func _spawn(_dt: float) -> void:
 
 func _relocate(e: SwarmEnemy) -> void:
 	var se := e as SpaceEnemy
+	# Grondgeschut (koepels, sluipschutters, koepels op trucks) blijft altijd staan
+	if se != null and (se.kind == "turret" or se.kind == "sniper"):
+		return
 	if se != null and (se.kind == "interceptor" or se.kind == "talon"):
 		# Te ver weggevlogen: terug het gevecht in
 		if se.position.distance_to(dpos) > 280.0 * s:
@@ -327,7 +330,9 @@ func _spawn_trucks() -> void:
 		if i in phase.get("turret_trucks", []):
 			var tur := spawn_space("turret", _truck_pos(0.0)) as SpaceEnemy
 			if tur != null:
-				tur.mount_h = 2.4 * s
+				tur.mount_h = 2.85 * s  # bovenop de tank (truck: midden 1,4 + tank 1,45)
+				tur.size = 1.25
+				tur.scale = Vector3.ONE * tur.size * s
 				entry.turret = tur
 		trucks.append(entry)
 	objectives = list
@@ -354,6 +359,30 @@ func los_clear(a: Vector3, b: Vector3) -> bool:
 		if pmap.height(p.x, p.z) > p.y + 0.4 * s:
 			return false
 	return true
+
+
+## Tijdens de konvooi-aanval: om de zoveel tijd duikt er een element interceptors op je neer
+## (zolang er nog trucks rijden), zodat je tegelijk moet dogfighten.
+var _raid_t := 12.0
+func _truck_raids(dt: float) -> void:
+	var every := float(phase.get("raid_every", 0.0))
+	if every <= 0.0 or _alive_objectives() == 0:
+		return
+	_raid_t -= dt
+	if _raid_t > 0.0:
+		return
+	var alive := 0
+	for e in enemies:
+		var se := e as SpaceEnemy
+		if se != null and se.hp > 0.0 and (se.kind == "interceptor" or se.kind == "talon"):
+			alive += 1
+	_raid_t = every
+	if alive >= 6:
+		return
+	for e: SpaceEnemy in _element(2 + rng.randi_range(0, 1), rng.randf_range(-0.8, 0.8), false):
+		e.state = 0
+		e.tgt = null
+	hud.show_message("INTERCEPTORS INBOUND", Color(1.0, 0.45, 0.3), 1.8)
 
 
 func _truck_pos(d: float) -> Vector3:
@@ -700,6 +729,7 @@ func _process(delta: float) -> void:
 			_update_detonate(dt)
 		"trucks":
 			_move_trucks(dt)
+			_truck_raids(dt)
 		"hold":
 			_update_hold(dt)
 		"outrun":

@@ -378,7 +378,7 @@ const MISSIONS2 := [
 		tod = "planet", squad = true,
 		goal = "A convoy of fuel trucks drives through the canyon to the west, guarded by interceptors. Destroy every truck before the convoy gets out of the canyon. Fly low between the walls: up high the escorts see you coming.",
 		phases = [
-			{type = "trucks", count = 6, hp = 0.9, speed = 4.5, label = "FUEL TRUCKS", escort = [2, 2], snipers = 4, turret_trucks = [1, 4],
+			{type = "trucks", count = 6, hp = 0.9, speed = 4.5, label = "FUEL TRUCKS", escort = [2, 2], snipers = 4, turret_trucks = [1, 4], raid_every = 22.0,
 				lines = [["bolt", "Six tankers in the canyon. Two elements riding shotgun."],
 					["kit", "Two of the trucks carry gun turrets. And snipers on the canyon rim: if you hear the lock tone, get behind the rock!"],
 					["brannock", "Owls, keep the escorts busy. Thomas, the trucks are yours."]]},

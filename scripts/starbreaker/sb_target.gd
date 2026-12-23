@@ -578,3 +578,5 @@ func _build_truck() -> void:
 		for sx: float in [-1.0, 1.0]:
 			_add(_cyl(0.5, 0.5, 0.4), _metal(0.1, Color(0.08, 0.08, 0.08)), Vector3(sx * 1.05, -0.85, z), Vector3(0, 0, 90))
 	_blink(Color(1.0, 0.6, 0.1), 4.0, Vector3(0, 1.1, -2.3), 0.16)
+	# Botsen: je vliegt er niet doorheen
+	_box_col(2.3, 2.9, 6.6, Vector3(0, 0.0, 0))
