@@ -507,18 +507,34 @@ func _fire(sh: Dictionary) -> void:
 			var c := Vector3((ln.pos as Vector3).x * absf(dir.x), h, (ln.pos as Vector3).z * absf(dir.z)) * s
 			projs.append({c = c, v = dir * sp * 0.6, h = half * s, mi = mi})
 		"wall":
-			# Muur met één gat erin
+			# Muur met 2-3 ramen (open, je kijkt erdoorheen): kies zelf je lijn
 			var gap := lerpf(3.4, 2.4, d)
-			var gx := _rng.randf_range(-HALF + 4.0, HALF - 4.0)
-			var gy := _rng.randf_range(1.5, 6.0)
 			var top := 9.0
 			var col := Color(0.85, 0.3, 0.7)
 			var base := Vector3((ln.pos as Vector3).x * absf(dir.x), 0, (ln.pos as Vector3).z * absf(dir.z))
-			var parts := [
-				[-HALF, gx - gap * 0.5, 0.0, top],
-				[gx + gap * 0.5, HALF, 0.0, top],
-				[gx - gap * 0.5, gx + gap * 0.5, 0.0, gy - gap * 0.5],
-				[gx - gap * 0.5, gx + gap * 0.5, gy + gap * 0.5, top]]
+			var holes: Array = []  # [x, y], gesorteerd op x, niet overlappend
+			var want := _rng.randi_range(2, 3)
+			for _try in 40:
+				if holes.size() >= want:
+					break
+				var hx := _rng.randf_range(-HALF + 3.0, HALF - 3.0)
+				var ok := true
+				for h: Array in holes:
+					if absf(float(h[0]) - hx) < gap + 1.6:
+						ok = false
+				if ok:
+					holes.append([hx, _rng.randf_range(1.5, 6.0)])
+			holes.sort_custom(func(p: Array, q: Array) -> bool: return float(p[0]) < float(q[0]))
+			var parts: Array = []
+			var x := -HALF
+			for h: Array in holes:
+				var hx := float(h[0])
+				var hy := float(h[1])
+				parts.append([x, hx - gap * 0.5, 0.0, top])
+				parts.append([hx - gap * 0.5, hx + gap * 0.5, 0.0, hy - gap * 0.5])
+				parts.append([hx - gap * 0.5, hx + gap * 0.5, hy + gap * 0.5, top])
+				x = hx + gap * 0.5
+			parts.append([x, HALF, 0.0, top])
 			for pt: Array in parts:
 				var a := float(pt[0])
 				var b := float(pt[1])
@@ -533,10 +549,17 @@ func _fire(sh: Dictionary) -> void:
 				mi.scale = half * 2.0 * s
 				_root.add_child(mi)
 				projs.append({c = c, v = dir * sp * 0.45, h = half * s, mi = mi})
-			var rim := _mesh(_box, Color(1.0, 0.95, 0.5), 2.5)
-			rim.scale = Vector3(absf(side.x) * gap + 0.05, gap, absf(side.z) * gap + 0.05) * s * 1.02
-			_root.add_child(rim)
-			projs.append({c = (base + side.abs() * gx + Vector3(0, gy, 0)) * s, v = dir * sp * 0.45, h = Vector3.ZERO, mi = rim, ghost = true})
+			# Gloeiende lijst rond elk raam (alleen de rand, het raam zelf is open)
+			for h: Array in holes:
+				var hc := base + side.abs() * float(h[0]) + Vector3(0, float(h[1]), 0)
+				var t := 0.12
+				for e: Array in [[Vector3(0, gap * 0.5, 0), Vector3(gap, t, gap)], [Vector3(0, -gap * 0.5, 0), Vector3(gap, t, gap)],
+						[side.abs() * gap * 0.5, Vector3(t, gap, t)], [-side.abs() * gap * 0.5, Vector3(t, gap, t)]]:
+					var sz: Vector3 = e[1]
+					var rim := _mesh(_box, Color(1.0, 0.95, 0.5), 2.5)
+					rim.scale = Vector3(absf(side.x) * sz.x + absf(dir.x) * 0.45, sz.y, absf(side.z) * sz.z + absf(dir.z) * 0.45) * s
+					_root.add_child(rim)
+					projs.append({c = (hc + (e[0] as Vector3)) * s, v = dir * sp * 0.45, h = Vector3.ZERO, mi = rim, ghost = true})
 	Sound.play("ding", 0.7, -6.0)
 
 
@@ -1847,7 +1870,7 @@ class Sensei:
 	const FAIL_TIPS := {
 		"TOUCHED A LASER": ["The laser did not move. You did.", "Find the space first, then fly into it."],
 		"HIT BY A BEAM": ["When the beam comes, go over it or under it. Never wait for it.", "Height is your friend."],
-		"HIT THE WALL": ["The hole in the wall is the only door. Look for it early."],
+		"HIT THE WALL": ["Every wall has more than one window. Pick yours early.", "Look through the windows: the best one is the one that leads to open space."],
 		"TIME'S UP": ["Find a line through the gates before you go.", "Smooth lines are faster than sharp ones."],
 		"LEFT THE DOJO": ["Respect the walls of the dojo."],
 		"TOO HIGH": ["The sky is not part of the lesson."],
