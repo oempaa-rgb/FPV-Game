@@ -17,6 +17,8 @@ enum Source { KEYBOARD, GAMEPAD, TRANSMITTER }
 ## Gekalibreerde zender (-1 = geen).
 var device: int = -1
 var device_name: String = ""
+## GUID van de zender: blijft gelijk als Windows de naam of het nummer verandert.
+var device_guid: String = ""
 ## kanaal -> { "axis": int, "min": float, "max": float, "center": float, "invert": bool }
 var channels: Dictionary = {}
 ## Dode zone rond het midden (yaw/pitch/roll). Was 2%: te klein, een stick die net naast het midden
@@ -46,14 +48,38 @@ func is_calibrated() -> bool:
 
 
 func transmitter_connected() -> bool:
-	return is_calibrated() and device in Input.get_connected_joypads() \
-		and Input.get_joy_name(device) == device_name
+	if not is_calibrated():
+		return false
+	if not (device in Input.get_connected_joypads()) or not _is_radio(device):
+		# Nummer of naam veranderd (andere USB-poort, Windows-update...): opnieuw zoeken
+		_resolve_device()
+	return device in Input.get_connected_joypads() and _is_radio(device)
+
+
+## Is dit de gekalibreerde zender? Op GUID of naam (ook als de naam iets anders geschreven wordt).
+func _is_radio(pad: int) -> bool:
+	if device_guid != "" and Input.get_joy_guid(pad) == device_guid:
+		return true
+	var n := Input.get_joy_name(pad).to_lower().strip_edges()
+	var want := device_name.to_lower().strip_edges()
+	return n == want or (want != "" and n != "" and (n.contains(want) or want.contains(n)))
+
+
+## Eerste echte gamepad (geen zender): een zender met gamepad-indeling geeft rommel-sticks
+## (bijv. half gas), daardoor steeg de drone op zonder dat je iets deed.
+func _first_gamepad() -> int:
+	for pad in Input.get_connected_joypads():
+		if is_calibrated() and _is_radio(pad):
+			continue
+		if Input.is_joy_known(pad):
+			return pad
+	return -1
 
 
 func active_source() -> Source:
 	if transmitter_connected():
 		return Source.TRANSMITTER
-	if not Input.get_connected_joypads().is_empty():
+	if _first_gamepad() >= 0:
 		return Source.GAMEPAD
 	return Source.KEYBOARD
 
@@ -63,7 +89,9 @@ func source_label() -> String:
 		Source.TRANSMITTER:
 			return "Radio: %s" % device_name
 		Source.GAMEPAD:
-			return "Gamepad: %s" % Input.get_joy_name(Input.get_connected_joypads()[0])
+			return "Gamepad: %s" % Input.get_joy_name(_first_gamepad())
+	if not Input.get_connected_joypads().is_empty():
+		return "Keyboard  ·  radio found but not calibrated: go to RADIO"
 	return "Keyboard"
 
 
@@ -84,9 +112,9 @@ func get_sticks(delta: float) -> Dictionary:
 			"roll": read_channel("roll"),
 		}
 	var s := _keyboard_sticks(delta)
-	var pads := Input.get_connected_joypads()
-	if not pads.is_empty():
-		var g := _gamepad_sticks(pads[0])
+	var gp := _first_gamepad()
+	if gp >= 0:
+		var g := _gamepad_sticks(gp)
 		# Gamepad wint als hij bewogen wordt, anders toetsenbord.
 		if absf(g.yaw) + absf(g.pitch) + absf(g.roll) > 0.05 or g.throttle > 0.02:
 			return g
@@ -148,6 +176,9 @@ func read_channel(channel: String) -> float:
 func active_pad() -> int:
 	if transmitter_connected():
 		return device
+	var gp := _first_gamepad()
+	if gp >= 0:
+		return gp
 	var pads := Input.get_connected_joypads()
 	return int(pads[0]) if not pads.is_empty() else -1
 
@@ -253,6 +284,7 @@ func aux_label(cfg: Dictionary) -> String:
 func set_calibration(dev: int, new_channels: Dictionary) -> void:
 	device = dev
 	device_name = Input.get_joy_name(dev)
+	device_guid = Input.get_joy_guid(dev)
 	channels = new_channels
 	save()
 
@@ -260,6 +292,7 @@ func set_calibration(dev: int, new_channels: Dictionary) -> void:
 func clear_calibration() -> void:
 	device = -1
 	device_name = ""
+	device_guid = ""
 	channels = {}
 	save()
 
@@ -267,6 +300,7 @@ func clear_calibration() -> void:
 func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("device", "name", device_name)
+	cfg.set_value("device", "guid", device_guid)
 	cfg.set_value("device", "index", device)
 	cfg.set_value("device", "deadzone", deadzone)
 	cfg.set_value("device", "reset_button", reset_button)
@@ -282,6 +316,7 @@ func _load() -> void:
 	if cfg.load(SAVE_PATH) != OK:
 		return
 	device_name = cfg.get_value("device", "name", "")
+	device_guid = cfg.get_value("device", "guid", "")
 	device = cfg.get_value("device", "index", -1)
 	deadzone = maxf(0.05, float(cfg.get_value("device", "deadzone", 0.05)))
 	reset_button = cfg.get_value("device", "reset_button", -1)
@@ -298,10 +333,35 @@ func _load() -> void:
 func _resolve_device() -> void:
 	if device_name == "":
 		return
-	for pad in Input.get_connected_joypads():
-		if Input.get_joy_name(pad) == device_name:
+	var pads := Input.get_connected_joypads()
+	for pad in pads:
+		if device_guid != "" and Input.get_joy_guid(pad) == device_guid:
 			device = pad
 			return
+	for pad in pads:
+		if Input.get_joy_name(pad) == device_name:
+			device = pad
+			_remember_guid(pad)
+			return
+	for pad in pads:
+		if _is_radio(pad):
+			device = pad
+			_remember_guid(pad)
+			return
+	# Naam helemaal anders, maar er hangt precies één onbekend apparaat (geen gamepad) aan:
+	# dat is vrijwel zeker de zender.
+	var unknown := pads.filter(func(p: int) -> bool: return not Input.is_joy_known(p))
+	if unknown.size() == 1:
+		device = int(unknown[0])
+		device_name = Input.get_joy_name(device)
+		_remember_guid(device)
+
+
+func _remember_guid(pad: int) -> void:
+	var g := Input.get_joy_guid(pad)
+	if g != "" and g != device_guid:
+		device_guid = g
+		save()
 
 
 func _on_joy_connection_changed(_dev: int, _connected: bool) -> void:

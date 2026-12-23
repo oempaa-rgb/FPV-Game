@@ -15,10 +15,7 @@ const COL := Color("ff5a3d")
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UI.theme()
-	var art := UI.pixelate(ModeSelect.DojoArt.new())
-	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(art)
+	_build_backdrop()
 	add_child(ModeSelect.tabs(2, func(i: int) -> void: go_tab.emit(i)))
 	var build := GameState.current_build()
 	var err := build.validate()
@@ -65,6 +62,81 @@ func _ready() -> void:
 	row.add_child(bk)
 	left.add_child(row)
 	cont.grab_focus.call_deferred()
+
+
+var _cam: Camera3D
+var _t := 0.0
+
+
+## Achtergrond: de echte dojo (zelfde map als in het spel).
+func _build_backdrop() -> void:
+	add_child(View.new())
+	# Iets donkerder, zodat de knoppen goed leesbaar blijven
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.18)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+
+
+## De dojo in 3D met een camera die langzaam door de zaal draait. Ook gebruikt in het
+## Dojo-vak van het startscherm.
+class View:
+	extends SubViewportContainer
+	var _cam: Camera3D
+	var _t := 0.0
+	var radius := 13.0
+
+	func _ready() -> void:
+		stretch = true
+		stretch_shrink = 2
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var vp := SubViewport.new()
+		vp.own_world_3d = true
+		add_child(vp)
+		var env := Environment.new()
+		var sky_mat := ProceduralSkyMaterial.new()
+		sky_mat.sky_top_color = Color(0.32, 0.5, 0.78)
+		sky_mat.sky_horizon_color = Color(0.85, 0.78, 0.7)
+		sky_mat.ground_horizon_color = Color(0.85, 0.78, 0.7)
+		var sky := Sky.new()
+		sky.sky_material = sky_mat
+		env.background_mode = Environment.BG_SKY
+		env.sky = sky
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_energy = 0.9
+		env.glow_enabled = true
+		env.glow_intensity = 0.5
+		var we := WorldEnvironment.new()
+		we.environment = env
+		vp.add_child(we)
+		var sun := DirectionalLight3D.new()
+		sun.light_color = Color(1.0, 0.88, 0.72)
+		sun.light_energy = 1.3
+		sun.shadow_enabled = true
+		sun.directional_shadow_max_distance = 80.0
+		sun.rotation_degrees = Vector3(-42, 35, 0)
+		vp.add_child(sun)
+		var level := Level.new()
+		vp.add_child(level)
+		level.build(load("res://scripts/main.gd").dojo_def(1))
+		_cam = Camera3D.new()
+		_cam.fov = 70.0
+		vp.add_child(_cam)
+		_cam.current = true
+		_place()
+
+	func _place() -> void:
+		# Rustige rondgang door de zaal, op ooghoogte van een drone die net is opgestegen
+		var a := _t * 0.06 + 0.4
+		_cam.position = Vector3(sin(a) * radius, 3.2 + sin(_t * 0.2) * 0.6, cos(a) * radius)
+		_cam.look_at(Vector3(-sin(a) * 4.0, 2.2, -cos(a) * 4.0), Vector3.UP)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		_place()
 
 
 func _unhandled_input(event: InputEvent) -> void:

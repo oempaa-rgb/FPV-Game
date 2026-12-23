@@ -64,7 +64,14 @@ func _ready() -> void:
 			1:
 				half.add_child(UI.pixelate(SwarmArt.new()))
 			2:
-				half.add_child(UI.pixelate(DojoArt.new()))
+				# De echte dojo in 3D (zelfde zaal als in het spel)
+				half.add_child(DojoScreen.View.new())
+				var dim := ColorRect.new()
+				dim.color = Color(0.02, 0.01, 0.03, 0.45)
+				dim.anchor_right = 1.0
+				dim.anchor_bottom = 0.36
+				dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				half.add_child(dim)
 			3:
 				half.add_child(UI.pixelate(TrackArt.new()))
 		_logo(half, i)
