@@ -131,20 +131,24 @@ func get_sticks(delta: float) -> Dictionary:
 func auto_center() -> int:
 	if not override_sticks.is_empty() or not transmitter_connected():
 		return 0
+	# Let op: vroeger mat dit t.o.v. het *huidige* midden en werd het opgeslagen. Bij elke
+	# (automatische) arm schoof het midden dan een stukje mee met je stick, en na veel resets
+	# (Parkour!) liep het zo ver weg dat de drone vanzelf achterover ging draaien.
+	# Nu: alleen een kleine correctie rond het gekalibreerde midden, en niet opgeslagen.
 	var changed := 0
 	for ch in ["yaw", "pitch", "roll"]:
 		if not channels.has(ch):
 			continue
 		var c: Dictionary = channels[ch]
 		var v: float = Input.get_joy_axis(device, int(c["axis"]))
-		var center: float = c["center"]
+		var cal: float = c.get("cal_center", c["center"])
 		var span := maxf(float(c["max"]) - float(c["min"]), 0.001)
-		var off := absf(v - center) / span * 2.0  # in stick-eenheden (-1..1)
-		if off > 0.004 and off < 0.12:
+		var off := absf(v - cal) / span * 2.0  # in stick-eenheden (-1..1)
+		if off < 0.04:
 			c["center"] = v
 			changed += 1
-	if changed > 0:
-		save()
+		else:
+			c["center"] = cal  # stick werd vastgehouden: gewoon het gekalibreerde midden
 	return changed
 
 
@@ -299,6 +303,11 @@ func set_calibration(dev: int, new_channels: Dictionary) -> void:
 	device_name = Input.get_joy_name(dev)
 	device_guid = Input.get_joy_guid(dev)
 	channels = new_channels
+	# Het gekalibreerde midden apart bewaren: auto_center mag daar maar een klein stukje van afwijken
+	for ch: String in channels:
+		var c: Dictionary = channels[ch]
+		if c.has("center"):
+			c["cal_center"] = c["center"]
 	save()
 
 
