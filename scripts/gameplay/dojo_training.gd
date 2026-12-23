@@ -1795,7 +1795,9 @@ class DojoHUD:
 		if not g.started and not g.over:
 			# Subtiel: een kleine regel net onder je OSD-marker (geen overlap), geen grote box
 			var ty := sz.y * 0.5 + sz.y * 0.15
-			_text(Vector2(cx, ty), "THROTTLE DOWN TO ARM" if not g.drone.armed else "RETURN TO MARK", 17, Color(1, 1, 1, 0.55) if not g.drone.armed else Color(1.0, 0.55, 0.5, 0.6))
+			# Alleen nog de arm-hint; "terug naar je plek" doet de pijl/animatie al
+			if not g.drone.armed:
+				_text(Vector2(cx, ty), "THROTTLE DOWN TO ARM", 17, Color(1, 1, 1, 0.55))
 			if g.practice == "":
 				_text(Vector2(cx, ty + 24), "pause menu: choose level", 12, Color(1, 1, 1, 0.3))
 			# Pijl naar de rode markering
