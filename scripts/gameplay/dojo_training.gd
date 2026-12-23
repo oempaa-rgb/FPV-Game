@@ -1490,10 +1490,9 @@ func _check_hits() -> void:
 					if run_t - float(g.touch_t) > 0.6:
 						Sound.play("hit", 1.4, -6.0)
 					g.touch_t = run_t
+	# Te hoog is af; de muren van de dojo niet (je mag er gewoon even buiten komen).
 	if p.y > CEIL * s:
 		_fail("TOO HIGH")
-	elif absf(p.x) > (HALF + 0.5) * s or absf(p.z) > (HALF + 0.5) * s:
-		_fail("LEFT THE DOJO")
 
 
 func _fail(reason: String) -> void:
