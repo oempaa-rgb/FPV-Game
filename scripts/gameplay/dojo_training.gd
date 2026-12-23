@@ -1745,6 +1745,11 @@ class DojoHUD:
 	var _msg_col := Color.WHITE
 	var _msg_t := 0.0
 	var _fail_t := -1.0
+	## Af: een huilende sensei midden in beeld (zelfde 3D-pixelstijl als de Starbreaker-koppen)
+	var _cry: SBBust
+	## "Livestream": elke 20 s vliegen krijg je likes (hartjes) van de sensei
+	var _hearts: Array = []  # {p, v, t, col, s}
+	var _like_t := 20.0
 
 	func _ready() -> void:
 		layer = 5
@@ -1753,6 +1758,15 @@ class DojoHUD:
 		_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_c.draw.connect(_draw_hud)
 		add_child(_c)
+		_cry = SBBust.new()
+		_cry.who = "sensei"
+		_cry.frame = false
+		_cry.cry = true
+		_cry.pixel_res = 80
+		_cry.custom_minimum_size = Vector2(380, 420)
+		_cry.size = Vector2(380, 420)
+		_cry.visible = false
+		add_child(_cry)
 
 	func flash(t: String, col: Color, dur: float = 1.0) -> void:
 		_msg = t
@@ -1768,7 +1782,41 @@ class DojoHUD:
 			_fail_t += dt
 			if not g.over:
 				_fail_t = -1.0
+		var vs := _c.size
+		_cry.visible = _fail_t >= 0.0
+		if _cry.visible:
+			# Springt even op en zakt dan iets in (snikken doet de kop zelf)
+			var pop := 1.0 + 0.12 * maxf(0.0, 1.0 - _fail_t * 4.0)
+			_cry.scale = Vector2.ONE * pop
+			_cry.position = vs * 0.5 - _cry.size * 0.5 * pop + Vector2(0, -20)
+		# Likes: elke 20 s in de lucht een stroompje hartjes rechtsonder omhoog
+		if g.started and not g.over:
+			_like_t -= dt
+			if _like_t <= 0.0:
+				_like_t = 20.0
+				for i in randi_range(6, 10):
+					_hearts.append({p = Vector2(vs.x - 70.0 + randf_range(-25, 25), vs.y - 40.0 + i * 14.0),
+						v = Vector2(randf_range(-20, 20), randf_range(-150, -110)), t = 0.0,
+						col = [Color(1.0, 0.3, 0.45), Color(1.0, 0.5, 0.7), Color(1.0, 0.2, 0.3)][i % 3], s = randf_range(3.0, 4.5)})
+				Sound.play("ding", 1.6, -12.0)
+		elif not g.started:
+			_like_t = 20.0
+		for i in range(_hearts.size() - 1, -1, -1):
+			var h: Dictionary = _hearts[i]
+			h.t = float(h.t) + dt
+			h.p = (h.p as Vector2) + (h.v as Vector2) * dt + Vector2(sin(float(h.t) * 5.0 + i) * 30.0 * dt, 0)
+			if float(h.t) > 2.6:
+				_hearts.remove_at(i)
 		_c.queue_redraw()
+
+	## Pixel-hartje (7 x 6 blokjes)
+	func _heart(p: Vector2, px: float, col: Color) -> void:
+		const ROWS := [".XX.XX.", "XXXXXXX", "XXXXXXX", ".XXXXX.", "..XXX..", "...X..."]
+		for y in ROWS.size():
+			var row: String = ROWS[y]
+			for x in row.length():
+				if row[x] == "X":
+					_c.draw_rect(Rect2(p + Vector2((x - 3.5) * px, (y - 3.0) * px), Vector2(px, px)), col)
 
 	func _text(p: Vector2, t: String, size: int, col: Color, outline: int = 6) -> void:
 		var f := ThemeDB.fallback_font
@@ -1871,10 +1919,12 @@ class DojoHUD:
 			var a := clampf(_msg_t * 3.0, 0.0, 1.0)
 			_text(Vector2(cx, sz.y * 0.3), _msg, 36, Color(_msg_col, a))
 		if _fail_t >= 0.0:
+			# Geen tekst: alleen een rode waas en de huilende sensei (eigen node, midden in beeld)
 			var a := clampf(_fail_t * 8.0, 0.0, 1.0)
 			_c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.6, 0.0, 0.0, 0.22 * a))
-			_text(Vector2(cx, sz.y * 0.44), "TRY AGAIN", 52, Color(1.0, 0.35, 0.25, a))
-			_text(Vector2(cx, sz.y * 0.44 + 40), g.fail_reason, 22, Color(1, 1, 1, a))
+		for h: Dictionary in _hearts:
+			var k := clampf(2.6 - float(h.t), 0.0, 1.0)
+			_heart(h.p, float(h.s), Color(h.col, k))
 
 
 # ================================================================== sensei

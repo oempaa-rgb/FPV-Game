@@ -18,6 +18,11 @@ var who := "reyes":
 			who = v
 			_rebuild = true
 var talk := false
+## Huilen (Dojo-sensei als je af bent): ogen dichtgeknepen, snikken, tranen die vallen.
+var cry := false
+var _tears: Array = []  # [MeshInstance3D, snelheid]
+var _tear_t := 0.0
+var _tear_mat: ShaderMaterial
 ## Springt even op als er iemand anders gaat praten (0..1).
 var pop := 0.0
 ## Achtergrond en lijst in de kleur van het personage.
@@ -194,13 +199,19 @@ func _process(d: float) -> void:
 		_next_blink = 2.0 + randf() * 3.5
 	_blink = maxf(0.0, _blink - d * 7.0)
 	var lid := 1.0 - 0.9 * sin(_blink * PI)
+	if cry:
+		lid = 0.18  # dichtgeknepen
 	for e in _eyes:
 		if is_instance_valid(e):
 			e.scale.y = lid
+	_update_tears(d)
 	# Praten: de bovenkant van het hoofd klapt getrapt (8-bit) omhoog en weer dicht
 	if _top:
 		var steps := floorf(_t * 10.0)
 		var open := absf(sin(steps * 1.7)) * _talk_amt
+		if cry:
+			# snikken: de bovenkant schokt in korte stootjes open
+			open = maxf(open, 0.55 * absf(sin(floorf(_t * 6.0) * 2.3)))
 		_top.position = _pivot + Vector3(0, 0.12 * open, 0)
 		_top.rotation.x = -0.32 * open
 	# Gebaren: tijdens praten af en toe de hand omhoog
@@ -228,6 +239,10 @@ func _process(d: float) -> void:
 			sin(_t * 0.7) * 0.18,
 			sin(_t * 0.9) * 0.05)
 		_head.position = _head_rest + Vector3(0, _talk_amt * absf(sin(_t * 9.0)) * 0.025, 0)
+		if cry:
+			_head.rotation.x = 0.22 + sin(_t * 12.0) * 0.04  # hoofd hangt, schokt
+			_head.rotation.y = sin(_t * 1.8) * 0.25  # schudt "nee"
+			_head.position.y += absf(sin(_t * 6.0)) * 0.04
 	queue_redraw()
 
 
@@ -581,13 +596,81 @@ func _build_parts() -> void:
 		"spark": _spark()
 		"bolt": _bolt()
 		"dom", "hask", "vey", "krull", "draven", "ash", "rook", "kade": _dom()
+		"sensei": _sensei()
 		_: _reyes()
 	_top.position = _pivot
 	_up.position = -_pivot
 	_head_rest = _head.position
 
 
+## Tranen: blauwe druppels die uit de ooghoeken vallen (alleen als cry aan staat).
+func _update_tears(d: float) -> void:
+	if not _holder:
+		return
+	if cry and not _eyes.is_empty():
+		_tear_t -= d
+		if _tear_t <= 0.0:
+			_tear_t = randf_range(0.12, 0.28)
+			if _tear_mat == null:
+				_tear_mat = _m(Color(0.45, 0.75, 1.0), 0.1, 0.0, 0.8, false)
+			var e: Node3D = _eyes[randi() % _eyes.size()]
+			if is_instance_valid(e):
+				var mi := MeshInstance3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = 0.045
+				sm.height = 0.12
+				sm.radial_segments = 6
+				sm.rings = 3
+				mi.mesh = sm
+				mi.material_override = _tear_mat
+				_holder.add_child(mi)
+				mi.global_position = e.global_position + Vector3(randf_range(-0.06, 0.06), -0.06, 0.12)
+				_tears.append([mi, Vector3(randf_range(-0.35, 0.35), 0.4, 0.25)])
+	for i in range(_tears.size() - 1, -1, -1):
+		var tr: Array = _tears[i]
+		var mi: MeshInstance3D = tr[0]
+		var v: Vector3 = tr[1]
+		v.y -= 4.0 * d
+		tr[1] = v
+		mi.position += v * d
+		if mi.position.y < -2.6:
+			mi.queue_free()
+			_tears.remove_at(i)
+
+
 # ------------------------------------------------------------------ personages
+
+# Sensei Kaito (Dojo): oude meester met kaal hoofd, rode hoofdband, grote witte wenkbrauwen
+# en een lange witte baard. Donkerblauwe gi met witte rand. Hoofd in twee delen (baard onder).
+func _sensei() -> void:
+	_torso({jacket = Color(0.16, 0.2, 0.36), trim = Color(0.92, 0.9, 0.84), shirt = Color(0.92, 0.9, 0.84),
+		glove = SKIN, w = 0.8, collar = false})
+	_head.position = Vector3(0, 0.0, 0)
+	var u := _up
+	var skin := _m(SKIN)
+	var white := _m(Color(0.96, 0.95, 0.92), 0.8)
+	_split(0.5, 0.46, -0.55, 0.5, -0.18, 0.9, skin, 8, false)
+	_dome(u, Vector3(0, 0.5, 0), 0.46, skin, Vector3(1, 0.7, 0.9))
+	# rode hoofdband met loshangende linten
+	var red := _m(Color(0.85, 0.12, 0.1), 0.6)
+	_tube(u, Vector3(0, 0.42, 0), 0.475, 0.12, red, Vector3.ZERO, -1.0, 12).scale = Vector3(1, 1, 0.92)
+	for s in [-1.0, 1.0]:
+		_box(u, Vector3(s * 0.12, 0.3, -0.48), Vector3(0.08, 0.32, 0.03), red, Vector3(0, 0, s * 20))
+	var fz := 0.44
+	_eye(u, Vector3(-0.16, 0.14, fz), 0.1)
+	_eye(u, Vector3(0.16, 0.14, fz), 0.1)
+	# dikke witte wenkbrauwen die naar beneden hangen
+	for s in [-1.0, 1.0]:
+		_ball(u, Vector3(s * 0.2, 0.3, fz + 0.03), 0.13, white, Vector3(1.4, 0.55, 0.5), 8, 4).rotation_degrees.z = s * -18
+	_nose(u, 0.2, -0.08, fz, 0.07, skin, 0.07)
+	# snor aan de bovenkant, de lange baard aan de onderkant (gaat dus niet mee op en neer)
+	for s in [-1.0, 1.0]:
+		_ball(u, Vector3(s * 0.15, -0.14, fz + 0.04), 0.13, white, Vector3(1.5, 0.5, 0.6), 8, 4).rotation_degrees.z = s * 22
+	_wedge(_head, Vector3(0, -0.6, 0.3), Vector3(0.62, 0.75, 0.35), white, Vector3(0, 0, 180), 0.5)
+	_ball(_head, Vector3(0, -0.35, 0.36), 0.3, white, Vector3(1.3, 0.8, 0.6), 8, 5)
+	for s in [-1.0, 1.0]:
+		_ball(u, Vector3(s * 0.47, 0.06, 0.0), 0.1, skin, Vector3(0.6, 1.2, 1.0), 6, 4)
+
 # Geen monden: het hoofd is in twee delen gesneden en de bovenkant gaat op en neer als ze praten.
 
 # Thomas (schets 1, linksboven): blokhoofd met blond krullend haar, vier ronde ogen (twee groot,
