@@ -10,8 +10,13 @@ extends BandoMap
 const HALF := 22.0
 const WOOD_A := Color(0.42, 0.27, 0.15)
 const WOOD_B := Color(0.24, 0.14, 0.08)
-const MAT_A := Color(0.55, 0.6, 0.38)
-const MAT_B := Color(0.47, 0.52, 0.32)
+const MAT_A := Color(0.47, 0.5, 0.33)
+const MAT_B := Color(0.4, 0.43, 0.28)
+## Hoge houten muren rond het veld (donker hout, met ornamenten)
+const WALL_WOOD := Color(0.3, 0.18, 0.1)
+const WALL_DARK := Color(0.16, 0.09, 0.05)
+const GOLD := Color(0.85, 0.62, 0.25)
+const WALL_H := 18.0
 const TORII_RED := Color(0.72, 0.1, 0.08)
 const LINE_C := Color(0.95, 0.93, 0.85)
 
@@ -26,6 +31,7 @@ func build_map() -> void:
 	_lines(root)
 	_rim(root)
 	_pillars(root)
+	_walls(root)
 	_torii(root, v(0, 0, -HALF - 5.0))
 	_outer(root)
 	# Startplatform
@@ -136,6 +142,73 @@ func _pillars(root: Node3D) -> void:
 		bx(root, rope, Vector3(e * 2.0, 0.05, 0.05) if horiz else Vector3(0.05, 0.05, e * 2.0), mat(WOOD_B), Vector3.ZERO, false)
 	for c: Vector2 in [Vector2(0, -e), Vector2(0, e)]:
 		lamp(v(c.x, 7.2, c.y), Color(1.0, 0.68, 0.35), 3.0, 34.0)
+
+
+## Hoge bruine houten muren rondom, met staanders, balken, rode wapens (mon) met gouden rand,
+## gouden ruit-ornamenten en een latwerkband bovenin. Ze geven schaduw, zodat het veld minder fel
+## is. Aan de noordkant zit een grote poortopening waardoor je de torii ziet.
+func _walls(root: Node3D) -> void:
+	var e := HALF + 2.2
+	var t := 0.6
+	var wood := mat(WALL_WOOD, 0.85)
+	var dark := mat(WALL_DARK, 0.8)
+	var red := mat(TORII_RED, 0.6)
+	var gold := mat(GOLD, 0.35)
+	var gap := 7.5  # halve breedte van de poortopening in het noorden
+	var gate_h := 14.0
+	for k in 4:
+		var horiz := k < 2
+		var sgn := -1.0 if k % 2 == 0 else 1.0
+		var north := k == 0
+		# Wandpanelen (botsbaar). In het noorden: twee stukken naast de poort + een stuk erboven.
+		var spans: Array = [[-e, e, 0.0, WALL_H]]
+		if north:
+			spans = [[-e, -gap, 0.0, WALL_H], [gap, e, 0.0, WALL_H], [-gap, gap, gate_h, WALL_H]]
+		for sp: Array in spans:
+			var a: float = sp[0]
+			var b: float = sp[1]
+			var y0: float = sp[2]
+			var y1: float = sp[3]
+			var mid := (a + b) * 0.5
+			var len := b - a
+			var pos := v(mid, (y0 + y1) * 0.5, sgn * e) if horiz else v(sgn * e, (y0 + y1) * 0.5, mid)
+			var size := Vector3(len, y1 - y0, t) if horiz else Vector3(t, y1 - y0, len)
+			bx(root, pos, size, wood)
+		# Staanders, balken en ornamenten aan de binnenkant
+		var inner := sgn * (e - t * 0.5 - 0.06)
+		var n := 12
+		for i in n + 1:
+			var f := -e + i * e * 2.0 / n
+			if north and absf(f) < gap - 0.3:
+				continue
+			bx(root, v(f, WALL_H * 0.5, inner) if horiz else v(inner, WALL_H * 0.5, f), Vector3(0.5, WALL_H, 0.14) if horiz else Vector3(0.14, WALL_H, 0.5), dark, Vector3.ZERO, false)
+		for hy: float in [1.4, 6.0, 12.0, WALL_H - 0.4]:
+			if north and hy < gate_h:
+				for side: float in [-1.0, 1.0]:
+					var mid := side * (e + gap) * 0.5
+					var ln := e - gap
+					bx(root, v(mid, hy, inner) if horiz else v(inner, hy, mid), Vector3(ln, 0.35, 0.16) if horiz else Vector3(0.16, 0.35, ln), dark, Vector3.ZERO, false)
+			else:
+				bx(root, v(0, hy, inner) if horiz else v(inner, hy, 0), Vector3(e * 2.0, 0.35, 0.16) if horiz else Vector3(0.16, 0.35, e * 2.0), dark, Vector3.ZERO, false)
+		# Latwerkband bovenin (kleine gouden vierkantjes)
+		var m := 48
+		for i in m:
+			var f := -e + (i + 0.5) * e * 2.0 / m
+			bx(root, v(f, WALL_H - 1.6, inner) if horiz else v(inner, WALL_H - 1.6, f), Vector3(0.32, 0.32, 0.18) if horiz else Vector3(0.18, 0.32, 0.32), gold, Vector3(0, 0, 45) if horiz else Vector3(45, 0, 0), false)
+		# Tussen de staanders: rode mon met gouden rand (hoog), en gouden ruiten (laag)
+		for i in n:
+			var f := -e + (i + 0.5) * e * 2.0 / n
+			if north and absf(f) < gap + 0.5:
+				continue
+			var mon := v(f, 9.0, inner) if horiz else v(inner, 9.0, f)
+			var flat := Vector3(1.0, 1.0, 0.1) if horiz else Vector3(0.1, 1.0, 1.0)
+			var tilt := Vector3(0, 0, 45) if horiz else Vector3(45, 0, 0)
+			bx(root, mon, flat * Vector3(2.0, 2.0, 1.0) if horiz else flat * Vector3(1.0, 2.0, 2.0), gold, tilt, false)
+			bx(root, mon + (v(0, 0, -sgn * 0.04) if horiz else v(-sgn * 0.04, 0, 0)), flat * Vector3(1.6, 1.6, 1.4) if horiz else flat * Vector3(1.4, 1.6, 1.6), red, tilt, false)
+			bx(root, v(f, 3.7, inner) if horiz else v(inner, 3.7, f), flat * Vector3(0.8, 0.8, 1.0) if horiz else flat * Vector3(1.0, 0.8, 0.8), gold, tilt, false)
+	# Poortbalk boven de opening in het noorden
+	bx(root, v(0, gate_h + 0.4, -e + 0.1), Vector3(gap * 2.0 + 1.6, 0.8, 1.2), red, Vector3.ZERO, false)
+	bx(root, v(0, gate_h + 1.1, -e + 0.1), Vector3(gap * 2.0 + 2.6, 0.5, 1.4), dark, Vector3.ZERO, false)
 
 
 ## Torii-poort achter de noordkant.
