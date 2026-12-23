@@ -401,7 +401,7 @@ In het hoofdmenu (Freestyle) staat **DOJO**: een groot vierkant trainingsveld, z
 - Gates tellen pas als het level gestart is (dus nadat je in de rode markering bent geweest).
 - **Dojo-oefenmodus** (de drie knoppen onder DOJO in het hoofdmenu), elk onderdeel los en eindeloos, met je beste score:
   - **Laser Survival:** de lasers blijven komen en gaan nooit meer uit. Je ruimte wordt kleiner en kleiner. Hoe lang hou je het vol?
-  - **Endless Gates:** een racecircuit met vaste start/finish. De eerste ronde is elke run hetzelfde (lijn leren), daarna wordt **elke ronde een compleet nieuw circuit** uit dezelfde bouwstenen (hoeken, dives, haarspelden, stapels), steeds moeilijker en sneller.
+  - **Endless Gates:** een racecircuit met vaste start/finish. De eerste ronde is elke run hetzelfde (lijn leren), daarna wordt **elke ronde een compleet nieuw circuit** uit dezelfde bouwstenen (hoeken, dives, haarspelden, stapels), steeds moeilijker en sneller. Het nieuwe circuit verschijnt in zijn geheel zodra je door de finish gaat, met de eerste gate recht voor je. Kleurtaal: **groen** = de gate waar je nu doorheen moet, **geel** = de volgende, **oranje** = de derde, daarna vaag.
   - **Parkour Run:** laserbaan na laserbaan, steeds moeilijker en steeds ergens anders.
   - Mis je, dan begin je weer bij ronde 1 (en bij Laser Survival met een lege dojo).
 - Kies een level met **◀ ▶** (of met de roll-stick als je niet gearmd bent). Je kunt alle levels kiezen die je al vrijgespeeld hebt.

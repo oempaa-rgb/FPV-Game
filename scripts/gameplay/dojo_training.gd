@@ -671,9 +671,13 @@ func _course_try(start: Vector3, f: Vector3, n: int, dd: float, closed: bool) ->
 		var ok := false
 		for tries in 14:
 			var ang := _rng.randf_range(-0.55, 0.55) if after_linked else deg_to_rad(_rng.randf_range(50.0, 115.0)) * (pref if tries < 7 else -pref)
+			# Racecircuit: de eerste gate staat recht voor de finish (zie je meteen als je over de lijn bent)
+			var first := closed and added == 0
+			if first:
+				ang = 0.0
 			var nf := f.rotated(Vector3.UP, ang)
 			nf = Vector3(nf.x, 0, nf.z).normalized()
-			var res := _module(_pick_module(dd, budget - added), c, nf, dd)
+			var res := _module("single" if first else _pick_module(dd, budget - added), c, nf, dd)
 			if not _spots_free(plan, res.gates, closed):
 				continue
 			for e: Dictionary in res.gates:
@@ -860,38 +864,42 @@ func _plan_clear(plan: Array[Dictionary], closed: bool) -> bool:
 	return true
 
 
+## Gehaalde gate verdwijnt. Er komt niets bij: de volgende ronde verschijnt pas in zijn geheel
+## als je door de finish gaat (dat was te verwarrend als gates één voor één bijkwamen).
 func _race_replace_gate(gate: Dictionary) -> void:
-	var node := gate.node as Node3D
-	var decor := gate.race_decor as Node3D
-	# Remove supports immediately as well as visuals; no invisible old obstacles.
-	race_supports = race_supports.filter(func(support: Dictionary) -> bool: return support.owner != node)
+	_race_remove_gate(gate)
 	gates.pop_front()
-	_root.remove_child(node)
-	_root.remove_child(decor)
-	node.queue_free()
-	decor.queue_free()
 	# The remaining half of a linked obstacle keeps its visible hinge.
 	if not gates.is_empty() and gates.front().has("race_shared_bar"):
 		var next: Dictionary = gates.front()
 		(next.pieces[int(next.race_shared_bar)].mi as MeshInstance3D).visible = true
-	if race_next_slot == 1:
-		race_next_plan = _race_generate(lv + 1)
-	var j := race_next_slot
-	if j < race_next_plan.size():
-		_make_race_gate(race_next_plan, j, lv + 1)
-	race_next_slot += 1
 
 
+func _race_remove_gate(gate: Dictionary) -> void:
+	var node := gate.node as Node3D
+	var decor := gate.race_decor as Node3D
+	race_supports = race_supports.filter(func(support: Dictionary) -> bool: return support.owner != node)
+	_root.remove_child(node)
+	_root.remove_child(decor)
+	node.queue_free()
+	decor.queue_free()
+
+
+## Door de finish: meteen een compleet nieuw circuit, met de eerste gate recht voor je.
 func _race_complete_lap() -> void:
-	# Move the finish only in the queue, not in the world.
 	var finish: Dictionary = gates.pop_front()
-	gates.append(finish)
+	for g: Dictionary in gates:
+		_race_remove_gate(g)
+	gates.clear()
 	race_last_lap = run_t
 	lv += 1
 	run_t = 0.0
+	race_next_plan = _race_generate(lv)
 	race_length = _plan_length(race_next_plan)
-	# Its incoming guide follows the new approach; the checkerboard, frame and
-	# support legs of the timing gate remain untouched throughout the run.
+	for j in range(1, race_next_plan.size()):
+		_make_race_gate(race_next_plan, j, lv)
+	gates.append(finish)
+	finish.race_style = -1
 	var arrows := finish.race_arrows as Node3D
 	for child in arrows.get_children():
 		arrows.remove_child(child)
@@ -1102,34 +1110,41 @@ func _race_segment_box(a: Vector3, b: Vector3, center: Vector3, half: Vector3) -
 	return AABB(center - expanded, expanded * 2.0).intersects_segment(a, b) != null
 
 
+## Kleurtaal: de gate waar je nu doorheen moet is fel groen, de volgende geel, de derde
+## zachter oranje, en alles daarna vaag. Zo zie je de lijn drie gates vooruit.
+const RACE_STEP_COLS := [Color(0.36, 1.0, 0.5), Color(1.0, 0.86, 0.2), Color(1.0, 0.5, 0.22), Color(0.55, 0.7, 0.8)]
+const RACE_STEP_GLOW := [2.4, 1.3, 0.7, 0.08]
+const RACE_STEP_ALPHA := [1.0, 1.0, 0.75, 0.28]
+
+
 func _race_visuals() -> void:
 	if gates.is_empty():
 		return
 	var current := race_active_index()
-	var next := (current + 1) % gates.size()
-	for i in gates.size():
+	var n := gates.size()
+	for i in n:
 		var g: Dictionary = gates[i]
-		var cur := i == current
-		var upcoming := i == next
-		var preview := int(g.race_lap) > lv
+		var k := mini((i - current + n) % n, 3)
 		var finish := int(g.race_number) == 1
-		var touched := cur and run_t - float(g.touch_t) < 0.6
-		var style := 4 if preview else (3 if touched else (2 if cur else (1 if upcoming else 0)))
+		var touched := k == 0 and run_t - float(g.touch_t) < 0.6
+		var style := 9 if touched else k
 		if int(g.get("race_style", -1)) == style:
 			continue
 		g.race_style = style
-		var base: Color = g.col
-		var c := Color(0.67, 0.42, 0.94, 0.42) if preview else (Color(1.0, 0.24, 0.13) if touched else (Color(0.36, 1.0, 0.50) if cur else (base if upcoming or finish else base.lerp(Color(0.12, 0.19, 0.23), 0.58))))
+		var c: Color = Color(1.0, 0.24, 0.13) if touched else RACE_STEP_COLS[k]
+		if finish and k == 3:
+			c = Color(1.0, 0.74, 0.27)
+		var alpha: float = RACE_STEP_ALPHA[k] if not (finish and k == 3) else 0.6
 		for piece: Dictionary in g.pieces:
 			var mat := (piece.mi as MeshInstance3D).material_override as StandardMaterial3D
-			mat.albedo_color = c
+			mat.albedo_color = Color(c, alpha)
 			mat.emission = c
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if preview else BaseMaterial3D.TRANSPARENCY_DISABLED
-			mat.emission_energy_multiplier = 0.3 if preview else (2.0 if cur else (0.75 if upcoming or finish else 0.15))
-		(g.race_decor as Node3D).visible = not preview
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if alpha < 0.99 else BaseMaterial3D.TRANSPARENCY_DISABLED
+			mat.emission_energy_multiplier = RACE_STEP_GLOW[k]
+		(g.race_decor as Node3D).visible = k < 3 or finish
 		var label := g.label as Label3D
-		label.modulate = c
-		label.visible = not preview and (cur or upcoming or finish)
+		label.modulate = Color(c, maxf(alpha, 0.5))
+		label.visible = k < 3 or finish
 
 
 func _race_gates_tick() -> void:

@@ -725,56 +725,42 @@ func _dojo_race_test() -> void:
 	tr.run_t += 0.7
 	var finish := tr.gates.back().node as Node3D
 	var finish_xf := finish.global_transform
-	var previous_route: Array[Vector3] = []
-	for xf in transforms:
-		previous_route.append(xf.origin / tr.s)
 	var lap_count := 30
 	var unique_routes := {}
 	var original_children := root.get_child_count()
 	for lap in lap_count:
-		var old_nodes: Array[Node3D] = []
-		for gate: Dictionary in tr.gates:
-			old_nodes.append(gate.node)
-		for i in count - 1:
+		var n := tr.gates.size()
+		# Alle gates van deze ronde halen: ze verdwijnen, er komt niets bij tot de finish
+		for i in n - 1:
 			var passed := tr.gates.front().node as Node3D
 			var decor := tr.gates.front().race_decor as Node3D
 			tr.run_t += 1.2
 			_dojo_race_pass(tr, 0)
-			if passed.is_inside_tree() or decor.is_inside_tree() or tr.gates.size() != count:
-				failures.append("pass did not replace exactly one gate and its supports")
+			if passed.is_inside_tree() or decor.is_inside_tree() or tr.gates.size() != n - 1 - i:
+				failures.append("pass did not remove exactly one gate")
 			if tr.gates.front().has("race_shared_bar") and not (tr.gates.front().pieces[int(tr.gates.front().race_shared_bar)].mi as MeshInstance3D).visible:
 				failures.append("remaining linked gate lost its shared frame edge")
-			for support in tr.race_supports:
-				if support.owner == passed:
-					failures.append("retired gate left a collision support")
-			if tr.gates.front().node != old_nodes[i + 1] or tr.gates.back().race_lap != tr.lv + 1:
-				failures.append("next lap gate inserted before finish or active route changed")
-			if (tr.gates.back().race_decor as Node3D).visible:
-				failures.append("future supports visible before lap starts")
 			if not finish.global_transform.is_equal_approx(finish_xf):
 				failures.append("timing gate moved")
-		if not tr._plan_clear(tr.race_next_plan, true):
-			failures.append("generated course has unsafe turns or intersecting legs, lap %d" % lap)
-		var sig := []
-		for e: Dictionary in tr.race_next_plan:
-			sig.append((e.p as Vector3).round())
-		unique_routes[str(sig)] = true
-		if tr.gates.front().node != finish:
+		if tr.gates.size() != 1 or tr.gates.front().node != finish:
 			failures.append("finish is not active after last gate")
 		tr.run_t += 1.2
 		_dojo_race_pass(tr, 0)
 		if tr.lv != lap + 2 or tr.gate_i != 0 or tr.over or tr.run_t != 0.0 or tr._root != root:
 			failures.append("lap did not advance seamlessly: %d" % lap)
-		var moved := 0
-		for i in count - 1:
-			var p := (tr.gates[i].node as Node3D).position / tr.s
-			if p.distance_to(previous_route[i]) > 3.0:
-				moved += 1
-			previous_route[i] = p
-			if not (tr.gates[i].race_decor as Node3D).visible:
-				failures.append("new gate supports did not activate")
-		if moved < 7 or tr.gates.back().node != finish:
-			failures.append("next racing line did not change (moved %d) or finish was replaced (%s)" % [moved, tr.gates.back().node != finish])
+		if tr.gates.size() != DojoTraining.RACE_COUNT or tr.gates.back().node != finish:
+			failures.append("new lap not built completely in front of the finish")
+		if not tr._plan_clear(tr.race_next_plan, true):
+			failures.append("generated course has unsafe turns or intersecting legs, lap %d" % lap)
+		# Eerste gate recht voor de finish
+		var to_first := (tr.gates.front().node as Node3D).global_position - finish.global_position
+		var fwd := -finish.global_basis.z
+		if Vector2(to_first.x, to_first.z).normalized().dot(Vector2(fwd.x, fwd.z).normalized()) < 0.97:
+			failures.append("first gate not straight ahead of the finish, lap %d" % lap)
+		var sig := []
+		for e: Dictionary in tr.race_next_plan:
+			sig.append((e.p as Vector3).round())
+		unique_routes[str(sig)] = true
 		if root.get_child_count() != original_children:
 			failures.append("retired gate visuals accumulated")
 		await get_tree().process_frame
@@ -787,7 +773,7 @@ func _dojo_race_test() -> void:
 	for advance in count * 6:
 		if sweeps >= 2:
 			break
-		if not (tr.gates[1].race_kind in ["corner", "dive"]) or int(tr.gates.front().race_number) == 1:
+		if tr.gates.size() < 2 or not (tr.gates[1].race_kind in ["corner", "dive"]) or int(tr.gates.front().race_number) == 1:
 			tr.run_t += 0.3
 			_dojo_race_pass(tr, 0)
 			continue
