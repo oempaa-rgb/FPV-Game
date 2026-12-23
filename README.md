@@ -47,6 +47,8 @@ De drone armt vanzelf als je gas laag is. Met **LB** zet je hem uit (DISARMED); 
 
 **Armen:** zet de throttle helemaal omlaag. Dat moet ook na een reset naar een checkpoint.
 
+**Races:** gates zijn niet fysiek (je vliegt er gewoon doorheen, geen crash), en tegen een muur **stuiter** je terug in plaats van stil te vallen.
+
 **Crash recovery staat aan:** na een harde klap zet de drone zichzelf kort recht en vlieg je door (je combo ben je wel kwijt). Lig je op je kop op de grond, geef dan gas: turtle mode draait je om.
 
 De drone vliegt in **acro (rate) mode** zonder auto-level, net als een echte FPV-quad.

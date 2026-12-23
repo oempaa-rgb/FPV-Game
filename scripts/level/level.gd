@@ -1473,7 +1473,8 @@ func _wall_with_hole(z: float, c: Vector2, size: Vector2, t: float, col: Color) 
 
 
 ## Neon frame (4 balken). collide = false voor alleen visueel.
-func _gate_frame(center: Vector3, size: Vector2, col: Color, collide: bool = true) -> void:
+## Gates zijn niet fysiek: je vliegt er doorheen zonder crash (alleen het licht).
+func _gate_frame(center: Vector3, size: Vector2, col: Color, collide: bool = false) -> void:
 	var b := 0.07 * s
 	var d := 0.07 * s
 	var pieces := [
@@ -1489,7 +1490,7 @@ func _gate_frame(center: Vector3, size: Vector2, col: Color, collide: bool = tru
 
 
 ## Ronde gate: een zwevende neon-ring (met botsing in stukjes rond de rand).
-func _ring_frame(center: Vector3, radius: float, col: Color, collide: bool = true) -> void:
+func _ring_frame(center: Vector3, radius: float, col: Color, collide: bool = false) -> void:
 	var tor := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = radius

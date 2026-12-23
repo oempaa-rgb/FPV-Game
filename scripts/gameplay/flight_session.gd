@@ -121,6 +121,9 @@ func _ready() -> void:
 	world.add_child(drone)
 	drone.global_transform = level.spawn_transform
 	drone.crashed.connect(_on_crash)
+	# Races (en race-levels): stuiteren tegen muren
+	drone.wall_bounce = not level_def.get("survival", false) and not level_def.has("sb") and not level_def.get("space", false) \
+		and (race_mode or not free_mode)
 	drone.recovered.connect(func(_k: String) -> void: hud.add_feed("Turtle mode"))
 	drone.armed_changed.connect(_on_armed_changed)
 	drone.camera.current = true

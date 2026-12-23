@@ -33,6 +33,8 @@ var camera: Camera3D
 var touching: bool = false
 var recovering: float = 0.0
 var crash_recovery: bool = true
+## Races: tegen een muur stuiter je terug in plaats van stil te vallen.
+var wall_bounce: bool = false
 var garden_ground_bounce: bool = false # alleen de vlakke insecten-Survival
 var _floor_bounce_cd := 0.0
 var _turtle_time: float = 0.0
@@ -137,6 +139,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_crash_cooldown = maxf(0.0, _crash_cooldown - dt)
 	if touching and _crash_cooldown <= 0.0:
 		var impact := (state.linear_velocity - _prev_velocity).length()
+		if wall_bounce and impact > _crash_speed * 0.35:
+			_bounce(state)
 		if impact > _crash_speed:
 			_crash_cooldown = 1.0
 			if crash_recovery:
@@ -220,6 +224,22 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		state.angular_velocity = state.angular_velocity.lerp(target_w, k)
 
 	_prev_velocity = state.linear_velocity + net_force / mass * dt + state.total_gravity * dt
+
+
+## Stuiter: spiegel de snelheid van vóór de klap in de muurnormaal (60% terug, langs de muur 80%).
+func _bounce(state: PhysicsDirectBodyState3D) -> void:
+	var n := Vector3.ZERO
+	for i in state.get_contact_count():
+		n += state.get_contact_local_normal(i)
+	if n.length() < 0.01:
+		return
+	n = n.normalized()
+	var v := _prev_velocity
+	var vn := v.dot(n)
+	if vn >= 0.0:
+		return
+	var tangent := v - n * vn
+	state.linear_velocity = tangent * 0.8 - n * vn * 0.6 + n * 0.6 * sqrt(build.size_m() / 0.085)
 
 
 func _target_body_rates() -> Vector3:
