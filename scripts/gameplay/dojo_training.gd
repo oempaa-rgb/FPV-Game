@@ -1750,6 +1750,7 @@ class DojoHUD:
 	## "Livestream": elke 20 s vliegen krijg je likes (hartjes) van de sensei
 	var _hearts: Array = []  # {p, v, t, col, s}
 	var _like_t := 20.0
+	const CRY_SIZE := Vector2(190, 210)
 
 	func _ready() -> void:
 		layer = 5
@@ -1762,9 +1763,9 @@ class DojoHUD:
 		_cry.who = "sensei"
 		_cry.frame = false
 		_cry.cry = true
-		_cry.pixel_res = 80
-		_cry.custom_minimum_size = Vector2(380, 420)
-		_cry.size = Vector2(380, 420)
+		_cry.pixel_res = 64
+		_cry.custom_minimum_size = CRY_SIZE
+		_cry.size = CRY_SIZE
 		_cry.visible = false
 		add_child(_cry)
 
@@ -1785,10 +1786,10 @@ class DojoHUD:
 		var vs := _c.size
 		_cry.visible = _fail_t >= 0.0
 		if _cry.visible:
-			# Springt even op en zakt dan iets in (snikken doet de kop zelf)
-			var pop := 1.0 + 0.12 * maxf(0.0, 1.0 - _fail_t * 4.0)
-			_cry.scale = Vector2.ONE * pop
-			_cry.position = vs * 0.5 - _cry.size * 0.5 * pop + Vector2(0, -20)
+			# Intercom linksonder (waar de sensei ook praat): alleen de huilende kop
+			_cry.position = _cry_rect(vs).position + Vector2(8, 8)
+		if g.sensei != null:
+			g.sensei.hush = _cry.visible
 		# Likes: elke 20 s in de lucht een stroompje hartjes rechtsonder omhoog
 		if g.started and not g.over:
 			_like_t -= dt
@@ -1808,6 +1809,9 @@ class DojoHUD:
 			if float(h.t) > 2.6:
 				_hearts.remove_at(i)
 		_c.queue_redraw()
+
+	func _cry_rect(vs: Vector2) -> Rect2:
+		return Rect2(Vector2(16, vs.y - 352), CRY_SIZE + Vector2(16, 16))
 
 	## Pixel-hartje (7 x 6 blokjes)
 	func _heart(p: Vector2, px: float, col: Color) -> void:
@@ -1922,6 +1926,10 @@ class DojoHUD:
 			# Geen tekst: alleen een rode waas en de huilende sensei (eigen node, midden in beeld)
 			var a := clampf(_fail_t * 8.0, 0.0, 1.0)
 			_c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.6, 0.0, 0.0, 0.22 * a))
+			# Intercom-kader (zelfde stijl als het sensei-tekstvak)
+			var cr := _cry_rect(sz)
+			_c.draw_rect(cr, Color(0.08, 0.04, 0.03, 0.85 * a))
+			_c.draw_rect(cr, Color(1.0, 0.75, 0.35, 0.8 * a), false, 2.0)
 		for h: Dictionary in _hearts:
 			var k := clampf(2.6 - float(h.t), 0.0, 1.0)
 			_heart(h.p, float(h.s), Color(h.col, k))
@@ -1979,6 +1987,8 @@ class Sensei:
 	var _shown := 0.0
 	var _said := {}
 	var _rng := RandomNumberGenerator.new()
+	## Stil zolang de sensei linksonder huilt (dan geen tekstvak eroverheen)
+	var hush := false
 
 	func _ready() -> void:
 		layer = 6
@@ -2016,7 +2026,7 @@ class Sensei:
 		if _t > 0.0:
 			_t -= dt
 			_shown += dt * 45.0
-		elif not _queue.is_empty():
+		elif not _queue.is_empty() and not hush:
 			_line = String(_queue.pop_front())
 			_t = 2.8 + _line.length() * 0.055
 			_shown = 0.0
@@ -2024,7 +2034,7 @@ class Sensei:
 		_c.queue_redraw()
 
 	func _draw_it() -> void:
-		if _t <= 0.0 or _line == "":
+		if _t <= 0.0 or _line == "" or hush:
 			return
 		var a := clampf(_t * 3.0, 0.0, 1.0)
 		var sz := _c.size
