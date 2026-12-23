@@ -66,6 +66,18 @@ func setup(s: FlightSession) -> void:
 		_load_ghost()
 
 
+## Reset/herstart: ghost weer vanaf het begin laten meevliegen en de opname opnieuw starten
+## (begint vanzelf zodra je weer armt).
+func restart_run() -> void:
+	_recording = false
+	_run_clock = 0.0
+	_rec_t = 0.0
+	_rec_pos.clear()
+	_rec_rot.clear()
+	if _ghost != null:
+		_ghost.visible = true
+
+
 func _ghost_key() -> String:
 	return "%s%s" % [session.level_def.id, "_race" if session.race_mode else ""]
 

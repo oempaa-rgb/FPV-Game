@@ -16,8 +16,8 @@ const THEMED := {
 	"parking": ["boom_gates", "parked_rows", "hazard_pillars"],
 	"bando": ["crushed_stack", "crane_magnet", "tire_wall", "barrel_roll", "scrap_pipes"],
 	"quarry": ["rolling_boulders", "dump_truck", "rock_arches", "excavator", "quarry_conveyor"],
-	"skatepark": ["sk_quarter_pipes", "sk_halfpipe", "sk_stair_set", "sk_full_pipe", "sk_funbox",
-		"sk_bowl", "sk_rail_garden", "sk_kicker_gap", "sk_skaters"],
+	"skatepark": ["sk_light_truss", "sk_banner_wall", "sk_containers", "sk_billboards", "sk_full_pipe",
+		"sk_halfpipe", "sk_quarter_pipes", "sk_kicker_gap", "sk_skaters"],
 }
 
 const FITS := {
@@ -30,7 +30,7 @@ const FITS := {
 		"graffiti_arches", "tire_fire"],
 	"bando": ["car_wreck", "car_pileup", "burning_car", "tire_fire", "monster_tires", "crusher", "guillotine", "cart_pile"],
 	"quarry": ["stalactites", "sandworm", "crusher", "cone_zone", "monster_tires", "cactus"],
-	"skatepark": ["graffiti_arches", "cone_zone", "boombox", "vinyl", "spinning_tops"],
+	"skatepark": ["graffiti_arches", "sk_funbox", "sk_bowl", "sk_stair_set", "sk_rail_garden", "boombox", "spinning_tops"],
 }
 
 
@@ -951,3 +951,111 @@ func _o_sk_skaters(z: float) -> void:
 	part(L, "box", v(0, 0.15, z), v(W * 0.35, 0.3, 1.2), _conc())
 	part(L, "box", v(0, 0.31, z + 0.6), v(W * 0.35, 0.03, 0.03), chrome(), Vector3.ZERO, false)
 	gap("Session", 400, v(0, 1.4, z), v(W * 0.8, 0.6, 5.5))
+
+
+# ---------------------------------------------------------------- skatepark: drone-obstakels
+# Dingen om doorheen en omheen te vliegen (niet alleen skate-elementen op de grond).
+
+## Lichttruss over de baan: een stalen boog met schijnwerpers, en daaronder twee openingen.
+func _o_sk_light_truss(z: float) -> void:
+	var th := minf(H - 0.4, 2.6)
+	var steel := mat(Color(0.25, 0.26, 0.28), 0.4)
+	for sx: float in [-1.0, 1.0]:
+		part(L, "box", v(sx * (W * 0.5 - 0.25), th * 0.5, z), v(0.25, th, 0.25), steel)
+	part(L, "box", v(0, th, z), v(W - 0.3, 0.25, 0.3), steel)
+	# Middelste staander met een dwarsbalk: links boven, rechts onder door (of andersom)
+	part(L, "box", v(0, th * 0.5, z), v(0.2, th, 0.2), steel)
+	var lo := rng.randf() < 0.5
+	for sx: float in [-1.0, 1.0]:
+		var y := th * (0.38 if (sx < 0.0) == lo else 0.62)
+		part(L, "box", v(sx * W * 0.25, y, z), v(W * 0.5 - 0.4, 0.14, 0.2), steel)
+		var gy := y * 0.5 if (sx < 0.0) == lo else (y + th) * 0.5
+		var gh := y - 0.1 if (sx < 0.0) == lo else th - y - 0.2
+		gap("Under the Lights" if (sx < 0.0) == lo else "Over the Bar", 380, v(sx * W * 0.25, gy, z), v(W * 0.35, gh * 0.8, 0.5))
+	for k in 4:
+		var x := -W * 0.38 + k * W * 0.25
+		part(L, "box", v(x, th - 0.22, z + 0.12), v(0.22, 0.18, 0.12), mat(Color(0.12, 0.12, 0.12), 0.5), Vector3.ZERO, false)
+		part(L, "box", v(x, th - 0.22, z + 0.19), v(0.16, 0.12, 0.02), neon(Color(1.0, 0.92, 0.7), 3.0), Vector3.ZERO, false)
+	light(v(0, th - 0.4, z + 0.6), Color(1.0, 0.9, 0.7), 2.5, 5.0)
+
+
+## Sponsorbanner over de hele baan, met twee of drie uitgesneden gaten.
+func _o_sk_banner_wall(z: float) -> void:
+	var bh := minf(H - 0.2, 3.0)
+	var cols := [Color(0.95, 0.25, 0.3), Color(0.15, 0.5, 0.95), Color(1.0, 0.8, 0.15)]
+	var c: Color = pick(cols)
+	var n := rng.randi_range(2, 3)
+	var hw := rng.randf_range(0.9, 1.25)
+	var holes: Array[Vector2] = []
+	for i in n:
+		var x := -W * 0.5 + W * (i + 0.5) / n + rng.randf_range(-0.3, 0.3)
+		holes.append(Vector2(x, rng.randf_range(hw * 0.5 + 0.3, bh - hw * 0.5 - 0.2)))
+	# Banner in stroken opbouwen rond de gaten (kolommen tussen en naast de gaten, en boven/onder elk gat)
+	var edges: Array[float] = [-W * 0.5]
+	for h: Vector2 in holes:
+		edges.append(h.x - hw * 0.5)
+		edges.append(h.x + hw * 0.5)
+	edges.append(W * 0.5)
+	var m: Material = skin_mat("graffiti") if rng.randf() < 0.5 else mat(c, 0.6)
+	for i in range(0, edges.size(), 2):
+		var w0: float = edges[i + 1] - edges[i]
+		if w0 > 0.02:
+			part(L, "box", v((edges[i] + edges[i + 1]) * 0.5, bh * 0.5, z), v(w0, bh, 0.06), m)
+	for h: Vector2 in holes:
+		var below := h.y - hw * 0.5
+		var above := bh - (h.y + hw * 0.5)
+		part(L, "box", v(h.x, below * 0.5, z), v(hw, below, 0.06), m)
+		if above > 0.02:
+			part(L, "box", v(h.x, bh - above * 0.5, z), v(hw, above, 0.06), m)
+		part(L, "torus", v(h.x, h.y, z), v(hw * 1.05, 0, 0.06), neon(Color(1, 1, 1), 2.0), v(90, 0, 0), false)
+		gap("Banner Punch", 420, v(h.x, h.y, z), v(hw * 0.7, hw * 0.7, 0.4))
+
+
+## Twee gestapelde zeecontainers met open deuren: door de onderste heen, of door de kier ertussen.
+func _o_sk_containers(z: float) -> void:
+	var ch := minf(1.15, (H - 0.6) * 0.45)
+	var cw := minf(1.2, W * 0.3)
+	var x0 := float(pick([-1.0, 1.0])) * (W * 0.5 - cw * 0.5 - 0.3)
+	var lenz := 3.0
+	var cols := [Color(0.75, 0.2, 0.15), Color(0.15, 0.4, 0.7), Color(0.2, 0.55, 0.3), Color(0.85, 0.55, 0.1)]
+	var kier := 0.75
+	for lvl in 2:
+		var y0 := lvl * (ch + kier)
+		var m := mat(cols[rng.randi() % cols.size()], 0.6)
+		# Bodem, dak en zijwanden: een open buis die je door kunt vliegen
+		part(L, "box", v(x0, y0 + 0.04, z), v(cw, 0.08, lenz), m)
+		part(L, "box", v(x0, y0 + ch - 0.04, z), v(cw, 0.08, lenz), m)
+		for sx: float in [-1.0, 1.0]:
+			part(L, "box", v(x0 + sx * (cw * 0.5 - 0.04), y0 + ch * 0.5, z), v(0.08, ch, lenz), m)
+		gap("Container Run" if lvl == 0 else "Top Box", 450, v(x0, y0 + ch * 0.5, z), v(cw * 0.6, ch * 0.6, lenz))
+	# Steunen onder de bovenste container
+	for e: float in [-1.0, 1.0]:
+		part(L, "box", v(x0, ch + kier * 0.5, z + e * (lenz * 0.5 - 0.15)), v(cw, kier, 0.2), mat(Color(0.3, 0.3, 0.32), 0.5))
+	gap("Mail Slot", 520, v(x0, ch + kier * 0.5, z), v(cw * 0.7, kier * 0.5, lenz * 0.4))
+	# Graffiti op de buitenkant
+	part(L, "box", v(x0 - signf(x0) * (cw * 0.5 + 0.01), ch * 0.5, z), v(0.02, ch * 0.8, lenz * 0.8), skin_mat("graffiti"), Vector3.ZERO, false)
+
+
+## Hoge reclameborden om en om links en rechts: slalommen, met een gat in het laatste bord.
+func _o_sk_billboards(z: float) -> void:
+	var bh := minf(H - 0.3, 2.8)
+	var bw := W * 0.62
+	var side := float(pick([-1.0, 1.0]))
+	for i in 3:
+		var zz := z + 3.0 - i * 3.0
+		var x := side * (W * 0.5 - bw * 0.5)
+		var m: Material = skin_mat("graffiti") if i % 2 == 0 else mat([Color(0.1, 0.1, 0.12), Color(0.95, 0.95, 0.9)][i % 2], 0.5)
+		if i == 2:
+			# Laatste bord met een rond gat: erdoor of erlangs
+			var hr := 0.55
+			var hy := bh * 0.55
+			part(L, "box", v(x, (hy - hr) * 0.5, zz), v(bw, hy - hr, 0.08), m)
+			part(L, "box", v(x, (hy + hr + bh) * 0.5, zz), v(bw, bh - hy - hr, 0.08), m)
+			for sx: float in [-1.0, 1.0]:
+				part(L, "box", v(x + sx * (bw * 0.25 + hr * 0.5), hy, zz), v(bw * 0.5 - hr, hr * 2.0, 0.08), m)
+			part(L, "torus", v(x, hy, zz), v(hr * 2.0, 0, 0.08), neon(Color(1.0, 0.4, 0.8), 2.0), v(90, 0, 0), false)
+			gap("Billboard Hole", 480, v(x, hy, zz), v(hr * 0.7, hr * 0.7, 0.4))
+		else:
+			part(L, "box", v(x, bh * 0.5, zz), v(bw, bh, 0.08), m)
+			gap("Billboard Slalom", 300, v(-side * (W * 0.5 - (W - bw) * 0.5), bh * 0.5, zz), v((W - bw) * 0.4, bh * 0.4, 0.5))
+		side = -side

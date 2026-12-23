@@ -448,10 +448,13 @@ func _aim_laser() -> void:
 	var p := drone.global_position / s
 	var spread := lerpf(3.5, 0.6, d)
 	var tgt := p + Vector3(_rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread) * 0.6, _rng.randf_range(-spread, spread))
-	tgt = Vector3(clampf(tgt.x, -HALF + 1.0, HALF - 1.0), clampf(tgt.y, 0.7, CEIL - 1.0), clampf(tgt.z, -HALF + 1.0, HALF - 1.0))
+	tgt = Vector3(clampf(tgt.x, -HALF + 1.0, HALF - 1.0), clampf(tgt.y, 0.15, CEIL - 1.0), clampf(tgt.z, -HALF + 1.0, HALF - 1.0))
+	# Op (of vlak boven) de grond is geen veilige plek: dan schiet de laser laag over de mat
+	if p.y < 0.8:
+		tgt.y = maxf(p.y, 0.12)
 	# Richting: meestal vlak, later ook schuin omhoog/omlaag
 	var ang := _rng.randf() * TAU
-	var dir := Vector3(cos(ang), _rng.randf_range(-1.0, 1.0) * lerpf(0.05, 0.45, d), sin(ang)).normalized()
+	var dir := Vector3(cos(ang), 0.0 if p.y < 0.8 else _rng.randf_range(-1.0, 1.0) * lerpf(0.05, 0.45, d), sin(ang)).normalized()
 	var a := _box_exit(tgt, -dir)
 	var b := _box_exit(tgt, dir)
 	var line := _mesh(_cyl, Color(1.0, 0.85, 0.3), 1.5)

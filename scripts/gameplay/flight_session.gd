@@ -596,6 +596,8 @@ func _restart() -> void:
 		race_record = false
 		_update_race_gates()
 	level.last_checkpoint = 0
+	if extras != null:
+		extras.restart_run()
 	combo.bail()
 	combo.score = 0
 	run_time = 0.0

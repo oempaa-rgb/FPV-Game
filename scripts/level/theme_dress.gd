@@ -652,10 +652,11 @@ func _d_skatepark(z0: float, z1: float, w: float, h: float) -> void:
 			L.add_child(gm)
 		# Rommel langs de kant: bankje, prullenbak, board tegen de muur, pion
 		var dz := r.randf_range(z1 + 1.0 * s, z0 - 1.0 * s)
-		match r.randi() % 4:
+		# Bankjes nog maar af en toe (er waren er veel te veel)
+		match r.randi() % 7:
 			0:
 				_bench(Vector3(wx(side, w, 0.95 * s), 0, dz), side)
-			1:
+			1, 4, 5, 6:
 				cyl(Vector3(wx(side, w, 0.8 * s), 0.35 * s, dz), 0.22 * s, 0.7 * s, Color("2f5a3a"))
 				cyl(Vector3(wx(side, w, 0.8 * s), 0.72 * s, dz), 0.24 * s, 0.05 * s, Color("1f3a26"))
 			2:
