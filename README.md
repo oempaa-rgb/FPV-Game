@@ -28,14 +28,17 @@ Bij het opstarten kies je je spel in **drie vakken naast elkaar**: **Starbreaker
 **Kills en schade per wapen (survival).** Het eindscherm van een survival-run toont onder *KILLS / DAMAGE PER WEAPON* hoeveel vijanden elk wapen en elke trick-ability heeft gedood, en welk deel van alle schade het deed (in %). In `last_survival.txt` staan beide lijsten (schade ook als getal). Tijdens de run wordt dit elke 10 seconden ook in `last_survival.txt` in de gebruikersmap gezet. Crasht het spel midden in een run, dan staat die telling bij de volgende start in oranje bovenaan het startscherm.
 
 ## Besturing
+De drone armt vanzelf als je gas laag is. Met **LB** zet je hem uit (DISARMED); nog een keer LB en hij armt weer zodra je gas dicht is. In Defend the Town zijn LB en RB voor de winkel, daar werken ze niet als arm/reset.
+
 | | Zender (aanbevolen) | Gamepad (Mode 2) | Toetsenbord |
 |---|---|---|---|
 | Throttle | linker stick op/neer | linker stick op/neer | W / S (blijft staan), Shift = vol, X = dicht |
 | Yaw | linker stick links/rechts | linker stick links/rechts | A / D |
 | Pitch | rechter stick op/neer | rechter stick op/neer | ↑ / ↓ |
 | Roll | rechter stick links/rechts | rechter stick links/rechts | ← / → |
-| Rechtzetten (turtle) | – | Y | R (1×) |
-| Level herstarten | | Y Y (2× snel) | R R (2× snel) of Backspace |
+| Rechtzetten (turtle) | RB/R1 | Y of RB | R (1×) |
+| Level herstarten | RB RB (2× snel) | Y Y of RB RB (2× snel) | R R (2× snel) of Backspace |
+| Arm / disarm | LB/L1 | LB | – |
 | Pixelgrootte wisselen | | | F2 |
 | Camerahoek ±5° | | | [ / ] (of Page Up / Page Down) |
 | Pauze | | | Esc |

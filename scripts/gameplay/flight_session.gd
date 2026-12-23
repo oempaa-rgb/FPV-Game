@@ -76,6 +76,7 @@ const LAND_TIME := 10.0
 var trip_time: float = 0.0
 const TRIP_DURATION := 6.0
 var _reset_held: bool = false
+var _arm_held: bool = false
 var _r_last: int = -10000
 var _pause: PauseMenu
 ## Zwerm-survival (alleen op de zwerm-map) en extra velden voor de uitslag.
@@ -314,7 +315,8 @@ func _process(_delta: float) -> void:
 	if insects != null:
 		insects.global_position = drone.global_position + Vector3(0, 0, -10.0 * level.s)
 
-	var reset := Calibration.reset_pressed()
+	# RB = reset, behalve in Defend the Town (daar gebruiken winkel/handelaar LB en RB)
+	var reset := Calibration.reset_pressed(not level_def.get("town_defense", false))
 	if reset and not _reset_held and not done:
 		# 1x R: rechtzetten waar je bent (turtle). 2x snel R: terug naar het begin van het level.
 		var now := Time.get_ticks_msec()
@@ -326,6 +328,12 @@ func _process(_delta: float) -> void:
 			_r_last = now
 			drone.flip_upright()
 	_reset_held = reset
+	# LB: arm/disarm (niet in Defend the Town: daar opent LB de winkel)
+	var arm_btn: bool = Calibration.bumper_pressed(true) and not level_def.get("town_defense", false)
+	if arm_btn and not _arm_held and not done:
+		drone.toggle_arm()
+		hud.show_message("DISARMED" if drone.switch_disarmed else "ARMING · THROTTLE DOWN", UI.YELLOW if drone.switch_disarmed else UI.GOOD, 0.8)
+	_arm_held = arm_btn
 
 	var below := drone.global_position.y < -5.0 * level.s
 	if level.bando is SpaceMap:

@@ -153,7 +153,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	else:
 		sticks = {"throttle": 0.0, "yaw": 0.0, "pitch": 0.0, "roll": 0.0}
 	var throttle: float = sticks["throttle"]
-	if not armed and input_enabled and throttle < ARM_THROTTLE:
+	if not armed and input_enabled and throttle < ARM_THROTTLE and not switch_disarmed:
 		_set_armed.call_deferred(true)
 
 	# --- Motoren & thrust ---
@@ -290,6 +290,19 @@ var infinite_battery: bool = false
 var assist: String = ""
 ## Alleen voor automatische tests: vaste stickwaarden in plaats van de zender.
 var stick_override: Dictionary = {}
+## Uitgezet met de arm-knop (LB): niet vanzelf weer armen tot je opnieuw op de knop drukt.
+var switch_disarmed := false
+
+
+## Arm-knop (LB): armed -> disarm; disarmed -> weer armen zodra het gas laag is.
+func toggle_arm() -> void:
+	if armed:
+		switch_disarmed = true
+		motor_output = 0.0
+		_real_flight.reset()
+		_set_armed(false)
+	else:
+		switch_disarmed = false
 var assist_speed: float = 0.0
 ## Vastgezet op het startplatform (aftellen).
 var assist_hold: bool = false

@@ -165,8 +165,11 @@ func button_diagnostics(pad: int = -1) -> String:
 	return "LB/L1 %s  ·  RB/R1 %s  ·  Buttons: %s" % ["ON" if bumper_pressed(true, dev) else "–", "ON" if bumper_pressed(false, dev) else "–", ", ".join(active) if not active.is_empty() else "–"]
 
 
-func reset_pressed() -> bool:
+func reset_pressed(bumper: bool = true) -> bool:
 	if Input.is_physical_key_pressed(KEY_R):
+		return true
+	# RB/R1 is ook reset (1x rechtzetten, 2x snel = level opnieuw)
+	if bumper and bumper_pressed(false):
 		return true
 	if transmitter_connected() and reset_button >= 0:
 		return Input.is_joy_button_pressed(device, reset_button)

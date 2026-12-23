@@ -852,17 +852,6 @@ func _plan_clear(plan: Array[Dictionary], closed: bool) -> bool:
 					return false
 				if _race_segment_box(a, b, Vector3(side * (half + 0.09), 0, 0) * s, Vector3(0.09, half, 0.09) * s):
 					return false
-		# Poten tot de vloer
-		var legs := int(plan[j].get("legs", 0))
-		if legs != 2 and bases[j].y.dot(Vector3.UP) > 0.9:
-			for side: float in [-1.0, 1.0]:
-				if int(side) == legs:
-					continue
-				var bottom := xf * (Vector3(side * (half + 0.09), -half - 0.18, 0) * s)
-				var h := Vector3(0.075 * s, maxf(bottom.y, 0.04 * s) * 0.5, 0.075 * s)
-				for sg: Array in segs:
-					if _race_segment_box(sg[0], sg[1], Vector3(bottom.x, h.y, bottom.z), h):
-						return false
 	return true
 
 
@@ -919,23 +908,9 @@ func race_active_index() -> int:
 	return gates.size() - 1 if race_waiting_line else gate_i
 
 
-func _add_race_supports(node: Node3D, decor: Node3D, lap: int, legs: int) -> void:
-	# Upright legs reach the floor. legs: 0 = both, -1/1 = skip that side (the partner owns
-	# the shared upright), 2 = none (lying or stacked gates hang on their partner).
-	if legs == 2 or node.basis.y.dot(Vector3.UP) < 0.9:
-		return
-	for side: float in [-1.0, 1.0]:
-		if int(side) == legs:
-			continue
-		var bottom := node.transform * (Vector3(side * (RACE_GATE_SIZE * 0.5 + 0.09), -RACE_GATE_SIZE * 0.5 - 0.18, 0) * s)
-		var height := maxf(bottom.y, 0.04 * s)
-		var c := Vector3(bottom.x, height * 0.5, bottom.z)
-		var h := Vector3(0.075 * s, height * 0.5, 0.075 * s)
-		var mi := _mesh(_box, Color(0.20, 0.25, 0.29), 0.0)
-		mi.position = c
-		mi.scale = 2.0 * h
-		decor.add_child(mi)
-		race_supports.append({c = c, h = h, owner = node, lap = lap})
+func _add_race_supports(_node: Node3D, _decor: Node3D, _lap: int, _legs: int) -> void:
+	# Gates zweven: geen poten meer (die waren dodelijk en zaten in de weg).
+	pass
 
 
 func _add_race_flag(node: Node3D, incoming: Vector3, outgoing: Vector3, decor: Node3D) -> void:
@@ -1044,12 +1019,7 @@ func _add_gate(pos: Vector3, yaw: float, size: float, trick: String, idx: int, b
 		mi.scale = h * 2.0 * s
 		node.add_child(mi)
 		pieces.append({c = c * s, h = h * s, mi = mi})
-	# Campaign gates retain the old pole; racing gates use two upright support legs.
-	if practice != "gates" and pole_ok and node.basis.y.dot(Vector3.UP) > 0.9:
-		var pole := _mesh(_box, Color(0.2, 0.15, 0.12), 0.0)
-		pole.position = Vector3(0, (-(half + t) - (pos.y - half - t) * 0.5) * s, 0)
-		pole.scale = Vector3(0.12, maxf(0.01, pos.y - half - t), 0.12) * s
-		node.add_child(pole)
+	# Geen paal: alle Dojo-gates zweven.
 	var lb := Label3D.new()
 	lb.text = ("%d" % (idx + 1)) + ("\n" + trick.to_upper() if trick != "" else "")
 	lb.font_size = 72
