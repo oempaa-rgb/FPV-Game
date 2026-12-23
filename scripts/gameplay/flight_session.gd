@@ -270,8 +270,21 @@ func _update_diag() -> void:
 	_diag.text += "\n" + Calibration.button_diagnostics()
 
 
+var _off_center_t := 0.0
+
+
 func _process(_delta: float) -> void:
 	_update_diag()
+	# Stick staat niet in het midden terwijl het gas dicht is (bijv. zender na een Windows/Godot-
+	# update met andere as-nummers): duidelijk melden in plaats van stilletjes te tollen.
+	var st := drone.sticks
+	if drone.armed and float(st.get("throttle", 0.0)) < 0.05 and maxf(absf(float(st.get("yaw", 0.0))), maxf(absf(float(st.get("roll", 0.0))), absf(float(st.get("pitch", 0.0))))) > 0.3:
+		_off_center_t += _delta
+		if _off_center_t > 1.5:
+			_off_center_t = -3.0
+			hud.show_message("STICK NOT CENTERED  ·  Y %+.1f  P %+.1f  R %+.1f\nRecalibrate in RADIO · F3 shows live sticks" % [float(st.yaw), float(st.pitch), float(st.roll)], UI.BAD, 2.5)
+	elif _off_center_t > 0.0:
+		_off_center_t = 0.0
 	if _quiet_tricks():
 		if hud.trick_score:
 			hud.trick_score = false
