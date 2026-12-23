@@ -241,6 +241,25 @@ func just_fly() -> void:
 	start_level(String(maps[0].id), false, true)
 
 
+## Willekeurige vrijgespeelde race (niet dezelfde als net), met een passende drone.
+func random_race(race: bool, not_id: String = "") -> void:
+	var maps: Array = []
+	for tier in range(1, GameState.unlocked_tier + 1):
+		for l: Dictionary in LevelDefs.for_tier(tier):
+			if not l.get("bonus", false) and String(l.id) != not_id and GameState.level_unlocked(l):
+				maps.append(l)
+	maps.shuffle()
+	for l: Dictionary in maps:
+		var b := _fitting_build(int(l.get("tier", 1)))
+		if b != null:
+			GameState.crumb("random race %s" % l.id)
+			_fly_build = b
+			start_level(String(l.id), race, true)
+			return
+	if not maps.is_empty():
+		start_level(String(maps[0].id), race)
+
+
 ## Beste drone uit je eigen onderdelen voor een level-tier (of null als dat niet lukt).
 ## Je huidige build telt eerst: past die al, dan vlieg je gewoon met je eigen drone.
 func _fitting_build(level_tier: int) -> DroneBuild:
@@ -898,7 +917,11 @@ func show_results(result: Dictionary) -> void:
 	r.back_to_menu.connect(show_survival if LevelDefs.get_level(_last_level).get("survival", false) else show_menu)
 	r.open_garage.connect(show_garage)
 	# Volgende level: met de gewone drone-check (past je drone niet bij de nieuwe tier, dan zie je de waarschuwing)
-	r.play_next.connect(func(id: String) -> void: start_level(id, _last_race))
+	r.play_next.connect(func(id: String) -> void:
+		# Met een drone die past (uit je eigen onderdelen); lukt dat niet, dan de gewone check
+		_fly_build = _fitting_build(int(LevelDefs.get_level(id).get("tier", 1)))
+		start_level(id, _last_race, _fly_build != null))
+	r.play_random.connect(func() -> void: random_race(_last_race, _last_level))
 	_swap(r)
 
 

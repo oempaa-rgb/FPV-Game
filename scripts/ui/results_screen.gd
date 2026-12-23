@@ -8,6 +8,14 @@ signal back_to_menu
 signal open_garage
 ## Meteen het volgende level (of de volgende tier) spelen.
 signal play_next(level_id: String)
+## Willekeurige race (LB), met een drone die bij die race past.
+signal play_random
+
+var _next_id := ""
+var _can_random := false
+## Knoppen pas tellen als ze eerst losgelaten zijn (je kunt nog vasthouden van de vlucht)
+var _lb_latch := true
+var _rb_latch := true
 
 var result: Dictionary
 var reward: Dictionary
@@ -147,10 +155,17 @@ func _ready() -> void:
 		var new_tier: bool = int(nxt.tier) != int(level.get("tier", 0))
 		var txt := ("NEXT TIER  ▶  %s" if new_tier else "NEXT  ▶  %s") % String(nxt.name).get_slice(" (", 0)
 		var nid := String(nxt.id)
-		next_btn = UI.button(txt, func() -> void: play_next.emit(nid), 22)
+		_next_id = nid
+		next_btn = UI.button(txt + "   [RB]", func() -> void: play_next.emit(nid), 22)
 		MainMenu._accent_button(next_btn, UI.YELLOW if new_tier else UI.GOOD)
 		next_btn.tooltip_text = "Tier %d: %s" % [int(nxt.tier), LevelDefs.TIER_NAMES.get(int(nxt.tier), "")]
 		left.add_child(next_btn)
+	if not survival and not free:
+		_can_random = true
+		var rnd := UI.button("🎲  RANDOM RACE   [LB]", func() -> void: play_random.emit(), 20)
+		MainMenu._accent_button(rnd, UI.BLUE)
+		rnd.tooltip_text = "A random unlocked race, with a drone from your parts that fits it."
+		left.add_child(rnd)
 	var again := UI.button("↺  RETRY", func() -> void: retry.emit(), 26 if next_btn == null else 20)
 	MainMenu._accent_button(again, UI.ACCENT)
 	left.add_child(again)
@@ -207,6 +222,20 @@ func _ready() -> void:
 ## Badges na een survival-run: brons, zilver of goud per prestatie (zelfde medailles als bij
 ## Starbreaker). Muis erover of roll/pitch met de sticks: onderaan staat wat hij betekent en
 ## hoeveel je nog nodig hebt voor de volgende rang.
+func _process(_d: float) -> void:
+	# LB = willekeurige race, RB (of de RESET-schakelaar op je zender) = volgende race
+	var lb := Calibration.bumper_pressed(true)
+	var rb := Calibration.reset_switch_pressed()
+	if lb and not _lb_latch and _can_random:
+		set_process(false)
+		play_random.emit()
+	elif rb and not _rb_latch and _next_id != "":
+		set_process(false)
+		play_next.emit(_next_id)
+	_lb_latch = lb
+	_rb_latch = rb
+
+
 func _survival_badges(right: Control) -> void:
 	var r := result
 	var secs := float(r.get("survived", 0.0))
