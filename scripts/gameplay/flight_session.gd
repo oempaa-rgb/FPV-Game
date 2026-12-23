@@ -273,8 +273,17 @@ func _update_diag() -> void:
 var _off_center_t := 0.0
 
 
+var _lb_was := true
+
+
 func _process(_delta: float) -> void:
 	_update_diag()
+	# Linker bumper (of de ingeleerde MENU CLICK-knop) opent tijdens het vliegen het menu.
+	# Alleen op het moment van indrukken, zodat dezelfde druk die het menu sluit het niet meteen heropent.
+	var lb := Calibration.menu_click_pressed()
+	if lb and not _lb_was and _pause == null and not done:
+		_open_pause()
+	_lb_was = lb
 	# Stick staat niet in het midden terwijl het gas dicht is (bijv. zender na een Windows/Godot-
 	# update met andere as-nummers): duidelijk melden in plaats van stilletjes te tollen.
 	var st := drone.sticks
