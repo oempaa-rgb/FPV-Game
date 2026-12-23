@@ -910,8 +910,9 @@ func _race_complete_lap() -> void:
 
 func _race_set_limit() -> void:
 	# Gradually increase pace, with consistent gate size and line.
-	var pace := lerpf(3.7, 11.0, clampf(float(lv - 1) / 25.0, 0.0, 1.0))
-	time_limit = ceilf(race_length / pace + 2.5)
+	# Iets ruimer: tempo loopt langzamer op (over 30 rondes) en 4 s speling per ronde.
+	var pace := lerpf(3.4, 9.0, clampf(float(lv - 1) / 30.0, 0.0, 1.0))
+	time_limit = ceilf(race_length / pace + 4.0)
 
 
 func race_active_index() -> int:
