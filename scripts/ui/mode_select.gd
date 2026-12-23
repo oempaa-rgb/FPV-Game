@@ -1,8 +1,8 @@
 class_name ModeSelect
 extends Control
-## Startscherm: kies je spel in drie grote vakken naast elkaar: Starbreaker (sterrenhemel met
-## het Sterrenfort), Survival (een zwerm insecten rond een drone met schild) en Freestyle (een
-## neon racebaan bij nacht met zwevende gates: races, tricks, vrij vliegen, garage).
+## Startscherm: kies je spel in vier grote vakken naast elkaar: Starbreaker (sterrenhemel met
+## het Sterrenfort), Survival (een zwerm insecten rond een drone met schild), Dojo (trainingsveld
+## met torii en lasers) en Races (een neon racebaan bij nacht: races, tricks, vrij vliegen, garage).
 ## Bovenin een tabblad MULTIPLAYER. Kiezen met de muis, de pijltjestoetsen + Enter (↑ = multiplayer),
 ## of met je sticks: roll links/rechts om te kiezen, pitch naar achteren voor multiplayer,
 ## gas- of pitch-stick naar voren houden om te starten.
@@ -10,18 +10,20 @@ extends Control
 signal starbreaker
 signal survival
 signal trick_run
+signal dojo
 signal open_multiplayer
 
 const FPV_COL := Color("ff7a3d")
 const SB_COL := Color("ff4a3d")
 const SV_COL := Color("9dff3d")
 const MP_COL := Color("3dc8ff")
-## Volgorde van de vakken op het scherm
-const PANELS := 3
-const MP := 3
+const DJ_COL := Color("ff5a3d")
+## Volgorde van de vakken op het scherm: 0 Starbreaker, 1 Survival, 2 Dojo, 3 Races; 4 = Multiplayer-tab
+const PANELS := 4
+const MP := 4
 
-var _sel := 1
-var _hover := [0.0, 0.0, 0.0, 0.0]
+var _sel := 3
+var _hover := [0.0, 0.0, 0.0, 0.0, 0.0]
 var _halves: Array[Control] = []
 var _mp_btn: Button
 var _hold := 0.0
@@ -33,7 +35,7 @@ var _chosen := false
 
 
 static func col_of(i: int) -> Color:
-	return [SB_COL, SV_COL, FPV_COL, MP_COL][i]
+	return [SB_COL, SV_COL, DJ_COL, FPV_COL, MP_COL][i]
 
 
 func _ready() -> void:
@@ -62,6 +64,8 @@ func _ready() -> void:
 			1:
 				half.add_child(UI.pixelate(SwarmArt.new()))
 			2:
+				half.add_child(UI.pixelate(DojoArt.new()))
+			3:
 				half.add_child(UI.pixelate(TrackArt.new()))
 		_logo(half, i)
 		var idx := i
@@ -165,25 +169,28 @@ func _logo(half: Control, i: int) -> void:
 	var sub_text := ""
 	match i:
 		0:
-			labels = [UI.neon_label("STAR", 72, SB_COL), UI.neon_label("BREAKER", 54, Color("ffd23f"))]
+			labels = [UI.neon_label("STAR", 58, SB_COL), UI.neon_label("BREAKER", 42, Color("ffd23f"))]
 			sub_text = "Campaign: Thomas' missions\nagainst the Star Fortress"
 		1:
-			labels = [UI.neon_label("SURVIVAL", 58, SV_COL), UI.neon_label(" ", 50, SV_COL)]
+			labels = [UI.neon_label("SURVIVAL", 44, SV_COL), UI.neon_label(" ", 42, SV_COL)]
 			sub_text = "Endless: the insect swarm\nor Star Fortress operations"
 		2:
-			labels = [UI.neon_label("FREE", 72, FPV_COL), UI.neon_label("STYLE", 62, UI.BLUE)]
+			labels = [UI.neon_label("DOJO", 64, DJ_COL), UI.neon_label(" ", 42, DJ_COL)]
+			sub_text = "100 movement levels\nlasers · gates · parkour"
+		3:
+			labels = [UI.neon_label("RACES", 58, FPV_COL), UI.neon_label(" ", 42, UI.BLUE)]
 			sub_text = "Races · tricks · free flight\ntrick school · garage"
 	for l: Label in labels:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(l)
-	var sub := UI.label(sub_text, 17, UI.TEXT)
+	var sub := UI.label(sub_text, 15, UI.TEXT)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(UI.label(" ", 14, UI.DIM))
 	box.add_child(sub)
 	# "Druk om te spelen" onderaan het vak
-	var play := UI.neon_label("▶  PLAY", 36, col_of(i))
+	var play := UI.neon_label("▶  PLAY", 30, col_of(i))
 	play.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	play.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	play.anchor_left = 0.0
@@ -218,7 +225,7 @@ func _stick_input(delta: float) -> void:
 	if absf(roll) > 0.6:
 		if not _roll_latch:
 			_roll_latch = true
-			var cur := 1 if _sel == MP else _sel
+			var cur := 2 if _sel == MP else _sel
 			_select(clampi(cur + (-1 if roll < 0.0 else 1), 0, PANELS - 1))
 	elif absf(roll) < 0.3:
 		_roll_latch = false
@@ -260,7 +267,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select(MP)
 		KEY_DOWN, KEY_S:
 			if _sel == MP:
-				_select(1)
+				_select(2)
 		KEY_ENTER, KEY_SPACE, KEY_KP_ENTER:
 			_choose(_sel)
 		KEY_1:
@@ -269,6 +276,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_choose(1)
 		KEY_3:
 			_choose(2)
+		KEY_4:
+			_choose(3)
 
 
 func _choose(i: int) -> void:
@@ -287,15 +296,17 @@ func _choose(i: int) -> void:
 		elif i == 1:
 			survival.emit()
 		elif i == 2:
+			dojo.emit()
+		elif i == 3:
 			trick_run.emit()
 		else:
 			open_multiplayer.emit())
 
 
-## Tabbladen bovenin het midden: [STARBREAKER | SURVIVAL | FREESTYLE | MULTIPLAYER], in dezelfde
+## Tabbladen bovenin het midden: [STARBREAKER | SURVIVAL | DOJO | RACES | MULTIPLAYER], in dezelfde
 ## volgorde als de vakken op het startscherm. Het actieve tabblad is fel; een klik op een ander
-## roept go(i) aan (0 = Starbreaker, 1 = Survival, 2 = Freestyle, 3 = Multiplayer).
-const TAB_NAMES := ["🚀 STARBREAKER", "🪲 SURVIVAL", "FREESTYLE", "⚔ MULTIPLAYER"]
+## roept go(i) aan (0 = Starbreaker, 1 = Survival, 2 = Dojo, 3 = Races, 4 = Multiplayer).
+const TAB_NAMES := ["🚀 STARBREAKER", "🪲 SURVIVAL", "🥋 DOJO", "🏁 RACES", "⚔ MULTIPLAYER"]
 
 
 static func tabs(active: int, go: Callable) -> Control:
@@ -303,8 +314,8 @@ static func tabs(active: int, go: Callable) -> Control:
 	bar.add_theme_constant_override("separation", 0)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	bar.offset_left = -360
-	bar.offset_right = 360
+	bar.offset_left = -390
+	bar.offset_right = 390
 	bar.offset_top = 0
 	bar.offset_bottom = 44
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -313,9 +324,9 @@ static func tabs(active: int, go: Callable) -> Control:
 		var col := col_of(i)
 		var b := Button.new()
 		b.text = TAB_NAMES[i]
-		b.custom_minimum_size = Vector2(180, 42)
+		b.custom_minimum_size = Vector2(156, 42)
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 16)
+		b.add_theme_font_size_override("font_size", 15)
 		for st_name: String in ["normal", "hover", "pressed", "disabled"]:
 			var sb := StyleBoxFlat.new()
 			var hov: bool = st_name == "hover" and not on
@@ -336,7 +347,7 @@ static func tabs(active: int, go: Callable) -> Control:
 			b.pressed.connect(func() -> void:
 				Sound.play("click")
 				go.call(idx))
-			b.tooltip_text = "Switch to " + String(TAB_NAMES[i]).substr(2).strip_edges().capitalize() if i != 2 else "Switch to Freestyle"
+			b.tooltip_text = "Switch to " + String(TAB_NAMES[i]).substr(2).strip_edges().capitalize()
 		else:
 			b.mouse_default_cursor_shape = Control.CURSOR_ARROW
 		bar.add_child(b)
@@ -597,3 +608,83 @@ class SwarmArt:
 					var gl := 0.5 + 0.5 * sin(_t * 5.0 + float(b[3]))
 					draw_circle(p, 5.0, Color(1.0, 0.95, 0.3, 0.18 * gl))
 					draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color(1.0, 0.95, 0.4, 0.5 + 0.5 * gl))
+
+
+## Dojo-vak: schemerlucht, een rode torii, een geblokte trainingsvloer met de rode startmarkering,
+## zwevende gates en een laserstraal die heen en weer zwiept.
+class DojoArt:
+	extends Control
+	var _t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _process(d: float) -> void:
+		_t += d
+		queue_redraw()
+
+	func _draw() -> void:
+		var sz := size
+		var hz := sz.y * 0.55
+		# Lucht: van diep paars naar warm oranje bij de horizon
+		var bands := 24
+		for k in bands:
+			var f := float(k) / bands
+			draw_rect(Rect2(0, hz * f, sz.x, hz / bands + 1.0), Color("1a0f2e").lerp(Color("ff7a4a"), pow(f, 1.6)))
+		draw_circle(Vector2(sz.x * 0.5, hz - sz.y * 0.02), sz.x * 0.16, Color(1.0, 0.55, 0.3, 0.55))
+		# Bergen
+		var pts := PackedVector2Array([Vector2(0, hz)])
+		for k in 9:
+			pts.append(Vector2(sz.x * k / 8.0, hz - sz.y * (0.05 + 0.04 * sin(k * 1.7))))
+		pts.append(Vector2(sz.x, hz))
+		draw_colored_polygon(pts, Color("2a1830"))
+		# Vloer: geblokt in perspectief
+		draw_rect(Rect2(0, hz, sz.x, sz.y - hz), Color("3b4a2a"))
+		var rows := 10
+		for r in rows:
+			var z0 := float(r) / rows
+			var z1 := float(r + 1) / rows
+			var y0 := hz + (sz.y - hz) * z0 * z0
+			var y1 := hz + (sz.y - hz) * z1 * z1
+			var cols := 8
+			for c in cols:
+				if (r + c) % 2 == 0:
+					continue
+				var x0a := sz.x * 0.5 + (float(c) / cols - 0.5) * sz.x * (0.6 + 2.2 * z0)
+				var x1a := sz.x * 0.5 + (float(c + 1) / cols - 0.5) * sz.x * (0.6 + 2.2 * z0)
+				var x0b := sz.x * 0.5 + (float(c) / cols - 0.5) * sz.x * (0.6 + 2.2 * z1)
+				var x1b := sz.x * 0.5 + (float(c + 1) / cols - 0.5) * sz.x * (0.6 + 2.2 * z1)
+				draw_colored_polygon(PackedVector2Array([Vector2(x0a, y0), Vector2(x1a, y0), Vector2(x1b, y1), Vector2(x0b, y1)]), Color("4d5e36"))
+		# Torii
+		var tx := sz.x * 0.5
+		var tw := sz.x * 0.34
+		var top := hz - sz.y * 0.2
+		var red := Color("d83a2a")
+		draw_rect(Rect2(tx - tw * 0.38, top + 10, 8, hz - top + 6), red)
+		draw_rect(Rect2(tx + tw * 0.38 - 8, top + 10, 8, hz - top + 6), red)
+		draw_rect(Rect2(tx - tw * 0.55, top - 4, tw * 1.1, 10), Color("2a1a1a"))
+		draw_rect(Rect2(tx - tw * 0.5, top + 6, tw, 8), red)
+		draw_rect(Rect2(tx - tw * 0.44, top + 24, tw * 0.88, 6), red)
+		# Rode startmarkering
+		var mk := Vector2(tx, sz.y * 0.86)
+		draw_set_transform(mk, 0.0, Vector2(1.0, 0.35))
+		draw_circle(Vector2.ZERO, sz.x * 0.09, Color(1.0, 0.25, 0.2, 0.85))
+		draw_arc(Vector2.ZERO, sz.x * 0.13, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# Zwevende gates in de kleurtaal (groen, geel, oranje)
+		var gc := [Color(0.36, 1.0, 0.5), Color(1.0, 0.86, 0.2), Color(1.0, 0.5, 0.22)]
+		for k in 3:
+			var gp := Vector2(sz.x * (0.3 + 0.2 * k), hz + sz.y * (0.12 - 0.04 * k) + sin(_t * 1.5 + k) * 4.0)
+			var gs := sz.x * (0.12 - 0.025 * k)
+			draw_rect(Rect2(gp - Vector2(gs, gs) * 0.5, Vector2(gs, gs)), gc[k], false, 3.0)
+		# Laser die heen en weer zwiept
+		var lx := sz.x * (0.5 + 0.4 * sin(_t * 0.9))
+		draw_line(Vector2(lx - sz.x * 0.3, hz + sz.y * 0.05), Vector2(lx + sz.x * 0.3, hz + sz.y * 0.2), Color(1.0, 0.15, 0.2, 0.9), 3.0)
+		draw_line(Vector2(lx - sz.x * 0.3, hz + sz.y * 0.05), Vector2(lx + sz.x * 0.3, hz + sz.y * 0.2), Color(1.0, 0.4, 0.4, 0.3), 9.0)
+		# Drone
+		var dc := Vector2(sz.x * 0.5 + sin(_t * 0.7) * sz.x * 0.1, hz + sz.y * 0.08 + cos(_t * 1.1) * 6.0)
+		var arm := sz.x * 0.05
+		draw_line(dc - Vector2(arm, arm * 0.3), dc + Vector2(arm, arm * 0.3), Color(0.1, 0.1, 0.12), 3.0)
+		draw_line(dc - Vector2(arm, -arm * 0.3), dc + Vector2(arm, -arm * 0.3), Color(0.1, 0.1, 0.12), 3.0)
+		draw_circle(dc, 3.0, Color(1.0, 0.3, 0.2))

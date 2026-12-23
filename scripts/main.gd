@@ -111,15 +111,17 @@ func _ready() -> void:
 	if GameState.skip_mode_select or not args.is_empty():
 		GameState.skip_mode_select = false
 		var tgt := GameState.start_target
-		GameState.start_target = 2
+		GameState.start_target = 3
 		if not args.is_empty():
-			tgt = 2
+			tgt = 3
 		match tgt:
 			-1:
 				show_mode_select()
 			1:
 				show_survival()
-			3:
+			2:
+				show_dojo()
+			4:
 				show_multiplayer()
 			_:
 				show_menu()
@@ -143,6 +145,7 @@ func show_mode_select() -> void:
 	Sound.play_music_for("menu")
 	var ms := ModeSelect.new()
 	ms.trick_run.connect(show_menu)
+	ms.dojo.connect(show_dojo)
 	ms.survival.connect(show_survival)
 	ms.open_multiplayer.connect(show_multiplayer)
 	ms.starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
@@ -182,8 +185,7 @@ func show_menu() -> void:
 	m.open_scores.connect(show_scores)
 	m.open_multiplayer.connect(show_multiplayer)
 	m.just_fly.connect(just_fly)
-	m.open_dojo.connect(func() -> void: start_dojo(mini(GameState.dojo_cleared + 1, DojoTraining.MAX_LEVEL)))
-	m.open_dojo_practice.connect(func(mode: String) -> void: start_dojo(1, mode))
+	m.open_dojo.connect(show_dojo)
 	m.open_starbreaker.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/starbreaker.tscn"))
 	_swap(m)
 
@@ -195,10 +197,23 @@ func show_multiplayer() -> void:
 	mps.start_match.connect(start_mp)
 	mps.back.connect(show_mode_select)
 	_swap(mps)
-	mps.add_child(ModeSelect.tabs(3, go_mode))
+	mps.add_child(ModeSelect.tabs(4, go_mode))
 
 
-## Tabbladen bovenin: naar een andere spelmodus (0 Starbreaker, 1 Survival, 2 Freestyle, 3 Multiplayer).
+## De Dojo als eigen spelmodus: verder met de levels of los oefenen.
+func show_dojo() -> void:
+	GameState.crumb("dojo-scherm")
+	Sound.play_music_for("menu")
+	var d := DojoScreen.new()
+	d.play_level.connect(func(lv: int) -> void: start_dojo(lv))
+	d.practice.connect(func(mode: String) -> void: start_dojo(1, mode))
+	d.open_garage.connect(func() -> void: show_garage(show_dojo))
+	d.back.connect(show_mode_select)
+	d.go_tab.connect(go_mode)
+	_swap(d)
+
+
+## Tabbladen bovenin: naar een andere spelmodus (0 Starbreaker, 1 Survival, 2 Dojo, 3 Races, 4 Multiplayer).
 func go_mode(i: int) -> void:
 	if _current is MultiplayerScreen:
 		Net.leave()
@@ -208,8 +223,10 @@ func go_mode(i: int) -> void:
 		1:
 			show_survival()
 		2:
-			show_menu()
+			show_dojo()
 		3:
+			show_menu()
+		4:
 			show_multiplayer()
 
 
@@ -462,8 +479,8 @@ func start_dojo(lv: int, practice: String = "") -> void:
 	var session := FlightSession.new()
 	session.setup(def, build)
 	# Dojo owns its progress; it is not a registered trick-run level.
-	session.run_finished.connect(func(_result: Dictionary) -> void: show_menu())
-	session.quit_requested.connect(show_menu)
+	session.run_finished.connect(func(_result: Dictionary) -> void: show_dojo())
+	session.quit_requested.connect(show_dojo)
 	session.garage_requested.connect(func() -> void:
 		# Capture state before the session is freed by the garage screen.
 		var resume_lv := session.dojo.lv if session.dojo != null and practice == "" else lv
@@ -583,7 +600,7 @@ func _dojo_exit_test() -> void:
 			session._open_pause()
 			session._pause._leave(session._pause.quit)
 			await get_tree().process_frame
-			if not (_current is MainMenu):
+			if not (_current is DojoScreen):
 				# Wait for the old generic finish path to expose the regression.
 				await get_tree().create_timer(1.7).timeout
 				failures.append("%s score=%d: did not return directly to menu" % [item, score])
@@ -591,7 +608,7 @@ func _dojo_exit_test() -> void:
 				failures.append("%s score=%d: session not freed" % [item, score])
 			if get_tree().paused:
 				failures.append("%s score=%d: tree stayed paused" % [item, score])
-			print("Dojo exit %s score=%d: %s" % [item, score, _current is MainMenu])
+			print("Dojo exit %s score=%d: %s" % [item, score, _current is DojoScreen])
 	# Garage's callback must not read the original (already freed) FlightSession.
 	start_dojo(8)
 	var before_garage := _current as FlightSession

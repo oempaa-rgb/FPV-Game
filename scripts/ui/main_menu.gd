@@ -16,7 +16,6 @@ signal open_starbreaker
 signal open_multiplayer
 signal just_fly
 signal open_dojo
-signal open_dojo_practice(mode: String)
 
 var showroom: DroneShowroom
 
@@ -39,8 +38,7 @@ func _ready() -> void:
 	left.add_theme_constant_override("separation", 12)
 	var title := VBoxContainer.new()
 	title.add_theme_constant_override("separation", -18)
-	title.add_child(UI.neon_label("FREE", 80, UI.ACCENT))
-	title.add_child(UI.neon_label("STYLE", 62, UI.BLUE))
+	title.add_child(UI.neon_label("RACES", 80, UI.ACCENT))
 	left.add_child(title)
 	left.add_child(UI.label("races · flips · combos · free flight", 16, UI.DIM))
 	left.add_child(_spacer(6))
@@ -76,22 +74,6 @@ func _ready() -> void:
 	_accent_button(school, UI.BLUE, false)
 	school.disabled = err != ""
 	left.add_child(school)
-	var dojo := UI.button("🥋  DOJO  ·  100 movement levels  ·  %d / 100" % GameState.dojo_cleared, func() -> void: open_dojo.emit(), 20)
-	_accent_button(dojo, Color("ff5a3d"), false)
-	dojo.disabled = err != ""
-	dojo.tooltip_text = "Movement training only: dodge, trick gates and laser parkour. No guns, no upgrades."
-	left.add_child(dojo)
-	# Dojo-oefenmodus: elk onderdeel los en eindeloos
-	var prow := UI.hbox(6)
-	for pm: Array in [["LASER SURVIVAL", "dodge"], ["ENDLESS GATES", "gates"], ["PARKOUR RUN", "laser"]]:
-		var mode := String(pm[1])
-		var pb := UI.button(String(pm[0]), func() -> void: open_dojo_practice.emit(mode), 15)
-		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pb.disabled = err != ""
-		var bst := float(GameState.dojo_best.get(mode, 0.0))
-		pb.tooltip_text = "Dojo practice. Best: " + ("%.1f s" % bst if mode == "dodge" else "%d rounds" % int(bst))
-		prow.add_child(pb)
-	left.add_child(prow)
 	var free := UI.button("🌍  FREE FLIGHT  ·  bando, island, school…", func() -> void: open_free.emit(), 19)
 	_accent_button(free, Color("c25bff"), false)
 	free.disabled = err != ""
@@ -132,12 +114,14 @@ func _ready() -> void:
 
 	# ---------- Rechts: levels ----------
 	# Tabbladen bovenin het midden: wisselen naar Starbreaker, Survival of Multiplayer
-	add_child(ModeSelect.tabs(2, func(i: int) -> void:
+	add_child(ModeSelect.tabs(3, func(i: int) -> void:
 		if i == 0:
 			open_starbreaker.emit()
 		elif i == 1:
 			open_survival.emit()
-		elif i == 3:
+		elif i == 2:
+			open_dojo.emit()
+		elif i == 4:
 			open_multiplayer.emit()))
 	var right := UI.side_panel(self, false, 470.0)
 	right.add_child(UI.neon_label("LEVELS", 30, UI.YELLOW))
