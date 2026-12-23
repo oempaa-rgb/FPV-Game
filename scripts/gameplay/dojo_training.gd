@@ -5,7 +5,7 @@ extends Node
 ## Soorten levels (ze wisselen elkaar af, elk 10e level is een examen):
 ## - dodge:  overleef X seconden terwijl er vanaf de zijkanten ballen, balken en muren met een gat
 ##           over het veld komen. De lanceerplekken lichten eerst op.
-## - gates:  vlieg in volgorde door de gates. Bij steeds meer gates moet je eerst een trick doen
+## - gates:  vlieg in volgorde door de gates (geen verplichte tricks meer; lange parcoursen)
 ##           (Roll, Front Flip … Corkscrew). Later moet dat vlak vóór de gate.
 ## - laser:  laser-parkour: een baan van laserwanden (onder/over, slalom, een gat in een net,
 ##           draaiende en bewegende lasers) naar de groene ring aan het eind.
@@ -111,6 +111,7 @@ var race_next_centers: Array[Vector3] = []
 var race_next_plan: Array[Dictionary] = []
 var race_fallbacks := 0
 var race_tries := 0
+var gate_fallbacks := 0
 ## Halve gate + rand: afstand van het midden tot een gedeelde scharnierbalk (per parcours).
 var _hinge := RACE_GATE_SIZE * 0.5 + 0.09
 const RACE_COUNT := 14
@@ -183,7 +184,7 @@ func title() -> String:
 		"dodge":
 			return "DODGE"
 		"gates":
-			return "TRICK GATES"
+			return "GATES"
 		"laser":
 			return "LASER PARKOUR"
 	return "BLACK BELT EXAM" if lv == MAX_LEVEL else "EXAM"
@@ -201,7 +202,7 @@ func task() -> String:
 		"dodge":
 			return "Survive %d seconds. Every laser that fires stays on until the level ends: keep finding new space." % int(survive_t)
 		"gates":
-			return "Fly cleanly through %d gates in order. Touch a gate and the pass doesn't count. A gate with a trick name needs that trick first." % gates.size()
+			return "Fly cleanly through %d gates in order. Touch a gate and the pass doesn't count." % gates.size()
 		"laser":
 			return "Reach the green ring. Don't touch a single laser."
 	return "Fly all %d gates while the dojo fires lasers at you." % gates.size()
@@ -282,7 +283,8 @@ func _load_level(n: int) -> void:
 			if practice == "gates":
 				_make_race_gates()
 			else:
-				_make_gates(1.0)
+				# Gates-levels: twee keer zo lang als eerst
+				_make_gates(2.0)
 		"laser":
 			_make_laser()
 		"exam":
@@ -956,19 +958,21 @@ func _make_gates(mult: float) -> void:
 	for t: Array in TRICKS:
 		if eff_lv() >= int(t[1]):
 			pool.append(String(t[0]))
-	var trick_p := 0.0 if eff_lv() < TRICK_FROM else lerpf(0.35, 1.0, d)
+	# Geen verplichte tricks meer bij de gates (puur vliegen)
+	var trick_p := 0.0
 	trick_window = INF if eff_lv() < 40 else lerpf(6.0, 2.5, (d - 0.4) / 0.6)
 	var per_gate := lerpf(9.0, 5.0, d)
 	time_limit = 6.0
 	_hinge = gsize * 0.5 + 0.09
 	var plan: Array[Dictionary] = []
 	var heading := Vector3.FORWARD.rotated(Vector3.UP, _rng.randf() * TAU)
-	for attempt in 60:
+	for attempt in 150:
 		plan = _course_try(Vector3(0, 2.0, 0), heading, n, d, false)
 		if plan.size() >= n and _plan_clear(plan, false):
 			break
 		plan = []
 	if plan.is_empty():
+		gate_fallbacks += 1
 		# Noodplan: losse gates op een rondje
 		for i in n:
 			var ang := TAU * float(i) / float(n)
