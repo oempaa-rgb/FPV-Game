@@ -18,8 +18,15 @@ var who := "reyes":
 			who = v
 			_rebuild = true
 var talk := false
-## Huilen (Dojo-sensei als je af bent): ogen dichtgeknepen, snikken, tranen die vallen.
-var cry := false
+## Stemming (vooral voor de Dojo-sensei): "" (gewoon), "cry" (snikken + tranen), "laugh"
+## (ogen dichtgeknepen, hoofd naar achteren, schudden van het lachen), "angry" (fronsen,
+## wenkbrauwen omlaag, schudden) of "thumb" (duim omhoog).
+var mood := ""
+var cry := false:
+	get: return mood == "cry"
+	set(v): mood = "cry" if v else ""
+var _brows: Array[Node3D] = []
+var _thumb: Node3D
 var _tears: Array = []  # [MeshInstance3D, snelheid]
 var _tear_t := 0.0
 var _tear_mat: ShaderMaterial
@@ -199,8 +206,25 @@ func _process(d: float) -> void:
 		_next_blink = 2.0 + randf() * 3.5
 	_blink = maxf(0.0, _blink - d * 7.0)
 	var lid := 1.0 - 0.9 * sin(_blink * PI)
-	if cry:
-		lid = 0.18  # dichtgeknepen
+	match mood:
+		"cry": lid = 0.18  # dichtgeknepen
+		"laugh": lid = 0.28
+		"angry": lid = 0.55
+	for i in _brows.size():
+		var br := _brows[i]
+		if is_instance_valid(br):
+			var side := -1.0 if i == 0 else 1.0
+			var base_rot: float = br.get_meta("rot", 0.0)
+			var want := base_rot
+			var dy := 0.0
+			match mood:
+				"angry": want = base_rot + side * 28.0; dy = -0.05
+				"cry": want = base_rot - side * 22.0; dy = 0.02
+				"laugh": dy = 0.05
+			br.rotation_degrees.z = lerpf(br.rotation_degrees.z, want, 1.0 - exp(-d * 12.0))
+			br.position.y = lerpf(br.position.y, float(br.get_meta("y", br.position.y)) + dy, 1.0 - exp(-d * 12.0))
+	if _thumb:
+		_thumb.visible = mood == "thumb"
 	for e in _eyes:
 		if is_instance_valid(e):
 			e.scale.y = lid
@@ -209,9 +233,13 @@ func _process(d: float) -> void:
 	if _top:
 		var steps := floorf(_t * 10.0)
 		var open := absf(sin(steps * 1.7)) * _talk_amt
-		if cry:
-			# snikken: de bovenkant schokt in korte stootjes open
-			open = maxf(open, 0.55 * absf(sin(floorf(_t * 6.0) * 2.3)))
+		match mood:
+			"cry":  # snikken: de bovenkant schokt in korte stootjes open
+				open = maxf(open, 0.55 * absf(sin(floorf(_t * 6.0) * 2.3)))
+			"laugh":  # bulderen: snel en ver open
+				open = maxf(open, 0.4 + 0.6 * absf(sin(floorf(_t * 12.0) * 1.9)))
+			"angry":  # korte, harde happen
+				open = maxf(open, 0.7 * absf(sin(floorf(_t * 8.0) * 2.7)))
 		_top.position = _pivot + Vector3(0, 0.12 * open, 0)
 		_top.rotation.x = -0.32 * open
 	# Gebaren: tijdens praten af en toe de hand omhoog
@@ -221,6 +249,10 @@ func _process(d: float) -> void:
 		_gesture_target = randf_range(0.5, 1.0) if talk and randf() < 0.7 else 0.0
 	if not talk:
 		_gesture_target = 0.0
+	if mood == "thumb":
+		_gesture_target = 1.0
+	elif mood == "angry":
+		_gesture_target = 0.6 + 0.4 * absf(sin(_t * 5.0))
 	_gesture = move_toward(_gesture, _gesture_target, d * 2.5)
 	var g := smoothstep(0.0, 1.0, _gesture)
 	if _arm:
@@ -239,10 +271,21 @@ func _process(d: float) -> void:
 			sin(_t * 0.7) * 0.18,
 			sin(_t * 0.9) * 0.05)
 		_head.position = _head_rest + Vector3(0, _talk_amt * absf(sin(_t * 9.0)) * 0.025, 0)
-		if cry:
-			_head.rotation.x = 0.22 + sin(_t * 12.0) * 0.04  # hoofd hangt, schokt
-			_head.rotation.y = sin(_t * 1.8) * 0.25  # schudt "nee"
-			_head.position.y += absf(sin(_t * 6.0)) * 0.04
+		match mood:
+			"cry":
+				_head.rotation.x = 0.22 + sin(_t * 12.0) * 0.04  # hoofd hangt, schokt
+				_head.rotation.y = sin(_t * 1.8) * 0.25  # schudt "nee"
+				_head.position.y += absf(sin(_t * 6.0)) * 0.04
+			"laugh":
+				_head.rotation.x = -0.25 + sin(_t * 14.0) * 0.05  # hoofd achterover
+				_head.rotation.z = sin(_t * 3.0) * 0.12
+				_head.position.y += absf(sin(_t * 12.0)) * 0.05
+			"angry":
+				_head.rotation.x = 0.12  # vooroverbuigen
+				_head.rotation.z = sin(_t * 22.0) * 0.06  # trillen van woede
+			"thumb":
+				_head.rotation.z = 0.15  # tevreden scheef
+				_head.rotation.y = 0.2
 	queue_redraw()
 
 
@@ -527,6 +570,12 @@ func _torso(o: Dictionary) -> void:
 		if s > 0.0:
 			_arm = sh
 			_elbow = el
+			# Duim omhoog (alleen zichtbaar bij mood "thumb")
+			_thumb = Node3D.new()
+			el.add_child(_thumb)
+			_box(_thumb, Vector3(-0.02, -0.66, 0.16), Vector3(0.07, 0.2, 0.07), glove, Vector3(90, 0, 0))
+			_ball(_thumb, Vector3(-0.02, -0.66, 0.27), 0.05, glove)
+			_thumb.visible = false
 		else:
 			sh.rotation = Vector3(-0.15, 0, -0.12)
 			el.rotation.x = -0.2
@@ -577,6 +626,8 @@ func _build_parts() -> void:
 	for ch in _holder.get_children():
 		ch.queue_free()
 	_eyes.clear()
+	_brows.clear()
+	_thumb = null
 	_arm = null
 	_elbow = null
 	_body = Node3D.new()
@@ -659,9 +710,13 @@ func _sensei() -> void:
 	var fz := 0.44
 	_eye(u, Vector3(-0.16, 0.14, fz), 0.1)
 	_eye(u, Vector3(0.16, 0.14, fz), 0.1)
-	# dikke witte wenkbrauwen die naar beneden hangen
+	# dikke witte wenkbrauwen die naar beneden hangen (bewegen mee met de stemming)
 	for s in [-1.0, 1.0]:
-		_ball(u, Vector3(s * 0.2, 0.3, fz + 0.03), 0.13, white, Vector3(1.4, 0.55, 0.5), 8, 4).rotation_degrees.z = s * -18
+		var bw := _ball(u, Vector3(s * 0.2, 0.3, fz + 0.03), 0.13, white, Vector3(1.4, 0.55, 0.5), 8, 4)
+		bw.rotation_degrees.z = s * -18
+		bw.set_meta("rot", s * -18.0)
+		bw.set_meta("y", 0.3)
+		_brows.append(bw)
 	_nose(u, 0.2, -0.08, fz, 0.07, skin, 0.07)
 	# snor aan de bovenkant, de lange baard aan de onderkant (gaat dus niet mee op en neer)
 	for s in [-1.0, 1.0]:

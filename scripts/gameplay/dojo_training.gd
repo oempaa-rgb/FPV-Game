@@ -1192,7 +1192,7 @@ func _gates_tick() -> void:
 			if run_t - float(g.touch_t) < 0.6:
 				Sound.play("ding", 0.5)
 				ui.flash("TOUCHED THE GATE: DOESN'T COUNT", Color(1.0, 0.45, 0.3), 1.3)
-				sensei.tip("A gate you touch does not count. Come around and pass it cleanly.", "touch")
+				sensei.tip("A gate you touch does not count. Come around and pass it cleanly.", "touch", "angry")
 			elif _trick_ok(g):
 				gate_i += 1
 				_gate_total += 1
@@ -1642,6 +1642,8 @@ func _fail(reason: String) -> void:
 		wait_t = 0.8 if practice == "gates" else RETRY_DELAY + 1.2
 	Sound.play("crash", 1.0)
 	ui.fail()
+	# Landen/te hoog/buiten de dojo = boos; geraakt = huilen
+	sensei.fail_mood = "angry" if reason in ["LANDED", "TOO HIGH", "LEFT THE DOJO"] else "cry"
 	sensei.fail_tip(reason)
 
 
@@ -1655,6 +1657,7 @@ func _win() -> void:
 	if practice != "":
 		Sound.play("checkpoint")
 		ui.flash("ROUND %d CLEAR" % lv, UI.GOOD, NEXT_DELAY)
+		sensei.react("thumb", 1.6)
 		if practice == "gates":
 			wait_t = 0.6
 		return
@@ -1666,11 +1669,11 @@ func _win() -> void:
 	var nb := lv % 20 == 0
 	ui.flash(("%s EARNED!" % belt(lv + 1)[0]) if nb and lv < MAX_LEVEL else ("DOJO MASTERED!" if lv == MAX_LEVEL else "LEVEL %d CLEAR" % lv), UI.GOOD, NEXT_DELAY)
 	if nb and lv < MAX_LEVEL:
-		sensei.say("A new belt. Wear it with humility, and keep training.")
+		sensei.say("A new belt. Wear it with humility, and keep training.", "laugh")
 	elif lv == MAX_LEVEL:
-		sensei.say("There is nothing left for me to teach you. Now you teach yourself.")
+		sensei.say("There is nothing left for me to teach you. Now you teach yourself.", "laugh")
 	else:
-		sensei.say(["Good.", "Your hands are learning.", "Better. Again.", "Calm. That was calm.", "Hm. Not bad."][_rng.randi_range(0, 4)])
+		sensei.say(["Good.", "Your hands are learning.", "Better. Again.", "Calm. That was calm.", "Hm. Not bad."][_rng.randi_range(0, 4)], "thumb")
 
 
 ## Tips van de sensei bij het begin van een level: per soort level en per nieuwe trick.
@@ -1745,13 +1748,6 @@ class DojoHUD:
 	var _msg_col := Color.WHITE
 	var _msg_t := 0.0
 	var _fail_t := -1.0
-	## Af: een huilende sensei midden in beeld (zelfde 3D-pixelstijl als de Starbreaker-koppen)
-	var _cry: SBBust
-	## "Livestream": elke 20 s vliegen krijg je likes (hartjes) van de sensei
-	var _hearts: Array = []  # {p, v, t, col, s}
-	var _like_t := 20.0
-	const CRY_SIZE := Vector2(190, 210)
-
 	func _ready() -> void:
 		layer = 5
 		_c = Control.new()
@@ -1759,15 +1755,6 @@ class DojoHUD:
 		_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_c.draw.connect(_draw_hud)
 		add_child(_c)
-		_cry = SBBust.new()
-		_cry.who = "sensei"
-		_cry.frame = false
-		_cry.cry = true
-		_cry.pixel_res = 64
-		_cry.custom_minimum_size = CRY_SIZE
-		_cry.size = CRY_SIZE
-		_cry.visible = false
-		add_child(_cry)
 
 	func flash(t: String, col: Color, dur: float = 1.0) -> void:
 		_msg = t
@@ -1783,44 +1770,10 @@ class DojoHUD:
 			_fail_t += dt
 			if not g.over:
 				_fail_t = -1.0
-		var vs := _c.size
-		_cry.visible = _fail_t >= 0.0
-		if _cry.visible:
-			# Intercom linksonder (waar de sensei ook praat): alleen de huilende kop
-			_cry.position = _cry_rect(vs).position + Vector2(8, 8)
+		# De sensei huilt (of is boos) in zijn intercom zolang je af bent
 		if g.sensei != null:
-			g.sensei.hush = _cry.visible
-		# Likes: elke 20 s in de lucht een stroompje hartjes rechtsonder omhoog
-		if g.started and not g.over:
-			_like_t -= dt
-			if _like_t <= 0.0:
-				_like_t = 20.0
-				for i in randi_range(6, 10):
-					_hearts.append({p = Vector2(vs.x - 70.0 + randf_range(-25, 25), vs.y - 40.0 + i * 14.0),
-						v = Vector2(randf_range(-20, 20), randf_range(-150, -110)), t = 0.0,
-						col = [Color(1.0, 0.3, 0.45), Color(1.0, 0.5, 0.7), Color(1.0, 0.2, 0.3)][i % 3], s = randf_range(3.0, 4.5)})
-				Sound.play("ding", 1.6, -12.0)
-		elif not g.started:
-			_like_t = 20.0
-		for i in range(_hearts.size() - 1, -1, -1):
-			var h: Dictionary = _hearts[i]
-			h.t = float(h.t) + dt
-			h.p = (h.p as Vector2) + (h.v as Vector2) * dt + Vector2(sin(float(h.t) * 5.0 + i) * 30.0 * dt, 0)
-			if float(h.t) > 2.6:
-				_hearts.remove_at(i)
+			g.sensei.fail_on = _fail_t >= 0.0
 		_c.queue_redraw()
-
-	func _cry_rect(vs: Vector2) -> Rect2:
-		return Rect2(Vector2(16, vs.y - 352), CRY_SIZE + Vector2(16, 16))
-
-	## Pixel-hartje (7 x 6 blokjes)
-	func _heart(p: Vector2, px: float, col: Color) -> void:
-		const ROWS := [".XX.XX.", "XXXXXXX", "XXXXXXX", ".XXXXX.", "..XXX..", "...X..."]
-		for y in ROWS.size():
-			var row: String = ROWS[y]
-			for x in row.length():
-				if row[x] == "X":
-					_c.draw_rect(Rect2(p + Vector2((x - 3.5) * px, (y - 3.0) * px), Vector2(px, px)), col)
 
 	func _text(p: Vector2, t: String, size: int, col: Color, outline: int = 6) -> void:
 		var f := ThemeDB.fallback_font
@@ -1923,16 +1876,10 @@ class DojoHUD:
 			var a := clampf(_msg_t * 3.0, 0.0, 1.0)
 			_text(Vector2(cx, sz.y * 0.3), _msg, 36, Color(_msg_col, a))
 		if _fail_t >= 0.0:
-			# Geen tekst: alleen een rode waas en de huilende sensei (eigen node, midden in beeld)
+			# Geen tekst: alleen een rode waas; de sensei huilt in zijn intercom linksonder
 			var a := clampf(_fail_t * 8.0, 0.0, 1.0)
 			_c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.6, 0.0, 0.0, 0.22 * a))
-			# Intercom-kader (zelfde stijl als het sensei-tekstvak)
-			var cr := _cry_rect(sz)
-			_c.draw_rect(cr, Color(0.08, 0.04, 0.03, 0.85 * a))
-			_c.draw_rect(cr, Color(1.0, 0.75, 0.35, 0.8 * a), false, 2.0)
-		for h: Dictionary in _hearts:
-			var k := clampf(2.6 - float(h.t), 0.0, 1.0)
-			_heart(h.p, float(h.s), Color(h.col, k))
+
 
 
 # ================================================================== sensei
@@ -1987,8 +1934,15 @@ class Sensei:
 	var _shown := 0.0
 	var _said := {}
 	var _rng := RandomNumberGenerator.new()
-	## Stil zolang de sensei linksonder huilt (dan geen tekstvak eroverheen)
-	var hush := false
+	## Intercom: de 3D-pixelkop (zelfde stijl als Starbreaker) met een stemming
+	var _bust: SBBust
+	## Zolang je af bent: huilen of boos, zonder tekst
+	var fail_on := false
+	var fail_mood := "cry"
+	var _line_mood := ""
+	var _react := ""
+	var _react_t := 0.0
+	const PORT := Vector2(170, 190)
 
 	func _ready() -> void:
 		layer = 6
@@ -1998,20 +1952,37 @@ class Sensei:
 		_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_c.draw.connect(_draw_it)
 		add_child(_c)
+		_bust = SBBust.new()
+		_bust.who = "sensei"
+		_bust.frame = false
+		_bust.pixel_res = 60
+		_bust.custom_minimum_size = PORT
+		_bust.size = PORT
+		_bust.visible = false
+		add_child(_bust)
 
-	func say(t: String) -> void:
-		if t == _line or t in _queue:
+	## Iets zeggen (met een stemming: "" praten, "thumb", "laugh", "angry", "cry").
+	func say(t: String, mood: String = "") -> void:
+		if t == _line:
 			return
+		for q: Array in _queue:
+			if String(q[0]) == t:
+				return
 		if _queue.size() >= 2:
 			_queue.pop_front()
-		_queue.append(t)
+		_queue.append([t, mood])
+
+	## Alleen een reactie in de intercom, zonder tekst (bv. duim omhoog).
+	func react(mood: String, dur: float) -> void:
+		_react = mood
+		_react_t = dur
 
 	## Een tip maar één keer per sessie.
-	func tip(t: String, key: String) -> void:
+	func tip(t: String, key: String, mood: String = "") -> void:
 		if _said.has(key):
 			return
 		_said[key] = true
-		say(t)
+		say(t, mood)
 
 	func fail_tip(reason: String) -> void:
 		if not FAIL_TIPS.has(reason):
@@ -2026,31 +1997,47 @@ class Sensei:
 		if _t > 0.0:
 			_t -= dt
 			_shown += dt * 45.0
-		elif not _queue.is_empty() and not hush:
-			_line = String(_queue.pop_front())
+		elif not _queue.is_empty() and not fail_on:
+			var q: Array = _queue.pop_front()
+			_line = String(q[0])
+			_line_mood = String(q[1])
 			_t = 2.8 + _line.length() * 0.055
 			_shown = 0.0
 			Speech.speak(_line, Speech.voice(2), GameState.vol_master * 85.0, 0.7, 0.85)
+		_react_t -= dt
+		var talking := _t > 0.0 and _line != "" and not fail_on
+		var mood := ""
+		if fail_on:
+			mood = fail_mood
+		elif _react_t > 0.0:
+			mood = _react
+		elif talking:
+			mood = _line_mood
+		_bust.visible = fail_on or _react_t > 0.0 or talking
+		_bust.mood = mood
+		_bust.talk = talking and _shown < _line.length() + 6.0
+		_bust.position = _port_rect().position + Vector2(8, 8)
 		_c.queue_redraw()
 
+	func _port_rect() -> Rect2:
+		return Rect2(Vector2(16, _c.size.y - 352), PORT + Vector2(16, 16))
+
 	func _draw_it() -> void:
-		if _t <= 0.0 or _line == "" or hush:
+		if not _bust.visible:
 			return
-		var a := clampf(_t * 3.0, 0.0, 1.0)
-		var sz := _c.size
-		var px := 6.0
-		var face := Vector2(24, sz.y - 300)
-		var box := Rect2(face + Vector2(-8, -8), Vector2(560, 14 * px + 40))
-		_c.draw_rect(box, Color(0.08, 0.04, 0.03, 0.78 * a))
-		_c.draw_rect(box, Color(1.0, 0.75, 0.35, 0.8 * a), false, 2.0)
-		for j in FACE.size():
-			var row: String = FACE[j]
-			for i in row.length():
-				var ch := row[i]
-				if PAL.has(ch):
-					_c.draw_rect(Rect2(face + Vector2(i, j) * px, Vector2(px, px)), Color(PAL[ch], a))
-		var f := ThemeDB.fallback_font
-		var tx := face + Vector2(14 * px + 16, 18)
-		_c.draw_string(f, tx, "SENSEI KAITO", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.75, 0.35, a))
-		var shown := _line.substr(0, int(_shown))
-		_c.draw_multiline_string(f, tx + Vector2(0, 24), shown, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - (tx.x - box.position.x) - 12, 16, 4, Color(1, 1, 1, a))
+		var pr := _port_rect()
+		var talking := _t > 0.0 and _line != "" and not fail_on
+		var a := clampf(_t * 3.0, 0.0, 1.0) if talking else 1.0
+		# Intercom: kader om de kop, en bij tekst een tekstvak ernaast (zelfde stijl)
+		var box := pr
+		if talking:
+			box = Rect2(pr.position, Vector2(620, pr.size.y))
+		_c.draw_rect(box, Color(0.08, 0.04, 0.03, 0.82))
+		_c.draw_rect(box, Color(1.0, 0.75, 0.35, 0.85), false, 2.0)
+		if talking:
+			_c.draw_line(Vector2(pr.end.x, pr.position.y + 8), Vector2(pr.end.x, pr.end.y - 8), Color(1.0, 0.75, 0.35, 0.4), 2.0)
+			var f := ThemeDB.fallback_font
+			var tx := Vector2(pr.end.x + 16, pr.position.y + 30)
+			_c.draw_string(f, tx, "SENSEI KAITO", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.75, 0.35, a))
+			var shown := _line.substr(0, int(_shown))
+			_c.draw_multiline_string(f, tx + Vector2(0, 26), shown, HORIZONTAL_ALIGNMENT_LEFT, box.end.x - tx.x - 14, 17, 5, Color(1, 1, 1, a))
