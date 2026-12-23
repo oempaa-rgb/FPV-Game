@@ -18,7 +18,7 @@ Wensenlijst voor als we verder bouwen. Bovenaan staat wat het eerst moet.
   - vijanden die over de heuvels spawnen bij het plaatsen van bommen;
   - meer vijanden;
   - een baas per missie.
-- Missie g5 (Canyon Run) is speelbaar en getest. **Missies g6 t/m g9** (Blackout, Air Superiority, Lifeline, Iron Root) zijn geschreven in `MISSIONS2_LATER` in `scripts/starbreaker/sb_story.gd`, maar staan nog als "coming soon". Ze moeten getest worden met `--sbmission=<map> --sbid=g6 --sbkill`. g6 bleef in de test hangen in de `recon`-fase (APPROACH bij `halo_w`): eerst uitzoeken of dat de testpiloot is of de missie zelf. Zet een missie pas over naar `MISSIONS2` en haal hem uit `SOON2` als hij helemaal doorloopt.
+- Campagne 2 is compleet: missies g1 t/m g9 zijn speelbaar en lopen in de test (`--sbmission=<map> --sbid=g9 --sbkill`) helemaal door. Nog te doen: echt naspelen op balans (vooral de alarm-fase van Blackout en de finale Iron Root).
 - Thomas-finale op de Star Fortress.
 
 ## Survival (insect Swarm)

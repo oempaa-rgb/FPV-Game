@@ -397,18 +397,6 @@ const MISSIONS2 := [
 		done = [["reyes", "Not one truck got through. Good hunting."]],
 		debrief = [["kit", "Iron Root still has eyes: radar station Halo is back up. They patched it."],
 			["reyes", "Then we take its eyes out for good. Tonight."]]},
-]
-
-## Missies van campagne 2 die nog gebouwd worden (staan op slot in het menu).
-const SOON2 := [
-	{title = "BLACKOUT", sub = "Take out the radar dishes at night"},
-	{title = "AIR SUPERIORITY", sub = "The Dominion ace and his wingmen"},
-	{title = "LIFELINE", sub = "Free the colonists"},
-	{title = "IRON ROOT", sub = "Assault the main base"},
-]
-
-## Missie 6 t/m 9: geschreven maar nog niet getest; staan als "coming soon" in het menu.
-const MISSIONS2_LATER := [
 	{id = "g6", campaign = 2, title = "BLACKOUT", sub = "Take out the radar dishes at night", col = Color("6a8cff"), level = 6,
 		tod = "planet_night", squad = true, lights = true, alarm_spawn = true,
 		goal = "Night attack on radar station Halo. Searchlights sweep the station: if they hold you too long, the alarm goes off and interceptors scramble. Destroy the three radar dishes on their towers and the station's power core, then return to the LZ.",
@@ -519,6 +507,12 @@ const MISSIONS2_LATER := [
 			["reyes", "The colonists are going home. Thank you, Thomas. Thank you, Owls. Night Owls, stand down."]]},
 ]
 
+## Nog te maken missies (leeg: alles is speelbaar).
+const SOON2: Array = []
+
+## Vroeger stonden missie 6 t/m 9 hier; ze zijn getest en staan nu in MISSIONS2.
+const MISSIONS2_LATER: Array = []
+
 ## Wat de squad zegt (willekeurig een van de regels per gebeurtenis).
 const SQUAD_LINES := {
 	"six": {"brannock": ["Bandit on your six, Thomas!", "Check six! Break, break!"],
@@ -561,7 +555,8 @@ static func course_index(id: String) -> int:
 
 
 static func mission(id: String) -> Dictionary:
-	for m: Dictionary in MISSIONS + MISSIONS2:
+	# Ook de nog niet vrijgegeven missies (MISSIONS2_LATER), zodat je ze kunt testen
+	for m: Dictionary in MISSIONS + MISSIONS2 + MISSIONS2_LATER:
 		if m.id == id:
 			return m
 	return MISSIONS[0]
