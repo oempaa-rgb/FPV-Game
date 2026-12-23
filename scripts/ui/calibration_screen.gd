@@ -139,7 +139,6 @@ func _aux_row() -> Control:
 	var box := VBoxContainer.new()
 	var r := UI.hbox()
 	r.add_child(UI.label("Switches:", 18, UI.DIM))
-	r.add_child(UI.button("Learn ARM switch", func() -> void: _start_learn("arm"), 16))
 	r.add_child(UI.button("Learn RESET switch", func() -> void: _start_learn("reset"), 16))
 	r.add_child(UI.button("Clear switches", func() -> void:
 		Calibration.arm_input = {}
@@ -172,7 +171,7 @@ func _update_aux_label() -> void:
 	if _learning != "":
 		_aux_label.text = "Flip your %s switch now (or press the button)…  %d" % [_learning.to_upper(), ceili(_learn_t)]
 		return
-	_aux_label.text = "ARM: %s   ·   RESET: %s\nOn a radio, the switches must be on a channel (e.g. CH5/CH6 in the model's mixer). Without a radio: LB = arm, RB = reset." % [Calibration.aux_label(Calibration.arm_input), Calibration.aux_label(Calibration.reset_input)]
+	_aux_label.text = "RESET: %s\nOn a radio, the switch must be on a channel (e.g. CH6 in the model's mixer). Without a radio: RB = reset. The drone arms by itself when the throttle is down." % Calibration.aux_label(Calibration.reset_input)
 
 
 func _learn_tick(delta: float) -> void:

@@ -76,7 +76,6 @@ const LAND_TIME := 10.0
 var trip_time: float = 0.0
 const TRIP_DURATION := 6.0
 var _reset_held: bool = false
-var _arm_held: bool = false
 var _hard_reset_held: bool = false
 var _r_last: int = -10000
 var _pause: PauseMenu
@@ -337,22 +336,7 @@ func _process(_delta: float) -> void:
 			_restart()
 			hud.show_message("RESET", UI.YELLOW, 0.8)
 	_hard_reset_held = hard
-	# Arm/disarm: een ingeleerde ARM-schakelaar op de zender (stand telt, zoals echt),
-	# of als drukknop LB/L1 (niet in Defend the Town: daar opent LB de winkel).
-	var town: bool = level_def.get("town_defense", false)
-	var sw := Calibration.arm_switch_state()
-	if sw >= 0 and not done:
-		if sw == 1 and drone.switch_disarmed:
-			drone.toggle_arm()
-			hud.show_message("ARMING · THROTTLE DOWN", UI.GOOD, 0.8)
-		elif sw == 0 and not drone.switch_disarmed:
-			drone.toggle_arm() if drone.armed else drone.set("switch_disarmed", true)
-			hud.show_message("DISARMED · FLIP ARM SWITCH", UI.YELLOW, 1.2)
-	var arm_btn: bool = Calibration.arm_button_pressed(not town)
-	if sw < 0 and arm_btn and not _arm_held and not done:
-		drone.toggle_arm()
-		hud.show_message("DISARMED" if drone.switch_disarmed else "ARMING · THROTTLE DOWN", UI.YELLOW if drone.switch_disarmed else UI.GOOD, 0.8)
-	_arm_held = arm_btn
+	# Geen arm-knop: de drone armt vanzelf zodra het gas dicht is.
 
 	var below := drone.global_position.y < -5.0 * level.s
 	if level.bando is SpaceMap:

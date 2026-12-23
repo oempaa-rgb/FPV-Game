@@ -28,9 +28,9 @@ Bij het opstarten kies je je spel in **drie vakken naast elkaar**: **Starbreaker
 **Kills en schade per wapen (survival).** Het eindscherm van een survival-run toont onder *KILLS / DAMAGE PER WEAPON* hoeveel vijanden elk wapen en elke trick-ability heeft gedood, en welk deel van alle schade het deed (in %). In `last_survival.txt` staan beide lijsten (schade ook als getal). Tijdens de run wordt dit elke 10 seconden ook in `last_survival.txt` in de gebruikersmap gezet. Crasht het spel midden in een run, dan staat die telling bij de volgende start in oranje bovenaan het startscherm.
 
 ## Besturing
-De drone armt vanzelf als je gas laag is. Met **LB** zet je hem uit (DISARMED); nog een keer LB en hij armt weer zodra je gas dicht is. In Defend the Town zijn LB en RB voor de winkel, daar werken ze niet als arm/reset.
+De drone armt vanzelf als je gas dicht is; er is geen arm-knop.
 
-**Zender (bijv. RadioMaster Pocket):** een zender heeft geen bumpers; de schakelaars komen via USB binnen als extra kanalen. Zet in EdgeTX in je model bij **MIXES** een schakelaar op **CH5** (arm, bijv. SA) en een op **CH6** (reset: in één keer terug naar het begin, bijv. de drukknop SE of een veerschakelaar). Ga in het spel naar **Calibrate radio** en klik **Learn ARM switch** / **Learn RESET switch**, en zet dan die schakelaar om. De ARM-schakelaar werkt daarna zoals echt: aan = armen (gas dicht), uit = disarmed.
+**Zender (bijv. RadioMaster Pocket):** een zender heeft geen bumpers; de schakelaars komen via USB binnen als extra kanalen. Zet in EdgeTX in je model bij **MIXES** een schakelaar op **CH6** (reset: in één keer terug naar het begin, bijv. de drukknop SE of een veerschakelaar). Ga in het spel naar **Calibrate radio**, klik **Learn RESET switch** en zet de schakelaar om.
 
 | | Zender (aanbevolen) | Gamepad (Mode 2) | Toetsenbord |
 |---|---|---|---|
@@ -40,7 +40,6 @@ De drone armt vanzelf als je gas laag is. Met **LB** zet je hem uit (DISARMED); 
 | Roll | rechter stick links/rechts | rechter stick links/rechts | ← / → |
 | Rechtzetten (turtle) | – | Y | R (1×) |
 | Reset (terug naar het begin) | RESET-schakelaar of RB/R1 | RB of Y Y (2× snel) | R R (2× snel) of Backspace |
-| Arm / disarm | LB/L1 | LB | – |
 | Pixelgrootte wisselen | | | F2 |
 | Camerahoek ±5° | | | [ / ] (of Page Up / Page Down) |
 | Pauze | | | Esc |

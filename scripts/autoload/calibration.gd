@@ -285,7 +285,7 @@ func _load() -> void:
 	device = cfg.get_value("device", "index", -1)
 	deadzone = maxf(0.05, float(cfg.get_value("device", "deadzone", 0.05)))
 	reset_button = cfg.get_value("device", "reset_button", -1)
-	arm_input = cfg.get_value("device", "arm_input", {})
+	arm_input = {}  # arm-knop bestaat niet meer
 	reset_input = cfg.get_value("device", "reset_input", {})
 	channels = {}
 	if cfg.has_section("channels"):
