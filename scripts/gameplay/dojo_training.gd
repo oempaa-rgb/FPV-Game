@@ -554,7 +554,7 @@ func _fire(sh: Dictionary) -> void:
 				var c := (base + side.abs() * mid + Vector3(0, (y0 + y1) * 0.5, 0)) * s
 				var mi := _bamboo(b - a, y1 - y0, side.abs())
 				_root.add_child(mi)
-				projs.append({c = c, v = dir * sp * 0.45, h = half * s, mi = mi})
+				projs.append({c = c, v = dir * sp * 0.45, h = half * s, mi = mi, top = top * s})
 			# Gloeiende lijst rond elk raam (alleen de rand, het raam zelf is open)
 			for h: Array in holes:
 				var hc := base + side.abs() * float(h[0]) + Vector3(0, float(h[1]), 0)
@@ -562,7 +562,7 @@ func _fire(sh: Dictionary) -> void:
 				for e: Array in [[Vector3(0, gap * 0.5, 0), Vector3(gap, t, gap)], [Vector3(0, -gap * 0.5, 0), Vector3(gap, t, gap)],
 						[side.abs() * gap * 0.5, Vector3(t, gap, t)], [-side.abs() * gap * 0.5, Vector3(t, gap, t)]]:
 					var sz: Vector3 = e[1]
-					var rim := _mesh(_box, Color(1.0, 0.86, 0.52), 3.0)  # warm lantaarnlicht
+					var rim := _mesh(_box, Color(1.0, 0.18, 0.08), 2.2)  # rood gloeiend kozijn
 					rim.scale = Vector3(absf(side.x) * sz.x + absf(dir.x) * 0.45, sz.y, absf(side.z) * sz.z + absf(dir.z) * 0.45) * s
 					_root.add_child(rim)
 					projs.append({c = (hc + (e[0] as Vector3)) * s, v = dir * sp * 0.45, h = Vector3.ZERO, mi = rim, ghost = true})
@@ -1627,6 +1627,9 @@ func _check_hits() -> void:
 			if p.distance_to(pr.c) < float(pr.r) + r:
 				_fail("HIT BY A BALL")
 				return
+		elif pr.has("top") and p.y > float(pr.top) and _sdf_box(Vector3(p.x, (pr.c as Vector3).y, p.z), pr.c, pr.h) < r:
+			_fail("OVER THE WALL")  # over een muur heen vliegen is vals spelen
+			return
 		elif _sdf_box(p, pr.c, pr.h) < r:
 			_fail("HIT BY A BEAM" if (pr.h as Vector3).y < 0.4 * s else "HIT THE WALL")
 			return
@@ -1657,6 +1660,9 @@ func _check_hits() -> void:
 	# Laser-ontwijken: landen of ergens op blijven staan (vloer, paal, rand, muur) is af.
 	# Een korte tik (stuiteren) mag; langer dan 0,3 s contact telt als landen.
 	if kind == "dodge":
+		if absf(p.x) > (HALF + 0.5) * s or absf(p.z) > (HALF + 0.5) * s:
+			_fail("LEFT THE DOJO")
+			return
 		var step := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()
 		_land_t = _land_t + step if drone.touching else 0.0
 		if _land_t > 0.3:
@@ -1678,7 +1684,7 @@ func _fail(reason: String) -> void:
 	Sound.play("crash", 1.0)
 	ui.fail()
 	# Landen/te hoog/buiten de dojo = boos; geraakt = huilen
-	sensei.fail_mood = "angry" if reason in ["LANDED", "TOO HIGH", "LEFT THE DOJO"] else "cry"
+	sensei.fail_mood = "angry" if reason in ["LANDED", "TOO HIGH", "LEFT THE DOJO", "OVER THE WALL"] else "cry"
 	sensei.fail_tip(reason)
 
 
@@ -1946,6 +1952,7 @@ class Sensei:
 		"TIME'S UP": ["Find a line through the gates before you go.", "Smooth lines are faster than sharp ones."],
 		"LEFT THE DOJO": ["Respect the walls of the dojo."],
 		"TOO HIGH": ["The sky is not part of the lesson."],
+		"OVER THE WALL": ["A wall is not a hill. Go through the window, not over the top.", "The window was the lesson. The sky was the shortcut."],
 		"LANDED": ["A dodger who lands is a target. Stay in the air.", "No resting on the floor or the pillars. Keep moving."],
 		"CRASHED": ["Land the drone in your mind before you land it in the dojo.", "Recover, breathe, return to the red mark."],
 	}
