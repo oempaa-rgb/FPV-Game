@@ -24,6 +24,10 @@ var channels: Dictionary = {}
 var deadzone: float = 0.05
 ## Joystick-knop (AUX-switch) voor resetten naar checkpoint. -1 = niet ingesteld.
 var reset_button: int = -1
+## Ingeleerde AUX-schakelaars (zender-switches komen via USB vaak binnen als extra as, CH5+).
+## {} = niet ingesteld; {kind = "button", index} of {kind = "axis", axis, on, off}.
+var arm_input: Dictionary = {}
+var reset_input: Dictionary = {}
 
 ## Voor tests/automatisering: als niet leeg, vervangt dit alle input.
 var override_sticks: Dictionary = {}
@@ -168,6 +172,8 @@ func button_diagnostics(pad: int = -1) -> String:
 func reset_pressed(bumper: bool = true) -> bool:
 	if Input.is_physical_key_pressed(KEY_R):
 		return true
+	if aux_active(reset_input):
+		return true
 	# RB/R1 is ook reset (1x rechtzetten, 2x snel = level opnieuw)
 	if bumper and bumper_pressed(false):
 		return true
@@ -177,6 +183,71 @@ func reset_pressed(bumper: bool = true) -> bool:
 		if pad != device and Input.is_joy_button_pressed(pad, JOY_BUTTON_Y):
 			return true
 	return false
+
+
+## Welk apparaat de AUX-schakelaars levert: de zender als die er is, anders de eerste gamepad.
+func aux_device() -> int:
+	return active_pad()
+
+
+## Staat een ingeleerde schakelaar/knop "aan"?
+func aux_active(cfg: Dictionary) -> bool:
+	var dev := aux_device()
+	if cfg.is_empty() or dev < 0:
+		return false
+	if String(cfg.kind) == "button":
+		return Input.is_joy_button_pressed(dev, int(cfg.index))
+	var v := Input.get_joy_axis(dev, int(cfg.axis))
+	return absf(v - float(cfg.on)) < absf(v - float(cfg.off))
+
+
+## ARM-schakelaar als stand (-1 = geen schakelaar-as ingesteld, 0 = uit, 1 = aan).
+func arm_switch_state() -> int:
+	if arm_input.is_empty() or String(arm_input.kind) != "axis" or aux_device() < 0:
+		return -1
+	return 1 if aux_active(arm_input) else 0
+
+
+## Arm als drukknop (wisselt bij elke druk): LB/L1 of een ingeleerde knop.
+func arm_button_pressed(bumper: bool = true) -> bool:
+	if not arm_input.is_empty() and String(arm_input.kind) == "button":
+		return aux_active(arm_input)
+	return bumper and bumper_pressed(true)
+
+
+## Momentopname van alle assen en knoppen, om een schakelaar in te leren.
+func aux_snapshot(dev: int) -> Dictionary:
+	var axes: Array[float] = []
+	for i in 8:
+		axes.append(Input.get_joy_axis(dev, i))
+	var buttons: Array[bool] = []
+	for i in JOY_BUTTON_MAX:
+		buttons.append(Input.is_joy_button_pressed(dev, i))
+	return {axes = axes, buttons = buttons}
+
+
+## Vergelijk met een eerdere momentopname: welke knop of (niet-stick) as is omgezet?
+func aux_learn(before: Dictionary, dev: int) -> Dictionary:
+	for i in JOY_BUTTON_MAX:
+		if Input.is_joy_button_pressed(dev, i) and not before.buttons[i]:
+			return {kind = "button", index = i}
+	var used := []
+	if dev == device:
+		for ch in channels:
+			used.append(int(channels[ch]["axis"]))
+	for i in 8:
+		if i in used:
+			continue
+		var v := Input.get_joy_axis(dev, i)
+		if absf(v - float(before.axes[i])) > 0.6:
+			return {kind = "axis", axis = i, on = v, off = float(before.axes[i])}
+	return {}
+
+
+func aux_label(cfg: Dictionary) -> String:
+	if cfg.is_empty():
+		return "not set"
+	return ("button %d" % int(cfg.index)) if String(cfg.kind) == "button" else ("switch on axis %d" % int(cfg.axis))
 
 
 func set_calibration(dev: int, new_channels: Dictionary) -> void:
@@ -199,6 +270,8 @@ func save() -> void:
 	cfg.set_value("device", "index", device)
 	cfg.set_value("device", "deadzone", deadzone)
 	cfg.set_value("device", "reset_button", reset_button)
+	cfg.set_value("device", "arm_input", arm_input)
+	cfg.set_value("device", "reset_input", reset_input)
 	for ch in channels:
 		cfg.set_value("channels", ch, channels[ch])
 	cfg.save(SAVE_PATH)
@@ -212,6 +285,8 @@ func _load() -> void:
 	device = cfg.get_value("device", "index", -1)
 	deadzone = maxf(0.05, float(cfg.get_value("device", "deadzone", 0.05)))
 	reset_button = cfg.get_value("device", "reset_button", -1)
+	arm_input = cfg.get_value("device", "arm_input", {})
+	reset_input = cfg.get_value("device", "reset_input", {})
 	channels = {}
 	if cfg.has_section("channels"):
 		for ch in cfg.get_section_keys("channels"):

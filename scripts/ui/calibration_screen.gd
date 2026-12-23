@@ -46,6 +46,11 @@ var _last_button := ""
 var _last_button_device := -1
 var _manual: Dictionary = {}  # kanaal -> {"axis": OptionButton, "invert": CheckBox}
 var _updating_manual: bool = false
+## Inleren van een AUX-schakelaar: "" / "arm" / "reset"
+var _learning := ""
+var _learn_before: Dictionary = {}
+var _learn_t := 0.0
+var _aux_label: Label
 
 
 func _ready() -> void:
@@ -116,6 +121,8 @@ func _ready() -> void:
 	vb.add_child(btns)
 
 	vb.add_child(HSeparator.new())
+	vb.add_child(_aux_row())
+	vb.add_child(HSeparator.new())
 	vb.add_child(_manual_rows())
 	vb.add_child(HSeparator.new())
 	vb.add_child(_rates_row())
@@ -125,6 +132,64 @@ func _ready() -> void:
 			device = Calibration.device
 	_refresh_manual()
 	_set_step(Step.PICK)
+
+
+## ARM- en RESET-schakelaar inleren (bijv. SA/SB/SE op een RadioMaster: in de mixer op CH5/CH6 zetten).
+func _aux_row() -> Control:
+	var box := VBoxContainer.new()
+	var r := UI.hbox()
+	r.add_child(UI.label("Switches:", 18, UI.DIM))
+	r.add_child(UI.button("Learn ARM switch", func() -> void: _start_learn("arm"), 16))
+	r.add_child(UI.button("Learn RESET switch", func() -> void: _start_learn("reset"), 16))
+	r.add_child(UI.button("Clear switches", func() -> void:
+		Calibration.arm_input = {}
+		Calibration.reset_input = {}
+		Calibration.save()
+		_learning = ""
+		_update_aux_label(), 16))
+	box.add_child(r)
+	_aux_label = UI.label("", 15, UI.DIM)
+	_aux_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_aux_label)
+	_update_aux_label()
+	return box
+
+
+func _start_learn(what: String) -> void:
+	var dev := Calibration.aux_device()
+	if dev < 0:
+		_aux_label.text = "No radio or controller connected."
+		return
+	_learning = what
+	_learn_t = 10.0
+	_learn_before = Calibration.aux_snapshot(dev)
+	_update_aux_label()
+
+
+func _update_aux_label() -> void:
+	if _aux_label == null:
+		return
+	if _learning != "":
+		_aux_label.text = "Flip your %s switch now (or press the button)…  %d" % [_learning.to_upper(), ceili(_learn_t)]
+		return
+	_aux_label.text = "ARM: %s   ·   RESET: %s\nOn a radio, the switches must be on a channel (e.g. CH5/CH6 in the model's mixer). Without a radio: LB = arm, RB = reset." % [Calibration.aux_label(Calibration.arm_input), Calibration.aux_label(Calibration.reset_input)]
+
+
+func _learn_tick(delta: float) -> void:
+	if _learning == "":
+		return
+	_learn_t -= delta
+	var got := Calibration.aux_learn(_learn_before, Calibration.aux_device())
+	if not got.is_empty():
+		if _learning == "arm":
+			Calibration.arm_input = got
+		else:
+			Calibration.reset_input = got
+		Calibration.save()
+		_learning = ""
+	elif _learn_t <= 0.0:
+		_learning = ""
+	_update_aux_label()
 
 
 func _bar(lo: float, hi: float) -> ProgressBar:
@@ -336,6 +401,7 @@ func _process(delta: float) -> void:
 
 	if step == Step.DETECT:
 		_detect(delta)
+	_learn_tick(delta)
 
 	_update_channel_preview()
 

@@ -328,9 +328,19 @@ func _process(_delta: float) -> void:
 			_r_last = now
 			drone.flip_upright()
 	_reset_held = reset
-	# LB: arm/disarm (niet in Defend the Town: daar opent LB de winkel)
-	var arm_btn: bool = Calibration.bumper_pressed(true) and not level_def.get("town_defense", false)
-	if arm_btn and not _arm_held and not done:
+	# Arm/disarm: een ingeleerde ARM-schakelaar op de zender (stand telt, zoals echt),
+	# of als drukknop LB/L1 (niet in Defend the Town: daar opent LB de winkel).
+	var town: bool = level_def.get("town_defense", false)
+	var sw := Calibration.arm_switch_state()
+	if sw >= 0 and not done:
+		if sw == 1 and drone.switch_disarmed:
+			drone.toggle_arm()
+			hud.show_message("ARMING · THROTTLE DOWN", UI.GOOD, 0.8)
+		elif sw == 0 and not drone.switch_disarmed:
+			drone.toggle_arm() if drone.armed else drone.set("switch_disarmed", true)
+			hud.show_message("DISARMED · FLIP ARM SWITCH", UI.YELLOW, 1.2)
+	var arm_btn: bool = Calibration.arm_button_pressed(not town)
+	if sw < 0 and arm_btn and not _arm_held and not done:
 		drone.toggle_arm()
 		hud.show_message("DISARMED" if drone.switch_disarmed else "ARMING · THROTTLE DOWN", UI.YELLOW if drone.switch_disarmed else UI.GOOD, 0.8)
 	_arm_held = arm_btn

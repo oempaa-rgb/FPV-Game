@@ -30,6 +30,8 @@ Bij het opstarten kies je je spel in **drie vakken naast elkaar**: **Starbreaker
 ## Besturing
 De drone armt vanzelf als je gas laag is. Met **LB** zet je hem uit (DISARMED); nog een keer LB en hij armt weer zodra je gas dicht is. In Defend the Town zijn LB en RB voor de winkel, daar werken ze niet als arm/reset.
 
+**Zender (bijv. RadioMaster Pocket):** een zender heeft geen bumpers; de schakelaars komen via USB binnen als extra kanalen. Zet in EdgeTX in je model bij **MIXES** een schakelaar op **CH5** (arm, bijv. SA) en een op **CH6** (reset, bijv. de drukknop SE of een veerschakelaar). Ga in het spel naar **Calibrate radio** en klik **Learn ARM switch** / **Learn RESET switch**, en zet dan die schakelaar om. De ARM-schakelaar werkt daarna zoals echt: aan = armen (gas dicht), uit = disarmed.
+
 | | Zender (aanbevolen) | Gamepad (Mode 2) | Toetsenbord |
 |---|---|---|---|
 | Throttle | linker stick op/neer | linker stick op/neer | W / S (blijft staan), Shift = vol, X = dicht |
