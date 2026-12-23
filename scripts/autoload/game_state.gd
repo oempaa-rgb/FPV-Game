@@ -13,6 +13,8 @@ var owned: Array[String] = []
 var build_ids: Dictionary = {}  # slot -> part id
 ## Opgeslagen builds met een eigen naam: naam -> build_ids (laden in de garage of multiplayer-lobby)
 var saved_builds: Dictionary = {}
+## Lak en LEDs van je drone (garage): frame/props/motors/led -> html-kleur. Ontbreekt = standaardkleur.
+var livery: Dictionary = {}
 var best_scores: Dictionary = {}  # level id -> int
 var goals_reached: Dictionary = {}  # level id -> true
 ## Betaflight "Actual rates" (graden/s), gelijk voor roll/pitch/yaw.
@@ -177,7 +179,20 @@ func new_game() -> void:
 
 
 func current_build() -> DroneBuild:
-	return DroneBuild.from_ids(build_ids)
+	var b := DroneBuild.from_ids(build_ids)
+	b.livery = livery.duplicate()
+	if b.part("camera") != null:
+		b.livery["cam_tilt"] = camera_angle_for(b)
+	return b
+
+
+## Kleur kiezen voor een deel van de drone ("" = terug naar de standaardkleur).
+func set_livery(key: String, html: String) -> void:
+	if html == "":
+		livery.erase(key)
+	else:
+		livery[key] = html
+	save_game()
 
 
 ## Huidige build onder een naam bewaren (zelfde naam = overschrijven).
@@ -397,6 +412,7 @@ func save_game() -> void:
 	cfg.set_value("player", "owned", owned)
 	cfg.set_value("player", "build", build_ids)
 	cfg.set_value("player", "saved_builds", saved_builds)
+	cfg.set_value("player", "livery", livery)
 	cfg.set_value("player", "best_scores", best_scores)
 	cfg.set_value("player", "goals_reached", goals_reached)
 	cfg.set_value("settings", "rates", rates)
@@ -443,6 +459,8 @@ func load_game() -> bool:
 	owned.assign(cfg.get_value("player", "owned", PartsCatalog.STARTER_PARTS))
 	build_ids = cfg.get_value("player", "build", {})
 	saved_builds = cfg.get_value("player", "saved_builds", {})
+	var lv: Variant = cfg.get_value("player", "livery", {})
+	livery = lv if lv is Dictionary else {}
 	best_scores = cfg.get_value("player", "best_scores", {})
 	goals_reached = cfg.get_value("player", "goals_reached", {})
 	rates = cfg.get_value("settings", "rates", rates)

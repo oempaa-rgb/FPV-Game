@@ -17,6 +17,14 @@ var spin_speed: float = 0.35
 var interactive: bool = false
 ## Dag-look (licht, blauwe lucht) in plaats van de nachtgarage.
 var day: bool = false
+## Garage: de drone staat op een draaiplateau op een werktafel (zie Workbench) i.p.v. te zweven.
+## Zetten vóór add_child.
+var workbench: bool = false
+var bench: Workbench
+## Camerapositie en kijkpunt bij de werktafel (garage kan die aanpassen).
+var bench_cam := Vector3(0, 1.3, 1.75)
+var bench_look := Vector3(0, 0.05, 0.2)
+var _rest_y: float = 0.42
 var _env: Environment
 var _sun: DirectionalLight3D
 ## Hoe snel de drone in het menu draait t.o.v. je echte rates (langzamer = beter te volgen).
@@ -66,6 +74,11 @@ func set_build(b: DroneBuild) -> void:
 	var S := b.size_m() if b.part("frame") != null else 0.1
 	_model.scale = Vector3.ONE * (0.5 / S)
 	holder.add_child(_model)
+	if workbench:
+		# Op het plateau laten staan: onderkant van het model op de bovenkant van het plateau.
+		var aabb := DroneModel.local_aabb(_model)
+		_rest_y = Workbench.TURNTABLE_TOP - aabb.position.y * _model.scale.y + 0.004
+		holder.position.y = _rest_y
 
 
 func _process(delta: float) -> void:
@@ -74,13 +87,24 @@ func _process(delta: float) -> void:
 	if interactive:
 		_stick_control(delta)
 		spin_props = 25.0 + float(sticks.throttle) * 120.0
+	elif holder != null and workbench:
+		# Draaiplateau: langzaam rond, props stil (hij staat op tafel)
+		holder.rotation.y += delta * spin_speed * 0.6
+		holder.position.y = _rest_y
+		bench.turntable.rotation.y = holder.rotation.y
+		spin_props = 0.0
 	elif holder != null:
 		holder.rotation.y += delta * spin_speed
 		holder.position.y = 0.42 + sin(_t * 1.6) * 0.025
 		holder.rotation.z = sin(_t * 1.1) * 0.04
 	for i in _props.size():
 		(_props[i] as Node3D).rotate_y((delta * spin_props) * (1.0 if i % 2 == 0 else -1.0))
-	if camera != null:
+	if camera != null and workbench:
+		camera.h_offset = view_offset
+		var sway := sin(_t * 0.2) * 0.06
+		camera.position = camera.position.lerp(bench_cam + Vector3(sway, 0, 0), 1.0 - exp(-delta * 2.0))
+		camera.look_at(bench_look)
+	elif camera != null:
 		camera.h_offset = view_offset
 		if interactive and _idle < 2.0:
 			# Achter de drone: dan zie je roll en pitch zoals je ze stuurt.
@@ -166,6 +190,9 @@ func _build_scene() -> void:
 	camera.position = Vector3(0, 0.62, 1.55)
 	world.add_child(camera)
 	camera.look_at(Vector3(0, 0.36, 0))
+	if workbench:
+		_bench_scene()
+		return
 
 	# Glimmende donkere vloer
 	var floor_m := StandardMaterial3D.new()
@@ -225,11 +252,44 @@ func _build_scene() -> void:
 	_dust()
 
 
+## Werktafel i.p.v. neon-platform: warmer licht, weinig mist, drone op het draaiplateau.
+func _bench_scene() -> void:
+	_env.ambient_light_color = Color(0.32, 0.3, 0.36)
+	_env.ambient_light_energy = 0.7
+	_env.fog_density = 0.03
+	_env.ssr_enabled = false
+	_sun.visible = false
+	camera.position = bench_cam
+	camera.look_at(bench_look)
+	bench = Workbench.new()
+	world.add_child(bench)
+	# Zacht vullicht van voren en gekleurde accenten opzij
+	var fill := OmniLight3D.new()
+	fill.position = Vector3(0.3, 1.2, 1.4)
+	fill.light_color = Color(1.0, 0.95, 0.9)
+	fill.light_energy = 1.2
+	fill.omni_range = 4.0
+	world.add_child(fill)
+	for data in [[Vector3(-1.3, 0.5, 0.2), BLUE], [Vector3(1.3, 0.5, 0.2), ORANGE]]:
+		var l := OmniLight3D.new()
+		l.position = data[0]
+		l.light_color = data[1]
+		l.light_energy = 1.2
+		l.omni_range = 2.0
+		world.add_child(l)
+	holder = Node3D.new()
+	holder.position = Vector3(0, _rest_y, 0)
+	world.add_child(holder)
+	_dust()
+
+
 func set_day(on: bool) -> void:
 	day = on
 	if _env == null:
 		return
-	_sun.visible = on
+	_sun.visible = on and not workbench
+	if workbench:
+		return
 	if on:
 		_env.background_color = Color(0.42, 0.58, 0.78)
 		_env.ambient_light_color = Color(0.75, 0.78, 0.85)

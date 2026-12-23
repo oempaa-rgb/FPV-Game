@@ -1,11 +1,22 @@
 class_name Garage
 extends Control
-## Garage: je drone staat groot in beeld. Links de stats, rechts al je onderdelen
-## (met plaatjes) en de shop. Klik een onderdeel om het te monteren.
+## Garage: je drone staat op een draaiplateau op de werktafel, met losse onderdelen en
+## gereedschap om hem heen. Links de stats, rechts tabbladen per categorie (onderdelen met
+## plaatjes + shop) en STYLE (lak, LEDs, camerahoek). Klik een onderdeel om het te monteren.
 
 signal back
 
 const CARD_THUMB := 72
+## Tabbladen: "all", de slots, en "style" (uiterlijk).
+const TABS := ["all", "frame", "motors", "props", "battery", "camera", "style"]
+const TAB_LABELS := {"all": "ALL", "frame": "FRAME", "motors": "MOTORS", "props": "PROPS",
+	"battery": "BATTERY", "camera": "CAMERA", "style": "STYLE"}
+## Lakkleuren: [naam, html]. De eerste = standaardkleur van het onderdeel.
+const SWATCHES := [["Stock", ""], ["Hot pink", "ff4fa3"], ["Orange", "ff7a2f"], ["Yellow", "ffd23f"],
+	["Lime", "5fe07a"], ["Cyan", "3fd6ff"], ["Blue", "3f6bff"], ["Purple", "9b5cff"], ["Red", "ff3b3b"],
+	["White", "eeeeee"], ["Black", "1c1c22"]]
+## Wat je kunt lakken: [livery-sleutel, kopje].
+const PAINT_GROUPS := [["frame", "FRAME / CANOPY"], ["props", "PROPS"], ["motors", "MOTOR BELLS"], ["led", "LEDS"]]
 
 var showroom: DroneShowroom
 var thumbs: PartThumbs
@@ -15,13 +26,16 @@ var _credits_label: Label
 var _rects: Dictionary = {}  # part id -> Array[TextureRect]
 var _scroll_pos: int = 0
 var _scroll: ScrollContainer
+var _tab: String = "all"
+var _tab_buttons: Dictionary = {}  # tab -> Button
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UI.theme()
 	showroom = DroneShowroom.new()
-	showroom.view_offset = 0.12
+	showroom.workbench = true
+	showroom.view_offset = 0.1
 	add_child(showroom)
 	thumbs = PartThumbs.new()
 	add_child(thumbs)
@@ -29,7 +43,7 @@ func _ready() -> void:
 	_vignette()
 
 	# ---------- Links: stats ----------
-	var left := UI.side_panel(self, true, 360.0)
+	var left := UI.side_panel(self, true, 330.0)
 	var hb := UI.hbox(10)
 	hb.add_child(UI.neon_label("GARAGE", 46, UI.ACCENT))
 	left.add_child(hb)
@@ -42,7 +56,27 @@ func _ready() -> void:
 	left.add_child(UI.button("◀  BACK", func() -> void: back.emit(), 22))
 
 	# ---------- Rechts: onderdelen + shop ----------
-	var right := UI.side_panel(self, false, 560.0)
+	var right := UI.side_panel(self, false, 500.0)
+	# Onder de MUSIC/OPTIONS-knoppen rechtsboven beginnen
+	(right.get_parent() as Control).offset_top = 92.0
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 3)
+	right.add_child(tabs)
+	for t: String in TABS:
+		var tb := Button.new()
+		tb.text = TAB_LABELS[t]
+		tb.toggle_mode = true
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size.y = 34
+		tb.add_theme_font_size_override("font_size", 12)
+		for st in ["normal", "hover", "pressed", "hover_pressed"]:
+			var sb := (UI.theme().get_stylebox(st, "Button") as StyleBoxFlat).duplicate() as StyleBoxFlat
+			sb.content_margin_left = 2
+			sb.content_margin_right = 2
+			tb.add_theme_stylebox_override(st, sb)
+		tb.pressed.connect(_select_tab.bind(t))
+		tabs.add_child(tb)
+		_tab_buttons[t] = tb
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -59,8 +93,38 @@ func _refresh() -> void:
 	var build := GameState.current_build()
 	showroom.set_build(build)
 	_credits_label.text = "◆ %d credits" % GameState.credits
+	for t: String in _tab_buttons:
+		(_tab_buttons[t] as Button).set_pressed_no_signal(t == _tab)
 	_fill_stats(build)
-	_fill_list(build)
+	if _tab == "style":
+		_fill_style(build)
+	else:
+		_fill_list(build)
+	_fill_bench()
+
+
+func _select_tab(tab: String) -> void:
+	if tab != _tab:
+		_scroll.scroll_vertical = 0
+	_tab = tab
+	_refresh()
+
+
+## Werktafel bijwerken: losse onderdelen die je hebt (niet gemonteerd) op tafel; die van
+## het gekozen tabblad vooraan, plus nieuwe uit de winkel in een doosje.
+func _fill_bench() -> void:
+	var loose: Array = []
+	for id: String in GameState.owned:
+		var p := PartsCatalog.get_part(id)
+		if p != null and GameState.build_ids.get(p.slot, "") != id:
+			loose.append(id)
+	var shop: Array = []
+	if _tab in DronePart.SLOTS:
+		for p in PartsCatalog.for_slot(_tab):
+			if not GameState.owns(p.id) and p.tier <= GameState.unlocked_tier and shop.size() < 3:
+				shop.append(p.id)
+	var focus := "paint" if _tab == "style" else (_tab if _tab != "all" else "")
+	showroom.bench.set_parts(loose, focus, shop)
 
 
 func _fill_stats(build: DroneBuild) -> void:
@@ -90,7 +154,7 @@ func _fill_stats(build: DroneBuild) -> void:
 	_stats_box.add_child(UI.stat_bar("Agility", "%.0f" % agility, (agility - 20.0) / 50.0, UI.YELLOW))
 	_stats_box.add_child(UI.stat_bar("Flight time", "%d:%02d" % [int(ft / 60.0), int(ft) % 60], ft / 360.0, UI.GOOD))
 	_stats_box.add_child(UI.stat_bar("Crash resistance", "%.0f km/h" % crash, crash / 50.0, Color("c25bff")))
-	_stats_box.add_child(UI.label("Camera %d° FOV · %d° tilt" % [int(build.camera_fov()), int(build.camera_tilt())], 14, UI.DIM))
+	_stats_box.add_child(UI.label("Camera %d° FOV · %d° tilt" % [int(build.camera_fov()), int(round(GameState.camera_angle_for(build)))], 14, UI.DIM))
 
 
 func _fill_list(build: DroneBuild) -> void:
@@ -100,8 +164,10 @@ func _fill_list(build: DroneBuild) -> void:
 	_rects.clear()
 	var want: Array[String] = []
 
-	_list.add_child(UI.neon_label("YOUR BUILD", 26, UI.BLUE))
+	_list.add_child(UI.neon_label("YOUR BUILD" if _tab == "all" else "YOUR " + TAB_LABELS[_tab], 26, UI.BLUE))
 	for slot in DronePart.SLOTS:
+		if _tab != "all" and slot != _tab:
+			continue
 		_list.add_child(UI.label(DronePart.SLOT_LABELS[slot].to_upper(), 14, UI.DIM))
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 6)
@@ -125,7 +191,7 @@ func _fill_list(build: DroneBuild) -> void:
 		return a.price < b.price)
 	var last_tier := 0
 	for p: DronePart in parts:
-		if GameState.owns(p.id):
+		if GameState.owns(p.id) or (_tab != "all" and p.slot != _tab):
 			continue
 		if p.tier != last_tier:
 			last_tier = p.tier
@@ -137,6 +203,101 @@ func _fill_list(build: DroneBuild) -> void:
 
 	thumbs.request(want)
 	_restore_scroll.call_deferred()
+
+
+## STYLE-tabblad: lak voor frame, props en motoren, LED-kleur en camerahoek.
+func _fill_style(build: DroneBuild) -> void:
+	_scroll_pos = _scroll.scroll_vertical
+	for c in _list.get_children():
+		c.queue_free()
+	_rects.clear()
+	_list.add_child(UI.neon_label("STYLE", 26, UI.BLUE))
+	var note := UI.label("Paint and LEDs are free and only change the look: in the garage, the menus and on your drone in flight.", 13, UI.DIM)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_list.add_child(note)
+	for g: Array in PAINT_GROUPS:
+		var key: String = g[0]
+		_list.add_child(MainMenu._spacer(4))
+		var cur: String = GameState.livery.get(key, "")
+		var name := "Stock"
+		for sw: Array in SWATCHES:
+			if sw[1] == cur:
+				name = sw[0]
+		var head := UI.hbox(8)
+		head.add_child(UI.label(g[1], 14, UI.DIM))
+		head.add_child(UI.label(name, 14, UI.TEXT))
+		_list.add_child(head)
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 5)
+		flow.add_theme_constant_override("v_separation", 5)
+		_list.add_child(flow)
+		for sw: Array in SWATCHES:
+			flow.add_child(_swatch(key, sw[0], sw[1], sw[1] == cur))
+
+	# Camerahoek (uptilt): zelfde instelling als in Settings en tijdens het vliegen.
+	_list.add_child(MainMenu._spacer(8))
+	var auto := GameState.camera_angle < GameState.CAMERA_ANGLE_MIN
+	var ang := int(round(GameState.camera_angle_for(build))) if build.part("camera") != null else 0
+	var ch := UI.hbox(8)
+	ch.add_child(UI.label("CAMERA UPTILT", 14, UI.DIM))
+	ch.add_child(UI.label("%d°%s" % [ang, "  (camera default)" if auto else ""], 14, UI.TEXT))
+	_list.add_child(ch)
+	var row := UI.hbox(6)
+	for step in [-10, -5, 5, 10]:
+		var b := UI.button("%+d°" % step, _tilt.bind(step), 16)
+		b.custom_minimum_size = Vector2(70, 38)
+		row.add_child(b)
+	var ab := UI.button("AUTO", _tilt_auto, 16)
+	ab.custom_minimum_size = Vector2(90, 38)
+	ab.disabled = auto
+	row.add_child(ab)
+	_list.add_child(row)
+	var tn := UI.label("More uptilt = you look higher, for flying fast. Same setting as in flight (+/- or PgUp/PgDn).", 13, UI.DIM)
+	tn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_list.add_child(tn)
+	_restore_scroll.call_deferred()
+
+
+func _swatch(key: String, name: String, html: String, selected: bool) -> Control:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(32, 34) if html != "" else Vector2(62, 34)
+	b.tooltip_text = name
+	var col: Color = Color.from_string(html, Color(0.1, 0.1, 0.12)) if html != "" else Color(0.1, 0.1, 0.12)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_border_width_all(3 if selected else 2)
+	sb.border_color = UI.ACCENT if selected else Color(0.2, 0.22, 0.3)
+	if selected:
+		sb.shadow_color = Color(UI.ACCENT, 0.4)
+		sb.shadow_size = 6
+	var hv := sb.duplicate() as StyleBoxFlat
+	hv.border_color = Color.WHITE if not selected else UI.ACCENT
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", hv)
+	b.add_theme_stylebox_override("pressed", hv)
+	if html == "":
+		b.text = "STOCK"
+		b.add_theme_font_size_override("font_size", 11)
+	b.pressed.connect(func() -> void:
+		GameState.set_livery(key, html)
+		_refresh.call_deferred())
+	return b
+
+
+func _tilt(step: int) -> void:
+	var build := GameState.current_build()
+	if build.part("camera") == null:
+		return
+	var cur := int(round(GameState.camera_angle_for(build)))
+	GameState.camera_angle = clampi(cur + step, GameState.CAMERA_ANGLE_MIN, GameState.CAMERA_ANGLE_MAX)
+	GameState.save_game()
+	_refresh.call_deferred()
+
+
+func _tilt_auto() -> void:
+	GameState.camera_angle = GameState.CAMERA_ANGLE_AUTO
+	GameState.save_game()
+	_refresh.call_deferred()
 
 
 func _restore_scroll() -> void:

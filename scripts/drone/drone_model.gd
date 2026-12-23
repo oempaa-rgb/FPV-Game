@@ -107,10 +107,12 @@ static func build(b: DroneBuild) -> Node3D:
 	var style := frame.style if frame.style != "" else ("whoop" if frame.ducted else "freestyle")
 	var props: Array[Node3D] = []
 
-	frame_model(root, frame, S)
+	# Eigen lak uit de garage: een kopie van het onderdeel met een andere kleur.
+	frame = _repaint(frame, b.livery_color("frame"))
+	frame_model(root, frame, S, b.livery_color("led"))
 	var mp := motor_positions(style, S)
-	var motor := b.part("motors")
-	var prop := b.part("props")
+	var motor := _repaint(b.part("motors"), b.livery_color("motors"))
+	var prop := _repaint(b.part("props"), b.livery_color("props"))
 	for i in mp.size():
 		var pos: Vector3 = mp[i]
 		var mh := 0.0
@@ -122,9 +124,24 @@ static func build(b: DroneBuild) -> Node3D:
 	if b.part("battery") != null:
 		battery_model(root, b.part("battery"), S, style)
 	if b.part("camera") != null:
-		camera_model(root, b.part("camera"), S, style)
+		var cam := b.part("camera")
+		camera_model(root, cam, S, style, float(b.livery.get("cam_tilt", cam.tilt)))
 	root.set_meta("props", props)
 	return root
+
+
+## Kopie van een onderdeel in een andere kleur (c.a == 0: gewoon het origineel).
+static func _repaint(p: DronePart, c: Color) -> DronePart:
+	if p == null or c.a <= 0.0:
+		return p
+	var q := p.duplicate() as DronePart
+	q.color = c
+	return q
+
+
+## LED-kleur: de gekozen kleur, anders de standaard van het frame.
+static func _led(led: Color, fallback: Color) -> StandardMaterial3D:
+	return mat(led if led.a > 0.0 else fallback, 0.3, 0.0, 3.0)
 
 
 static func motor_positions(style: String, S: float) -> Array[Vector3]:
@@ -146,20 +163,20 @@ static func prop_radius(S: float, ducted: bool) -> float:
 
 # ------------------------------------------------------------------ frames
 
-static func frame_model(root: Node3D, f: DronePart, S: float) -> void:
+static func frame_model(root: Node3D, f: DronePart, S: float, led: Color = Color(0, 0, 0, 0)) -> void:
 	var style := f.style if f.style != "" else ("whoop" if f.ducted else "freestyle")
 	match style:
 		"whoop":
-			_whoop_frame(root, f, S)
+			_whoop_frame(root, f, S, led)
 		"toothpick":
-			_toothpick_frame(root, f, S)
+			_toothpick_frame(root, f, S, led)
 		"race":
-			_race_frame(root, f, S)
+			_race_frame(root, f, S, led)
 		_:
-			_freestyle_frame(root, f, S)
+			_freestyle_frame(root, f, S, led)
 
 
-static func _whoop_frame(root: Node3D, f: DronePart, S: float) -> void:
+static func _whoop_frame(root: Node3D, f: DronePart, S: float, led: Color) -> void:
 	var duct_m := mat(f.accent, 0.45)
 	var pr := prop_radius(S, true)
 	var duct_r := pr + S * 0.012
@@ -178,10 +195,14 @@ static func _whoop_frame(root: Node3D, f: DronePart, S: float) -> void:
 	box(root, Vector3(0, S * 0.03, 0), Vector3(S * 0.28, S * 0.012, S * 0.28), mat(Color(0.1, 0.35, 0.2), 0.4))
 	sphere(root, Vector3(0, S * 0.035, S * 0.02), S * 0.17, mat(f.color, 0.25, 0.0, 0.0, 0.85), true, Vector3(0.85, 0.9, 1.15))
 	# Rode/blauwe LED achterop
-	box(root, Vector3(0, S * 0.05, S * 0.19), Vector3(S * 0.1, S * 0.015, S * 0.01), mat(f.color, 0.3, 0.0, 3.0))
+	box(root, Vector3(0, S * 0.05, S * 0.19), Vector3(S * 0.1, S * 0.015, S * 0.01), _led(led, f.color))
+	if led.a > 0.0:
+		# Eigen LED-kleur: ook een ring LEDs onder de ducts
+		for p in motor_positions("whoop", S):
+			torus(root, Vector3(p.x, -S * 0.004, p.z), duct_r + S * 0.004, S * 0.008, _led(led, f.color))
 
 
-static func _toothpick_frame(root: Node3D, f: DronePart, S: float) -> void:
+static func _toothpick_frame(root: Node3D, f: DronePart, S: float, led: Color) -> void:
 	var c := carbon()
 	for p in motor_positions("toothpick", S):
 		var pos: Vector3 = p
@@ -193,10 +214,10 @@ static func _toothpick_frame(root: Node3D, f: DronePart, S: float) -> void:
 	box(root, Vector3(0, S * 0.025, 0), Vector3(S * 0.18, S * 0.01, S * 0.18), mat(Color(0.1, 0.3, 0.6), 0.4))
 	# Gekleurde pod/canopy
 	sphere(root, Vector3(0, S * 0.03, -S * 0.02), S * 0.11, mat(f.color, 0.3), true, Vector3(0.9, 1.0, 1.4))
-	box(root, Vector3(0, S * 0.012, S * 0.15), Vector3(S * 0.06, S * 0.01, S * 0.05), mat(f.color, 0.3, 0.0, 2.5))
+	box(root, Vector3(0, S * 0.012, S * 0.15), Vector3(S * 0.06, S * 0.01, S * 0.05), _led(led, f.color))
 
 
-static func _freestyle_frame(root: Node3D, f: DronePart, S: float) -> void:
+static func _freestyle_frame(root: Node3D, f: DronePart, S: float, led: Color) -> void:
 	var c := carbon()
 	var t := S * 0.022
 	for p in motor_positions("freestyle", S):
@@ -207,7 +228,7 @@ static func _freestyle_frame(root: Node3D, f: DronePart, S: float) -> void:
 		cyl(root, Vector3(pos.x, 0, pos.z), S * 0.075, t, c)
 		# LED-strip op de achterste armen
 		if pos.z > 0:
-			box(root, pos * 0.5 + Vector3(0, t * 0.7, 0), Vector3(S * 0.04, S * 0.006, arm_len * 0.6), mat(f.accent, 0.3, 0.0, 3.0), Vector3(0, yaw, 0))
+			box(root, pos * 0.5 + Vector3(0, t * 0.7, 0), Vector3(S * 0.04, S * 0.006, arm_len * 0.6), _led(led, f.accent), Vector3(0, yaw, 0))
 	# Bodemplaat en top plate op standoffs
 	box(root, Vector3.ZERO, Vector3(S * 0.24, t, S * 0.44), c)
 	var top_y := S * 0.15
@@ -228,7 +249,7 @@ static func _freestyle_frame(root: Node3D, f: DronePart, S: float) -> void:
 	box(root, Vector3(0, -t, 0), Vector3(S * 0.18, t * 0.6, S * 0.35), mat(f.color, 0.8))
 
 
-static func _race_frame(root: Node3D, f: DronePart, S: float) -> void:
+static func _race_frame(root: Node3D, f: DronePart, S: float, led: Color) -> void:
 	var c := carbon()
 	var t := S * 0.02
 	for p in motor_positions("race", S):
@@ -246,7 +267,7 @@ static func _race_frame(root: Node3D, f: DronePart, S: float) -> void:
 			cyl(root, Vector3(sx * S * 0.065, S * 0.03, sz * S * 0.17), S * 0.01, S * 0.06, mat(f.accent, 0.25, 0.8))
 	# Gestroomlijnde neus + LED-strip
 	sphere(root, Vector3(0, S * 0.04, -S * 0.22), S * 0.07, mat(f.color, 0.3), false, Vector3(1.1, 0.6, 1.6))
-	box(root, Vector3(0, S * 0.075, S * 0.2), Vector3(S * 0.15, S * 0.008, S * 0.03), mat(f.accent, 0.3, 0.0, 3.5))
+	box(root, Vector3(0, S * 0.075, S * 0.2), Vector3(S * 0.15, S * 0.008, S * 0.03), _led(led, f.accent))
 	# Eén lange antenne recht omhoog (race-stijl)
 	cyl(root, Vector3(0, S * 0.14, S * 0.22), S * 0.006, S * 0.18, mat(f.accent, 0.5))
 
@@ -339,7 +360,9 @@ static func camera_side(c: DronePart) -> float:
 	return pow(c.mass_g / 1.5, 1.0 / 3.0) / 100.0
 
 
-static func camera_model(root: Node3D, c: DronePart, S: float, style: String) -> void:
+static func camera_model(root: Node3D, c: DronePart, S: float, style: String, tilt: float = -999.0) -> void:
+	if tilt < -900.0:
+		tilt = c.tilt
 	var side := camera_side(c)
 	var holder := Node3D.new()
 	var y := S * 0.05
@@ -362,13 +385,13 @@ static func camera_model(root: Node3D, c: DronePart, S: float, style: String) ->
 		y = S * 0.17 + side * 0.5 if style == "freestyle" else S * 0.1 + side * 0.5
 		z = -S * 0.12
 	holder.position = Vector3(0, y, z)
-	holder.rotation_degrees.x = c.tilt
+	holder.rotation_degrees.x = tilt
 	root.add_child(holder)
 	camera_body(holder, c, side)
 	if c.style == "hd":
 		var fpv := Node3D.new()
 		fpv.position = Vector3(0, S * 0.08 if style == "freestyle" else S * 0.04, -S * 0.17)
-		fpv.rotation_degrees.x = c.tilt
+		fpv.rotation_degrees.x = tilt
 		root.add_child(fpv)
 		var small := DronePart.make({style = "fpv", color = Color(0.1, 0.1, 0.12), mass_g = 1.5})
 		camera_body(fpv, small, camera_side(small) * 1.4)

@@ -5,6 +5,9 @@ extends RefCounted
 const GRAVITY := 9.81
 
 var parts: Dictionary = {}  # slot -> DronePart
+## Eigen uiterlijk uit de garage: frame, props, motors, led -> html-kleur ("" of ontbreekt = standaard).
+## cam_tilt (graden) = stand van de camera op het model. Alleen visueel, geen invloed op de stats.
+var livery: Dictionary = {}
 
 
 static func from_ids(ids: Dictionary) -> DroneBuild:
@@ -18,6 +21,14 @@ static func from_ids(ids: Dictionary) -> DroneBuild:
 
 func part(slot: String) -> DronePart:
 	return parts.get(slot)
+
+
+## Gekozen kleur voor een deel van de drone, of doorzichtig (a = 0) als je de standaard hebt.
+func livery_color(key: String) -> Color:
+	var v: Variant = livery.get(key, "")
+	if v is String and v != "":
+		return Color.from_string(v, Color(0, 0, 0, 0))
+	return Color(0, 0, 0, 0)
 
 
 ## Lege string = alles in orde, anders een foutmelding (in het Nederlands).
