@@ -440,7 +440,7 @@ func _dodge_tick(dt: float) -> void:
 	var keep: Array = []
 	for pr: Dictionary in projs:
 		pr.c = (pr.c as Vector3) + (pr.v as Vector3) * dt
-		(pr.mi as MeshInstance3D).position = pr.c
+		(pr.mi as Node3D).position = pr.c
 		var c: Vector3 = pr.c
 		if absf(c.x) > (HALF + 14.0) * s or absf(c.z) > (HALF + 14.0) * s:
 			(pr.mi as Node3D).queue_free()
@@ -518,7 +518,6 @@ func _fire(sh: Dictionary) -> void:
 			# Muur met 2-3 ramen (open, je kijkt erdoorheen): kies zelf je lijn
 			var gap := lerpf(3.4, 2.4, d)
 			var top := 9.0
-			var col := Color(0.85, 0.3, 0.7)
 			var base := Vector3((ln.pos as Vector3).x * absf(dir.x), 0, (ln.pos as Vector3).z * absf(dir.z))
 			var holes: Array = []  # [x, y], gesorteerd op x, niet overlappend
 			var want := _rng.randi_range(2, 3)
@@ -553,8 +552,7 @@ func _fire(sh: Dictionary) -> void:
 				var mid := (a + b) * 0.5
 				var half := Vector3(absf(side.x) * (b - a) * 0.5 + absf(dir.x) * 0.2, (y1 - y0) * 0.5, absf(side.z) * (b - a) * 0.5 + absf(dir.z) * 0.2)
 				var c := (base + side.abs() * mid + Vector3(0, (y0 + y1) * 0.5, 0)) * s
-				var mi := _mesh(_box, col, 0.6)
-				mi.scale = half * 2.0 * s
+				var mi := _bamboo(b - a, y1 - y0, side.abs())
 				_root.add_child(mi)
 				projs.append({c = c, v = dir * sp * 0.45, h = half * s, mi = mi})
 			# Gloeiende lijst rond elk raam (alleen de rand, het raam zelf is open)
@@ -564,11 +562,45 @@ func _fire(sh: Dictionary) -> void:
 				for e: Array in [[Vector3(0, gap * 0.5, 0), Vector3(gap, t, gap)], [Vector3(0, -gap * 0.5, 0), Vector3(gap, t, gap)],
 						[side.abs() * gap * 0.5, Vector3(t, gap, t)], [-side.abs() * gap * 0.5, Vector3(t, gap, t)]]:
 					var sz: Vector3 = e[1]
-					var rim := _mesh(_box, Color(1.0, 0.95, 0.5), 2.5)
+					var rim := _mesh(_box, Color(0.85, 0.12, 0.08), 0.5)
 					rim.scale = Vector3(absf(side.x) * sz.x + absf(dir.x) * 0.45, sz.y, absf(side.z) * sz.z + absf(dir.z) * 0.45) * s
 					_root.add_child(rim)
 					projs.append({c = (hc + (e[0] as Vector3)) * s, v = dir * sp * 0.45, h = Vector3.ZERO, mi = rim, ghost = true})
 	Sound.play("ding", 0.7, -6.0)
+
+
+## Een stuk bamboemuur (breedte w langs 'along', hoogte h, dojo-eenheden), gecentreerd:
+## staande stengels in afwisselende groentinten met knopen, en twee touwbanden dwars.
+func _bamboo(w: float, h: float, along: Vector3) -> Node3D:
+	var n := Node3D.new()
+	var cols := [Color(0.42, 0.62, 0.22), Color(0.55, 0.7, 0.28), Color(0.36, 0.52, 0.2), Color(0.62, 0.68, 0.32)]
+	var dia := 0.44
+	var cnt := maxi(1, int(round(w / dia)))
+	var step := w / float(cnt)
+	for i in cnt:
+		var x := -w * 0.5 + step * (float(i) + 0.5)
+		var hh := h + (0.0 if h < 8.0 else _rng.randf_range(-0.3, 0.25))
+		var pole := _mesh(_cyl, cols[(i * 7 + int(x * 3.0)) % cols.size()], 0.0)
+		pole.scale = Vector3(step * 0.95, hh, step * 0.95) * s
+		pole.position = (along * x + Vector3(0, (hh - h) * 0.5, 0)) * s
+		n.add_child(pole)
+		# knopen: iets dikkere, lichtere ringen
+		var k := 0.9 + fmod(float(i) * 0.37, 0.6)
+		while k < hh - 0.2:
+			var knot := _mesh(_cyl, Color(0.75, 0.78, 0.45), 0.0)
+			knot.scale = Vector3(step * 1.05, 0.07, step * 1.05) * s
+			knot.position = (along * x + Vector3(0, -h * 0.5 + k, 0)) * s
+			n.add_child(knot)
+			k += 1.6
+	# touwbanden
+	for fy in [0.25, 0.75]:
+		if h < 1.2:
+			continue
+		var rope := _mesh(_box, Color(0.55, 0.38, 0.2), 0.0)
+		rope.scale = (along * w + Vector3(0, 0.12, 0) + (Vector3.ONE - along - Vector3.UP) * (step * 1.15)) * s
+		rope.position = Vector3(0, -h * 0.5 + h * fy, 0) * s
+		n.add_child(rope)
+	return n
 
 
 # ------------------------------------------------------------------ gates

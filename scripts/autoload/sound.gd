@@ -20,7 +20,7 @@ var _rng := RandomNumberGenerator.new()
 ## Welk nummer bij welke plek hoort (bestand in res://assets/music/<naam>.ogg).
 ## Plekken die hier niet staan krijgen de synthwave-loop.
 const MUSIC := {
-	"menu": "title_horizon",
+	"menu": "gymnopedie",  # Gymnopédie No. 1 (Satie) als chiptune
 	# Dojo: Clair de Lune (Debussy, publiek domein) als 8/16-bit chiptune
 	"dojo": "dojo_clair",
 	"t1_living": "t1_living_b", "living": "t1_living_b",
