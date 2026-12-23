@@ -203,7 +203,7 @@ func show_multiplayer() -> void:
 ## De Dojo als eigen spelmodus: verder met de levels of los oefenen.
 func show_dojo() -> void:
 	GameState.crumb("dojo-scherm")
-	Sound.play_music_for("menu")
+	Sound.play_music_for("dojo")
 	var d := DojoScreen.new()
 	d.play_level.connect(func(lv: int) -> void: start_dojo(lv))
 	d.practice.connect(func(mode: String) -> void: start_dojo(1, mode))
@@ -511,7 +511,7 @@ static func dojo_def(lv: int, practice: String = "") -> Dictionary:
 
 func start_dojo(lv: int, practice: String = "") -> void:
 	GameState.crumb("dojo %d %s" % [lv, practice])
-	Sound.play_music_for("menu")
+	Sound.play_music_for("dojo")
 	var build := GameState.current_build()
 	if not build.is_valid():
 		show_garage()

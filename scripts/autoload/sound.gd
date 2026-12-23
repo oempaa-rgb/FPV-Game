@@ -21,6 +21,8 @@ var _rng := RandomNumberGenerator.new()
 ## Plekken die hier niet staan krijgen de synthwave-loop.
 const MUSIC := {
 	"menu": "title_horizon",
+	# Dojo: Clair de Lune (Debussy, publiek domein) als 8/16-bit chiptune
+	"dojo": "dojo_clair",
 	"t1_living": "t1_living_b", "living": "t1_living_b",
 	"t1_garage": "t1_garage_a",
 	"t2_gym": "t2_gym_b",
