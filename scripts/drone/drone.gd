@@ -198,9 +198,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	# --- Turtle mode: op z'n kop op de grond + gas = omdraaien ---
 	var up := state.transform.basis.y
-	# Ook met roll: stick opzij houden draait je weer om (zoals turtle mode op een echte drone)
-	var roll_turtle := absf(float(sticks.get("roll", 0.0))) > 0.6
-	if armed and (crash_recovery or roll_turtle) and touching and up.dot(ref_up) < -0.2 and v.length() < 1.5 and (throttle > 0.15 or roll_turtle):
+	# Ook met de rechter stick: een flinke tik opzij of naar voren/achteren draait je weer om
+	# (zoals turtle mode op een echte drone). Werkt ook als je op je zij ligt.
+	var rs := maxf(absf(float(sticks.get("roll", 0.0))), absf(float(sticks.get("pitch", 0.0))))
+	var stick_turtle := rs > 0.4
+	var resting := touching or v.length() < 0.4
+	if armed and (crash_recovery or stick_turtle) and resting and up.dot(ref_up) < 0.25 and v.length() < 1.5 and (throttle > 0.15 or stick_turtle):
 		_turtle_time += dt
 		if _turtle_time > TURTLE_DELAY:
 			_turtle_time = 0.0
@@ -427,6 +430,48 @@ func _process(delta: float) -> void:
 	var spin := (motor_output * 300.0 + (8.0 if armed else 0.0)) * delta
 	for i in _props.size():
 		_props[i].rotate_y(spin if i % 2 == 0 else -spin)
+	_keep_camera_out()
+
+
+## De FPV-camera mag nooit door een muur of de grond kijken: straal van het midden van de drone
+## naar de camera en een stukje vóór de lens; raakt die iets, dan schuift de camera terug naar
+## binnen (en iets van het vlak af). Daarnaast nooit onder het oneindige tuinvlak (y=0).
+var _cam_home := Vector3.ZERO
+func _keep_camera_out() -> void:
+	if camera == null or not is_inside_tree():
+		return
+	if _cam_home == Vector3.ZERO:
+		_cam_home = camera.position
+	var space := get_world_3d().direct_space_state
+	var center := global_position
+	var margin := maxf(camera.near * 4.0, build.size_m() * 0.06)
+	var want := global_transform * _cam_home
+	var ex: Array[RID] = [get_rid()]
+	var q := PhysicsRayQueryParameters3D.create(center, want + (want - center).normalized() * margin)
+	q.exclude = ex
+	q.hit_back_faces = true
+	var hit := space.intersect_ray(q)
+	var pos := want
+	if not hit.is_empty():
+		var hp: Vector3 = hit.position
+		var d := (want - center).normalized()
+		pos = hp - d * margin
+		if (pos - center).dot(d) < 0.0:
+			pos = center
+	# Vooruit kijken: zit er vlak voor de lens een vlak, schuif de camera daarvan weg
+	var fwd := -camera.global_basis.z
+	var q2 := PhysicsRayQueryParameters3D.create(pos, pos + fwd * margin)
+	q2.exclude = ex
+	q2.hit_back_faces = true
+	var h2 := space.intersect_ray(q2)
+	if not h2.is_empty():
+		pos = (h2.position as Vector3) - fwd * margin
+		var n: Vector3 = h2.normal
+		pos += n * margin * 0.3
+	# Oneindig tuinvlak op y=0 (heeft geen botsvorm overal)
+	if garden_ground_bounce and pos.y < margin:
+		pos.y = margin
+	camera.position = global_transform.affine_inverse() * pos
 
 
 func _build_shape_and_visual() -> void:
@@ -463,6 +508,7 @@ func set_camera_angle(deg: float) -> void:
 
 
 func _build_camera() -> void:
+	_cam_home = Vector3.ZERO
 	var s := build.size_m()
 	camera = Camera3D.new()
 	camera.position = Vector3(0.0, s * 0.08, -s * 0.25)

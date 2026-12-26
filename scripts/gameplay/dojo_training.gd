@@ -1660,7 +1660,7 @@ func _check_hits() -> void:
 	# Laser-ontwijken: landen of ergens op blijven staan (vloer, paal, rand, muur) is af.
 	# Een korte tik (stuiteren) mag; langer dan 0,3 s contact telt als landen.
 	if kind == "dodge":
-		if absf(p.x) > (HALF + 0.5) * s or absf(p.z) > (HALF + 0.5) * s:
+		if absf(p.x) > (HALF + 1.6) * s or absf(p.z) > (HALF + 1.6) * s:  # voorbij de echte muur (op HALF + 0,9)
 			_fail("LEFT THE DOJO")
 			return
 		var step := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()
