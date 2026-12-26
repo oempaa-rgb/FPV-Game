@@ -887,6 +887,51 @@ func _add_shape(cs: CollisionShape3D) -> void:
 	_body.add_child(cs)
 
 
+## Verhaalplek: het wrak van Owl Four, een verkenner van de Night Owls die vorige week bij Halo
+## is neergeschoten. Een geknakte drone in een geul, gescheurd camouflagenet, losse onderdelen,
+## de zwarte doos met een knipperend lampje en een blauwe bakenzuil waaraan je hem van ver ziet.
+## Geeft de plek van de zwarte doos terug (wereldcoördinaten).
+func owl_wreck(k: String) -> Vector3:
+	var pt: Vector3 = POINTS[k]
+	var n := Node3D.new()
+	# POINTS = (x, z, hoogte)
+	n.position = Vector3(pt.x * s, height(pt.x * s, pt.y * s), pt.y * s)
+	n.rotation.y = 0.7
+	L.add_child(n)
+	var dark := Color(0.16, 0.17, 0.2)
+	var owl := Color(0.32, 0.36, 0.3)
+	var scorch := Color(0.06, 0.05, 0.05)
+	# Schroeiplek en geul in de grond
+	_cy(n, Vector3(0, 0.03, 0), 5.5, 6.0, 0.06, scorch, false)
+	_bx(n, Vector3(0, 0.05, 2.5), Vector3(1.6, 0.1, 6.0), Color(0.12, 0.1, 0.08), 0.0, false)
+	# Romp van de drone, schuin in de grond geboord
+	var body := _bx(n, Vector3(0, 0.6, -0.6), Vector3(1.4, 0.45, 2.4), owl, 0.0, true)
+	body.rotation = Vector3(deg_to_rad(-18), 0, deg_to_rad(12))
+	_bx(n, Vector3(0.1, 0.95, -1.5), Vector3(0.6, 0.35, 0.7), dark, 0.2, false)
+	# Armen: twee nog heel, één geknakt, één afgebroken en verderop
+	_bx(n, Vector3(-1.3, 0.55, -1.6), Vector3(1.8, 0.14, 0.22), dark, 0.75, false)
+	_bx(n, Vector3(1.2, 0.4, -1.5), Vector3(1.6, 0.14, 0.22), dark, -0.8, false)
+	_bx(n, Vector3(-1.0, 0.35, 0.6), Vector3(1.4, 0.14, 0.22), dark, -0.5, false).rotation.z = deg_to_rad(-25)
+	_bx(n, Vector3(3.4, 0.1, 2.8), Vector3(1.5, 0.14, 0.22), dark, 1.9, false)
+	for q: Vector3 in [Vector3(-2.3, 0.62, -2.2), Vector3(2.1, 0.5, -2.1), Vector3(-1.8, 0.3, 1.1)]:
+		_cy(n, q, 0.7, 0.7, 0.04, Color(0.5, 0.52, 0.55), false)
+	_cy(n, Vector3(4.2, 0.05, 3.6), 0.7, 0.7, 0.04, Color(0.5, 0.52, 0.55), false, 0.0, Vector3(0, 0, 70))
+	# Uil-embleem van de Night Owls (twee ogen) op de romp
+	for sx in [-0.22, 0.22]:
+		_cy(n, Vector3(sx, 0.86, 0.45), 0.13, 0.13, 0.03, Color(1.0, 0.8, 0.3), false, 1.6, Vector3(90 - 18, 0, 0))
+	# Gescheurd camouflagenet op stokken: iemand van de Owls kwam haar nog zoeken
+	for q: Vector3 in [Vector3(-3.0, 0.9, -3.4), Vector3(-0.6, 1.2, -4.2), Vector3(-3.8, 0.8, -1.2)]:
+		_cy(n, q, 0.05, 0.05, q.y * 2.0, Color(0.35, 0.26, 0.16), false)
+	_bx(n, Vector3(-2.4, 1.7, -2.9), Vector3(3.4, 0.05, 2.6), Color(0.24, 0.3, 0.18), 0.3, false).rotation.x = deg_to_rad(10)
+	# Zwarte doos met knipperlicht, en een blauwe bakenzuil
+	var box := Vector3(1.6, 0.25, 0.9)
+	_bx(n, box, Vector3(0.5, 0.35, 0.4), Color(1.0, 0.45, 0.1), 0.4, false)
+	_lamp(n, box + Vector3(0, 0.3, 0), Color(1.0, 0.2, 0.1), 0.12, true)
+	_cy(n, box + Vector3(0, 12.0, 0), 0.18, 0.18, 24.0, Color(0.35, 0.65, 1.0), false, 2.5)
+	_lamp(n, box + Vector3(0, 24.2, 0), Color(0.5, 0.8, 1.0), 0.5, true)
+	return n.to_global(box * s)
+
+
 ## Plekken voor missies (x, z in meters, met hoogte boven het terrein).
 func point(k: String) -> Vector3:
 	if k == "cave_core" and spots.has(k):

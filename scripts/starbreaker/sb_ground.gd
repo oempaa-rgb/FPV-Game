@@ -219,6 +219,10 @@ func _custom_phase() -> void:
 			recon_pts = []
 			for k: String in phase.points:
 				recon_pts.append(_gp(pmap.point(k)))
+			# Verhaalplek bij het verkenningspunt (bv. het wrak van Owl Four)
+			if String(phase.get("prop", "")) == "owl_wreck":
+				var bx := pmap.owl_wreck(String(phase.points[0]))
+				recon_pts[0] = _gp(bx)
 			recon_i = 0
 			hud.show_message("RECON: SCAN %d POINTS" % recon_pts.size(), Color(0.5, 0.8, 1.0), 2.5)
 		"dogfight":
@@ -721,6 +725,8 @@ func _process(delta: float) -> void:
 				hud.show_message("SCANNED %d / %d" % [recon_i, recon_pts.size()], Color(0.5, 0.8, 1.0), 1.5)
 				if recon_i < recon_pts.size():
 					voice.say([["kit", "Scan complete. Next point marked."]])
+				else:
+					voice.say(phase.get("reached", []))
 		"extract":
 			_check_lore()
 		"plant":
