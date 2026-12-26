@@ -1633,10 +1633,18 @@ func _check_hits() -> void:
 		elif _sdf_box(p, pr.c, pr.h) < r:
 			_fail("HIT BY A BEAM" if (pr.h as Vector3).y < 0.4 * s else "HIT THE WALL")
 			return
+	# Lasers: het midden van de drone én elke propeller (met zijn eigen straal) telt, en ook
+	# het punt halverwege de vorige physics-stap (snel door een laser heen schieten telt ook).
+	var pts: Array = [[p, r], [p.lerp(_prev_p, 0.5), r]]
+	var pr_r := drone.build.size_m() * 0.24
+	for prop: Node3D in drone._props:
+		if is_instance_valid(prop):
+			pts.append([prop.global_position, pr_r])
 	for bm: Dictionary in beams:
-		if _seg_dist(p, bm.a, bm.b) < BEAM_R * s + r:
-			_fail("TOUCHED A LASER")
-			return
+		for pt: Array in pts:
+			if _seg_dist(pt[0], bm.a, bm.b) < BEAM_R * s + float(pt[1]):
+				_fail("TOUCHED A LASER")
+				return
 	if practice == "gates":
 		for support in race_supports:
 			if int(support.lap) > lv:
