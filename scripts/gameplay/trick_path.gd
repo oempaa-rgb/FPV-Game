@@ -368,7 +368,12 @@ func _reset_state() -> void:
 func restart(reason := "") -> void:
 	var was := next_idx > 0
 	_reset_state()
-	if was:
+	# Ook de kleur/schaal van elke gate terug naar de beginstand
+	for g in gates:
+		if g.has("frame"):
+			(g.frame as Node3D).scale = Vector3.ONE
+	_paint()
+	if was and reason != "reset":
 		path_reset.emit(reason)
 
 

@@ -364,6 +364,10 @@ func _process(_delta: float) -> void:
 			_r_last = -10000
 			_restart()
 			hud.show_message("RESTART", UI.YELLOW, 1.0)
+		elif trick_path != null:
+			# Trick School: R zet je altijd terug bij de start en reset de gates
+			_r_last = now
+			_restart()
 		else:
 			_r_last = now
 			drone.flip_upright()
@@ -663,6 +667,9 @@ func _battery_dead() -> void:
 func _reset_to_checkpoint() -> void:
 	combo.bail()
 	tricks.reset()
+	# Trick School: ook het gate-pad terug naar het begin (geen half gehaalde gates meer)
+	if trick_path != null:
+		trick_path.restart("reset")
 	drone.reset_to(level.respawn_transform())
 	_race_prev_pos = Vector3.INF
 	drone.input_enabled = true
