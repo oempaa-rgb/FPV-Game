@@ -324,6 +324,10 @@ func _build_free_map(id: String) -> void:
 			bando = SpaceMap.new(self)
 		"circuit":
 			bando = CircuitMap.new(self)
+		"tt_whoop", "tt_prairie", "tt_gym":
+			var tt := TimeTrialMap.new(self)
+			tt.track = id
+			bando = tt
 		"coop_relay":
 			bando = CoopRelayMap.new(self)
 		"sim":
