@@ -432,6 +432,7 @@ Alles wordt in code gemaakt, er zijn geen audiobestanden:
 - **Survival – pauzescherm:** rechts naast het menu staat **YOUR BUILD**: al je gekozen wapens, trick-abilities, passives en perks met icoon en levelblokjes.
 - **Survival – blaster:** schiet alleen als er iets in het auto-aim-vizier zit.
 - **Survival – Magnet Clamp:** de Magnet Clamp uit Starbreaker (pakt twee vijanden en smijt ze tegen elkaar) zit nu ook in Survival, in plaats van de oude Magnet-passive (alleen grotere oppakafstand).
+- **Startscherm – Survival-paneel:** een echte 3D-blik op de Survival-tuin in avondlicht: de camera draait langzaam om het mierenkasteel met de Queen Larva in haar nest.
 - **Survival – fase-bazen (golf 20, 30, 40, 50, 60, daarna opnieuw en taaier):** echte baasgevechten zoals de Queen Larva op golf 10, met 3 tot 5 fases. Bij een levensgrens krijgt de baas een schild en moet je eerst objectives slopen: **Artillery Pylons** (schieten terug) of **Shield Generators** (bewaakt door elite-wespen); beide met een gloeiende lijn naar de baas. Daarna zakt het schild en krijgt de baas nieuwe trucs. Elke baas eindigt in een woedefase (sneller, rood, korte cooldowns). Bazen: Iron Colossus (20), Shadow Mouse Queen (30), Squirrel Warlord (40), Plague Colossus (50), Storm Emperor (60).
 - **Survival – raketten:** elke raket kiest zijn eigen doel: 75% kans op de baas, anders een willekeurige vijand in de buurt. De FULL SALVO-stun telt alleen de raketten die op de baas afgingen.
 

@@ -67,7 +67,11 @@ func _ready() -> void:
 				sb.fort_r = 0.2
 				half.add_child(UI.pixelate(sb))
 			1:
-				half.add_child(UI.pixelate(SwarmArt.new()))
+				# De echte Survival-tuin met het mierenkasteel en de Queen Larva (golf 10)
+				var sv := MapView.new()
+				sv.mode = "swarm"
+				half.add_child(sv)
+				_top_dim(half)
 			2:
 				# De echte dojo in 3D (zelfde zaal als in het spel)
 				half.add_child(DojoScreen.View.new())
@@ -139,6 +143,16 @@ func _ready() -> void:
 	fg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(fg)
 	move_child(_mp_btn, -1)
+
+
+## Donkere band bovenin zodat het logo leesbaar blijft op een 3D-achtergrond.
+func _top_dim(half: Control) -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.01, 0.03, 0.45)
+	dim.anchor_right = 1.0
+	dim.anchor_bottom = 0.36
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	half.add_child(dim)
 
 
 func _style_mp(on: bool) -> void:
@@ -705,3 +719,136 @@ class DojoArt:
 		draw_line(dc - Vector2(arm, arm * 0.3), dc + Vector2(arm, arm * 0.3), Color(0.1, 0.1, 0.12), 3.0)
 		draw_line(dc - Vector2(arm, -arm * 0.3), dc + Vector2(arm, -arm * 0.3), Color(0.1, 0.1, 0.12), 3.0)
 		draw_circle(dc, 3.0, Color(1.0, 0.3, 0.2))
+
+
+## 3D-achtergrond van een paneel: een echte map uit het spel met een rustige camera.
+## "swarm": de Survival-tuin met het mierenkasteel en de Queen Larva in haar nest.
+## "race": Utopia in vogelvlucht, de camera draait langzaam rond en volgt licht een drone.
+class MapView:
+	extends SubViewportContainer
+	var mode := "swarm"
+	var race_level := "utopia"
+	var _cam: Camera3D
+	var _t := 0.0
+	var _level: Level
+	var _larva: Node3D
+	var _drone: Node3D
+	var _path: Array[Vector3] = []
+
+	func _ready() -> void:
+		stretch = true
+		stretch_shrink = 2
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var vp := SubViewport.new()
+		vp.own_world_3d = true
+		add_child(vp)
+		# Lucht en zon: Survival in gouden avondlicht, de racebaan bij helder daglicht
+		var env := Environment.new()
+		var sky_mat := ProceduralSkyMaterial.new()
+		if mode == "swarm":
+			sky_mat.sky_top_color = Color(0.25, 0.3, 0.6)
+			sky_mat.sky_horizon_color = Color(1.0, 0.62, 0.4)
+			sky_mat.ground_horizon_color = Color(0.6, 0.4, 0.3)
+		else:
+			sky_mat.sky_top_color = Color(0.25, 0.48, 0.85)
+			sky_mat.sky_horizon_color = Color(0.85, 0.82, 0.75)
+			sky_mat.ground_horizon_color = Color(0.6, 0.55, 0.45)
+		var sky := Sky.new()
+		sky.sky_material = sky_mat
+		env.background_mode = Environment.BG_SKY
+		env.sky = sky
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_energy = 1.0
+		env.glow_enabled = true
+		env.glow_intensity = 0.6
+		var we := WorldEnvironment.new()
+		we.environment = env
+		vp.add_child(we)
+		var sun := DirectionalLight3D.new()
+		sun.light_color = Color(1.0, 0.78, 0.55) if mode == "swarm" else Color(1.0, 0.95, 0.85)
+		sun.light_energy = 1.4
+		sun.shadow_enabled = true
+		sun.directional_shadow_max_distance = 200.0
+		sun.rotation_degrees = Vector3(-30 if mode == "swarm" else -50, 40, 0)
+		vp.add_child(sun)
+		_level = Level.new()
+		vp.add_child(_level)
+		var def := LevelDefs.get_level("swarm" if mode == "swarm" else race_level).duplicate()
+		_level.build(def)
+		_cam = Camera3D.new()
+		_cam.fov = 68.0
+		_cam.far = 2000.0
+		vp.add_child(_cam)
+		_cam.current = true
+		var s := _level.s
+		if mode == "swarm":
+			var castle := MeshInstance3D.new()
+			castle.mesh = SwarmMeshes.ant_castle()
+			castle.scale = Vector3.ONE * s
+			_level.add_child(castle)
+			_larva = Node3D.new()
+			_larva.position = Vector3(0, 1.4, 0) * s
+			_larva.scale = Vector3.ONE * 7.6 * s
+			_level.add_child(_larva)
+			var parts := SwarmMeshes.parts("queen_larva")
+			for k in ["body", "jaws"]:
+				if parts.get(k) is Mesh:
+					var mi := MeshInstance3D.new()
+					mi.mesh = parts[k]
+					_larva.add_child(mi)
+			if _level.bando is SwarmMap:
+				(_level.bando as SwarmMap).update(Vector3.ZERO)
+		else:
+			# Rondje langs de gates van de baan (of een cirkel als die er niet zijn)
+			for g in _level.find_children("*", "Area3D", true, false):
+				_path.append((g as Node3D).global_position)
+			if _path.size() < 3:
+				for i in 12:
+					var a := float(i) / 12.0 * TAU
+					_path.append(Vector3(cos(a) * 30.0, 4.0, sin(a) * 30.0) * s)
+			_drone = MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.5, 0.15, 0.5) * s
+			(_drone as MeshInstance3D).mesh = bm
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(1.0, 0.4, 0.8)
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.3, 0.7)
+			m.emission_energy_multiplier = 3.0
+			(_drone as MeshInstance3D).material_override = m
+			_level.add_child(_drone)
+		_place()
+
+	func _place() -> void:
+		var s := _level.s
+		if mode == "swarm":
+			var a := _t * 0.08 + 0.6
+			_cam.position = Vector3(sin(a) * 52.0, 22.0 + sin(_t * 0.25) * 2.0, cos(a) * 52.0) * s
+			_cam.look_at(Vector3(0, 2.0, 0) * s, Vector3.UP)
+			if _larva:
+				_larva.rotation.y = sin(_t * 0.6) * 0.5
+				_larva.scale = Vector3.ONE * 7.6 * s * (1.0 + 0.03 * sin(_t * 3.0))
+		else:
+			var n := _path.size()
+			var f := fmod(_t * 0.35, float(n))
+			var i := int(f)
+			var p := _path[i].lerp(_path[(i + 1) % n], f - float(i))
+			var ahead := _path[(i + 1) % n].lerp(_path[(i + 2) % n], f - float(i))
+			_drone.position = p
+			# Luchtbeeld: langzaam om de hele baan heen draaien, licht volgend op de drone
+			var c := Vector3.ZERO
+			var r := 0.0
+			for q in _path:
+				c += q
+			c /= float(n)
+			for q in _path:
+				r = maxf(r, Vector2(q.x - c.x, q.z - c.z).length())
+			var a := _t * 0.05
+			_cam.position = c + Vector3(sin(a) * r * 0.8, r * 0.42, cos(a) * r * 0.8)
+			_cam.look_at(c.lerp(p, 0.3), Vector3.UP)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		_place()
