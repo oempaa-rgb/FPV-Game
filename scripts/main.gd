@@ -443,6 +443,7 @@ func start_lesson(lesson_id: String) -> void:
 	var session := FlightSession.new()
 	session.setup(TrickLessons.arena_def(build), build, TrickLessons.get_lesson(lesson_id) if lesson_id != "" else {})
 	session.quit_requested.connect(show_school)
+	session.next_lesson_requested.connect(func(id: String) -> void: start_lesson.call_deferred(id))
 	_swap(session)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 

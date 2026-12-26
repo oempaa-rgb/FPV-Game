@@ -9,6 +9,7 @@ signal restart
 signal edit_drone
 signal quit
 signal settings_closed
+signal next
 signal dojo_level_selected(level: int)
 
 const TIPS := [
@@ -38,6 +39,10 @@ var _settings: Control
 var _was_paused := false
 ## Survival: je gekozen upgrades [{id, name, lv, cap, col, kind}] (rechts naast het menu)
 var loadout: Array = []
+
+
+## Tekst van de knop "volgende trick" (Trick School); leeg = geen knop.
+var next_text := ""
 
 
 func _ready() -> void:
@@ -88,6 +93,8 @@ func _ready() -> void:
 	var first := _btn("▶  RESUME", _close, 26)
 	MainMenu._accent_button(first, accent, true)
 	_btn("↺  RESTART LEVEL", func() -> void: _leave(restart), 20).visible = can_restart
+	if next_text != "":
+		_btn(next_text, func() -> void: _leave(next), 20)
 	_btn("🔧  EDIT DRONE", func() -> void: _leave(edit_drone), 20).visible = can_edit
 	if dojo_max_level > 0:
 		_dojo_button = _btn("CHOOSE DOJO LEVEL", _open_dojo_picker, 20)

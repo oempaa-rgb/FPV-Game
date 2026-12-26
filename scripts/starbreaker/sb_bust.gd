@@ -648,6 +648,7 @@ func _build_parts() -> void:
 		"bolt": _bolt()
 		"dom", "hask", "vey", "krull", "draven", "ash", "rook", "kade": _dom()
 		"sensei": _sensei()
+		"mika": _mika()
 		_: _reyes()
 	_top.position = _pivot
 	_up.position = -_pivot
@@ -725,6 +726,47 @@ func _sensei() -> void:
 	_ball(_head, Vector3(0, -0.35, 0.36), 0.3, white, Vector3(1.3, 0.8, 0.6), 8, 5)
 	for s in [-1.0, 1.0]:
 		_ball(u, Vector3(s * 0.47, 0.06, 0.0), 0.1, skin, Vector3(0.6, 1.2, 1.0), 6, 4)
+
+# Coach Mika (Trick School): rond gezicht, turquoise pet met klep en een zonnebril erop,
+# korte bruine haren eronder, sproeten en een fluitje aan een koord op het blauwe trainingsjack.
+func _mika() -> void:
+	var teal := Color(0.2, 0.78, 0.6)
+	_torso({jacket = Color(0.18, 0.3, 0.6), trim = teal, shirt = Color(0.95, 0.95, 0.95),
+		glove = SKIN, w = 0.78})
+	var b := _body
+	var white := _m(Color(0.92, 0.92, 0.95), 0.5)
+	_box(b, Vector3(-0.18, -1.25, 0.66), Vector3(0.04, 0.6, 0.03), white, Vector3(0, 0, 18))
+	_box(b, Vector3(0.18, -1.25, 0.66), Vector3(0.04, 0.6, 0.03), white, Vector3(0, 0, -18))
+	var gold := _m(Color(1.0, 0.82, 0.2), 0.3, 0.8, 0.2)
+	_tube(b, Vector3(0, -1.55, 0.7), 0.07, 0.16, gold, Vector3(90, 0, 0), -1.0, 8)
+	_ball(b, Vector3(0, -1.55, 0.8), 0.08, gold, Vector3.ONE, 8, 4)
+	_head.position = Vector3(0, 0.0, 0)
+	var u := _up
+	var skin := _m(SKIN)
+	var fz := 0.44
+	_split(0.5, 0.46, -0.55, 0.5, -0.2, 0.9, skin, 8, false)
+	_dome(u, Vector3(0, 0.5, 0), 0.46, skin, Vector3(1, 0.7, 0.9))
+	# korte haren onder de pet uit
+	var hair := _m(Color(0.42, 0.25, 0.12), 0.8)
+	for sd in [-1.0, 1.0]:
+		_box(u, Vector3(sd * 0.44, 0.3, 0.0), Vector3(0.1, 0.28, 0.6), hair)
+	_box(u, Vector3(0, 0.3, -0.42), Vector3(0.8, 0.3, 0.1), hair)
+	# pet: kap, klep naar voren en de zonnebril op de pet
+	var cap := _m(teal, 0.55)
+	_dome(u, Vector3(0, 0.46, 0), 0.5, cap, Vector3(1, 0.62, 0.95))
+	_box(u, Vector3(0, 0.45, fz + 0.18), Vector3(0.78, 0.05, 0.36), _m(teal.darkened(0.35), 0.5), Vector3(-8, 0, 0))
+	_ball(u, Vector3(0, 0.78, 0), 0.05, _m(teal.darkened(0.35)), Vector3.ONE, 6, 3)
+	var shade := _m(Color(0.06, 0.06, 0.08), 0.15, 0.6)
+	for sd in [-1.0, 1.0]:
+		_box(u, Vector3(sd * 0.15, 0.6, fz + 0.02), Vector3(0.22, 0.12, 0.04), shade, Vector3(-20, 0, 0))
+	_box(u, Vector3(0, 0.62, fz + 0.03), Vector3(0.1, 0.03, 0.03), shade)
+	# ogen, wenkbrauwen, neus, sproeten, oren
+	for sd in [-1.0, 1.0]:
+		_eye(u, Vector3(sd * 0.16, 0.12, fz), 0.1, Vector2(0.0, 0.05))
+		_brow(u, Vector3(sd * 0.16, 0.27, fz + 0.03), 0.14, sd * -6, 0.28)
+		_ball(u, Vector3(sd * 0.47, 0.06, 0.0), 0.1, skin, Vector3(0.6, 1.2, 1.0), 6, 4)
+	_nose(u, 0.18, -0.06, fz, 0.07, skin, 0.06)
+	_dots(u, [Vector2(-0.28, -0.04), Vector2(-0.22, -0.09), Vector2(0.28, -0.04), Vector2(0.22, -0.09)], fz - 0.02)
 
 # Geen monden: het hoofd is in twee delen gesneden en de bovenkant gaat op en neer als ze praten.
 

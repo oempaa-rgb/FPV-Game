@@ -9,6 +9,7 @@ extends Node
 signal run_finished(result: Dictionary)
 signal quit_requested
 signal garage_requested
+signal next_lesson_requested(id: String)
 
 const PIXEL_SHADER := preload("res://shaders/pixel_post.gdshader")
 const FIREFLY_SHADER := preload("res://shaders/firefly.gdshader")
@@ -175,6 +176,19 @@ func _ready() -> void:
 			trick_path = TrickPath.new()
 			world.add_child(trick_path)
 			trick_path.setup(String(lesson.id), level.s, drone)
+			# Start recht voor de eerste (linker) gate van het pad, niet voor de loop-poort
+			if not trick_path.gates.is_empty():
+				var g0: Transform3D = trick_path.gates[0].xf
+				var fwd := -g0.basis.z
+				fwd.y = 0.0
+				if fwd.length() > 0.1:
+					fwd = fwd.normalized()
+					var sp := g0.origin - fwd * 4.5 * level.s
+					sp.y = 0.15 * level.s
+					level.spawn_transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), sp)
+					if not level.checkpoints.is_empty():
+						level.checkpoints[0] = level.spawn_transform
+					drone.global_transform = level.spawn_transform
 		coach = TrickCoach.new()
 		coach.setup(self, trick_path)
 		add_child(coach)
@@ -394,6 +408,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 
+## Volgende les in de lijst van de Trick School ("" als dit de laatste is of geen les).
+func _next_lesson_id() -> String:
+	if lesson.is_empty():
+		return ""
+	var ls := TrickLessons.LESSONS
+	for i in ls.size():
+		if ls[i].id == lesson.id and i + 1 < ls.size():
+			return String(ls[i + 1].id)
+	return ""
+
+
 ## Pauzescherm: het spel staat stil tot je verder gaat of iets kiest.
 func _open_pause() -> void:
 	_pause = PauseMenu.new()
@@ -427,6 +452,11 @@ func _open_pause() -> void:
 		_restart()
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN)
 	_pause.edit_drone.connect(garage_requested.emit)
+	# Trick School: meteen de volgende trick uit de lijst proberen
+	var nxt := _next_lesson_id()
+	if nxt != "":
+		_pause.next_text = "⏭  NEXT TRICK: " + String(TrickLessons.get_lesson(nxt).title).to_upper()
+		_pause.next.connect(func() -> void: next_lesson_requested.emit(nxt))
 	_pause.quit.connect(_quit_session)
 	_pause.tree_exited.connect(func() -> void: _pause = null)
 	add_child(_pause)

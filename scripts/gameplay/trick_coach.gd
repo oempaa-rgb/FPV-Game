@@ -111,8 +111,12 @@ func _build_ui() -> void:
 	root.add_child(_panel)
 	var hb := UI.hbox(10)
 	_panel.add_child(hb)
-	_face = CoachFace.new()
-	_face.custom_minimum_size = Vector2(72, 72)
+	# Coach Mika als 3D-buste in dezelfde stijl als de Starbreaker-personages
+	var bust := SBBust.new()
+	bust.who = "mika"
+	bust.pixel_res = 60
+	_face = bust
+	_face.custom_minimum_size = Vector2(118, 136)
 	_face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	hb.add_child(_face)
 	var vb := VBoxContainer.new()
@@ -166,7 +170,7 @@ func _process(delta: float) -> void:
 		if _queue.is_empty():
 			_panel.modulate.a = maxf(0.25 if _chal_label.visible else 0.0, _panel.modulate.a - delta * 1.5)
 			_talk = 0.0
-			(_face as CoachFace).talk = 0.0
+			(_face as SBBust).talk = false
 			return
 		_cur = _queue.pop_front()
 		_shown = 0.0
@@ -182,7 +186,7 @@ func _process(delta: float) -> void:
 		_blip.volume_db = -14.0
 		_blip.play()
 	_talk += delta
-	(_face as CoachFace).talk = 1.0 if int(_shown) < _cur.length() else 0.0
+	(_face as SBBust).talk = int(_shown) < _cur.length()
 	if int(_shown) >= _cur.length():
 		_hold += delta
 		if _hold > maxf(1.8, _cur.length() * 0.045):
@@ -389,31 +393,3 @@ func _challenge_done() -> void:
 # =================================================================== gezichtje
 
 ## Pixel-gezicht van de coach: pet, zonnebril op de pet, fluitje. Mond gaat open bij praten.
-class CoachFace:
-	extends Control
-	var talk := 0.0
-	var _t := 0.0
-
-	func _process(d: float) -> void:
-		_t += d
-		queue_redraw()
-
-	func _draw() -> void:
-		var px := size.x / 12.0
-		var r := func(x: float, y: float, w: float, h: float, c: Color) -> void:
-			draw_rect(Rect2(x * px, y * px, w * px, h * px), c)
-		r.call(0, 0, 12, 12, Color(0.05, 0.12, 0.12))
-		r.call(3, 4, 6, 6, Color(0.95, 0.72, 0.55))  # gezicht
-		r.call(2, 6, 1, 2, Color(0.9, 0.66, 0.5))  # oren
-		r.call(9, 6, 1, 2, Color(0.9, 0.66, 0.5))
-		r.call(2, 2, 8, 2, TrickCoach.COL.darkened(0.25))  # pet
-		r.call(5, 3, 6, 1, TrickCoach.COL.darkened(0.45))  # klep
-		r.call(3, 3, 5, 1, Color(0.1, 0.1, 0.12))  # zonnebril op de pet
-		var blink := fmod(_t, 3.3) < 0.12
-		r.call(4, 6, 1, 1 if not blink else 0.3, Color(0.1, 0.1, 0.12))  # ogen
-		r.call(7, 6, 1, 1 if not blink else 0.3, Color(0.1, 0.1, 0.12))
-		var open := talk > 0.0 and fmod(_t, 0.24) < 0.12
-		r.call(5, 8, 2, 1.0 if open else 0.4, Color(0.45, 0.12, 0.12))  # mond
-		r.call(3, 10, 6, 2, Color(0.2, 0.3, 0.55))  # shirt
-		r.call(7, 10, 1, 2, Color(0.85, 0.85, 0.9))  # koord van het fluitje
-		r.call(7.5, 11, 1.5, 1, Color(0.95, 0.8, 0.2))  # fluitje
