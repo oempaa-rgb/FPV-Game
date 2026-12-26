@@ -262,6 +262,8 @@ func _make_sfx() -> void:
 	# Zwerm-survival
 	_sfx["shoot"] = _wav(_sweep(1500.0, 520.0, 0.07, 0.18))
 	_sfx["zap"] = _wav(_zap())
+	_sfx["suck"] = _wav(_suck(1.1))
+	_sfx["slam"] = _wav(_slam())
 	_sfx["boom"] = _wav(_boom(0.55))
 	_sfx["shockwave"] = _wav(_shockwave_sfx())
 	_sfx["boom_big"] = _wav(_boom(1.3))
@@ -729,6 +731,45 @@ func _radio() -> PackedFloat32Array:
 
 
 ## Elektrische zap (bliksemspoel): ruis met harde aan/uit-stukjes.
+## Magneetklem: een aanzwellend zuiggeluid. Ruis door een filter dat steeds verder opengaat,
+## met een stijgende magnetische brom die steeds sneller wiebelt. Stopt abrupt (dan volgt de klap).
+func _suck(dur: float) -> PackedFloat32Array:
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * RATE))
+	var lp := 0.0
+	var lp2 := 0.0
+	var ph := 0.0
+	for i in buf.size():
+		var t := float(i) / RATE
+		var k := t / dur
+		var a := 0.04 + 0.5 * k * k
+		lp = lerpf(lp, randf_range(-1.0, 1.0), a)
+		lp2 = lerpf(lp2, lp, a)
+		ph += (70.0 + 520.0 * k * k) / RATE
+		var wob := 0.6 + 0.4 * sin(TAU * (4.0 + 26.0 * k) * t)
+		var env := (0.15 + 0.85 * k * k) * minf(1.0, float(buf.size() - i) / 120.0)
+		buf[i] = (lp2 * 1.4 + sin(TAU * ph) * 0.35 * wob + sin(TAU * ph * 2.01) * 0.12) * env * 0.5
+	return buf
+
+
+## Magneetklem: de botsing. Harde krak, metalen klang en een diepe dreun.
+func _slam() -> PackedFloat32Array:
+	var dur := 0.8
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * RATE))
+	var lp := 0.0
+	var ph := 0.0
+	for i in buf.size():
+		var t := float(i) / RATE
+		var crack := randf_range(-1.0, 1.0) * exp(-t * 60.0) * 0.9
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.1)
+		ph += (90.0 - 50.0 * t / dur) / RATE
+		var thud := (lp * 0.8 + sin(TAU * ph) * 0.8) * exp(-t * 5.5)
+		var clang := (sin(TAU * 523.0 * t) + sin(TAU * 1307.0 * t) * 0.6 + sin(TAU * 2213.0 * t) * 0.35) * exp(-t * 9.0) * 0.25
+		buf[i] = clampf((crack + thud + clang) * 0.6, -1.0, 1.0)
+	return buf
+
+
 func _zap() -> PackedFloat32Array:
 	var dur := 0.18
 	var buf := PackedFloat32Array()

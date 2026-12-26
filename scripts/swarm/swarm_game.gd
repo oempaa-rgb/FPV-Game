@@ -3061,8 +3061,10 @@ func _magnet_grab(_origin: Vector3, st: Dictionary) -> void:
 		if b == null:
 			return
 		busy.append(b)
-		magnet_pairs.append({a = a, b = b, t = 0.0, dmg = float(st.dmg), r = float(st.radius) * s * big, pull = float(st.pull) * s * (1.5 if big > 1.0 else 1.0)})
-		_play2d("zap", 0.55, -6.0)
+		magnet_pairs.append({a = a, b = b, t = 0.0, ring = 0.0, dmg = float(st.dmg), r = float(st.radius) * s * big, pull = float(st.pull) * s * (1.5 if big > 1.0 else 1.0),
+			spin = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()})
+		_play2d("zap", 0.55, -10.0)
+		_play2d("suck", rng.randf_range(0.92, 1.08), -4.0)
 
 
 ## Kies een vijand voor de magneet: dichtbij `from`, met een flinke voorkeur voor wat in beeld is.
@@ -3099,29 +3101,64 @@ func _update_magnet(dt: float) -> void:
 		var ea := a as SwarmEnemy
 		var eb := b as SwarmEnemy
 		m.t = float(m.t) + dt
-		# Steeds harder trekken; een baas blijft staan en de ander vliegt erin
-		var sp := float(m.pull) * (0.4 + float(m.t) * 1.6)
+		# Eerst even "vastgezogen" (trillen), dan steeds harder trekken (kwadratisch): ze schieten
+		# op het eind echt op elkaar af. Een baas blijft staan en de ander vliegt erin.
+		var tt := float(m.t)
+		var sp := float(m.pull) * (0.15 + tt * tt * 3.2)
 		var mid := (ea.position + eb.position) * 0.5
 		if ea.boss:
 			mid = ea.position
 		elif eb.boss:
 			mid = eb.position
+		var gap0 := ea.position.distance_to(eb.position)
 		for e: SwarmEnemy in [ea, eb]:
 			if not e.boss:
+				var before := e.position
 				e.position = e.position.move_toward(mid, sp * dt)
 				e.vel = Vector3.ZERO
+				# Tollen en trillen terwijl ze meegesleurd worden
+				e.rotate(m.spin, dt * (3.0 + tt * 14.0))
+				if tt < 0.35:
+					e.position += Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.05 * s
+				# Snelheidsstrepen achter het beest
+				var mv := e.position - before
+				if mv.length() > 0.02 * s:
+					bolts.append({pts = PackedVector3Array([e.position, e.position - mv.normalized() * minf(mv.length() * 6.0, 2.5 * s) - mv * 2.0]),
+						t = 0.05, col = Color(0.6, 0.9, 1.0, 0.8), jit = 0.0})
 		var gap := ea.position.distance_to(eb.position)
-		if gap < (ea.radius + eb.radius) * 0.9 or float(m.t) > 2.5:
+		# Deeltjes en energieringen worden het midden in gezogen
+		var cnt := 2 + int(tt * 4.0)
+		for q in cnt:
+			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
+			var rr := maxf(gap0 * 0.6, 1.5 * s) * rng.randf_range(0.7, 1.2)
+			var life := 0.28
+			debris.append({p = mid + dir * rr, v = -dir * rr / life, t = life, life = life,
+				col = Color(0.45, 0.85, 1.0) if q % 2 == 0 else Color(0.85, 0.5, 1.0), sz = 0.05 * s, g = 0.0})
+		m.ring = float(m.ring) - dt
+		if float(m.ring) <= 0.0:
+			m.ring = maxf(0.22 - tt * 0.1, 0.07)
+			add_fx(mid, maxf(gap0 * 0.7, 2.0 * s), 0.1 * s, 0.3, Color(0.4, 0.8, 1.0, 0.55))
+		if gap < (ea.radius + eb.radius) * 0.9 or tt > 2.5:
 			var p := (ea.position + eb.position) * 0.5
 			# Beide flink raken, daarna de explosie voor de omgeving
 			damage(ea, float(m.dmg) * _mult_dmg(), p)
 			damage(eb, float(m.dmg) * _mult_dmg(), p)
 			explode(p, float(m.r), float(m.dmg) * 0.6)
-			add_fx(p, 0.2 * s, float(m.r) * 1.2, 0.3, Color(0.4, 0.8, 1.0, 0.8))
+			# De klap: witte flits, dubbele schokgolf, vonkenregen en schermschok
+			add_fx(p, 0.1 * s, float(m.r) * 0.7, 0.14, Color(1.0, 1.0, 1.0, 0.95))
+			add_fx(p, 0.2 * s, float(m.r) * 1.5, 0.35, Color(0.4, 0.8, 1.0, 0.85))
+			add_fx(p, 0.2 * s, float(m.r) * 2.3, 0.55, Color(0.75, 0.45, 1.0, 0.5))
+			for q in 26:
+				var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.4, 1), rng.randf_range(-1, 1)).normalized()
+				debris.append({p = p, v = dir * rng.randf_range(6.0, 14.0) * s, t = 0.5, life = 0.5,
+					col = [Color(1.0, 0.95, 0.7), Color(0.45, 0.85, 1.0), Color(1.0, 0.5, 0.2)][q % 3], sz = rng.randf_range(0.05, 0.11) * s, g = 6.0})
+			shake = maxf(shake, 0.35 if p.distance_to(dpos) < 25.0 * s else 0.15)
+			_play2d("slam", rng.randf_range(0.9, 1.1), -2.0)
 			continue
 		# Magneetstraal: van het vizier naar allebei, en tussen de twee in
 		var cp := cam_pos + cam_fwd * 0.6 * s - drone.camera.global_basis.y * 0.15 * s
-		bolts.append({pts = PackedVector3Array([ea.position, eb.position]), t = 0.02, col = Color(0.4, 0.85, 1.0), jit = 0.12})
+		bolts.append({pts = PackedVector3Array([ea.position, eb.position]), t = 0.02, col = Color(0.4, 0.85, 1.0), jit = 0.12 + tt * 0.1})
+		bolts.append({pts = PackedVector3Array([ea.position, mid, eb.position]), t = 0.02, col = Color(0.85, 0.5, 1.0, 0.8), jit = 0.25})
 		bolts.append({pts = PackedVector3Array([cp, ea.position]), t = 0.02, col = Color(0.3, 0.6, 1.0, 0.6), jit = 0.05})
 		bolts.append({pts = PackedVector3Array([cp, eb.position]), t = 0.02, col = Color(0.3, 0.6, 1.0, 0.6), jit = 0.05})
 		keep.append(m)
