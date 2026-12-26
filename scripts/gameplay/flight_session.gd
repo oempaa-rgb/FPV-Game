@@ -189,6 +189,11 @@ func _ready() -> void:
 					if not level.checkpoints.is_empty():
 						level.checkpoints[0] = level.spawn_transform
 					drone.global_transform = level.spawn_transform
+			# Eerst de trick voordoen (korte vlucht door de arena)
+			var tp0 := trick_path
+			get_tree().create_timer(1.0).timeout.connect(func() -> void:
+				if is_instance_valid(tp0):
+					tp0.preview(false))
 		coach = TrickCoach.new()
 		coach.setup(self, trick_path)
 		add_child(coach)
@@ -452,12 +457,21 @@ func _open_pause() -> void:
 		_restart()
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN)
 	_pause.edit_drone.connect(garage_requested.emit)
+	# Trick School: de trick nog eens bekijken (ook in slow motion)
+	if trick_path != null:
+		var tpw := trick_path
+		_pause.options.append({text = "🎬  WATCH TRICK", close = true, cb = func() -> String:
+			tpw.preview(false)
+			return ""})
+		_pause.options.append({text = "🐢  WATCH IN SLOW-MO", close = true, cb = func() -> String:
+			tpw.preview(true)
+			return ""})
 	# Barrel roll: richting en snelheid van het gate-pad kiezen
 	if trick_path != null and trick_path.lesson_id == "barrel_roll":
 		var tp := trick_path
 		var dir_text := func() -> String: return "⇄  DIRECTION: " + tp.br_dir.to_upper()
 		var spd_text := func() -> String: return "»  SPEED: " + String(TrickPath.BR_SPEEDS[tp.br_speed][0])
-		_pause.options = [
+		_pause.options += [
 			{text = dir_text.call(), cb = func() -> String:
 				tp.br_dir = {"both": "right", "right": "left", "left": "both"}[tp.br_dir]
 				tp.rebuild()

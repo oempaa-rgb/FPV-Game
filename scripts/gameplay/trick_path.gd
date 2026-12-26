@@ -154,6 +154,23 @@ func is_left() -> bool:
 	return br_dir == "left" or (br_dir == "both" and _br_left)
 
 
+## Korte demo van de trick door de arena (zie TrickPreview). slow = slow motion.
+var _preview: TrickPreview
+
+
+func preview(slow := false) -> void:
+	if gates.is_empty() or drone == null:
+		return
+	if is_instance_valid(_preview):
+		_preview.stop()
+	_reset_state()
+	_preview = TrickPreview.new()
+	_preview.path = self
+	_preview.drone = drone
+	_preview.slow = slow
+	get_parent().add_child(_preview)
+
+
 ## Opnieuw opbouwen (na een andere richting of snelheid).
 func rebuild() -> void:
 	for c in get_children():
@@ -295,21 +312,7 @@ func _build_visuals() -> void:
 		_box(frame, Vector3(-h, 0, 0), Vector3(t, h * 2, t), _mat(Color.WHITE))
 		_box(frame, Vector3(h, 0, 0), Vector3(t, h * 2, t), _mat(Color.WHITE))
 		g.frame = frame
-		# Spookdrone in het midden: de houding die je hier moet hebben
-		var ghost := Node3D.new()
-		ghost.basis = (g.xf as Transform3D).basis.inverse() * (g.att as Basis)
-		root.add_child(ghost)
-		var gm := _mat(Color(0.75, 0.95, 1.0), 0.55)
-		var gs := 0.42 * s
-		_box(ghost, Vector3.ZERO, Vector3(0.5, 0.1, 0.6) * gs, gm)
-		for sx in [-1.0, 1.0]:
-			for sz in [-1.0, 1.0]:
-				_box(ghost, Vector3(sx * 0.42, 0.04, sz * 0.42) * gs, Vector3(0.36, 0.02, 0.36) * gs, gm)
-		# Neus (oranje) en bovenkant (geel vinnetje): zo zie je welke kant voor en boven is
-		_box(ghost, Vector3(0, 0.02, -0.42) * gs, Vector3(0.18, 0.12, 0.3) * gs, _mat(Color(1.0, 0.5, 0.1), 0.85))
-		_box(ghost, Vector3(0, 0.16, 0.05) * gs, Vector3(0.06, 0.24, 0.3) * gs, _mat(Color(1.0, 0.9, 0.2), 0.85))
 		g.node = root
-		g.ghost = ghost
 	# Lichtzuil onder de startgate, zodat je hem vanaf de grond ziet
 	_pillar = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -338,7 +341,6 @@ func _paint() -> void:
 		var m := _mat(col, a)
 		for b in (g.frame as Node3D).get_children():
 			(b as MeshInstance3D).material_override = m
-		(g.ghost as Node3D).visible = i >= next_idx and i <= next_idx + 4
 	# Zuil onder de volgende gate zolang je nog niet begonnen bent
 	_pillar.visible = next_idx == 0
 	if next_idx == 0 and not gates.is_empty():
@@ -389,12 +391,6 @@ func _physics_process(delta: float) -> void:
 				_reset_state()
 		return
 	var p := drone.global_position
-	# Spookdrones krimpen weg als je er vlakbij bent, anders hangen ze vlak voor je camera
-	for k in range(next_idx, mini(next_idx + 5, gates.size())):
-		var gh := gates[k].ghost as Node3D
-		var dd := p.distance_to((gates[k].xf as Transform3D).origin)
-		var sc := clampf((dd - 0.5 * s) / (1.4 * s), 0.0, 1.0)
-		gh.scale = Vector3.ONE * maxf(sc, 0.001)
 	# Kijk naar de volgende paar gates (je mag er één overslaan)
 	for k in range(next_idx, mini(next_idx + 3, gates.size())):
 		var g := gates[k]
@@ -415,9 +411,8 @@ func _physics_process(delta: float) -> void:
 		var inside := absf(lp.x) <= lim and absf(lp.y) <= lim
 		if inside:
 			hits += 1
-			var att: Basis = g.att
-			var b := drone.global_transform.basis
-			var ok := b.y.normalized().dot(att.y.normalized()) > 0.6 and b.z.normalized().dot(att.z.normalized()) > 0.3
+			# Houding telt niet meer mee: er zijn te veel goede manieren om een trick te vliegen
+			var ok := true
 			if ok:
 				matched += 1
 			g.state_col = COL_HIT if ok else COL_OFF

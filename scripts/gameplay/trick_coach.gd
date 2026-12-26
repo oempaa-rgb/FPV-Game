@@ -83,7 +83,7 @@ func _ready() -> void:
 	say("Hi, I'm Coach Mika. Today we learn the %s!" % String(lesson.title))
 	if path != null:
 		say("The gates show the move step by step. Fly through them in order, starting at the yellow gate above the light pillar.")
-		say("In every gate hangs a little ghost drone: orange nose = front, yellow fin = top. Match its angle!")
+		say("Watch the preview first. Want to see it again? Pause and pick WATCH TRICK, or slow-mo.")
 	say("Tip: " + String(lesson.tip))
 
 
@@ -259,7 +259,7 @@ func _on_gate_hit(i: int, ok: bool) -> void:
 	if ok:
 		_ok_streak += 1
 		if _ok_streak % 4 == 0:
-			_say_cd("streak", 5.0, ["Nice line!", "Right on the ghost!", "Perfect angle, keep going!", "You're glued to the line!"].pick_random())
+			_say_cd("streak", 5.0, ["Nice line!", "Smooth, keep going!", "Clean gate!", "You're glued to the line!"].pick_random())
 		return
 	_ok_streak = 0
 	var tip := "Line up with the ghost drone: same angle, same direction."
@@ -283,9 +283,9 @@ func _on_gate_missed(_i: int) -> void:
 func _on_path_done(hits: int, matched: int, total: int) -> void:
 	var line: String
 	if hits == total and matched >= total - 1:
-		line = "PERFECT LINE! %d/%d gates, ghost matched. You're a natural!" % [hits, total]
+		line = "PERFECT LINE! %d/%d gates. You're a natural!" % [hits, total]
 	elif hits >= total - 2:
-		line = "Great run! %d/%d gates, %d with the right angle. Again, a little smoother!" % [hits, total, matched]
+		line = "Great run! %d/%d gates. Again, a little smoother!" % [hits, total]
 	else:
 		line = "%d/%d gates. Go slower: one gate at a time, then speed up." % [hits, total]
 	say_now(line)
@@ -304,7 +304,7 @@ func _on_path_reset(reason: String) -> void:
 func _make_challenges() -> void:
 	var t := String(lesson.title)
 	if path != null:
-		_chals.append({id = "line", text = "Fly the whole gate line and match the ghost in 70% of the gates.", reward = 100})
+		_chals.append({id = "line", text = "Fly the whole gate line and hit 70% of the gates.", reward = 100})
 	_chals.append({id = "b2b", text = "Land the %s twice within 5 seconds." % t, reward = 100})
 	_chals.append({id = "combo3", text = "Land the %s 3 times in ONE combo (don't let the combo drop)." % t, reward = 150})
 	_chals.append({id = "speed", text = "Land the %s 3 times within 30 seconds. Go!" % t, reward = 150, time = 30.0})
