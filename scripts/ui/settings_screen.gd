@@ -54,13 +54,16 @@ func _ready() -> void:
 	var outer := UI.screen(self, 900.0)
 	outer.add_child(UI.neon_label("SETTINGS", 40, UI.ACCENT))
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(900, 660)
+	sc.custom_minimum_size = Vector2(900, 560)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.clip_contents = true
 	outer.add_child(sc)
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 12)
 	sc.add_child(vb)
+	# Na het opbouwen: lange teksten laten afbreken, zodat niets rechts buiten beeld valt
+	UI.fit_width.call_deferred(vb)
 
 	# ---------- Camera ----------
 	vb.add_child(UI.label("CAMERA ANGLE (uptilt)", 16, UI.BLUE))
@@ -77,7 +80,7 @@ func _ready() -> void:
 	_angle_value.custom_minimum_size.x = 70
 	row.add_child(_angle_value)
 	_auto = CheckBox.new()
-	_auto.text = "Automatic (camera part: %d°)" % int(_build.camera_tilt())
+	_auto.text = "Auto (%d°)" % int(_build.camera_tilt())
 	_auto.button_pressed = GameState.camera_angle < GameState.CAMERA_ANGLE_MIN
 	_auto.toggled.connect(_on_auto)
 	row.add_child(_auto)

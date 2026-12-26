@@ -35,6 +35,8 @@ func _ready() -> void:
 	bg.color = Color(0.02, 0.025, 0.05)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	UI.backdrop(self, UI.BLUE).modulate.a = 0.7
+	move_child(bg, 0)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side: String in ["left", "right", "top", "bottom"]:

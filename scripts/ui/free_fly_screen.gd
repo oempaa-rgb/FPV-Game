@@ -100,6 +100,8 @@ func _ready() -> void:
 	bg.color = Color("0b0c12")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	if not survival_only:
+		UI.backdrop(self, Color(0.4, 0.8, 1.0)).modulate.a = 0.7
 	if survival_only:
 		# Thema op de achtergrond: mierenstoeten langs de randen en af en toe een jager die overvliegt
 		add_child(UI.pixelate(Ambient.new()))

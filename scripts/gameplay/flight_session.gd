@@ -413,6 +413,8 @@ func _open_pause() -> void:
 	elif level_def.get("survival", false):
 		_pause.style = "survival"
 		_pause.accent = Color(0.85, 1.0, 0.3)
+	if swarm != null:
+		_pause.loadout = _swarm_loadout()
 	elif level.bando is IslandMap:
 		_pause.style = "island"
 		_pause.accent = Color("2fd18a")
@@ -428,6 +430,23 @@ func _open_pause() -> void:
 	_pause.quit.connect(_quit_session)
 	_pause.tree_exited.connect(func() -> void: _pause = null)
 	add_child(_pause)
+
+
+## Je gekozen Survival-upgrades voor het pauzescherm.
+func _swarm_loadout() -> Array:
+	var out: Array = []
+	for pair: Array in [["weapon", swarm.weapons, SwarmUpgrades.WEAPONS], ["ability", swarm.abilities, SwarmUpgrades.ABILITIES],
+			["passive", swarm.passives, SwarmUpgrades.PASSIVES], ["special", swarm.specials, SwarmUpgrades.SPECIALS]]:
+		var have: Dictionary = pair[1]
+		var defs: Dictionary = pair[2]
+		for id: String in have:
+			if not defs.has(id):
+				continue
+			var d: Dictionary = defs[id]
+			out.append({kind = pair[0], id = String(d.get("icon", id)), name = String(d.get("name", id)),
+				lv = int(have[id]) if have[id] is int or have[id] is float else 1, cap = int(d.get("cap", 1)),
+				col = d.get("color", Color(0.85, 1.0, 0.3))})
+	return out
 
 
 func _quit_session() -> void:

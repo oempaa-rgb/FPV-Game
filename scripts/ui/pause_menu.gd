@@ -36,6 +36,8 @@ var _dojo_button: Button
 var _box: Control
 var _settings: Control
 var _was_paused := false
+## Survival: je gekozen upgrades [{id, name, lv, cap, col, kind}] (rechts naast het menu)
+var loadout: Array = []
 
 
 func _ready() -> void:
@@ -92,6 +94,25 @@ func _ready() -> void:
 	_btn("⚙  SETTINGS", _open_settings, 20)
 	_btn("◀  " + quit_text, func() -> void: _leave(quit), 20)
 	_box.add_child(UI.label("Esc = resume  ·  R = flip upright  ·  R R (twice fast) = restart", 14, UI.DIM))
+	if not loadout.is_empty():
+		var lp := Loadout.new()
+		lp.items = loadout
+		lp.accent = accent
+		lp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lp.anchor_left = 0.5
+		lp.anchor_right = 0.5
+		lp.anchor_top = 0.5
+		lp.anchor_bottom = 0.5
+		lp.offset_left = 40
+		lp.offset_right = 400
+		lp.offset_top = -lp.need_h() * 0.5
+		lp.offset_bottom = lp.need_h() * 0.5
+		root.add_child(lp)
+		# Menu links van het midden, build rechts ervan
+		_box.anchor_left = 0.5
+		_box.anchor_right = 0.5
+		_box.offset_left = -500
+		_box.offset_right = -40
 	first.grab_focus()
 	Sound.play("click", 0.8)
 
@@ -196,6 +217,55 @@ func _leave(sig: Signal) -> void:
 
 
 ## Achtergrond-versiering in pixel-stijl, per thema.
+## Overzicht van je build: per groep (wapens, abilities, passives, perks) een icoon, de naam
+## en blokjes voor het level.
+class Loadout:
+	extends Control
+	var items: Array = []
+	var accent := UI.ACCENT
+	const ROW := 34.0
+	const GROUPS := [["weapon", "WEAPONS"], ["ability", "TRICK ABILITIES"], ["passive", "PASSIVES"], ["special", "PERKS"]]
+
+	func need_h() -> float:
+		var h := 56.0
+		for g: Array in GROUPS:
+			var n := 0
+			for it: Dictionary in items:
+				if String(it.kind) == String(g[0]):
+					n += 1
+			if n > 0:
+				h += 30.0 + n * ROW
+		return h
+
+	func _draw() -> void:
+		var w := size.x
+		var h := need_h()
+		draw_rect(Rect2(0, 0, w, h), Color(0.04, 0.05, 0.08, 0.88))
+		draw_rect(Rect2(0, 0, w, h), Color(accent, 0.8), false, 3.0)
+		draw_rect(Rect2(0, 0, w, 6), Color(accent, 0.8))
+		var f := get_theme_default_font()
+		draw_string(f, Vector2(16, 38), "YOUR BUILD", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, accent)
+		var y := 56.0
+		for g: Array in GROUPS:
+			var rows: Array = items.filter(func(it: Dictionary) -> bool: return String(it.kind) == String(g[0]))
+			if rows.is_empty():
+				continue
+			draw_string(f, Vector2(16, y + 20), String(g[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.DIM)
+			y += 30.0
+			for it: Dictionary in rows:
+				var col: Color = it.col
+				var c := Vector2(30, y + ROW * 0.5)
+				draw_circle(c, 14, Color(col, 0.18))
+				SwarmIcons.draw(self, String(it.id), c, 11.0, col)
+				draw_string(f, Vector2(54, y + ROW * 0.5 + 6), String(it.name), HORIZONTAL_ALIGNMENT_LEFT, w - 54 - 110, 16, UI.TEXT)
+				var cap := int(it.cap)
+				var lv := int(it.lv)
+				for k in cap:
+					var r := Rect2(w - 16 - (cap - k) * 18, y + ROW * 0.5 - 6, 13, 12)
+					draw_rect(r, col if k < lv else Color(col, 0.18))
+				y += ROW
+
+
 class Deco:
 	extends Control
 	var style := "race"

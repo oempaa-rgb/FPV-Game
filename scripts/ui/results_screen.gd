@@ -274,8 +274,8 @@ func _survival_badges(right: Control) -> void:
 	info.fit_content = true
 	info.scroll_active = false
 	info.custom_minimum_size = Vector2(0, 92)
-	info.add_theme_font_size_override("normal_font_size", 13)
-	info.add_theme_font_size_override("bold_font_size", 13)
+	info.add_theme_font_size_override("normal_font_size", 15)
+	info.add_theme_font_size_override("bold_font_size", 15)
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(info)
 	var medals: Array = []

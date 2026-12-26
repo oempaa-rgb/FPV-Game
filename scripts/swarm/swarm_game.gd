@@ -2074,7 +2074,8 @@ func _weapons(dt: float) -> void:
 				# Richtvierkant: elk frame bijwerken (de HUD tekent het slot erop)
 				var tg := find_target_box(cam_pos, drone.camera.global_basis, deg_to_rad(aim_box_deg()), float(st.reach) * s)
 				aim_target = tg
-				if _cd(id, dt, 1.0 / float(st.rate)):
+				# Alleen schieten als er iets in het auto-aim-vizier zit (geen kogels in het niets)
+				if tg != null and _cd(id, dt, 1.0 / float(st.rate)):
 					var d := cam_fwd
 					if tg != null:
 						d = _blaster_dir(tg, origin, drone.camera.global_basis, float(st.speed) * s * _mult_speed())
@@ -5363,8 +5364,10 @@ func reroll_choice() -> void:
 
 
 ## Wapens die in deze spelvorm niet aangeboden worden.
+## Survival heeft de Magnet Clamp uit Starbreaker (vijanden tegen elkaar smijten) in plaats
+## van de oude Magnet-passive (alleen grotere oppakafstand).
 func excluded_weapons() -> Array:
-	return ["tractor"]
+	return ["magnet"]
 
 
 func apply_choice(c: Dictionary) -> void:

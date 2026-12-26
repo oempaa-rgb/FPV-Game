@@ -13,6 +13,8 @@ func _ready() -> void:
 	bg.color = Color("0d0e14")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	UI.backdrop(self, UI.YELLOW).modulate.a = 0.75
+	move_child(bg, 0)
 
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

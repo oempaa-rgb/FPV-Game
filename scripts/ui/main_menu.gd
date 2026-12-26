@@ -184,7 +184,7 @@ func _rates_panel() -> Control:
 	for axis: String in GameState.AXES:
 		var tag := Label.new()
 		tag.text = axis.capitalize()
-		tag.add_theme_font_size_override("font_size", 13)
+		tag.add_theme_font_size_override("font_size", 15)
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		tag.custom_minimum_size = Vector2(58, 0)
@@ -196,8 +196,8 @@ func _rates_panel() -> Control:
 		for key: String in ["center", "max", "expo"]:
 			var sp := SpinBox.new()
 			sp.custom_minimum_size = Vector2(74, 0)
-			sp.add_theme_font_size_override("font_size", 13)
-			sp.get_line_edit().add_theme_font_size_override("font_size", 13)
+			sp.add_theme_font_size_override("font_size", 15)
+			sp.get_line_edit().add_theme_font_size_override("font_size", 15)
 			if key == "expo":
 				sp.min_value = 0.0
 				sp.max_value = 1.0

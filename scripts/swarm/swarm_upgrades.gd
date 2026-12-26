@@ -299,6 +299,8 @@ static func choices(weapons: Dictionary, passives: Dictionary, rng: RandomNumber
 	for id: String in PASSIVES:
 		if id == "momentum" and not insect_army:
 			continue
+		if id in exclude:  # bv. de oude Magnet-passive in Survival (daar zit nu de Magnet Clamp)
+			continue
 		var lv: int = passives.get(id, 0)
 		if lv == 0 and passives.size() >= MAX_PASSIVES:
 			continue

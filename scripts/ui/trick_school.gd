@@ -157,3 +157,4 @@ func _background() -> void:
 	tr.stretch_mode = TextureRect.STRETCH_SCALE
 	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(tr)
+	UI.backdrop(self, UI.BLUE).modulate.a = 0.75

@@ -68,7 +68,7 @@ func _ready() -> void:
 		tb.toggle_mode = true
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.custom_minimum_size.y = 34
-		tb.add_theme_font_size_override("font_size", 12)
+		tb.add_theme_font_size_override("font_size", 15)
 		for st in ["normal", "hover", "pressed", "hover_pressed"]:
 			var sb := (UI.theme().get_stylebox(st, "Button") as StyleBoxFlat).duplicate() as StyleBoxFlat
 			sb.content_margin_left = 2
@@ -277,7 +277,7 @@ func _swatch(key: String, name: String, html: String, selected: bool) -> Control
 	b.add_theme_stylebox_override("pressed", hv)
 	if html == "":
 		b.text = "STOCK"
-		b.add_theme_font_size_override("font_size", 11)
+		b.add_theme_font_size_override("font_size", 15)
 	b.pressed.connect(func() -> void:
 		GameState.set_livery(key, html)
 		_refresh.call_deferred())
