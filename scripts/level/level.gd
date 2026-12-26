@@ -365,7 +365,7 @@ func _build_bando() -> void:
 
 ## Open oefenarena voor de Trick School: loop-poort, duiktoren, gates en veel ruimte.
 func _build_arena() -> void:
-	var A := 40.0 * s  # breedte/diepte
+	var A := 56.0 * s  # breedte/diepte (ruim: de trick-paden hebben lange aanlopen)
 	var H := 14.0 * s
 	width = A
 	height = H * 0.5

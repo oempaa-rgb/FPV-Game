@@ -43,6 +43,8 @@ var loadout: Array = []
 
 ## Tekst van de knop "volgende trick" (Trick School); leeg = geen knop.
 var next_text := ""
+## Keuzeknoppen: [{text, cb (Callable die de nieuwe knoptekst teruggeeft)}]
+var options: Array = []
 
 
 func _ready() -> void:
@@ -95,6 +97,11 @@ func _ready() -> void:
 	_btn("↺  RESTART LEVEL", func() -> void: _leave(restart), 20).visible = can_restart
 	if next_text != "":
 		_btn(next_text, func() -> void: _leave(next), 20)
+	# Extra keuzes die het menu open laten (bv. barrel roll richting/snelheid). cb geeft de nieuwe tekst.
+	for o: Dictionary in options:
+		var cb: Callable = o.cb
+		var b := _btn(String(o.text), func() -> void: pass, 18)
+		b.pressed.connect(func() -> void: b.text = String(cb.call()))
 	_btn("🔧  EDIT DRONE", func() -> void: _leave(edit_drone), 20).visible = can_edit
 	if dojo_max_level > 0:
 		_dojo_button = _btn("CHOOSE DOJO LEVEL", _open_dojo_picker, 20)

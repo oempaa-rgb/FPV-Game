@@ -183,7 +183,7 @@ func _ready() -> void:
 				fwd.y = 0.0
 				if fwd.length() > 0.1:
 					fwd = fwd.normalized()
-					var sp := g0.origin - fwd * 4.5 * level.s
+					var sp := g0.origin - fwd * 7.0 * level.s
 					sp.y = 0.15 * level.s
 					level.spawn_transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), sp)
 					if not level.checkpoints.is_empty():
@@ -452,6 +452,20 @@ func _open_pause() -> void:
 		_restart()
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN)
 	_pause.edit_drone.connect(garage_requested.emit)
+	# Barrel roll: richting en snelheid van het gate-pad kiezen
+	if trick_path != null and trick_path.lesson_id == "barrel_roll":
+		var tp := trick_path
+		var dir_text := func() -> String: return "⇄  DIRECTION: " + tp.br_dir.to_upper()
+		var spd_text := func() -> String: return "»  SPEED: " + String(TrickPath.BR_SPEEDS[tp.br_speed][0])
+		_pause.options = [
+			{text = dir_text.call(), cb = func() -> String:
+				tp.br_dir = {"both": "right", "right": "left", "left": "both"}[tp.br_dir]
+				tp.rebuild()
+				return dir_text.call()},
+			{text = spd_text.call(), cb = func() -> String:
+				tp.br_speed = (tp.br_speed + 1) % TrickPath.BR_SPEEDS.size()
+				tp.rebuild()
+				return spd_text.call()}]
 	# Trick School: meteen de volgende trick uit de lijst proberen
 	var nxt := _next_lesson_id()
 	if nxt != "":

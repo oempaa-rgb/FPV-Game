@@ -92,8 +92,12 @@ const PATHS := {
 
 ## Waar het pad in de arena begint (x, z × s): links van de loop-poort, richting -Z, vrij van obstakels.
 ## Ruim 8 m van het startplatform, zodat je eerst kunt opstijgen en aanloop nemen.
-const START_XZ := Vector2(-4.5, -9.0)
-const GATE := 2.3  # zijde van een gate (× s)
+const START_XZ := Vector2(-3.0, -9.0)
+const GATE := 3.4  # zijde van een gate (× s)
+## Afstand tussen gates ruimer dan in PATHS (grotere gates hebben meer lucht nodig)
+const STEP_MUL := 1.3
+## Barrel roll: snelheid = [stap tussen gates, straal van de spiraal]
+const BR_SPEEDS := [["CHILL", 2.4, 1.3], ["FAST", 3.2, 1.6], ["SEND IT", 3.5, 1.9]]
 const COL_NEXT := Color(1.0, 0.85, 0.2)
 const COL_AHEAD := Color(0.3, 0.75, 1.0)
 const COL_HIT := Color(0.3, 1.0, 0.45)
@@ -113,6 +117,11 @@ var _done_t := -1.0
 var _t := 0.0
 var _mats: Dictionary = {}
 var _pillar: MeshInstance3D
+var lesson_id := ""
+## Barrel roll: richting ("both" wisselt na elke geslaagde run) en snelheid (index in BR_SPEEDS)
+var br_dir := "both"
+var br_speed := 1
+var _br_left := false
 
 
 static func has_path(lesson_id: String) -> bool:
@@ -122,8 +131,36 @@ static func has_path(lesson_id: String) -> bool:
 func setup(lesson_id: String, scale: float, the_drone: Drone) -> void:
 	s = scale
 	drone = the_drone
-	var def: Dictionary = PATHS[lesson_id]
-	_generate(def)
+	self.lesson_id = lesson_id
+	_generate(_def())
+	_build_visuals()
+	_reset_state()
+
+
+## Pad-definitie, voor de barrel roll aangepast aan richting en snelheid.
+func _def() -> Dictionary:
+	var def: Dictionary = (PATHS[lesson_id] as Dictionary).duplicate(true)
+	if lesson_id == "barrel_roll":
+		var sp: Array = BR_SPEEDS[br_speed]
+		var c: Dictionary = def.cmds[1]
+		c.step = float(sp[1]) / STEP_MUL
+		c.helix = float(sp[2])
+		c.deg = 360.0 if is_left() else -360.0
+		c.mirror = is_left()
+	return def
+
+
+func is_left() -> bool:
+	return br_dir == "left" or (br_dir == "both" and _br_left)
+
+
+## Opnieuw opbouwen (na een andere richting of snelheid).
+func rebuild() -> void:
+	for c in get_children():
+		c.queue_free()
+	gates.clear()
+	_mats.clear()
+	_generate(_def())
 	_build_visuals()
 	_reset_state()
 
@@ -139,10 +176,11 @@ func _generate(def: Dictionary) -> void:
 	var cmds: Array = (def.cmds as Array).duplicate(true)
 	# Altijd een ruime aanloop: 3 rechte gates met wat meer afstand, zodat je op snelheid en hoogte komt
 	if not cmds.is_empty() and String((cmds[0] as Dictionary).get("axis", "")) == "":
-		cmds[0] = {n = 3, step = 2.6}
+		cmds[0] = {n = 3, step = 3.4 / STEP_MUL}
 	for c: Dictionary in cmds:
 		var n := int(c.n)
-		var step := float(c.get("step", 2.0)) * s
+		var step := float(c.get("step", 2.0)) * s * STEP_MUL
+		var mirror := bool(c.get("mirror", false))
 		var deg := float(c.get("deg", 0.0))
 		var axis := String(c.get("axis", ""))
 		var carry := bool(c.get("carry", false))
@@ -178,7 +216,7 @@ func _generate(def: Dictionary) -> void:
 				var ang := u * TAU
 				var travelled := (pos - helix_c).dot(-helix_T.z)
 				gp = helix_c + -helix_T.z * travelled \
-					+ helix_T.x * (cos(ang) - 1.0) * -helix + helix_T.y * sin(ang) * helix
+					+ helix_T.x * (cos(ang) - 1.0) * (helix if mirror else -helix) + helix_T.y * sin(ang) * helix
 			# Frame: haaks op de vliegrichting, "boven" = bovenkant van de drone (geprojecteerd)
 			var fwd := -T.z
 			var up := A.y - fwd * A.y.dot(fwd)
@@ -343,7 +381,12 @@ func _physics_process(delta: float) -> void:
 	if _done_t >= 0.0:
 		_done_t += delta
 		if _done_t > 2.0:
-			_reset_state()
+			# Barrel roll "both": de volgende run de andere kant op
+			if lesson_id == "barrel_roll" and br_dir == "both":
+				_br_left = not _br_left
+				rebuild()
+			else:
+				_reset_state()
 		return
 	var p := drone.global_position
 	# Spookdrones krimpen weg als je er vlakbij bent, anders hangen ze vlak voor je camera
