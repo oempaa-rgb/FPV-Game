@@ -826,8 +826,7 @@ func _pick_module(dd: float, left: int) -> String:
 		opts.append(["dive3", 1.0 if dd >= 0.05 else 0.5])
 	if left >= 4 and dd >= 0.12:
 		opts.append(["diamond", 1.0])
-	# Geïnspireerd op echte time-trial-banen: twee parallelle gates onder 45° en een
-	# U-bocht om een vlag
+	# Twee parallelle gates onder 45° en een U-bocht om een vlag
 	if dd >= 0.08:
 		opts.append(["angle45", 1.0])
 	if left >= 3 and dd >= 0.1:
@@ -933,7 +932,7 @@ func _module(mod: String, c: Vector3, f: Vector3, dd: float) -> Dictionary:
 				{p = pd, b = Basis.looking_at(-r * sgn, up), shared = m + (f - r * sgn) * hg, linked = true, extra = 1.5, kind = "diamond"}],
 				c = pd, f = -r * sgn, linked = true}
 		"angle45":
-			# Twee parallelle gates onder 45° achter elkaar (time-trial-stijl): schuin erin, rechtdoor eruit
+			# Twee parallelle gates onder 45° achter elkaar: schuin erin, rechtdoor eruit
 			var f45 := (f + r * sgn).normalized()
 			var b45 := Basis.looking_at(f45, up)
 			var q1 := c + f * 5.5 + r * sgn * 1.5
@@ -942,7 +941,7 @@ func _module(mod: String, c: Vector3, f: Vector3, dd: float) -> Dictionary:
 			q2.y = y
 			return {gates = [{p = q1, b = b45}, {p = q2, b = b45}], c = q2, f = f45, linked = false}
 		"flagturn":
-			# Lange U-bocht om een vlag (time-trial-stijl): erdoor, ver vooruit om de vlag, parallel terug
+			# Lange U-bocht om een vlag: erdoor, ver vooruit om de vlag, parallel terug
 			var u2 := a + f * 7.0 + r * sgn * 3.0
 			var u3 := a + r * sgn * 6.0
 			u3.y = clampf(y + _rng.randf_range(-0.8, 0.8), 2.2, 14.0)

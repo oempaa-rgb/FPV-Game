@@ -156,7 +156,7 @@ func _ready() -> void:
 		content.add_child(_perks_box)
 		_build_perks()
 	for m in LevelDefs.FREE_MAPS:
-		if bool(m.get("survival", false)) == survival_only:
+		if bool(m.get("survival", false)) == survival_only and not m.get("hidden", false):
 			grid.add_child(_card(m))
 
 

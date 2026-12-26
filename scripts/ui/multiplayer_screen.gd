@@ -8,7 +8,7 @@ signal start_match(mp: Dictionary)
 signal back
 
 const DOG_MAPS := ["bando", "school", "island", "utopia", "living"]
-const RACE_MAPS := ["circuit", "tt_prairie", "tt_gym", "tt_whoop", "living", "school", "island", "utopia"]
+const RACE_MAPS := ["living", "school", "island", "utopia"]
 const COOP_MAPS := ["coop_relay"]
 
 var mode := "dogfight"

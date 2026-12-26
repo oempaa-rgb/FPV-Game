@@ -60,7 +60,8 @@ func _ready() -> void:
 		if GameState.level_unlocked(l):
 			levels.append(l)
 	for l in LevelDefs.FREE_MAPS:
-		levels.append(l)
+		if not l.get("hidden", false):
+			levels.append(l)
 	for l in levels:
 		grid.add_child(_card(l))
 
