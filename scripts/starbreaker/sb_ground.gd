@@ -79,6 +79,12 @@ var _alarm_waves := 0
 const SAB_HP := 0.4
 ## Val gesprongen: alle zoeklichten worden rood en volgen je.
 var trap_on := false
+## Eindbaas van Blackout (zie SBNightjar).
+var nightjar: SBNightjar
+## Air Superiority: bij de start slaan granaten en luchtafweer om je heen in (alleen beeld en
+## geluid, ze doen geen schade). Telt af vanaf de eerste fase.
+var _barrage_t := -1.0
+var _barrage_cd := 0.0
 
 
 func setup(sess: FlightSession) -> void:
@@ -242,6 +248,12 @@ func _custom_phase() -> void:
 			else:
 				hud.show_message("BANDITS INBOUND!", Color(1.0, 0.5, 0.25), 2.5)
 			Sound.play("launch", 0.7, -2.0)
+		"nightjar":
+			trap_on = false
+			nightjar = SBNightjar.new()
+			add_child(nightjar)
+			nightjar.setup(self, pmap.point(String(phase.get("point", "halo"))), float(phase.get("hp", 1.0)))
+			hud.show_message("⚠  SOMETHING BIG IS COMING  ⚠", Color(1.0, 0.3, 0.2), 3.0)
 		"extract":
 			trap_on = false
 			reach_p = lz
@@ -472,6 +484,45 @@ func _spawn_sabotage() -> void:
 	hud.show_message("SABOTAGE: %d × %s" % [n, String(phase.get("name", SBTarget.TNAMES.get(k, k)))], Color(1.0, 0.85, 0.3), 2.5)
 
 
+func _update_barrage(dt: float) -> void:
+	if _barrage_t < 0.0:
+		_barrage_t = 0.0
+		hud.show_message("YOU'RE UNDER FIRE!", Color(1.0, 0.4, 0.2), 2.5)
+	_barrage_t += dt
+	var dur := float(mission.barrage)
+	if _barrage_t > dur:
+		return
+	_barrage_cd -= dt
+	if _barrage_cd > 0.0:
+		return
+	# In het begin het heftigst, daarna dunt het uit
+	var k := 1.0 - _barrage_t / dur
+	_barrage_cd = lerpf(0.9, 0.18, k) * rng.randf_range(0.6, 1.3)
+	var a := rng.randf() * TAU
+	var near := rng.randf() < 0.25
+	var dist := rng.randf_range(9.0, 16.0) if near else rng.randf_range(16.0, 60.0)
+	var p := dpos + Vector3(cos(a), 0, sin(a)) * dist * s
+	if rng.randf() < 0.35:
+		# Luchtafweer: zwarte rookwolk met een flits in de lucht
+		p.y = dpos.y + rng.randf_range(4.0, 22.0) * s
+		add_fx(p, 0.3 * s, 3.5 * s, 0.35, Color(1.0, 0.85, 0.5, 0.9))
+		add_fx(p, 1.0 * s, 5.0 * s, 1.6, Color(0.08, 0.08, 0.09, 0.8))
+		play_at("boom", p, rng.randf_range(1.3, 1.6), -4.0)
+	else:
+		# Inslag op de grond: vuurbal, aarde en rook, een brandend gat
+		p.y = pmap.height(p.x, p.z)
+		add_fx(p, 0.5 * s, rng.randf_range(5.0, 8.0) * s, 0.6, Color(1.0, 0.6, 0.2, 0.95))
+		add_fx(p, 0.3 * s, 3.0 * s, 0.25, Color(1.0, 1.0, 0.85, 1.0))
+		add_fx(p + Vector3(0, 2.0 * s, 0), 1.5 * s, 7.0 * s, 2.2, Color(0.12, 0.1, 0.09, 0.7))
+		for j in 14:
+			debris.append({p = p, v = Vector3(rng.randf_range(-1, 1), rng.randf_range(0.8, 2.2), rng.randf_range(-1, 1)) * 7.0 * s,
+				t = 1.6, life = 1.6, col = Color(0.3, 0.22, 0.15) if j % 3 else Color(1.0, 0.6, 0.2), sz = 0.3 * s, g = 9.0 * s})
+		_gfire(p, rng.randf_range(2.0, 3.5), rng.randf_range(4.0, 8.0))
+		play_at("boom_big" if near else "boom", p, rng.randf_range(0.7, 1.0), 0.0)
+	if near:
+		add_shake(0.45)
+
+
 ## Het is een val: sirene, alle zoeklichten rood op jou, het scherm schudt en van alle
 ## kanten komt een zwerm interceptors aan (de elementen staan in een kring om je heen).
 func _spring_trap() -> void:
@@ -556,6 +607,8 @@ func _custom_done() -> bool:
 			return _alive_objectives() == 0
 		"hold":
 			return hold_t >= float(phase.time)
+		"nightjar":
+			return nightjar != null and nightjar.done
 		"outrun":
 			return pmap.tunnels.progress(dpos) < 6.0 * s
 		"warp":
@@ -589,6 +642,18 @@ func custom_line() -> String:
 			return "GET CLEAR  %d s  ·  %d / %d m" % [maxi(0, ceili(det_t)), int(_bomb_dist() / s), int(phase.get("radius", 60.0))]
 		"trucks":
 			return "%s  %d / %d left" % [phase.label, _alive_objectives(), obj_total]
+		"nightjar":
+			if nightjar == null:
+				return "NIGHTJAR"
+			var st := ["INCOMING", "STAGE 1/3 · LANTERNS", "STAGE 2/3 · TWIN BLADES", "STAGE 3/3 · THE HEART", "GOING DOWN"]
+			var line := "NIGHTJAR  ·  " + String(st[clampi(nightjar.stage, 0, 4)])
+			if nightjar.trans > 0.0:
+				line = "NIGHTJAR  ·  TRANSFORMING..."
+			elif nightjar.stage == 1 or nightjar.stage == 2:
+				line += "  ·  %d left" % _alive_objectives()
+			elif nightjar.stage == 3 and is_instance_valid(nightjar.heart):
+				line += "  ·  %d%%" % int(nightjar.heart.hp / nightjar.heart.max_hp * 100.0)
+			return line
 		"hold":
 			var inr := _hd(dpos, hold_c) < float(phase.get("radius", 45.0)) * s
 			return "%s  %d s%s" % [phase.label, maxi(0, ceili(float(phase.time) - hold_t)), "" if inr else "  ·  GET BACK IN THE ZONE"]
@@ -733,6 +798,8 @@ func _process(delta: float) -> void:
 		_update_silent(dt)
 	if bool(mission.get("fragile", false)):
 		_update_fragile(dt)
+	if mission.has("barrage") and phase_i >= 0:
+		_update_barrage(dt)
 	match String(phase.get("type", "")):
 		"listen":
 			in_listen = _hd(dpos, reach_p) < float(phase.get("radius", 24.0)) * s
@@ -762,6 +829,9 @@ func _process(delta: float) -> void:
 			_truck_raids(dt)
 		"hold":
 			_update_hold(dt)
+		"nightjar":
+			if nightjar != null:
+				nightjar.step(dt)
 		"outrun":
 			_update_outrun(dt)
 		"aces":

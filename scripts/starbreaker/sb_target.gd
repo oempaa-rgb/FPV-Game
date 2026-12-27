@@ -21,6 +21,10 @@ const T := {
 	"bridge": [4.2, 520.0, 40, 8000, 0.0],
 	"satellite": [3.6, 140.0, 10, 2000, 0.0],
 	"truck": [2.4, 95.0, 10, 1800, 1.4],
+	# Nightjar (eindbaas Blackout): lantaarns, zeisbladen en het hart
+	"nj_pod": [1.7, 75.0, 8, 1200, 0.0],
+	"nj_blade": [3.2, 150.0, 15, 2500, 0.0],
+	"nj_heart": [2.8, 300.0, 40, 10000, 0.0],
 }
 const TNAMES := {"relay": "SENSOR RELAY", "shieldgen": "SHIELD GENERATOR", "pylon": "CAPACITOR PYLON",
 	"core": "SUPERLASER CORE", "vent": "COOLING VENT", "reactor": "REACTOR", "engine": "ENGINE",
@@ -92,6 +96,9 @@ func setup_target(k: String, scale_s: float, hp_mult: float) -> void:
 		"bridge": _build_bridge()
 		"satellite": _build_satellite()
 		"truck": _build_truck()
+		"nj_pod": _build_nj_pod()
+		"nj_blade": _build_nj_blade()
+		"nj_heart": _build_nj_heart()
 
 
 func display_name() -> String:
@@ -580,3 +587,47 @@ func _build_truck() -> void:
 	_blink(Color(1.0, 0.6, 0.1), 4.0, Vector3(0, 1.1, -2.3), 0.16)
 	# Botsen: je vliegt er niet doorheen
 	_box_col(2.3, 2.9, 6.6, Vector3(0, 0.0, 0))
+
+
+## Nightjar-lantaarn: donkere bol met een rode lens aan de onderkant en vier vinnen.
+func _build_nj_pod() -> void:
+	_add(_sphm(1.5), _metal(0.16, Color(0.9, 0.85, 1.0)), Vector3.ZERO)
+	_add(_sphm(1.05, true), _glow(Color(1.0, 0.18, 0.1), 4.0), Vector3(0, -0.6, 0), Vector3(180, 0, 0))
+	for k in 4:
+		var a := TAU * k / 4.0
+		_add(_boxm(0.12, 1.2, 1.0), _metal(0.25), Vector3(cos(a) * 1.4, 0.3, sin(a) * 1.4), Vector3(0, -rad_to_deg(a), 0))
+	_add(_cyl(0.25, 0.25, 1.6, 8), _metal(0.2), Vector3(0, 1.4, 0))
+	_blink(Color(1.0, 0.3, 0.2), 6.0, Vector3(0, 1.0, 1.3), 0.18)
+	_sph_col(1.6, Vector3.ZERO)
+
+
+## Nightjar-zeisblad: een halve maan van platen met een gloeiende rode snijrand, draait snel.
+func _build_nj_blade() -> void:
+	var spin := Node3D.new()
+	visual.add_child(spin)
+	spinners.append([spin, Vector3.UP, 7.0])
+	var plate := _metal(0.22, Color(0.95, 0.9, 1.0))
+	var edge := _glow(Color(1.0, 0.15, 0.12), 3.5)
+	for k in 6:
+		var a := -1.2 + k * 0.48
+		var p := Vector3(cos(a) * 3.8, 0, sin(a) * 3.8)
+		_add(_boxm(2.2, 0.35, 1.4), plate, p, Vector3(0, -rad_to_deg(a) + 90.0, 0), spin)
+		_add(_boxm(2.2, 0.2, 0.25), edge, p * 1.22, Vector3(0, -rad_to_deg(a) + 90.0, 0), spin)
+	_add(_sphm(1.1), _glow(Color(0.8, 0.3, 1.0), 2.5), Vector3.ZERO, Vector3.ZERO, spin)
+	_add(_torm(1.6, 0.2), plate, Vector3.ZERO, Vector3.ZERO, spin)
+	_sph_col(3.0, Vector3.ZERO)
+
+
+## Nightjar-hart: gloeiende kern met twee draaiende ringen en een schild.
+func _build_nj_heart() -> void:
+	_add(_sphm(2.2), _glow(Color(1.0, 0.3, 0.85), 4.5), Vector3.ZERO)
+	var r1 := Node3D.new()
+	visual.add_child(r1)
+	spinners.append([r1, Vector3.UP, 2.5])
+	_add(_torm(3.0, 0.22), _glow(Color(0.8, 0.4, 1.0), 2.0), Vector3.ZERO, Vector3(90, 0, 0), r1)
+	var r2 := Node3D.new()
+	visual.add_child(r2)
+	spinners.append([r2, Vector3.RIGHT, -1.8])
+	_add(_torm(3.4, 0.18), _metal(0.3), Vector3.ZERO, Vector3.ZERO, r2)
+	_shield(4.4, Color(1.0, 0.35, 0.85))
+	_sph_col(2.6, Vector3.ZERO)
