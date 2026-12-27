@@ -75,6 +75,10 @@ var _fire_mat: StandardMaterial3D
 var front_light: OmniLight3D
 var squad_off := false
 var _alarm_waves := 0
+## Levens van sabotagedoelen op de planeet (de Pulslaser doet maar 2 per schot).
+const SAB_HP := 0.4
+## Val gesprongen: alle zoeklichten worden rood en volgen je.
+var trap_on := false
 
 
 func setup(sess: FlightSession) -> void:
@@ -233,9 +237,13 @@ func _custom_phase() -> void:
 				var lead := bool(phase.get("lead", false)) and i == 0
 				list.append_array(_element(int(els[i]), base_ang + (i - (els.size() - 1) * 0.5) * 0.9, lead))
 			objectives = list
-			hud.show_message("BANDITS INBOUND!", Color(1.0, 0.5, 0.25), 2.5)
+			if bool(phase.get("trap", false)):
+				_spring_trap()
+			else:
+				hud.show_message("BANDITS INBOUND!", Color(1.0, 0.5, 0.25), 2.5)
 			Sound.play("launch", 0.7, -2.0)
 		"extract":
+			trap_on = false
 			reach_p = lz
 			hud.show_message("RETURN TO THE LZ", Color(0.5, 1.0, 0.6), 2.5)
 		"sabotage":
@@ -453,7 +461,8 @@ func _spawn_sabotage() -> void:
 				p = c + Vector3(cos(a), 0.0, sin(a)) * spread
 			p.y = pmap.height(p.x, p.z)
 		var t := SBTarget.new()
-		t.setup_target(k, s, float(phase.get("hp", 1.0)))
+		# Grondmissies: doelen zakken sneller in, zodat je meteen ziet dat je raakt
+		t.setup_target(k, s, float(phase.get("hp", 1.0)) * SAB_HP)
 		t.title = String(phase.get("name", ""))
 		level.get_parent().add_child(t)
 		t.place(p, Basis(Vector3.UP, rng.randf() * TAU))
@@ -461,6 +470,17 @@ func _spawn_sabotage() -> void:
 		list.append(t)
 	objectives = list
 	hud.show_message("SABOTAGE: %d × %s" % [n, String(phase.get("name", SBTarget.TNAMES.get(k, k)))], Color(1.0, 0.85, 0.3), 2.5)
+
+
+## Het is een val: sirene, alle zoeklichten rood op jou, het scherm schudt en van alle
+## kanten komt een zwerm interceptors aan (de elementen staan in een kring om je heen).
+func _spring_trap() -> void:
+	trap_on = true
+	Sound.play("siren", 1.0, 0.0)
+	Sound.play("boss", 0.8, -2.0)
+	add_shake(0.6)
+	hud.show_message("IT'S A TRAP!", Color(1.0, 0.2, 0.15), 3.5)
+	add_fx(dpos, 1.0 * s, 60.0 * s, 0.8, Color(1.0, 0.15, 0.1, 0.6))
 
 
 ## De azen verschijnen buiten, tussen jou en de LZ, met hun escorte.
@@ -683,6 +703,10 @@ func test_point() -> Variant:
 func _process(delta: float) -> void:
 	super._process(delta)
 	if pmap != null:
+		if trap_on:
+			for l: Dictionary in pmap.lights:
+				l.lock = 1.0
+				l.seen = 1.0
 		pmap.animate(delta, dpos)
 		pmap.under_y = dpos.y
 	_update_beacon(delta)
