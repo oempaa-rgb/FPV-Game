@@ -60,6 +60,8 @@ var run_time: float = 0.0
 var timer_running: bool = false
 var crashes: int = 0
 var gaps_cleared: int = 0
+## Gehaalde gate-plekken langs de baan (zie Level.gate_slot); elke plek telt één keer.
+var gate_hits: Dictionary = {}
 var done: bool = false
 ## Race-batterij: in races is je accu een tijdslimiet. Hoe harder je vliegt, hoe sneller hij
 ## leeg is. Eerst LOW BATTERY, dan LAND NOW (nog ~10 s om te finishen), dan valt de drone uit
@@ -110,6 +112,7 @@ func _ready() -> void:
 		GameState.crumb("town: level built")
 	level.finished.connect(_on_finished)
 	level.gap_cleared.connect(_on_gap)
+	level.gate_slot_cleared.connect(_on_gate_slot)
 	level.checkpoint_reached.connect(func(_i: int) -> void:
 		hud.add_feed("Checkpoint")
 		Sound.play("checkpoint"))
@@ -695,6 +698,7 @@ func _restart() -> void:
 	timer_running = false
 	crashes = 0
 	gaps_cleared = 0
+	gate_hits.clear()
 	drone.used_mah = 0.0
 	batt_left = batt_budget
 	land_t = -1.0
@@ -702,6 +706,20 @@ func _restart() -> void:
 	if race_battery:
 		hud.batt_alert = 0
 	_reset_to_checkpoint()
+
+
+## Telt deze sessie als race met gates (de gewone race-levels, geen vrije vlucht of missie)?
+func _gate_race() -> bool:
+	return not free_mode and not race_mode and lesson.is_empty() and swarm == null and sb_training == null \
+		and dojo == null and mp == null and level != null and not level.gate_slots.is_empty()
+
+
+func _on_gate_slot(slot: int) -> void:
+	if done or gate_hits.has(slot):
+		return
+	gate_hits[slot] = true
+	if _gate_race():
+		hud.add_feed("Gate %d/%d" % [gate_hits.size(), level.gate_slots.size()])
 
 
 func _on_gap(gap_name: String, points: int) -> void:
@@ -823,8 +841,16 @@ func _on_finished() -> void:
 	if not race_mode and swarm == null and sb_training == null:
 		hud.show_message("SESSION DONE" if free_mode else ("TIME'S UP!" if level_def.has("time_limit") else "FINISH!"), UI.GOOD, 0.0)
 	drone.input_enabled = false
+	# Race-levels: gates en tijd vastleggen (alleen als je de race gehaald hebt)
+	var gate_rec := false
+	var tracked := _gate_race()
+	if tracked and not batt_dead and not lost:
+		gate_rec = GameState.record_gates(level_def.id, gate_hits.size(), level.gate_slots.size(), run_time)
 	var result := {
 		"level_id": level_def.id,
+		"gates": gate_hits.size() if tracked else -1,
+		"gates_total": level.gate_slots.size(),
+		"gate_record": gate_rec,
 		"score": combo.score,
 		"time": run_time,
 		"time_bonus": time_bonus,

@@ -295,7 +295,11 @@ func _level_card(l: Dictionary, unlocked: bool) -> Control:
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name.clip_text = true
 	txt.add_child(name)
-	txt.add_child(UI.label("goal %d  ·  best %d" % [l.goal, best], 14, UI.GOOD if reached else UI.DIM))
+	# Onder de titel: je beste race (meeste gates, dan snelste tijd), daarna doel en score
+	var rg: Dictionary = GameState.race_gates.get(l.id, {})
+	if not rg.is_empty():
+		txt.add_child(UI.label("🏁 %d/%d gates  ·  ⏱ %s" % [int(rg.gates), int(rg.total), UI.format_time(float(rg.time))], 15, UI.BLUE))
+	txt.add_child(UI.label("goal %d  ·  best %d" % [l.goal, best], 13 if not rg.is_empty() else 14, UI.GOOD if reached else UI.DIM))
 	row.add_child(txt)
 	for c in row.get_children():
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -101,6 +101,8 @@ var dojo_cleared: int = 0
 var dojo_best: Dictionary = {}
 ## Snelste race-tijd per vrije map (seconden).
 var race_times: Dictionary = {}
+## Beste race per level: {gates, total, time}. Meer gates wint; bij gelijk aantal de snelste tijd.
+var race_gates: Dictionary = {}
 
 const CAMERA_ANGLE_AUTO := -99
 const CAMERA_ANGLE_MIN := -10
@@ -175,6 +177,7 @@ func new_game() -> void:
 	dojo_cleared = 0
 	dojo_best = {}
 	race_times = {}
+	race_gates = {}
 	save_game()
 
 
@@ -387,6 +390,18 @@ func record_race(map_id: String, t: float) -> bool:
 	return false
 
 
+## Gates + tijd van een gehaalde race opslaan; true bij een nieuw record.
+## Eerst telt het aantal gates (meer = beter), pas bij gelijk aantal de snelste tijd.
+func record_gates(level_id: String, gates: int, total: int, t: float) -> bool:
+	var old: Dictionary = race_gates.get(level_id, {})
+	var better := old.is_empty() or gates > int(old.get("gates", 0)) \
+		or (gates == int(old.get("gates", 0)) and t < float(old.get("time", INF)))
+	if better:
+		race_gates[level_id] = {gates = gates, total = total, time = t}
+		save_game()
+	return better
+
+
 func complete_spot(id: String, reward: int) -> int:
 	if spots_done.has(id):
 		return 0
@@ -435,6 +450,7 @@ func save_game() -> void:
 	cfg.set_value("player", "dojo_cleared", dojo_cleared)
 	cfg.set_value("player", "dojo_best", dojo_best)
 	cfg.set_value("player", "race_times", race_times)
+	cfg.set_value("player", "race_gates", race_gates)
 	cfg.set_value("settings", "day_mode", day_mode)
 	cfg.set_value("settings", "lore_voice", lore_voice)
 	cfg.set_value("settings", "swarm_difficulty", swarm_difficulty)
@@ -487,6 +503,7 @@ func load_game() -> bool:
 	dojo_cleared = int(cfg.get_value("player", "dojo_cleared", 0))
 	dojo_best = cfg.get_value("player", "dojo_best", {})
 	race_times = cfg.get_value("player", "race_times", {})
+	race_gates = cfg.get_value("player", "race_gates", {})
 	day_mode = cfg.get_value("settings", "day_mode", false)
 	lore_voice = cfg.get_value("settings", "lore_voice", true)
 	swarm_difficulty = cfg.get_value("settings", "swarm_difficulty", 1)

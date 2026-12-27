@@ -10,6 +10,10 @@ extends Node3D
 signal finished
 signal checkpoint_reached(index: int)
 signal gap_cleared(gap_name: String, points: int)
+## Een gate-plek langs de baan is gehaald (zie _gap).
+signal gate_slot_cleared(slot: int)
+## Alle gate-plekken van deze baan (slot -> true).
+var gate_slots: Dictionary = {}
 ## Raam van een ladder doorvlogen (zie ObjectTricks).
 signal ladder_window(ladder_id: int, index: int, total: int)
 
@@ -1354,16 +1358,18 @@ func _dive(z: float) -> void:
 			bar.rotation.z = sd * deg_to_rad(40.0)
 
 
-## Twee gates boven elkaar in één wand: kies hoog of laag.
+## Twee gates achter elkaar: eerst laag, dan hoog.
 func _ladder(z: float) -> void:
 	var gw := 1.1 * s
 	var cx := rng.randf_range(-width * 0.5 + gw, width * 0.5 - gw)
 	var lo := Vector2(cx, gw * 0.5 + 0.15 * s)
 	var hi := Vector2(cx, minf(height - gw * 0.5 - 0.2 * s, lo.y + gw * 1.5))
+	# Eerst laag, dan een stuk verder hoog: twee gates achter elkaar (omhoog trekken)
+	var z2 := z - 4.0 * s
 	_gate_frame(Vector3(lo.x, lo.y, z), Vector2(gw, gw), BLUE)
-	_gate_frame(Vector3(hi.x, hi.y, z), Vector2(gw, gw), ORANGE)
+	_gate_frame(Vector3(hi.x, hi.y, z2), Vector2(gw, gw), ORANGE)
 	_gap("Low Road", 300, Vector3(lo.x, lo.y, z), Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
-	_gap("High Road", 400, Vector3(hi.x, hi.y, z), Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
+	_gap("High Road", 400, Vector3(hi.x, hi.y, z2), Vector3(gw * 0.85, gw * 0.85, 0.3 * s))
 
 
 ## Horizontale balk: erover of eronder (onder = gap).
@@ -1565,6 +1571,16 @@ func _gap(gap_name: String, pts: int, pos: Vector3, size: Vector3) -> void:
 	add_child(g)
 	g.setup(gap_name, pts, size, false)
 	g.gap_cleared.connect(func(n: String, p: int) -> void: gap_cleared.emit(n, p))
+	# Racescore: elke gate heeft een plek langs de baan (z, per 2 m). Gates naast of boven
+	# elkaar op dezelfde plek tellen samen maar één keer; achter elkaar tellen ze los.
+	var slot := gate_slot(pos.z)
+	gate_slots[slot] = true
+	g.gap_cleared.connect(func(_n: String, _p: int) -> void: gate_slot_cleared.emit(slot))
+
+
+## Plek van een gate langs de baan (de baan loopt langs -Z).
+func gate_slot(z: float) -> int:
+	return int(round(z / (2.0 * s)))
 
 
 func _box(pos: Vector3, size: Vector3, col: Color, collide: bool = true) -> Node3D:

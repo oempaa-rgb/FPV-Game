@@ -199,7 +199,17 @@ func _ready() -> void:
 		var par: float = maxf(float(level.get("par", 0.0)), 1.0)
 		right.add_child(UI.stat_bar("Time", UI.format_time(result.time) + ("" if free else "  (par %s)" % UI.format_time(par)),
 			clampf(par / maxf(float(result.time), 0.1), 0.0, 1.0), UI.BLUE))
-		right.add_child(UI.stat_bar("Gaps", str(result.gaps), minf(float(result.gaps) / 20.0, 1.0), UI.YELLOW))
+		if int(result.get("gates", -1)) >= 0:
+			var tot := maxi(int(result.gates_total), 1)
+			right.add_child(UI.stat_bar("Gates", "%d / %d" % [int(result.gates), tot], float(result.gates) / tot, UI.YELLOW))
+			if result.get("gate_record", false):
+				right.add_child(_badge("★ NEW BEST: MOST GATES, THEN FASTEST", UI.YELLOW))
+			else:
+				var rg: Dictionary = GameState.race_gates.get(result.level_id, {})
+				if not rg.is_empty():
+					right.add_child(UI.label("best %d/%d gates  ·  %s" % [int(rg.gates), int(rg.total), UI.format_time(float(rg.time))], 15, UI.DIM))
+		else:
+			right.add_child(UI.stat_bar("Gaps", str(result.gaps), minf(float(result.gaps) / 20.0, 1.0), UI.YELLOW))
 		if not free:
 			right.add_child(_line("Time bonus", "+%d" % int(result.get("time_bonus", 0)), UI.GOOD))
 			right.add_child(_line("No-crash bonus", "+%d" % int(result.get("clean_bonus", 0)), UI.GOOD))
