@@ -31,6 +31,8 @@ var _real_flight := REAL_FLIGHT.new()
 var used_mah: float = 0.0
 var camera: Camera3D
 var touching: bool = false
+## Contact met iets onder de drone (vloer, dak, tafel), niet met een muur.
+var on_floor: bool = false
 var recovering: float = 0.0
 var crash_recovery: bool = true
 ## Races: tegen een muur stuiter je terug in plaats van stil te vallen.
@@ -136,6 +138,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	# --- Botsingen: grote snelheidssprong tijdens contact = crash ---
 	touching = state.get_contact_count() > 0
+	# Ligt hij op de vloer (contact van onderen) of tikt hij alleen een muur/plafond?
+	on_floor = false
+	for i in state.get_contact_count():
+		if state.get_contact_local_normal(i).dot(ref_up) > 0.6:
+			on_floor = true
+			break
 	_crash_cooldown = maxf(0.0, _crash_cooldown - dt)
 	if touching and _crash_cooldown <= 0.0:
 		var impact := (state.linear_velocity - _prev_velocity).length()
@@ -176,9 +184,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		_real_flight.contact = touching
 		var active := armed and (input_enabled or not stick_override.is_empty())
 		# Op de grond met (bijna) dicht gas: geen regeling. Anders vecht de regelaar tegen de
-		# vloer en gaat de drone vanzelf tollen/kantelen. Bij een muurtik in de lucht (gas open)
-		# blijft hij wel regelen.
-		var resting := touching and target < 0.15
+		# vloer en gaat de drone vanzelf tollen/kantelen.
+		# Alleen als hij echt op de vloer ligt en (bijna) stilstaat. Tegen een muur met het gas
+		# dicht blijft de regelaar werken (airmode), anders tolt hij los langs de muur.
+		var resting := on_floor and target < 0.15 and v.length() < 1.5
 		_real_flight.step(state, target, _target_body_rates() if active else Vector3.ZERO,
 			active, recovering > 0.0 or resting, charge, _max_thrust, _drag, _max_amps, mass)
 		motor_output = _real_flight.mean_speed
