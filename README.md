@@ -444,6 +444,19 @@ Alles wordt in code gemaakt, er zijn geen audiobestanden:
 - **Races – gates en snelste tijd:** in de race-levels telt het spel hoeveel gates je haalt. Elke plek langs de baan telt één keer, en gates naast of boven elkaar op dezelfde plek tellen samen als één. Als je de race uitvliegt, komt je beste resultaat onder de titel in de levellijst, bijvoorbeeld "🏁 12/22 gates · ⏱ 0:43.21". Wat beter is: eerst **meer gates**, en pas bij een gelijk aantal gates de **snelste tijd**. Een snellere run met minder gates verandert je record dus niet. Een lege accu telt niet. Op het eindscherm zie je "Gates x / y" en "NEW BEST" als je record verbetert. De "Low Road / High Road"-sectie heeft nu twee gates achter elkaar (eerst laag, dan 4 m verder hoog) in plaats van naast elkaar. Opgeslagen in `GameState.race_gates`.
 - **Realistische vlucht – geen getol meer tegen een muur:** de regelaar ging uit zodra de drone iets raakte met het gas bijna dicht. Dat was bedoeld voor stilliggen op de grond, maar gebeurde ook tegen een muur, waardoor de drone daar los tolde. Nu gaat de regeling alleen uit als hij echt op de vloer ligt (contact van onderen) en bijna stilstaat. Tegen een muur met het gas dicht blijft hij, net als een echte quad in airmode, gewoon stabiliseren.
 - **Starbreaker – richtvierkant zonder afstandsgrens:** de Pulse Laser en de Sweep Laser vuurden pas vanaf 70 m (Sweep Laser 32–44 m). In alle Starbreaker-missies (campagne 1 en 2) schieten ze nu op alles wat in je richtvierkant staat, tot 1 km ver. De Pulse Laser-schoten zijn daar 1,8× sneller, zodat ze ver weg ook raken. In Survival blijft het oude bereik. Zie `aim_reach()` in `SwarmGame` en `SBMission`.
+- **Huiskamer, veel meer om doorheen te vliegen:** alle oude kamers en hoepels zijn gebleven. Nieuw zijn:
+  - een eethoek met vier spijlenstoelen en barkrukken (*Dining Dash*, *Chair Dive*);
+  - een open vakkenkast als roomdivider (*Book Nook*);
+  - een tv met kabelzooi en een hangend verlengsnoer als mini-hoepel (*Cable Loop*);
+  - een kabelbundel langs het plafond (*Over The Wire*);
+  - lichtsnoeren;
+  - radiatoren met koperen leidingen en een leidingbeugel in de gang (*Pipe Window*);
+  - een washok met cv-ketel, wasmachine en droogrek, met een kattenluik naar binnen (*Cat Flap*) en een ventilatiegat naar buiten (*Boiler Vent*);
+  - een open gootsteenkastje (*Sink Cupboard*);
+  - een krabpaal met holletje (*Cat Condo*);
+  - een muizengat (*Mouse Hole*) en een kapot gat in de muur (*Plaster Hole*).
+  
+  Losse, niet-botsende onderdelen worden per materiaal samengevoegd tot één mesh, zodat het aantal nodes laag blijft.
 - **Dojo – Endless Gates:** twee extra bouwstenen: twee parallelle gates onder 45° achter elkaar, en een lange U-bocht om een vlag. De bestaande bouwstenen zijn ongewijzigd.
 - **Survival – fase-bazen (golf 20, 30, 40, 50, 60, daarna opnieuw en taaier):** echte baasgevechten zoals de Queen Larva op golf 10, met 3 tot 5 fases. Bij een levensgrens krijgt de baas een schild en moet je eerst objectives slopen: **Artillery Pylons** (schieten terug) of **Shield Generators** (bewaakt door elite-wespen); beide met een gloeiende lijn naar de baas. Daarna zakt het schild en krijgt de baas nieuwe trucs. Elke baas eindigt in een woedefase (sneller, rood, korte cooldowns). Bazen: Iron Colossus (20), Shadow Mouse Queen (30), Squirrel Warlord (40), Plague Colossus (50), Storm Emperor (60).
 - **Survival – raketten:** elke raket kiest zijn eigen doel: 75% kans op de baas, anders een willekeurige vijand in de buurt. De FULL SALVO-stun telt alleen de raketten die op de baas afgingen.
