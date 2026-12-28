@@ -38,13 +38,6 @@ const SPOTS: Array[Dictionary] = [
 	{id = "l_lamphoop", map = "living", title = "Lamp hoop", desc = "Through the hoop tied to the arc lamp.", gap = "Lamp Hoop", reward = 600},
 	{id = "l_blue", map = "living", title = "Blue hoop", desc = "Through the blue hoop under the ceiling lamp.", gap = "Blue Hoop", reward = 600},
 	{id = "l_slide", map = "living", title = "Sliding door", desc = "Through the sliding door into the bedroom.", gap = "Sliding Door", reward = 250},
-	# --- Utopia ---
-	{id = "u_aqueduct", map = "utopia", title = "Aqueduct", desc = "Through one of the small upper arches of the aqueduct.", gap = "Upper Arch", reward = 400},
-	{id = "u_lighthouse", map = "utopia", title = "Lighthouse", desc = "Barber Pole or Orbit around the lighthouse in the lake.", either = ["Orbit", "Barber Pole ↑", "Barber Pole ↓"], near = Vector3(14, 8, -182), radius = 8.0, reward = 400},
-	{id = "u_arch", map = "utopia", title = "Stone arch", desc = "Through the big natural rock arch.", gap = "Sky Arch", reward = 300},
-	{id = "u_falls", map = "utopia", title = "Behind the waterfall", desc = "Fly behind the big waterfall.", gap = "Behind The Falls", reward = 500},
-	{id = "u_tree", map = "utopia", title = "Through the old tree", desc = "Through the hole in the giant tree.", gap = "Hollow Giant", reward = 400},
-	{id = "u_flock", map = "utopia", title = "Fly with the swans", desc = "Bird Buddy next to the birds.", trick = "Bird Buddy", reward = 300},
 	# --- Het Verloren Eiland ---
 	{id = "i_hull", map = "island", title = "Ship's hull", desc = "Through the hole in the hull of the Meridian Star.", gap = "Hull Breach", reward = 400},
 	{id = "i_fuselage", map = "island", title = "Through the fuselage", desc = "Fly straight through the plane's broken fuselage.", gap = "Fuselage Run", reward = 400},
@@ -55,7 +48,6 @@ const SPOTS: Array[Dictionary] = [
 	{id = "i_hatch", map = "island", title = "The hatch", desc = "Climb out of the bunker through the shaft.", gap = "Hatch Climb", reward = 800},
 	{id = "i_mast", map = "island", title = "Radio mast", desc = "Orbit or Barber Pole around the radio mast.", either = ["Orbit", "Barber Pole ↑", "Barber Pole ↓"], near = Vector3(95, 110, -562), radius = 30.0, reward = 500},
 	{id = "i_crater", map = "island", title = "Crater dive", desc = "Dive into the volcano's crater.", gap = "Crater Dive", reward = 600},
-	{id = "u_sun", map = "utopia", title = "Power Loop into the sun", desc = "Power Loop above the lake, with the sun in view.", trick = "Power Loop", near = Vector3(0, 12, -160), radius = 40.0, reward = 400},
 ]
 
 

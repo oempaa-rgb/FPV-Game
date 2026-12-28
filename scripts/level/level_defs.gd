@@ -88,10 +88,6 @@ const FREE_MAPS: Array[Dictionary] = [
 		scale = 1.0, scale_by_build = true, indoor = true, theme = "home", goal = 8000, par = 0.0,
 		map = "living", open = true, fog_density = 0.01, moon = 0.2, bonus = true, free = true, time_of_day = "evening",
 		blurb = "A real home: the big arc lamp with its hoops, the blue hoop under the ceiling lamp, under the couch and the desk, through the open bar into the kitchen, down the hallway and into the bedroom. Perfect for a tinywhoop."},
-	{id = "utopia", name = "Utopia", icon = "🌅", color = Color("ffd23f"), tier = 1, seed = 23, segments = 0,
-		scale = 1.0, scale_by_build = true, indoor = false, theme = "park", goal = 15000, par = 0.0,
-		map = "utopia", open = true, fog_density = 0.004, moon = 0.5, bonus = true, free = true, time_of_day = "sunrise",
-		blurb = "A long valley at sunrise: a lake, waterfalls, rock arches, giant trees and lots of different birds: swans, parrots, eagles, swallows and flamingos."},
 ]
 
 ## Alleen voor testen/screenshots (staan nergens in het menu).

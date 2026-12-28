@@ -723,11 +723,11 @@ class DojoArt:
 
 ## 3D-achtergrond van een paneel: een echte map uit het spel met een rustige camera.
 ## "swarm": de Survival-tuin met het mierenkasteel en de Queen Larva in haar nest.
-## "race": Utopia in vogelvlucht, de camera draait langzaam rond en volgt licht een drone.
+## "race": een racemap in vogelvlucht, de camera draait langzaam rond en volgt licht een drone.
 class MapView:
 	extends SubViewportContainer
 	var mode := "swarm"
-	var race_level := "utopia"
+	var race_level := "island"
 	var _cam: Camera3D
 	var _t := 0.0
 	var _level: Level

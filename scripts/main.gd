@@ -1259,7 +1259,7 @@ func _osd_shots(dir: String) -> void:
 	tree.quit()
 
 
-## Screenshots van een vrije map (school/living/utopia). race = met race-gates.
+## Screenshots van een vrije map (school/living/island). race = met race-gates.
 func _map_shots(id: String, dir: String, race: bool) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var tree := get_tree()
@@ -1286,15 +1286,6 @@ func _map_shots(id: String, dir: String, race: bool) -> void:
 			["hallway", Vector3(4.06, 1.82, 4.06), 180.0, -5.0], ["bedroom", Vector3(1.96, 2.10, 13.72), 135.0, -5.0],
 			["plants", Vector3(0.42, 1.82, 7.00), 53.0, -15.0], ["cat", Vector3(1.47, 0.42, 5.53), 0.0, -18.0],
 			["door", Vector3(0.6, 1.4, 5.35), -90.0, 0.0], ["kitchen2", Vector3(1.3, 1.9, 0.9), 0.0, -18.0],
-		],
-		"utopia": [
-			["start", Vector3(0, 3, 10), 0.0, 0.0], ["arch", Vector3(-14, 5, -45), 0.0, 0.0],
-			["temple", Vector3(20, 6, -100), 30.0, -5.0], ["lake", Vector3(0, 8, -130), 0.0, -10.0],
-			["falls", Vector3(0, 10, -235), 0.0, 5.0], ["behind", Vector3(-10, 4, -270), -90.0, 0.0],
-			["plateau", Vector3(0, 40, -290), 20.0, -10.0], ["tree", Vector3(-30, 33, -325), 0.0, 0.0],
-			["high", Vector3(0, 60, 0), 0.0, -15.0],
-			["aqueduct", Vector3(-6, 8, -12), 0.0, 5.0], ["lighthouse", Vector3(-4, 12, -150), 150.0, 0.0],
-			["village", Vector3(60, 9, -138), 0.0, -12.0],
 		],
 	}.get(id, [])
 	for vw in views:

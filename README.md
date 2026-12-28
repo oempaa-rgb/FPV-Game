@@ -111,7 +111,7 @@ Echte FPV-camera's hebben een fisheye-lens. In **Instellingen → Fisheye-lens**
 - **Finish:** je krijgt een tijdbonus (onder de par-tijd) en een bonus als je zonder crash vliegt.
 - **Eindscherm:** in dezelfde stijl als het hoofdmenu: je drone draait op de achtergrond, links je score die optelt, sterren (doel / onder par / zonder crash), credits en RETRY / GARAGE / MENU, en bij races een knop **NEXT ▶** naar het volgende level (of **NEXT TIER ▶** naar de eerste race van de volgende tier, als die open is; er wordt meteen een drone uit je eigen onderdelen gekozen die bij die race past) en **🎲 RANDOM RACE** (een willekeurige vrijgespeelde race, ook met een passende drone); rechts een BREAKDOWN met balken. Met de controller: **RB** (of de RESET-schakelaar op je zender) = NEXT, **LB** = RANDOM RACE.
 
-## VRIJ VLIEGEN (bando, school, huiskamer, utopia, eiland)
+## VRIJ VLIEGEN (bando, school, huiskamer, eiland)
 Knop **🌍 VRIJ VLIEGEN** in het hoofdmenu. Geen timer, de accu raakt niet leeg, en niets telt mee voor het ontgrendelen. Per map kies je:
 - **▶ VRIJ VLIEGEN**: rondvliegen, tricks en gaps scoren, *spots* halen. **Esc** sluit de sessie af en bewaart je score op het scorebord.
 - **🏁 START RACE**: genummerde race-gates in volgorde (de volgende gate licht op, de daarna knippert zachtjes). De klok start bij gate 1. Je beste tijd wordt bewaard en je beste race vliegt de volgende keer als **ghost** mee.
@@ -123,7 +123,6 @@ Knop **🌍 VRIJ VLIEGEN** in het hoofdmenu. Geen timer, de accu raakt niet leeg
 | School | Gangrace (*Hallway Rush*) · Driepunter (*Nothing But Net*) · Trappenhuis (*Stairwell Drop*) · Ramen-ladder · Barber Pole/Orbit om de vlaggenmast |
 | Huiskamer | Onder de bank (*Couch Dive*) · Open bar (*Bar Hatch*) · Orbit om de plafondventilator · Rondje booglamp · Oranje hoepel · Lamphoepel · Blauwe hoepel · Schuifdeur |
 | Eiland | Scheepsromp (*Hull Breach*) · Door het vliegtuig (*Fuselage Run*) · *Bungalow Run* · De schoorsteen (*Verdant Stack*) · Ziekenhuisgang · Achter de waterval (*Secret Cave*) · Het luik (*Hatch Climb*) · Orbit om de radiomast · Kraterduik |
-| Utopia | Stenen boog (*Sky Arch*) · Achter de waterval (*Behind The Falls*) · Door de oude boom (*Hollow Giant*) · Vlieg met de vogels (*Bird Buddy*) · Power Loop boven het meer |
 
 ### School
 Schoolgebouw van drie verdiepingen met kapotte ramen, klaslokalen met bankjes en schoolborden, een lange **gang** met kluisjes en tl-licht (vlieg hem helemaal door), een **trappenhuis** om in te duiken, een **gymzaal** met basketbalringen, klimtouwen, wandrekken en een dakraam, een **klokkentoren** met een raam-ladder, en een **schoolplein** met vlaggenmast (paal-tricks), fietsenstalling, klimrek, schommels en voetbaldoeltjes.
@@ -133,11 +132,6 @@ Schoolgebouw van drie verdiepingen met kapotte ramen, klaslokalen met bankjes en
 ### Huiskamer
 Nagebouwd van foto's van een echt huis, 1,4× zo groot zodat je er met een tinywhoop goed kunt vliegen. Rommel is weggelaten: alleen muren, meubels, keuken en lampen. **Grote kamer** met groene muur, grijze hoekbank (onderdoor = *Couch Dive*), boomstam-salontafel, houten wandmeubel met lambrisering, lattenplafond en visgraatparket. De **booglamp** met twee oranje **hoepels** (*Orange Hoop*, *Lamp Hoop*) en de plafondlamp met de **blauwe hoepel** (*Blue Hoop*) zijn de gates. **Bureau** met beeldscherm (*Desk Dive*), raam met bordeaux gordijn, grote **ficus** en **monstera** om tussen de takken door te vliegen. Achter rechts de **open bar** (*Bar Hatch*) en de deuropening naar de **keuken**: aanrecht met gootsteen, kookplaat en oven langs de rechtermuur, links een **raam** met het **koffiezetapparaat** op de vensterbank en achterin de koelkast en de buitendeur. Via de **gang** (*Hallway Door*) naar de **slaapkamer** (*Bedroom Door*) met plafondventilator, en via de **schuifdeur** (*Sliding Door*) weer terug. De kat zit als een broodje óp de robotstofzuiger en rijdt mee. Het is in de huiskamer **altijd avond**: donkere schemerlucht buiten en overal warme lampen. De hoepels aan de booglamp zijn groter en hangen allebei met dezelfde kant naar de kamer. De gangdeur heeft een echte doorgang.
 **Kerst-update:** een grote **kerstboom** met lichtjes, ballen en cadeaus (Orbit eromheen), een **open haard** met flakkerend vuur, vonken en sokken, een **speelgoedtrein** die rondjes rijdt met een tunnel (*Choo Choo Tunnel*), een **aquarium** met visjes, een **robotstofzuiger** met een kat erop, een **Lego-boog** (*Lego Arch*) en sneeuw buiten het raam.
-
-### Utopia 🌅
-Een lang, droomachtig dal bij **zonsopkomst** (de zon komt recht voor je op). Bloemenweides (duizenden bloemen), bloesembomen, een **natuurlijke rotsboog** en een piepkleine boog ernaast (*Eye Of The Needle*), een wit **tempeltje** met zuilen, een **meer** met waterlelies, een **regenboog**, een kronkelende **rivier** met een houten boogbrug (*Under The Bridge*), een grote **waterval** met een grot met gloeiende kristallen erachter (*Behind The Falls*), een **plateau** met de **holle reuzenboom** (*Hollow Giant*) en een windmolen, **zwevende eilanden** met hun eigen watervalletjes en gouden ringen eronder, en **luchtballonnen**.
-**Nieuw:** een **Romeins aquaduct** dwars door het dal met 20 grote bogen (*Aqueduct Arch*) en 40 kleine bogen erboven (*Upper Arch*), een **vuurtoren** op een eilandje in het meer met een draaiende lichtbundel (paal-tricks), een **dorpje** met gloeiende ramen, bloembakken, rokende schoorstenen en een waterput, een **stenen paadje** van de start naar het meer, **vlinders** boven de weides, **libellen** boven het meer en roze **bloesemblaadjes** die door de lucht dwarrelen.
-**Vogels:** zwanen (op en boven het meer), flamingo's aan de oever (vliegen op als je langskomt), papegaaien (rood, blauw of geel), zwaluwen die laag en snel over de weide scheren, duiven bij de tempel, meeuwen, spreeuwen en **arenden** die hoog boven de klif zweven.
 
 ### Het Verloren Eiland 🏝
 Een enorm tropisch eiland (ongeveer 650 × 700 meter op whoop-schaal) waar tien jaar geleden iets misging. Alles is overwoekerd. De bomen in het **reuzenwoud** zijn zo groot dat je tussen de takken door vliegt.
@@ -517,7 +511,6 @@ scripts/
                             (sb_planet_map), grondmissies met squad en dogfights (sb_ground), squadleden (sb_wing), tunnels van mijn en basis (sb_tunnels)
   level/school_map.gd       vrije map School
   level/living_map.gd       vrije map Huiskamer
-  level/utopia_map.gd       vrije map Utopia
   level/island_kit.gd       eiland: batching, terrein, shaders, vegetatie-meshes
   level/island_props.gd     eiland: gedetailleerde props (bungalows, jeeps, reuzenbomen...)
   level/island_places.gd    eiland: alle locaties + bunker + verhaalpunten

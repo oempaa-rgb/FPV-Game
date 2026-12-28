@@ -7,8 +7,8 @@ extends Control
 signal start_match(mp: Dictionary)
 signal back
 
-const DOG_MAPS := ["bando", "school", "island", "utopia", "living"]
-const RACE_MAPS := ["living", "school", "island", "utopia"]
+const DOG_MAPS := ["bando", "school", "island", "living"]
+const RACE_MAPS := ["living", "school", "island"]
 const COOP_MAPS := ["coop_relay"]
 
 var mode := "dogfight"

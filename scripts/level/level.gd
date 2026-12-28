@@ -308,7 +308,7 @@ func build(d: Dictionary) -> void:
 		_outdoor_scenery()
 
 
-## Andere vrije maps (school, huiskamer, utopia). Ze gebruiken de helpers van BandoMap.
+## Andere vrije maps (school, huiskamer, eiland…). Ze gebruiken de helpers van BandoMap.
 func _build_free_map(id: String) -> void:
 	width = 30.0 * s
 	height = 16.0 * s
@@ -337,7 +337,7 @@ func _build_free_map(id: String) -> void:
 		"planet":
 			bando = SBPlanetMap.new(self)
 		_:
-			bando = UtopiaMap.new(self)
+			bando = LivingMap.new(self)
 	spawn_transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.3 * s, 8.0 * s))
 	bando.build_map()
 	checkpoints.append(spawn_transform)
