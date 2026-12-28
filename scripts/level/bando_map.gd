@@ -1,12 +1,15 @@
 class_name BandoMap
 extends SickObstacles
-## Open "bando"-map: verlaten fabrieksterrein om vrij rond te vliegen.
+## Open "bando"-map: een verlaten fabrieksterrein om vrij rond te vliegen (FPV-freestyle).
 ##
-## Fabriekshal met kapotte ramen en dakgaten · drie schoorstenen (één hol: vlieg erin en
-## boven eruit) · omgevallen schoorsteen als buis · koeltoren · ingestorte snelweg-brug ·
-## winkelcentrum met kapot glazen dak · neergestort vliegtuig · autokerkhof · containers ·
-## watertoren · hoogspanningsmast met vonken · brandende olietank · zeppelin · zoeklichten ·
-## en vogels om mee te vliegen.
+## Het hart is een echte oude fabriek: de machinehal (hoog middenschip met glazen zadeldak,
+## zijbeuken met sheddaken, rijen stalen ramen, kapotte muren, twee rolbrugkranen, tussenvloer
+## en trappenhuis), een dichte bandbrug over de weg naar de zandfabriek (betonskelet van vier
+## lagen met ingestorte hoek, liftschacht en zandbunkers op het dak), drie silo's op poten
+## (één opengescheurd), een jakobsladder (emmerlift) met open bandbrug, zandbergen met een
+## stortband, een pijpenbrug, een portaalkraan boven het spoor en een torenkraan.
+## Daaromheen: schoorstenen, koeltoren, ingestorte brug, containers, spoor, kantoortoren,
+## parkeergarage, graffitipark en vogels om mee te vliegen.
 ##
 ## Coördinaten in whoop-meters (× levelschaal). Start bij z = 8, de map ligt richting -Z.
 
@@ -32,14 +35,10 @@ func build_map() -> void:
 	_factory()
 	_chimneys()
 	_cooling_tower()
-	_mall()
-	_plane()
-	_car_yard()
 	_containers()
 	_water_tower()
 	_pylon()
 	_oil_tank()
-	_blimp()
 	_searchlights()
 	_rings()
 	_office_tower()
@@ -47,11 +46,13 @@ func build_map() -> void:
 	_parking_deck()
 	_south_lights()
 	_tower_crane(v(-12, 0, -212))
+	_goliath_crane(v(-56, 0, -196))
 	_graffiti_park(v(-12, 0, -262))
 	_billboard(v(2, 0, -308))
 	_fire_barrels()
 	_birds()
 	_scatter()
+	flush_decor()
 
 
 # =================================================================== helpers
@@ -266,9 +267,9 @@ func _wall_inv(pos: Vector3, size: Vector3) -> void:
 
 
 func _street_lights() -> void:
-	var spots := [v(-8, 0, 0), v(8, 0, -14), v(-8, 0, -48), v(-16, 0, -62), v(-8, 0, -105), v(8, 0, -120),
-		v(-25, 0, -40), v(25, 0, -45), v(-88, 0, -40), v(88, 0, -60), v(-15, 0, -170), v(30, 0, -118),
-		v(-88, 0, -130), v(88, 0, -170)]
+	var spots := [v(-8, 0, 0), v(8, 0, -14), v(-8, 0, -48), v(-16, 0, -62), v(-8, 0, -105), v(8, 0, -125),
+		v(-25, 0, -40), v(25, 0, -45), v(-90, 0, -40), v(90, 0, -60), v(-15, 0, -170), v(30, 0, -125),
+		v(-90, 0, -130), v(88, 0, -170), v(-16, 0, -90), v(14, 0, -100)]
 	for i in spots.size():
 		var p: Vector3 = spots[i]
 		var broken := i % 5 == 3
@@ -344,70 +345,1403 @@ func _bridge() -> void:
 	letters(L, v(-55, y + 1.0, zc + 4.7), "EXIT 13", 0.35, Color(0.3, 1.0, 0.4), v(0, 0, 0))
 
 
-# =================================================================== fabriek
+# =================================================================== oude fabriek: bouwhulpjes
+#
+# Statische fabrieksdelen gaan via fsolid()/fdec(): de botsvormen komen samen in een paar
+# StaticBody's en alle decor met hetzelfde materiaal wordt één mesh. Zo blijven duizenden
+# stenen, roeden, kettingschakels en puinbrokken goedkoop (weinig draw calls / bodies).
 
-func _factory() -> void:
-	var x0 := -80.0
-	var x1 := -30.0
-	var z0 := -55.0
-	var z1 := -95.0
-	var h := 14.0
-	var brick := mat(BRICK, 0.9)
-	# Voorgevel met twee grote roldeuren
-	window_wall(v(x0, 0, z0), v(x1, 0, z0), h, 5.0, 5.0, 5.0, brick, 0.55,
-		[[15.0, 8.0, 9.0], [35.0, 8.0, 9.0]], "Broken Window")
-	window_wall(v(x1, 0, z1), v(x0, 0, z1), h, 5.0, 5.0, 5.0, brick, 0.45, [], "Broken Window")
-	window_wall(v(x1, 0, z0), v(x1, 0, z1), h, 5.0, 5.0, 5.0, brick, 0.5, [[20.0, 7.0, 8.0]], "Broken Window")
-	window_wall(v(x0, 0, z1), v(x0, 0, z0), h, 5.0, 5.0, 5.0, brick, 0.5, [], "Broken Window")
-	# Half dichte roldeur
-	bx(L, v(-45, 6.5, z0), v(8, 5, 0.2), mat(Color(0.35, 0.3, 0.22), 0.6))
-	for k in 8:
-		bx(L, v(-45, 4.2 + k * 0.6, z0 + 0.12), v(8, 0.05, 0.05), mat(RUST), Vector3.ZERO, false)
-	gapr("Shutter Limbo", 350, v(-45, 2.0, z0), v(7.0, 3.6, 1.2), Vector3.ZERO, true)
-	gapr("Factory Entrance", 150, v(-65, 4.5, z0), v(7.0, 8.0, 1.2), Vector3.ZERO, true)
-	# Dak met gaten (één gat altijd boven het midden voor de ring-route)
-	var holes := holey_slab(x0, x1, z0, z1, h, 5.0, 0.25, mat(CONCRETE_D), 0.0, [Vector2(-57.5, -82.5)])
-	for c in holes:
-		gapr("Roof Hole", 300, c + v(0, 0.2, 0), v(4.0, 4.0, 1.0), v(90, 0, 0), true)
-	# Zaagtand-dakramen (decor)
-	for k in 4:
-		bx(L, v(-55, h + 1.0, z0 - 5 - k * 10), v(46, 0.15, 3.0), glass(Color(0.6, 0.7, 0.8), 0.15), v(35, 0, 0), false)
-	# Binnen: kolommen, loopbrug, kraan, machines
-	var steel := mat(STEEL, 0.5)
-	for i in 4:
-		for j in 3:
-			bx(L, v(x0 + 10 + i * 10, h * 0.5, z0 - 10 - j * 10), v(0.6, h, 0.6), steel)
-	bx(L, v(-55, 7.0, z1 + 2.0), v(48, 0.2, 2.5), steel)
-	for k in 12:
-		bx(L, v(x0 + 2 + k * 4, 7.6, z1 + 3.2), v(0.06, 1.2, 0.06), steel, Vector3.ZERO, false)
-	bx(L, v(-55, 7.9, z1 + 3.2), v(48, 0.06, 0.06), neon(YELLOW, 1.2), Vector3.ZERO, false)
-	# Rolbrugkraan met slingerende haak
-	bx(L, v(-55, 11.5, -75), v(48, 0.8, 1.2), mat(Color(0.75, 0.55, 0.1), 0.5))
-	var hook := grp(v(-50, 11.0, -75), Vector3.ZERO, {"mode": "swing", "axis": Vector3.RIGHT, "speed": 1.1, "amount": 0.45})
-	part(hook, "cyl", v(0, -2.5, 0), v(0.08, 5.0, 0), mat(STEEL), Vector3.ZERO, false)
-	part(hook, "box", v(0, -5.3, 0), v(1.0, 0.8, 0.5), mat(Color(0.8, 0.6, 0.1)))
-	part(hook, "torus", v(0, -6.0, 0), v(0.8, 0, 0.2), mat(STEEL), v(90, 0, 0))
-	# Machines, vaten, buizen
-	for k in 6:
-		var mp := v(rng.randf_range(x0 + 4, x1 - 4), 0, rng.randf_range(z1 + 6, z0 - 8))
-		if absf(mp.x + 57.5) < 4 and absf(mp.z + 82.5) < 4:
+const BRICKS := [Color(0.34, 0.16, 0.12), Color(0.29, 0.14, 0.11), Color(0.38, 0.2, 0.15), Color(0.31, 0.19, 0.16)]
+const CONCRETES := [Color(0.31, 0.31, 0.32), Color(0.26, 0.26, 0.27), Color(0.35, 0.34, 0.32)]
+const SAND := Color(0.62, 0.5, 0.32)
+const PAINT_G := Color(0.2, 0.33, 0.29)
+const CRANE_Y := Color(0.86, 0.62, 0.12)
+const SHEET := Color(0.27, 0.29, 0.29)
+const SPRAY := [Color(1.0, 0.3, 0.6), Color(0.2, 0.85, 0.8), Color(1.0, 0.8, 0.15), Color(0.5, 0.3, 1.0),
+	Color(0.3, 0.9, 0.35), Color(1.0, 0.45, 0.1), Color(0.95, 0.95, 0.95)]
+
+var _fab_batches: Dictionary = {}
+var _fab_bodies: Array[StaticBody3D] = []
+var _fab_body: StaticBody3D
+
+
+## Transform van g ten opzichte van het level (g moet ergens onder L hangen).
+func _fab_xf(g: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var n: Node = g
+	while n != null and n != L:
+		xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf
+
+
+func _fab_mesh(kind: String, size: Vector3) -> PrimitiveMesh:
+	var sz := size * s
+	match kind:
+		"cyl", "cone":
+			var cm := CylinderMesh.new()
+			cm.bottom_radius = sz.x * 0.5
+			cm.top_radius = 0.0 if kind == "cone" else sz.x * 0.5
+			cm.height = sz.y
+			cm.radial_segments = 10
+			cm.rings = 1
+			return cm
+		"sphere":
+			var sm := SphereMesh.new()
+			sm.radius = sz.x * 0.5
+			sm.height = sz.y
+			sm.radial_segments = 10
+			sm.rings = 5
+			return sm
+		"torus":
+			var tm := TorusMesh.new()
+			tm.outer_radius = sz.x * 0.5
+			tm.inner_radius = maxf(sz.x * 0.5 - sz.z, 0.001)
+			tm.rings = 14
+			tm.ring_segments = 5
+			return tm
+	var bm := BoxMesh.new()
+	bm.size = sz
+	return bm
+
+
+## Nieuwe gezamenlijke body voor een gebouw (wordt pas bij flush_decor() in de boom gehangen).
+func _fab_new_body() -> void:
+	_fab_body = StaticBody3D.new()
+	_fab_bodies.append(_fab_body)
+
+
+## Decor zonder botsing. Maten zoals part(): box = afmetingen, cyl/cone/sphere: x = diameter,
+## y = hoogte, torus: x = buitendiameter, z = dikte.
+func fdec(g: Node3D, kind: String, pos: Vector3, size: Vector3, m: Material, rot: Vector3 = Vector3.ZERO) -> void:
+	var st: SurfaceTool = _fab_batches.get(m)
+	if st == null:
+		st = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_fab_batches[m] = st
+	st.append_from(_fab_mesh(kind, size), 0, _fab_xf(g) * Transform3D(Basis.from_euler(rot * (PI / 180.0)), pos * s))
+
+
+## Vast onderdeel: botsvorm in de gezamenlijke body + samengevoegde mesh.
+func fsolid(g: Node3D, kind: String, pos: Vector3, size: Vector3, m: Material, rot: Vector3 = Vector3.ZERO) -> void:
+	fdec(g, kind, pos, size, m, rot)
+	if _fab_body == null:
+		_fab_new_body()
+	var sz := size * s
+	var shape: Shape3D
+	match kind:
+		"box":
+			var b := BoxShape3D.new()
+			b.size = sz
+			shape = b
+		"cyl":
+			var c := CylinderShape3D.new()
+			c.radius = sz.x * 0.5
+			c.height = sz.y
+			shape = c
+		"sphere":
+			var sp := SphereShape3D.new()
+			sp.radius = sz.x * 0.5
+			shape = sp
+		"torus":
+			shape = _fab_mesh(kind, size).create_trimesh_shape()
+		_:
+			shape = _fab_mesh(kind, size).create_convex_shape()
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.transform = _fab_xf(g) * Transform3D(Basis.from_euler(rot * (PI / 180.0)), pos * s)
+	_fab_body.add_child(cs)
+
+
+## Alle opgespaarde decor-meshes en bodies in het level hangen. Aan het eind van build_map().
+func flush_decor() -> void:
+	for m: Material in _fab_batches:
+		var st: SurfaceTool = _fab_batches[m]
+		var mesh := st.commit()
+		mesh.surface_set_material(0, m)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		if m is ShaderMaterial or (m is StandardMaterial3D and (m as StandardMaterial3D).emission_enabled):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		L.add_child(mi)
+	_fab_batches.clear()
+	for b in _fab_bodies:
+		L.add_child(b)
+	_fab_bodies.clear()
+	_fab_body = null
+
+
+## Euler-hoeken (graden) die lokale +Z langs de richting a → b leggen.
+func _fab_along(a: Vector3, b: Vector3) -> Vector3:
+	var d := (b - a).normalized()
+	return v(-rad_to_deg(asin(clampf(d.y, -1.0, 1.0))), rad_to_deg(atan2(d.x, d.z)), 0)
+
+
+## Balk (vierkant profiel t) van a naar b, in level-coördinaten.
+func _fab_beam(a: Vector3, b: Vector3, t: float, m: Material, collide: bool, kind: String = "box") -> void:
+	var ln := (b - a).length()
+	if ln < 0.01:
+		return
+	var e := _fab_along(a, b)
+	var size := v(t, t, ln)
+	var rot := e
+	if kind == "cyl":
+		# Cilinder-as = lokale Y: eerst 90° kantelen zodat hij langs Z ligt
+		size = v(t, ln, 0)
+		var bs := Basis.from_euler(e * (PI / 180.0)) * Basis.from_euler(v(PI * 0.5, 0, 0))
+		rot = bs.get_euler() * (180.0 / PI)
+	if collide:
+		fsolid(L, kind, (a + b) * 0.5, size, m, rot)
+	else:
+		fdec(L, kind, (a + b) * 0.5, size, m, rot)
+
+
+## Haal de stukken `cuts` ([[y0, y1], ...]) uit het interval [a, b].
+func _fab_cut(a: float, b: float, cuts: Array) -> Array:
+	var segs: Array = [[a, b]]
+	for c: Array in cuts:
+		var out: Array = []
+		for sg: Array in segs:
+			var s0: float = sg[0]
+			var s1: float = sg[1]
+			if float(c[1]) <= s0 or float(c[0]) >= s1:
+				out.append(sg)
+				continue
+			if float(c[0]) > s0 + 0.05:
+				out.append([s0, float(c[0])])
+			if float(c[1]) < s1 - 0.05:
+				out.append([float(c[1]), s1])
+		segs = out
+	return segs
+
+
+## Graffiti-vlek zonder tekst: donkere ondergrond met een paar schuine kleurvlakken.
+func _fab_graffiti(g: Node3D, c: Vector3, w: float, h: float) -> void:
+	if w < 0.8 or h < 0.5:
+		return
+	var zs := 1.0 if c.z >= 0.0 else -1.0
+	fdec(g, "box", c, v(w, h, 0.02), mat(Color(0.07, 0.06, 0.08), 0.9), v(0, 0, rng.randf_range(-4, 4)))
+	for k in rng.randi_range(2, 4):
+		fdec(g, "box", c + v(rng.randf_range(-0.28, 0.28) * w, rng.randf_range(-0.22, 0.22) * h, zs * 0.012 * (k + 1)),
+			v(w * rng.randf_range(0.25, 0.55), h * rng.randf_range(0.3, 0.7), 0.02), mat(pick(SPRAY), 0.75),
+			v(0, 0, rng.randf_range(-28, 28)))
+	if rng.randf() < 0.5:
+		# Een paar druppels / tags
+		for k in 3:
+			fdec(g, "box", c + v(rng.randf_range(-0.45, 0.45) * w, -h * 0.5 - 0.15, zs * 0.03), v(0.05, rng.randf_range(0.2, 0.5), 0.02), mat(pick(SPRAY), 0.75))
+
+
+## Stalen fabrieksraam (lokaal in g, midden c). state: 0 heel, 1 half kapot (alleen het kruis
+## staat nog → vier kleine gaatjes), 2 helemaal weg (open), 3 dichtgetimmerd.
+func _fab_window(g: Node3D, c: Vector3, w: float, h: float, state: int) -> void:
+	var frame := mat(Color(0.1, 0.11, 0.11), 0.6)
+	var pane := glass(Color(0.38, 0.5, 0.46), 0.3)
+	fdec(g, "box", c + v(0, h * 0.5, 0), v(w, 0.12, 0.16), frame)
+	fdec(g, "box", c - v(0, h * 0.5, 0), v(w, 0.16, 0.22), frame)
+	fdec(g, "box", c + v(w * 0.5, 0, 0), v(0.12, h, 0.16), frame)
+	fdec(g, "box", c - v(w * 0.5, 0, 0), v(0.12, h, 0.16), frame)
+	match state:
+		0:
+			fsolid(g, "box", c, v(w, h, 0.05), pane)
+			for k in 3:
+				fdec(g, "box", c + v(-w * 0.5 + (k + 1) * w * 0.25, 0, 0), v(0.06, h, 0.09), frame)
+				fdec(g, "box", c + v(0, -h * 0.5 + (k + 1) * h * 0.25, 0), v(w, 0.06, 0.09), frame)
+			# Eén ruitje eruit gegooid
+			if rng.randf() < 0.5:
+				fdec(g, "box", c + v(rng.randi_range(-2, 1) * w * 0.25 + w * 0.125, rng.randi_range(-2, 1) * h * 0.25 + h * 0.125, 0.05),
+					v(w * 0.24, h * 0.24, 0.02), mat(Color(0.03, 0.03, 0.04)))
+		1:
+			fsolid(g, "box", c, v(0.14, h, 0.14), frame)
+			fsolid(g, "box", c, v(w, 0.14, 0.14), frame)
+			var q := v((rng.randi_range(0, 1) - 0.5) * w * 0.5, (rng.randi_range(0, 1) - 0.5) * h * 0.5, 0)
+			fsolid(g, "box", c + q, v(w * 0.5, h * 0.5, 0.05), pane)
+			fdec(g, "box", c - q + v(0, -h * 0.15, 0), v(w * 0.22, h * 0.12, 0.03), pane, v(0, 0, rng.randf_range(-40, 40)))
+		2:
+			fdec(g, "box", c + v(-w * 0.32, -h * 0.4, 0), v(w * 0.3, 0.45, 0.03), pane, v(0, 0, rng.randf_range(-35, 35)))
+			fdec(g, "box", c + v(w * 0.35, h * 0.38, 0), v(w * 0.22, 0.35, 0.03), pane, v(0, 0, rng.randf_range(-35, 35)))
+			if rng.randf() < 0.5:
+				fdec(g, "box", c + v(rng.randf_range(-0.3, 0.3) * w, h * 0.1, 0.05), v(0.08, h * 0.75, 0.08), frame, v(0, 0, rng.randf_range(-35, 35)))
+		3:
+			var wood := mat(Color(0.33, 0.25, 0.16), 0.9)
+			fsolid(g, "box", c, v(w, h, 0.08), mat(Color(0.25, 0.19, 0.12), 0.9))
+			for k in 4:
+				fdec(g, "box", c + v(0, -h * 0.38 + k * h * 0.25, 0.06), v(w * 1.05, h * 0.2, 0.06), wood, v(0, 0, rng.randf_range(-6, 6)))
+
+
+## Fabrieksmuur van p0 naar p1 (p0.y = voet), dikte t. rows: [[y, hoogte], ...] raamrijen.
+## holes: [[cel0, cel1, y0, y1, gap_naam, strak], ...]: uitgebroken gaten (of strakke deuren als
+## strak = true) over cellen cel0..cel1; de pijlers ertussen verdwijnen mee. Open ramen
+## tellen soms als gap `gap_name`.
+func fab_wall(p0: Vector3, p1: Vector3, h: float, rows: Array, cell: float, win_w: float, cols: Array,
+		broken_p: float, holes: Array = [], gap_name: String = "Broken Window", t: float = 0.6) -> Node3D:
+	var d := p1 - p0
+	var length := Vector2(d.x, d.z).length()
+	var yaw := rad_to_deg(atan2(-d.z, d.x))
+	var g := sub(L, p0, v(0, yaw, 0))
+	var wb := Basis.from_euler(v(0, deg_to_rad(yaw), 0))
+	var n := maxi(1, int(round(length / cell)))
+	var cw := length / n
+	var pw := clampf(cw - win_w, 0.4, cw)
+	var cuts: Array = []
+	for hl: Array in holes:
+		cuts.append([int(hl[0]) * cw + pw * 0.5, (int(hl[1]) + 1) * cw - pw * 0.5, float(hl[2]), float(hl[3])])
+	# Pijlers op de celgrenzen (de buitenste lopen een halve muurdikte door: dichte hoeken)
+	for i in n + 1:
+		var ua := i * cw - pw * 0.5
+		var ub := i * cw + pw * 0.5
+		if i == 0:
+			ua = -t * 0.5
+		if i == n:
+			ub = length + t * 0.5
+		_fab_strip(g, ua, ub, 0.0, h, cuts, cols, t)
+	# Borstweringen en ramen
+	var stain := mat(Color(0.1, 0.09, 0.08), 0.95)
+	for i in n:
+		var ua := i * cw + pw * 0.5
+		var ub := (i + 1) * cw - pw * 0.5
+		var y := 0.0
+		for r: Array in rows:
+			_fab_strip(g, ua, ub, y, float(r[0]), cuts, cols, t)
+			y = float(r[0]) + float(r[1])
+		_fab_strip(g, ua, ub, y, h, cuts, cols, t)
+		for r: Array in rows:
+			var ry: float = r[0]
+			var rh: float = r[1]
+			var u := (i + 0.5) * cw
+			var inhole := false
+			for c: Array in cuts:
+				if u > float(c[0]) and u < float(c[1]) and ry + rh > float(c[2]) and ry < float(c[3]):
+					inhole = true
+			if inhole:
+				continue
+			var st := 0
+			var roll := rng.randf()
+			if roll < broken_p * 0.5:
+				st = 2
+			elif roll < broken_p:
+				st = 1
+			elif roll < broken_p + 0.07:
+				st = 3
+			_fab_window(g, v(u, ry + rh * 0.5, 0), ub - ua, rh, st)
+			if st == 2 and gap_name != "" and rng.randf() < 0.5:
+				gapr(gap_name, 250, p0 + wb * v(u, ry + rh * 0.5, 0), v(ub - ua - 0.5, rh - 0.5, 1.2), v(0, yaw, 0), true)
+			# Roest-/waterstrepen onder het raam
+			if rng.randf() < 0.45 and ry > 1.0:
+				var zs: float = t * 0.5 + 0.02 if rng.randf() < 0.5 else -t * 0.5 - 0.02
+				fdec(g, "box", v(u + rng.randf_range(-0.3, 0.3) * (ub - ua), ry - 0.9, zs), v(rng.randf_range(0.3, 0.9), 1.8, 0.02), stain)
+	# Gaten: rafelige randen, wapening, puin, gap
+	for k in holes.size():
+		var hl: Array = holes[k]
+		var c: Array = cuts[k]
+		var u0 := maxf(float(c[0]), 0.0)
+		var u1 := minf(float(c[1]), length)
+		var y0 := maxf(float(c[2]), 0.0)
+		var y1 := minf(float(c[3]), h)
+		var nm: String = hl[4] if hl.size() > 4 else ""
+		var clean: bool = hl.size() > 5 and bool(hl[5])
+		if nm != "":
+			gapr(nm, 400, p0 + wb * v((u0 + u1) * 0.5, (y0 + y1) * 0.5, 0), v(u1 - u0 - 0.8, y1 - y0 - 0.8, 1.6), v(0, yaw, 0), true)
+		if clean:
+			if y1 < h - 0.3:
+				fsolid(g, "box", v((u0 + u1) * 0.5, y1 + 0.2, 0), v(u1 - u0 + 0.4, 0.4, t + 0.08), mat(STEEL.darkened(0.3), 0.5))
 			continue
-		bx(L, mp + v(0, 1.4, 0), v(rng.randf_range(2.5, 5), 2.8, rng.randf_range(2, 4)), mat(Color(0.2, 0.28, 0.26), 0.5))
-		part(L, "cyl", mp + v(0, 3.6, 0), v(0.5, 1.6, 0), mat(RUST))
+		var m := mat(pick(cols), 0.95)
+		for j in int((u1 - u0) * 1.4):
+			var u := rng.randf_range(u0, u1)
+			if y1 < h - 0.3:
+				fdec(g, "box", v(u, y1 - rng.randf_range(0.0, 0.5), 0), v(rng.randf_range(0.4, 1.1), rng.randf_range(0.3, 0.9), t * 0.9), m, v(0, 0, rng.randf_range(-35, 35)))
+			if y0 > 0.3:
+				fdec(g, "box", v(u, y0 + rng.randf_range(0.0, 0.4), 0), v(rng.randf_range(0.4, 1.1), rng.randf_range(0.3, 0.8), t * 0.9), m, v(0, 0, rng.randf_range(-35, 35)))
+		for j in int((y1 - y0) * 1.0):
+			var y := rng.randf_range(y0, y1)
+			if u0 > 0.5:
+				fdec(g, "box", v(u0 + rng.randf_range(0.0, 0.4), y, 0), v(rng.randf_range(0.4, 0.9), rng.randf_range(0.3, 0.7), t * 0.9), m, v(0, 0, rng.randf_range(-30, 30)))
+			if u1 < length - 0.5:
+				fdec(g, "box", v(u1 - rng.randf_range(0.0, 0.4), y, 0), v(rng.randf_range(0.4, 0.9), rng.randf_range(0.3, 0.7), t * 0.9), m, v(0, 0, rng.randf_range(-30, 30)))
+		if y1 < h - 0.3:
+			for j in 4:
+				fdec(g, "cyl", v(rng.randf_range(u0, u1), y1 - 0.5, 0), v(0.06, rng.randf_range(0.8, 1.8), 0), mat(RUST), v(rng.randf_range(-30, 30), 0, rng.randf_range(-35, 35)))
+		if p0.y < 0.5:
+			for j in int((u1 - u0) * 1.6):
+				var side := -1.0 if rng.randf() < 0.5 else 1.0
+				var sz := v(rng.randf_range(0.5, 1.4), rng.randf_range(0.3, 0.8), rng.randf_range(0.4, 1.0))
+				var pp := v(rng.randf_range(u0 - 0.5, u1 + 0.5), sz.y * 0.35 + (0.3 if j % 4 == 0 else 0.0), side * rng.randf_range(0.6, 3.2))
+				var rr := v(rng.randf_range(-20, 20), rng.randf_range(0, 90), rng.randf_range(-20, 20))
+				if j % 3 == 0:
+					fsolid(g, "box", pp, sz, m, rr)
+				else:
+					fdec(g, "box", pp, sz, m, rr)
+	return g
+
+
+func _fab_strip(g: Node3D, ua: float, ub: float, y0: float, y1: float, cuts: Array, cols: Array, t: float) -> void:
+	if ub - ua < 0.02 or y1 - y0 < 0.02:
+		return
+	var yc: Array = []
+	for c: Array in cuts:
+		if float(c[0]) < ub - 0.05 and float(c[1]) > ua + 0.05:
+			yc.append([float(c[2]), float(c[3])])
+	for sg: Array in _fab_cut(y0, y1, yc):
+		var a: float = sg[0]
+		var b: float = sg[1]
+		if b - a < 0.05:
+			continue
+		fsolid(g, "box", v((ua + ub) * 0.5, (a + b) * 0.5, 0), v(ub - ua, b - a, t), mat(pick(cols), 0.95))
+		if a < 0.5 and b > 2.0 and ub - ua > 1.2 and rng.randf() < 0.35:
+			var zs: float = t * 0.5 + 0.02 if rng.randf() < 0.5 else -t * 0.5 - 0.02
+			_fab_graffiti(g, v((ua + ub) * 0.5, minf(b - 1.0, 1.4), zs), minf(ub - ua - 0.2, 4.0), minf(b - a - 0.4, 2.0))
+
+
+## Vloer/dak uit tegels met gaten (botsing via fsolid). Gat = gap + afgebroken stuk eronder.
+## forced: tegels die altijd open zijn (schachten: geen puin, geen gap). skips: Rect2's (x, z)
+## waar geen vloer komt.
+func _fab_slab(x0: float, x1: float, z0: float, z1: float, y: float, tile: float, hole_p: float, cols: Array,
+		floor_y: float, forced: Array = [], skips: Array = [], gap_name: String = "Between Floors", pts: int = 300) -> Array:
+	var holes: Array = []
+	var nx := int(round((x1 - x0) / tile))
+	var nz := int(round((z0 - z1) / tile))
+	for i in nx:
+		for j in nz:
+			var c := v(x0 + (i + 0.5) * tile, y, z0 - (j + 0.5) * tile)
+			var skip := false
+			for r: Rect2 in skips:
+				if r.has_point(Vector2(c.x, c.z)):
+					skip = true
+			if skip:
+				continue
+			var shaft := false
+			for f: Vector2 in forced:
+				if absf(f.x - c.x) < tile * 0.6 and absf(f.y - c.z) < tile * 0.6:
+					shaft = true
+			if shaft:
+				continue
+			var m := mat(pick(cols), 0.9)
+			if rng.randf() < hole_p:
+				holes.append(c)
+				if gap_name != "":
+					gapr(gap_name, pts, c, v(tile - 1.2, tile - 1.2, 1.0), v(90, 0, 0), true)
+				if rng.randf() < 0.65:
+					fsolid(L, "box", v(c.x + rng.randf_range(-1, 1), floor_y + 0.45, c.z + rng.randf_range(-1, 1)), v(tile * 0.75, 0.3, tile * 0.6),
+						m, v(rng.randf_range(-22, 22), rng.randf_range(0, 90), rng.randf_range(-22, 22)))
+				for k in 3:
+					fdec(L, "box", c + v(rng.randf_range(-0.4, 0.4) * tile, -0.1, (0.46 if k % 2 == 0 else -0.46) * tile), v(tile * rng.randf_range(0.2, 0.45), 0.25, 0.5), m, v(rng.randf_range(-25, 25), 0, 0))
+					fdec(L, "cyl", c + v(rng.randf_range(-0.45, 0.45) * tile, -0.5, (0.45 if k % 2 == 1 else -0.45) * tile), v(0.05, rng.randf_range(0.6, 1.4), 0), mat(RUST), v(rng.randf_range(-35, 35), 0, rng.randf_range(-35, 35)))
+			else:
+				fsolid(L, "box", c, v(tile, 0.4, tile), m)
+				if rng.randf() < 0.12:
+					fdec(L, "box", c + v(rng.randf_range(-2, 2), 0.21, rng.randf_range(-2, 2)), v(rng.randf_range(1, 3), 0.02, rng.randf_range(0.6, 2)), mat(Color(0.14, 0.13, 0.12)), v(0, rng.randf_range(0, 90), 0))
+	return holes
+
+
+## Vakwerkspant van (xa, y) naar (xb, y) op diepte z, met zadeldak-vorm (nok = y + rise).
+func _fab_truss(xa: float, xb: float, y: float, rise: float, z: float, m: Material) -> void:
+	var xm := (xa + xb) * 0.5
+	_fab_beam(v(xa, y, z), v(xb, y, z), 0.35, m, true)
+	_fab_beam(v(xa, y, z), v(xm, y + rise, z), 0.35, m, true)
+	_fab_beam(v(xm, y + rise, z), v(xb, y, z), 0.35, m, true)
+	var n := 8
+	for k in range(1, n):
+		var x := lerpf(xa, xb, float(k) / n)
+		var top := y + rise * (1.0 - absf(x - xm) / (xm - xa))
+		_fab_beam(v(x, y, z), v(x, top - 0.15, z), 0.14, m, false)
+		var x2 := lerpf(xa, xb, float(k + (1 if k < n / 2 else -1)) / n)
+		var top2 := y + rise * (1.0 - absf(x2 - xm) / (xm - xa))
+		_fab_beam(v(x, y, z), v(x2, top2 - 0.15, z), 0.12, m, false)
+
+
+## Hangende ketting met haak (ketting zelf is een dunne botsbare staaf).
+func _fab_chain(top: Vector3, length: float) -> void:
+	var steel := mat(Color(0.22, 0.2, 0.19), 0.5)
+	var link := 0.3
+	var n := int(length / link)
+	for k in n:
+		fdec(L, "torus", top - v(0, k * link + link * 0.5, 0), v(0.4, 0, 0.08), steel, v(90, 90 if k % 2 else 0, 0))
+	fsolid(L, "cyl", top - v(0, length * 0.5, 0), v(0.16, length, 0), steel)
+	fdec(L, "torus", top - v(0, length + 0.35, 0), v(0.8, 0, 0.16), mat(CRANE_Y.darkened(0.3), 0.6), v(90, 0, 0))
+	fdec(L, "box", top - v(0, length + 0.05, 0), v(0.3, 0.35, 0.2), mat(CRANE_Y.darkened(0.3), 0.6))
+
+
+## Puinhoop (deels botsbaar).
+func _fab_rubble(c: Vector3, r: float, n: int, cols: Array) -> void:
+	for k in n:
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf()) * r
+		var hgt := (1.0 - d / r) * r * 0.45
+		var sz := v(rng.randf_range(0.4, 1.4), rng.randf_range(0.3, 0.9), rng.randf_range(0.4, 1.2))
+		var p := c + v(cos(a) * d, hgt * rng.randf_range(0.3, 1.0) + sz.y * 0.3, sin(a) * d)
+		var rr := v(rng.randf_range(-30, 30), rng.randf_range(0, 180), rng.randf_range(-30, 30))
+		if k % 4 == 0:
+			fsolid(L, "box", p, sz, mat(pick(cols), 0.95), rr)
+		else:
+			fdec(L, "box", p, sz, mat(pick(cols), 0.95), rr)
+	if r > 1.5:
+		fsolid(L, "cone", c + v(0, r * 0.2, 0), v(r * 1.7, r * 0.4, 0), mat(cols[0], 0.95))
+
+
+func _fab_puddle(p: Vector3, d: float) -> void:
+	var key := "fab_puddle"
+	if not _mats.has(key):
+		var pm := StandardMaterial3D.new()
+		pm.albedo_color = Color(0.02, 0.02, 0.03)
+		pm.metallic = 1.0
+		pm.roughness = 0.04
+		_mats[key] = pm
+	fdec(L, "cyl", p + v(0, 0.03, 0), v(d, 0.02, 0), _mats[key])
+
+
+## Onkruid / kleine struikjes.
+func _fab_weeds(c: Vector3, r: float, n: int) -> void:
+	for k in n:
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf()) * r
+		var sz := rng.randf_range(0.4, 1.2)
+		fdec(L, "sphere", c + v(cos(a) * d, sz * 0.25, sin(a) * d), v(sz, sz * 0.6, 0), mat(pick([Color(0.13, 0.24, 0.1), Color(0.18, 0.28, 0.1), Color(0.1, 0.19, 0.09)]), 0.95))
+
+
+## Trappenhuis (kern van 12 × 12, hoek o = (xmin, 0, zmax), loopt naar +x en -z).
+## Bordessen aan de korte kanten, steektrappen links en rechts, open trapgat in het midden
+## (duik van boven tot de grond). Noord- en oostmuur over de volle hoogte; west/zuid pas
+## vanaf outer_h (daaronder staan de gevels van de hal).
+func _fab_stair_core(o: Vector3, fl_h: float, n: int, top: float, outer_h: float, holes_n: Array, holes_e: Array) -> void:
+	var g := sub(L, o)
+	var conc := mat(CONCRETES[1], 0.9)
+	var step_m := mat(CONCRETES[2], 0.9)
+	var rail := mat(Color(0.5, 0.15, 0.1), 0.6)
+	var hf := fl_h * 0.5
+	var ang := rad_to_deg(atan2(hf, 6.0))
+	var fl := sqrt(36.0 + hf * hf)
+	for k in n + 1:
+		if k > 0:
+			fsolid(g, "box", v(6, k * fl_h, -1.5), v(12, 0.3, 3), conc)
+		if k < n:
+			fsolid(g, "box", v(6, k * fl_h + hf, -10.5), v(12, 0.3, 3), conc)
+			# West: noord-bordes omhoog naar zuid-bordes; oost: weer terug
+			fsolid(g, "box", v(2, k * fl_h + hf * 0.5, -6), v(4, 0.3, fl), conc, v(ang, 0, 0))
+			fsolid(g, "box", v(10, k * fl_h + hf * 1.5, -6), v(4, 0.3, fl), conc, v(-ang, 0, 0))
+			for st in 12:
+				var f := (st + 0.5) / 12.0
+				fdec(g, "box", v(2, k * fl_h + hf * f + 0.16, -3.0 - 6.0 * f), v(3.9, 0.12, 0.25), step_m)
+				fdec(g, "box", v(10, k * fl_h + hf * (1.0 + f) + 0.16, -9.0 + 6.0 * f), v(3.9, 0.12, 0.25), step_m)
+			# Leuningen langs het trapgat (soms weg)
+			if rng.randf() < 0.75:
+				_fab_beam(v(o.x + 4, k * fl_h + 1.0, o.z - 3), v(o.x + 4, k * fl_h + hf + 1.0, o.z - 9), 0.07, rail, false)
+			if rng.randf() < 0.75:
+				_fab_beam(v(o.x + 8, k * fl_h + hf + 1.0, o.z - 9), v(o.x + 8, k * fl_h + fl_h + 1.0, o.z - 3), 0.07, rail, false)
+	fab_wall(o, o + v(12, 0, 0), top, [], 6.0, 4.0, CONCRETES, 0.0, holes_n, "")
+	fab_wall(o + v(12, 0, 0), o + v(12, 0, -12), top, [], 6.0, 4.0, CONCRETES, 0.0, holes_e, "")
+	var rows := [[1.5, 2.2]] if top - outer_h > 4.5 else []
+	fab_wall(o + v(0, outer_h, -12), o + v(0, outer_h, 0), top - outer_h, rows, 6.0, 4.0, CONCRETES, 0.6)
+	fab_wall(o + v(12, outer_h, -12), o + v(0, outer_h, -12), top - outer_h, rows, 6.0, 4.0, CONCRETES, 0.6)
+	gapr("Stair Core Drop", 900, o + v(6, top - 0.6, -6), v(3.2, 5.0, 1.0), v(90, 0, 0), false, true)
 	for k in 3:
-		part(L, "cyl", v(x0 + 1.5, 9.5 + k * 0.9, -75), v(0.5, 39, 0), mat(RUST), v(90, 0, 0), false)
-	# Oven met vuur en vonken van een lasplek
-	bx(L, v(-74, 2.0, -88), v(4, 4, 4), mat(Color(0.15, 0.12, 0.1)))
-	bx(L, v(-74, 1.5, -85.95), v(2, 1.6, 0.1), neon(ORANGE, 4.0), Vector3.ZERO, false)
-	fire(v(-74, 4.3, -88), 1.0)
-	particles(v(-40, 6.5, -70), v(0.1, 0.1, 0.1), 50, 0.8, v(0, -6, 0), Vector2(1.5, 3.5), [YELLOW, WHITE, ORANGE], 0.05, 80.0)
-	light(v(-40, 6.5, -70), Color(0.6, 0.8, 1.0), 3.0, 8.0)
-	lamp(v(-55, 10, -70), Color(0.5, 0.75, 1.0), 2.5, 25.0)
-	lamp(v(-55, 6, -90), ORANGE, 2.0, 18.0)
-	# Graffiti (psychedelisch) op de achterwand en "BANDO" neon op het dak
-	bx(L, v(-55, 4.0, z1 + 0.3), v(20, 4, 0.05), psy(2.0, 0.6), Vector3.ZERO, false)
-	letters(L, v(-55, h + 2.2, z0 - 1.0), "BANDO", 1.1, PINK, Vector3.ZERO, [2])
-	bx(L, v(-55, h + 1.2, z0 - 1.0), v(22, 0.3, 0.3), mat(STEEL), Vector3.ZERO, false)
+		_fab_graffiti(g, v(6 + (k - 1) * 3.5, 1.5 + k * fl_h, -0.33), 2.6, 1.6)
+	lamp(o + v(6, top * 0.5, -6), Color(0.6, 0.75, 1.0), 1.6, top * 0.6)
+
+
+## Transportbandbrug van a naar b (vloer bij a/b). enclosed: dichte galerij met ramen
+## (sommige zijvlakken weg = zijdelings in/uit), anders open vakwerk met half dak.
+func _fab_gallery(a: Vector3, b: Vector3, w: float, hgt: float, enclosed: bool, gap_name: String, pts: int = 600) -> void:
+	var e := _fab_along(a, b)
+	var g := sub(L, a, e)
+	var ln := (b - a).length()
+	var steel := mat(Color(0.33, 0.29, 0.25), 0.7)
+	var sheet := [mat(SHEET, 0.8), mat(SHEET.darkened(0.2), 0.8), mat(RUST, 0.85)]
+	var pane := glass(Color(0.4, 0.5, 0.48), 0.3)
+	fsolid(g, "box", v(0, 0, ln * 0.5), v(w, 0.25, ln), steel)
+	# Band met rollen
+	fdec(g, "box", v(-w * 0.18, 0.45, ln * 0.5), v(w * 0.45, 0.08, ln), mat(Color(0.07, 0.07, 0.07), 0.9))
+	var seg := 3.0
+	var nseg := maxi(1, int(ln / seg))
+	var sl := ln / nseg
+	for k in nseg:
+		var zc := (k + 0.5) * sl
+		fdec(g, "cyl", v(-w * 0.18, 0.35, zc), v(0.18, w * 0.5, 0), steel, v(0, 0, 90))
+		for side in [-1.0, 1.0]:
+			fsolid(g, "box", v(side * w * 0.5, hgt * 0.5, k * sl), v(0.16, hgt, 0.16), steel)
+			if enclosed:
+				var r := rng.randf()
+				if r < 0.22:
+					continue  # zijvlak weg
+				fsolid(g, "box", v(side * w * 0.5, 0.6, zc), v(0.08, 1.0, sl), pick(sheet))
+				fsolid(g, "box", v(side * w * 0.5, hgt - 0.35, zc), v(0.08, 0.7, sl), pick(sheet))
+				if r < 0.55:
+					fsolid(g, "box", v(side * w * 0.5, (1.1 + hgt - 0.7) * 0.5, zc), v(0.04, hgt - 1.8, sl - 0.2), pane)
+				else:
+					fdec(g, "box", v(side * w * 0.5, 1.4, zc - sl * 0.3), v(0.04, 0.5, sl * 0.3), pane, v(0, 0, rng.randf_range(-20, 20)))
+			else:
+				fdec(g, "box", v(side * w * 0.5, hgt * 0.5, zc), v(0.1, 0.1, sqrt(sl * sl + hgt * hgt)), steel, v(rad_to_deg(atan2(hgt, sl)) * (1 if k % 2 else -1), 0, 0))
+				fdec(g, "box", v(side * w * 0.5, 1.0, zc), v(0.06, 0.06, sl), steel)
+		# Dak: dicht, of een gat
+		if rng.randf() < (0.85 if enclosed else 0.5):
+			fsolid(g, "box", v(0, hgt, zc), v(w + 0.3, 0.12, sl), pick(sheet))
+		else:
+			fdec(g, "box", v(rng.randf_range(-0.3, 0.3) * w, hgt, zc - sl * 0.3), v(w * 0.4, 0.06, sl * 0.3), pick(sheet), v(0, 0, rng.randf_range(-25, 25)))
+	for side in [-1.0, 1.0]:
+		fsolid(g, "box", v(side * w * 0.5, hgt, ln * 0.5), v(0.2, 0.2, ln), steel)
+		fsolid(g, "box", v(side * w * 0.5, hgt * 0.5, ln), v(0.16, hgt, 0.16), steel)
+	if gap_name != "":
+		var mid := a + Basis.from_euler(e * (PI / 180.0)) * v(0, hgt * 0.5, ln * 0.5)
+		gapr(gap_name, pts, mid, v(w - 0.8, hgt - 0.8, ln - 2.0), e, true)
+
+
+## Vakwerk-bok onder een bandbrug: vier staanders, regels en kruizen.
+func _fab_trestle(p: Vector3, top: float, w: float, d: float) -> void:
+	var m := mat(Color(0.33, 0.29, 0.25), 0.7)
+	for cx: float in [-1.0, 1.0]:
+		for cz: float in [-1.0, 1.0]:
+			fsolid(L, "box", p + v(cx * w * 0.5, top * 0.5, cz * d * 0.5), v(0.32, top, 0.32), m)
+	var y := 3.5
+	var prev := 0.0
+	while y < top - 0.3:
+		for side in 4:
+			var a := v(-w * 0.5, 0, -d * 0.5)
+			var b := v(w * 0.5, 0, -d * 0.5)
+			match side:
+				1:
+					a = v(w * 0.5, 0, -d * 0.5)
+					b = v(w * 0.5, 0, d * 0.5)
+				2:
+					a = v(w * 0.5, 0, d * 0.5)
+					b = v(-w * 0.5, 0, d * 0.5)
+				3:
+					a = v(-w * 0.5, 0, d * 0.5)
+					b = v(-w * 0.5, 0, -d * 0.5)
+			_fab_beam(p + a + v(0, y, 0), p + b + v(0, y, 0), 0.16, m, true)
+			_fab_beam(p + a + v(0, prev, 0), p + b + v(0, y, 0), 0.1, m, false)
+		prev = y
+		y += 3.5
+	fsolid(L, "box", p + v(0, top - 0.2, 0), v(w + 0.5, 0.4, d + 0.5), m)
+
+
+# =================================================================== oude fabriek: machinehal
+
+## Het hele fabrieksterrein: machinehal, bandbrug, zandfabriek, silo's, jakobsladder,
+## stortbelt met zandbergen, pijpenbrug.
+func _factory() -> void:
+	_fab_new_body()
+	_machine_hall()
+	_fab_new_body()
+	_hall_crossing()
+	_fab_new_body()
+	_sand_plant()
+	_fab_new_body()
+	_silos()
+	_bucket_elevator(v(84, 0, -150), 46.0)
+	_fab_new_body()
+	_sand_yard()
+	_pipe_rack()
+
+
+## Machinehal: hoog middenschip (glazen zadeldak, twee rolbrugkranen) met lage zijbeuken
+## (sheddaken). West: tussenvloer + trappenhuis, oost: ovens en de bandbrug naar buiten.
+## Gevels vol stalen raamroeden: heel, half kapot (kleine gaatjes) of helemaal weg.
+func _machine_hall() -> void:
+	var x0 := -86.0
+	var x1 := -24.0
+	var xa := -68.0
+	var xb := -42.0
+	var xm := -55.0
+	var z0 := -48.0
+	var z1 := -102.0
+	var ha := 11.0
+	var hn := 21.0
+	var rise := 4.5
+	var rows := [[1.4, 3.6], [6.0, 3.8]]
+	var steel := mat(STEEL.darkened(0.15), 0.55)
+	# --- gevels
+	fab_wall(v(x0, 0, z0), v(x0, 0, z1), ha, rows, 6.0, 4.2, BRICKS, 0.55, [[3, 4, 0.0, 8.2, "Blown Wall", false]])
+	fab_wall(v(x1, 0, z1), v(x1, 0, z0), ha, rows, 6.0, 4.2, BRICKS, 0.5,
+		[[4, 4, 7.0, 10.9, "", true], [7, 7, -1.0, 6.4, "Side Door", true], [8, 9, 4.2, 12.0, "", false]])
+	fab_wall(v(x0, 0, z0), v(xa, 0, z0), ha, rows, 6.0, 4.2, BRICKS, 0.5, [[1, 1, -1.0, 8.0, "Factory Entrance", true]])
+	fab_wall(v(xb, 0, z0), v(x1, 0, z0), ha, rows, 6.0, 4.2, BRICKS, 0.5, [[1, 3, 4.2, 12.0, "Blown Wall", false]])
+	fab_wall(v(x1, 0, z1), v(xb, 0, z1), ha, rows, 6.0, 4.2, BRICKS, 0.5)
+	fab_wall(v(xa, 0, z1), v(x0, 0, z1), ha, rows, 6.0, 4.2, BRICKS, 0.45)
+	# Middenschip voor- en achtergevel (hoog), met grote bovenramen
+	var nrows := [[1.4, 3.6], [6.0, 3.8], [12.0, 7.0]]
+	fab_wall(v(xa, 0, z0), v(xb, 0, z0), hn, nrows, 5.2, 3.8, BRICKS, 0.6, [[2, 2, -1.0, 8.6, "", true]])
+	fab_wall(v(xb, 0, z1), v(xa, 0, z1), hn, [[12.0, 7.0]], 5.2, 3.8, BRICKS, 0.6)
+	for zz: float in [z0, z1]:
+		_fab_gable(xa, xb, hn, rise, zz, zz == z0)
+	# Half dichte roldeur in de voorgevel (limbo eronder door)
+	var shutter := mat(Color(0.36, 0.31, 0.22), 0.6)
+	fsolid(L, "box", v(xm, 6.0, z0), v(3.8, 5.2, 0.18), shutter)
+	for k in 8:
+		fdec(L, "box", v(xm, 3.6 + k * 0.65, z0 + 0.12), v(3.8, 0.06, 0.05), mat(RUST))
+	gapr("Shutter Limbo", 350, v(xm, 1.6, z0), v(3.0, 2.6, 1.2), Vector3.ZERO, true)
+	# Lichtstraat-muren (bovenlichten) boven de zijbeuken: vanaf het sheddak het schip in
+	fab_wall(v(xa, ha, z0), v(xa, ha, z1), hn - ha, [[3.0, 5.2]], 6.0, 4.4, BRICKS, 0.7, [[6, 6, 0.0, 10.0, "", false]], "Clerestory")
+	fab_wall(v(xb, ha, z1), v(xb, ha, z0), hn - ha, [[3.0, 5.2]], 6.0, 4.4, BRICKS, 0.7, [[2, 2, 2.0, 10.0, "", false]], "Clerestory")
+	# --- kolommen, kraanbaan, dakbalken
+	for k in range(1, 9):
+		var z := z0 - k * 6.0
+		for x: float in [xa, xb]:
+			fsolid(L, "box", v(x, ha * 0.5, z), v(0.8, ha, 0.8), steel)
+			fdec(L, "box", v(x, ha * 0.5, z), v(1.1, ha, 0.12), steel)
+			fsolid(L, "box", v(x + (0.8 if x == xa else -0.8), 9.6, z), v(1.0, 0.6, 0.8), steel)
+	for x: float in [xa + 0.8, xb - 0.8]:
+		fsolid(L, "box", v(x, 10.1, (z0 + z1) * 0.5), v(0.6, 0.6, z0 - z1), mat(RUST.darkened(0.2), 0.6))
+	for x: float in [xa, xb]:
+		fsolid(L, "box", v(x, ha - 0.25, (z0 + z1) * 0.5), v(0.8, 0.5, z0 - z1), mat(CONCRETES[1], 0.9))
+	# --- daken
+	var core := Rect2(-86, -102, 12, 12)
+	_fab_sawtooth(x0, xa, z0, z1, ha, 2.6, 0.18, 0.5, [core])
+	_fab_sawtooth(xb, x1, z0, z1, ha, 2.6, 0.2, 0.55, [])
+	_fab_nave_roof(xa, xb, z0, z1, hn, rise, [6])
+	# --- hal-vloer (oud beton met vlekken)
+	fdec(L, "box", v((x0 + x1) * 0.5, 0.015, (z0 + z1) * 0.5), v(x1 - x0, 0.03, z0 - z1), mat(Color(0.2, 0.2, 0.21), 0.95))
+	for k in 30:
+		fdec(L, "box", v(rng.randf_range(x0 + 2, x1 - 2), 0.035, rng.randf_range(z1 + 2, z0 - 2)), v(rng.randf_range(1, 5), 0.01, rng.randf_range(0.5, 4)),
+			mat(pick([Color(0.13, 0.12, 0.12), Color(0.24, 0.22, 0.2), Color(0.16, 0.12, 0.09)]), 0.95), v(0, rng.randf_range(0, 180), 0))
+	# --- west: tussenvloer met gaten (tussen de verdiepingen door) + trappenhuis
+	_fab_slab(x0, xa, z0, z1, 5.5, 6.0, 0.22, CONCRETES, 0.0, [], [core], "Between Floors")
+	for x: float in [-80.0, -74.0]:
+		for k in range(1, 7):
+			fsolid(L, "box", v(x, 2.65, z0 - k * 6.0), v(0.5, 5.3, 0.5), mat(CONCRETES[0], 0.9))
+	for k in 9:
+		if rng.randf() < 0.7:
+			_fab_beam(v(xa + 0.3, 6.5, z0 - k * 6.0 - 0.3), v(xa + 0.3, 6.5, z0 - k * 6.0 - 5.7), 0.06, mat(Color(0.75, 0.6, 0.1), 0.6), false)
+	_fab_stair_core(v(-86, 0, -90), 5.5, 3, 20.0, ha,
+		[[1, 1, -1.0, 3.2, "Stair Door", true], [0, 0, 5.5, 8.4, "", true], [1, 1, 9.5, 15.5, "", false]],
+		[[0, 0, -1.0, 3.0, "", true], [1, 1, 2.75, 5.7, "", true], [0, 0, 8.5, 14.5, "Stair Breach", false], [1, 1, 13.75, 16.6, "", true]])
+	# Draaibanken onder de tussenvloer (een paar weggehaald of omgevallen)
+	var green := mat(PAINT_G, 0.6)
+	for x: float in [-83.0, -77.0]:
+		for k in 6:
+			var z := -54.0 - k * 6.0
+			var r := rng.randf()
+			if r < 0.2:
+				fdec(L, "box", v(x, 0.05, z), v(3.6, 0.08, 1.3), mat(Color(0.12, 0.12, 0.12)))
+				continue
+			var tilt := v(0, rng.randf_range(-6, 6), 0) if r > 0.35 else v(0, 20, 80)
+			var g := sub(L, v(x, 0, z), tilt)
+			fsolid(g, "box", v(0, 0.55, 0), v(1.2, 1.1, 3.6), green)
+			fsolid(g, "box", v(0, 1.35, 1.3), v(1.0, 0.7, 0.9), green)
+			fdec(g, "cyl", v(0, 1.3, -0.2), v(0.25, 2.4, 0), steel, v(90, 0, 0))
+			fdec(g, "box", v(0.62, 0.9, 1.3), v(0.04, 0.3, 0.5), mat(Color(0.75, 0.7, 0.5)))
+	# --- schip: rolbrugkranen
+	_hall_cranes(xa, xb, z0)
+	# Vliegwiel (door de kwadranten tussen de spaken)
+	var fw := v(-62, 5.0, -76)
+	fsolid(L, "torus", fw, v(9.0, 0, 0.6), steel, v(90, 0, 0))
+	for k in 2:
+		fsolid(L, "box", fw, v(7.9, 0.4, 0.4), steel, v(0, 0, 45 + k * 90))
+	fsolid(L, "cyl", fw, v(1.2, 1.6, 0), steel, v(90, 0, 0))
+	for e: float in [-1.0, 1.0]:
+		fsolid(L, "box", v(fw.x, 2.4, fw.z + e * 1.2), v(1.6, 4.8, 0.7), green)
+	fsolid(L, "box", v(fw.x, 0.35, fw.z), v(9.5, 0.7, 4.0), mat(CONCRETES[1]))
+	gapr("Flywheel", 650, fw + v(0, 2.2, 0), v(1.7, 1.7, 1.0), Vector3.ZERO, true)
+	gapr("Flywheel", 650, fw + v(0, -2.2, 0), v(1.7, 1.7, 1.0), Vector3.ZERO, true)
+	# Hydraulische pers: tussen stempel en tafel door
+	var pr := v(-48, 0, -96)
+	for e: float in [-1.0, 1.0]:
+		fsolid(L, "box", pr + v(e * 2.5, 5.0, 0), v(1.1, 10.0, 1.4), green)
+	fsolid(L, "box", pr + v(0, 10.0, 0), v(6.6, 2.0, 2.0), green)
+	fsolid(L, "box", pr + v(0, 6.0, 0), v(3.9, 1.8, 1.8), mat(PAINT_G.darkened(0.2), 0.6))
+	fsolid(L, "box", pr + v(0, 0.8, 0), v(6.0, 1.6, 2.6), mat(PAINT_G.darkened(0.3), 0.6))
+	for k in 6:
+		fdec(L, "box", pr + v(-2.4 + k * 0.96, 2.0, 1.32), v(0.45, 0.8, 0.02), mat(YELLOW if k % 2 == 0 else BLACK, 0.6))
+	gapr("Press Gap", 600, pr + v(0, 3.3, 0), v(3.0, 2.4, 1.4), Vector3.ZERO, true)
+	# --- oost: ovens, gietlijn, buizen
+	var furn := mat(Color(0.17, 0.15, 0.14), 0.8)
+	for k in 2:
+		var fp := v(-32, 0, -57 - k * 9.0)
+		fsolid(L, "cyl", fp + v(0, 3.2, 0), v(4.4, 6.4, 0), furn)
+		fsolid(L, "cone", fp + v(0, 7.4, 0), v(5.0, 2.0, 0), furn)
+		fsolid(L, "cyl", fp + v(0, 11.5, 0), v(1.2, 7.0, 0), mat(RUST), Vector3.ZERO)
+		fdec(L, "box", fp + v(-2.2, 1.4, 0), v(0.1, 1.6, 1.6), neon(ORANGE, 3.5))
+		for r in 3:
+			fdec(L, "torus", fp + v(0, 1.0 + r * 2.2, 0), v(4.7, 0, 0.18), mat(RUST.darkened(0.2)))
+		fire(fp + v(-2.6, 0.6, 0), 0.8)
+	lamp(v(-34, 3.0, -62), ORANGE, 2.6, 16.0)
+	# Gietlijn: rollenbaan met vormkasten
+	fsolid(L, "box", v(-33, 0.5, -90), v(1.8, 1.0, 20), mat(Color(0.25, 0.22, 0.2)))
+	for k in 30:
+		fdec(L, "cyl", v(-33, 1.02, -80.5 - k * 0.65), v(0.2, 1.7, 0), steel, v(0, 0, 90))
+	for k in 6:
+		if rng.randf() < 0.7:
+			fsolid(L, "box", v(-33 + rng.randf_range(-0.2, 0.2), 1.5, -82 - k * 3.2), v(1.5, 1.0, 1.8), mat(RUST.darkened(rng.randf_range(0, 0.3))), v(0, rng.randf_range(-8, 8), 0))
+	# Buizen langs de oostgevel, één afgebroken die naar beneden hangt (druppelt)
+	var pipe := mat(Color(0.3, 0.27, 0.24), 0.6)
+	_fab_beam(v(-25, 6.2, -49), v(-25, 6.2, -101), 0.45, pipe, true, "cyl")
+	_fab_beam(v(-25, 6.8, -101), v(-25, 6.8, -61), 0.4, pipe, true, "cyl")
+	_fab_beam(v(-25, 6.8, -59.5), v(-25, 6.8, -49), 0.4, pipe, true, "cyl")
+	_fab_beam(v(-25, 6.8, -61), v(-26.8, 1.2, -63.5), 0.4, pipe, true, "cyl")
+	particles(v(-26.8, 1.1, -63.5), v(0.1, 0.05, 0.1), 20, 0.6, v(0, -9, 0), Vector2(0.0, 0.2), [Color(0.5, 0.6, 0.7)], 0.05, 5.0, Vector3.DOWN)
+	_fab_puddle(v(-26.6, 0, -63.8), 2.2)
+	for k in 8:
+		fdec(L, "box", v(-24.6, 8.8, -52 - k * 6.2), v(0.3, 0.25, 0.3), steel)
+	# Schakelkasten langs de achtergevel
+	for k in 5:
+		var cp := v(-40 + k * 1.6, 1.1, -101.4)
+		fsolid(L, "box", cp, v(1.4, 2.2, 0.7), mat(Color(0.34, 0.36, 0.33), 0.6))
+		fdec(L, "box", cp + v(0, 0.4, 0.36), v(0.9, 0.5, 0.02), mat(Color(0.1, 0.1, 0.1)))
+	# --- puin, plassen, onkruid, een boompje onder het ingestorte dak
+	for p: Vector3 in [v(-55, 0, -87), v(-49, 0, -84.5), v(-62, 0, -89)]:
+		_fab_rubble(p, rng.randf_range(1.8, 3.2), 22, [Color(0.27, 0.28, 0.28), Color(0.33, 0.17, 0.13), Color(0.3, 0.3, 0.3)])
+	_fab_weeds(v(-53, 0, -86), 5.0, 30)
+	_fab_weeds(v(-80, 0, -70), 3.0, 10)
+	_fab_weeds(v(-30, 0, -50), 3.0, 12)
+	fsolid(L, "cyl", v(-51.5, 2.4, -88.5), v(0.4, 4.8, 0), mat(Color(0.25, 0.18, 0.12)), v(0, 0, 6))
+	for k in 4:
+		fdec(L, "sphere", v(-51.2 + rng.randf_range(-1.2, 1.2), 5.0 + rng.randf_range(-0.5, 0.8), -88.5 + rng.randf_range(-1.2, 1.2)), v(2.6, 2.0, 0), mat(Color(0.14, 0.3, 0.12), 0.9))
+	for p: Vector3 in [v(-58, 0, -70), v(-50, 0, -66), v(-77, 0, -76), v(-36, 0, -84), v(-56, 0, -90)]:
+		_fab_puddle(p, rng.randf_range(1.5, 3.5))
+	# Vaten met vuur (het licht van de bando)
+	for p: Vector3 in [v(-58, 0, -82), v(-75, 0, -62), v(-46, 0, -54)]:
+		fsolid(L, "cyl", p + v(0, 0.55, 0), v(0.8, 1.1, 0), mat(RUST))
+		fire(p + v(0, 1.15, 0), 1.0)
+		lamp(p + v(0, 2.0, 0), Color(1.0, 0.55, 0.2), 2.2, 11.0)
+	# Groot muurschilderij (psychedelisch) op de dichte achterwand van het schip
+	fdec(L, "box", v(xm, 5.5, z1 + 0.33), v(20, 8, 0.04), psy(2.0, 0.5))
+	for k in 6:
+		_fab_graffiti(L, v(rng.randf_range(x0 + 4, x1 - 4), rng.randf_range(1.2, 1.8), z1 + 0.36), rng.randf_range(2, 4), rng.randf_range(1.2, 2))
+	lamp(v(xm, 14, -62), Color(0.55, 0.72, 1.0), 2.4, 26.0)
+	lamp(v(xm, 6, -94), Color(0.7, 0.8, 1.0), 1.6, 16.0)
+	lamp(v(-77, 3.5, -60), SODIUM, 1.6, 12.0)
+	lamp(v(-77, 8.5, -75), Color(0.6, 0.75, 1.0), 1.4, 12.0)
+	# "BANDO" neon op het dak (één letter kapot)
+	letters(L, v(-77, ha + 4.2, z0 + 0.2), "BANDO", 0.6, PINK, Vector3.ZERO, [2])
+	fdec(L, "box", v(-77, ha + 3.4, z0 + 0.2), v(12, 0.2, 0.2), mat(STEEL))
+	for e: float in [-1.0, 1.0]:
+		fdec(L, "box", v(-77 + e * 5.0, ha + 1.6, z0 + 0.2), v(0.15, 3.4, 0.15), mat(STEEL))
+
+
+## Topgevel boven het schip: verticale stroken tot onder het zadeldak, een paar eruit.
+func _fab_gable(xa: float, xb: float, y: float, rise: float, z: float, broken: bool) -> void:
+	var n := 13
+	var w := (xb - xa) / n
+	var xm := (xa + xb) * 0.5
+	for k in n:
+		var x := xa + (k + 0.5) * w
+		var hh := rise * (1.0 - absf(x - xm) / (xm - xa)) - 0.2
+		if hh < 0.2:
+			continue
+		if broken and k in [7, 8]:
+			fdec(L, "box", v(x, y + 0.3, z), v(w, 0.6, 0.6), mat(pick(BRICKS), 0.95), v(0, 0, rng.randf_range(-20, 20)))
+			continue
+		fsolid(L, "box", v(x, y + hh * 0.5, z), v(w + 0.02, hh, 0.6), mat(pick(BRICKS), 0.95))
+	if broken:
+		gapr("Gable Gap", 450, v(xa + 8 * w, y + 1.8, z), v(w * 2.0 - 0.6, 2.2, 1.2), Vector3.ZERO, true)
+
+
+## Sheddak (zaagtand) over x0..x1, z0 → z1 (z0 > z1), voet op hoogte y. Elke travee: een
+## schuine dichte plaat en een steil glasvlak. Gaten = induiken, hangende platen = obstakels.
+func _fab_sawtooth(x0: float, x1: float, z0: float, z1: float, y: float, rise: float, hole_p: float, glass_p: float, skips: Array) -> void:
+	var bay := 6.0
+	var gl := 1.4
+	var nx := maxi(1, int(round((x1 - x0) / 6.0)))
+	var tw := (x1 - x0) / nx
+	var nz := int(round((z0 - z1) / bay))
+	var run := bay - gl
+	var sl := sqrt(run * run + rise * rise)
+	var a_s := rad_to_deg(atan2(rise, run))
+	var gsl := sqrt(gl * gl + rise * rise)
+	var a_g := -rad_to_deg(atan2(rise, gl))
+	var steel := mat(STEEL.darkened(0.2), 0.5)
+	var sheet := [mat(SHEET, 0.8), mat(SHEET.darkened(0.18), 0.8), mat(RUST.darkened(0.1), 0.85)]
+	var pane := glass(Color(0.45, 0.55, 0.55), 0.28)
+	for j in nz:
+		var zf := z0 - j * bay
+		for i in nx:
+			var xc := x0 + (i + 0.5) * tw
+			var skip := false
+			for r: Rect2 in skips:
+				if r.has_point(Vector2(xc, zf - bay * 0.5)):
+					skip = true
+			if skip:
+				continue
+			# Goot (dal), nokbalk en spant
+			fsolid(L, "box", v(xc, y, zf), v(tw, 0.4, 0.5), steel)
+			fsolid(L, "box", v(xc, y + rise, zf - run), v(tw, 0.3, 0.3), steel)
+			fdec(L, "box", v(xc, y - 0.1, zf - bay * 0.5), v(tw, 0.22, 0.22), steel)
+			fdec(L, "box", v(xc, y + rise * 0.5 - 0.1, zf - run), v(0.15, rise, 0.15), steel)
+			var sc := v(xc, y + rise * 0.5, zf - run * 0.5)
+			var r := rng.randf()
+			if r < hole_p:
+				gapr("Roof Hole", 300, sc - v(0, 0.4, 0), v(tw - 1.2, run - 1.2, 1.0), v(90, 0, 0), true)
+				fdec(L, "box", sc + v(rng.randf_range(-0.3, 0.3) * tw, 0.0, run * 0.38), v(tw * 0.4, 0.06, 0.9), sheet[2], v(a_s + rng.randf_range(-10, 10), 0, rng.randf_range(-10, 10)))
+				fsolid(L, "box", v(xc + rng.randf_range(-1.5, 1.5), 0.3, sc.z + rng.randf_range(-1.5, 1.5)), v(tw * 0.8, 0.1, sl * 0.7), pick(sheet),
+					v(rng.randf_range(-10, 10), rng.randf_range(0, 60), rng.randf_range(-10, 10)))
+			elif r < hole_p * 1.45:
+				# Plaat hangt nog aan de nok en bungelt de hal in
+				var hinge := v(xc, y + rise, zf - run)
+				var ang := rng.randf_range(58, 76)
+				fsolid(L, "box", hinge + v(0, -sin(deg_to_rad(ang)) * sl * 0.5, cos(deg_to_rad(ang)) * sl * 0.5), v(tw - 0.4, 0.1, sl), pick(sheet), v(ang, 0, rng.randf_range(-6, 6)))
+			else:
+				fsolid(L, "box", sc, v(tw - 0.05, 0.12, sl), pick(sheet), v(a_s, 0, 0))
+				for k in 3:
+					fdec(L, "box", sc + v(-tw * 0.3 + k * tw * 0.3, 0.08, 0), v(0.08, 0.06, sl), sheet[1], v(a_s, 0, 0))
+			# Glasvlak
+			var gc := v(xc, y + rise * 0.5, zf - run - gl * 0.5)
+			if rng.randf() < glass_p:
+				for k in 2:
+					fdec(L, "box", gc + v((k - 0.5) * tw * 0.5, 0, 0), v(0.08, 0.08, gsl), steel, v(a_g, 0, 0))
+				fdec(L, "box", gc + v(-tw * 0.35, -rise * 0.3, 0.2), v(tw * 0.2, 0.03, 0.6), pane, v(a_g + 15, 0, 20))
+				if rng.randf() < 0.5:
+					gapr("Shed Window", 250, gc, v(tw - 1.2, rise - 0.8, 1.0), Vector3.ZERO, true)
+			else:
+				fsolid(L, "box", gc, v(tw - 0.05, 0.05, gsl), pane, v(a_g, 0, 0))
+				for k in 3:
+					fdec(L, "box", gc + v(-tw * 0.5 + (k + 1) * tw * 0.25, 0, 0), v(0.06, 0.08, gsl), steel, v(a_g, 0, 0))
+	# Achterste goot
+	for i in nx:
+		fsolid(L, "box", v(x0 + (i + 0.5) * tw, y, z1), v(tw, 0.4, 0.5), steel)
+
+
+## Zadeldak boven het schip: buitenste platen golfplaat, binnenste glas (kapot = Skylight
+## Dive). collapsed: traveeën waar het hele dak naar beneden is gekomen.
+func _fab_nave_roof(xa: float, xb: float, z0: float, z1: float, y: float, rise: float, collapsed: Array) -> void:
+	var bay := 6.0
+	var nz := int(round((z0 - z1) / bay))
+	var half := (xb - xa) * 0.5
+	var xm := (xa + xb) * 0.5
+	var sl := sqrt(half * half + rise * rise)
+	var ang := rad_to_deg(atan2(rise, half))
+	var tl := sl * 0.5
+	var steel := mat(STEEL.darkened(0.2), 0.5)
+	var sheet := [mat(SHEET, 0.8), mat(SHEET.darkened(0.18), 0.8), mat(RUST.darkened(0.1), 0.85)]
+	var pane := glass(Color(0.5, 0.62, 0.62), 0.25)
+	for j in nz:
+		var zc := z0 - (j + 0.5) * bay
+		if j in collapsed:
+			# Ingestort: de hele travee ligt in de hal, grote gap om in/uit te duiken
+			gapr("Collapsed Roof", 700, v(xm, y + 0.5, zc), v(xb - xa - 3.0, bay - 1.5, 1.0), v(90, 0, 0), true)
+			for k in 4:
+				fsolid(L, "box", v(xm + rng.randf_range(-9, 9), 0.6 + k * 0.25, zc + rng.randf_range(-2.5, 2.5)), v(tl * 0.8, 0.12, bay * 0.8), pick(sheet),
+					v(rng.randf_range(-18, 18), rng.randf_range(0, 50), rng.randf_range(-18, 18)))
+			for k in 8:
+				fdec(L, "box", v(xm + rng.randf_range(-10, 10), 0.08, zc + rng.randf_range(-4, 4)), v(rng.randf_range(0.5, 1.5), 0.03, rng.randf_range(0.4, 1.2)), pane, v(0, rng.randf_range(0, 180), 0))
+			continue
+		for side: float in [-1.0, 1.0]:
+			for t in 2:
+				var f := (t + 0.5) * 0.5
+				var c := v(xm + side * half * (1.0 - f), y + rise * f, zc)
+				var rot := v(0, 0, -side * ang)
+				if t == 1:
+					if rng.randf() < 0.5 or j == 2:
+						gapr("Skylight Dive", 500, c - v(0, 0.7, 0), v(tl * 0.75, bay - 1.6, 1.0), v(90, 0, 0), true)
+						fdec(L, "box", c, v(0.08, 0.08, bay), steel, rot)
+						fdec(L, "box", v(c.x + rng.randf_range(-2, 2), 0.06, c.z + rng.randf_range(-2, 2)), v(tl * 0.4, 0.03, bay * 0.3), pane, v(0, rng.randf_range(0, 90), 0))
+						fdec(L, "box", c + v(side * tl * 0.3, -0.05, bay * 0.3), v(tl * 0.3, 0.03, bay * 0.25), pane, rot + v(10, 0, 0))
+					else:
+						fsolid(L, "box", c, v(tl - 0.05, 0.06, bay - 0.05), pane, rot)
+						for k in 3:
+							fdec(L, "box", c + v(0, 0.05, -bay * 0.5 + (k + 1) * bay * 0.25), v(tl, 0.07, 0.07), steel, rot)
+				else:
+					if rng.randf() < 0.15:
+						gapr("Roof Hole", 300, c - v(0, 0.6, 0), v(tl * 0.75, bay - 1.6, 1.0), v(90, 0, 0), true)
+						fsolid(L, "box", v(c.x + rng.randf_range(-2, 2), 0.3, c.z + rng.randf_range(-2, 2)), v(tl * 0.7, 0.1, bay * 0.7), pick(sheet), v(rng.randf_range(-10, 10), rng.randf_range(0, 40), rng.randf_range(-10, 10)))
+					else:
+						fsolid(L, "box", c, v(tl - 0.05, 0.12, bay - 0.05), pick(sheet), rot)
+						for k in 4:
+							fdec(L, "box", c + v(0, 0.08, -bay * 0.4 + k * bay * 0.27), v(tl, 0.06, 0.08), sheet[1], rot)
+	# Spanten op de traveegrenzen; die tussen de ingestorte traveeën hangt geknakt omlaag
+	for j in range(1, nz):
+		var z := z0 - j * bay
+		if (j - 1) in collapsed and j in collapsed:
+			continue
+		if j in collapsed:
+			_fab_beam(v(xa, y, z), v(xm - 1.0, y - 6.5, z + 0.8), 0.35, steel, true)
+			_fab_beam(v(xb, y, z), v(xm + 2.5, y - 8.0, z - 0.6), 0.35, steel, true)
+			_fab_beam(v(xa, y, z), v(xm - 2.0, y + 2.0, z), 0.3, steel, true)
+			continue
+		_fab_truss(xa, xb, y, rise - 0.15, z, steel)
+	# Gording langs de nok
+	for j in nz:
+		if not (j in collapsed):
+			fdec(L, "box", v(xm, y + rise - 0.2, z0 - (j + 0.5) * bay), v(0.3, 0.3, bay), steel)
+	# Kettingen aan de spanten
+	for c: Vector3 in [v(-60, 0, -54), v(-50, 0, -60), v(-63, 0, -72), v(-47, 0, -72), v(-58, 0, -96), v(-52, 0, -78)]:
+		_fab_chain(v(c.x, y - 0.2, round((c.z - z0) / bay) * bay + z0), rng.randf_range(5.0, 11.0))
+
+
+## Twee rolbrugkranen in het schip: één rijdt nog (slingerende haak), één is ontspoord.
+func _hall_cranes(xa: float, xb: float, z0: float) -> void:
+	var cy := mat(CRANE_Y, 0.6)
+	var black := mat(BLACK, 0.6)
+	var steel := mat(STEEL, 0.5)
+	var y := 10.4
+	var xm := (xa + xb) * 0.5
+	var span := xb - xa - 1.6
+	# Kraan 1
+	var z := -62.0
+	for f: float in [-1.0, 1.0]:
+		fsolid(L, "box", v(xm, y + 0.8, z + f * 0.9), v(span, 1.6, 0.7), cy)
+		for k in 6:
+			fdec(L, "box", v(xm - span * 0.5 + 0.5 + k * 0.7, y + 0.8, z + f * 1.27), v(0.35, 1.6, 0.04), black, v(0, 0, 35))
+			fdec(L, "box", v(xm + span * 0.5 - 0.5 - k * 0.7, y + 0.8, z + f * 1.27), v(0.35, 1.6, 0.04), black, v(0, 0, -35))
+	for e: float in [-1.0, 1.0]:
+		fsolid(L, "box", v(xm + e * span * 0.5, y + 0.5, z), v(1.4, 1.0, 3.8), cy)
+	fsolid(L, "box", v(xm - 3.0, y + 2.1, z), v(2.6, 1.0, 2.8), cy)
+	fsolid(L, "box", v(xa + 3.0, y - 0.8, z + 1.6), v(1.8, 1.8, 1.6), mat(Color(0.3, 0.32, 0.33)))
+	fdec(L, "box", v(xa + 3.0, y - 0.7, z + 2.41), v(1.4, 0.8, 0.02), glass(Color(0.4, 0.5, 0.5), 0.4))
+	var hook := grp(v(xm - 3.0, y + 1.6, z), Vector3.ZERO, {"mode": "swing", "axis": Vector3.RIGHT, "speed": 1.0, "amount": 0.3})
+	for e: float in [-0.25, 0.25]:
+		part(hook, "cyl", v(e, -2.9, 0), v(0.08, 5.8, 0), steel, Vector3.ZERO, false)
+	part(hook, "box", v(0, -6.2, 0), v(1.2, 1.0, 0.6), cy)
+	part(hook, "torus", v(0, -7.1, 0), v(1.0, 0, 0.22), steel, v(90, 0, 0))
+	# Kraan 2: ontspoord onder het ingestorte dak, één kant op de puinhoop
+	z = -88.0
+	for f: float in [-1.0, 1.0]:
+		_fab_beam(v(xa + 0.8, y + 0.8, z + f * 0.9), v(xb - 3.5, 2.6, z + f * 0.9 + 1.2), 0.9, cy, true)
+	fsolid(L, "box", v(xa + 0.8, y + 0.5, z), v(1.4, 1.0, 3.8), cy)
+	fsolid(L, "box", v(xb - 3.0, 1.0, z + 1.8), v(1.4, 1.0, 3.8), cy, v(15, 30, 70))
+	var tp := v(lerpf(xa + 0.8, xb - 3.5, 0.35), lerpf(y + 0.8, 2.6, 0.35) + 1.1, z + 0.4)
+	fsolid(L, "box", tp, v(2.6, 1.0, 2.8), cy, v(0, 0, -19))
+	_fab_beam(tp, v(tp.x + 0.6, 0.5, tp.z - 0.4), 0.14, mat(Color(0.2, 0.2, 0.2)), true, "cyl")
+	fdec(L, "torus", v(tp.x + 0.9, 0.2, tp.z - 0.2), v(1.6, 0, 0.3), mat(Color(0.2, 0.2, 0.2)))
+	_fab_rubble(v(xb - 4.0, 0, z + 1.0), 3.0, 18, [Color(0.3, 0.3, 0.3), Color(0.33, 0.17, 0.13)])
+
+
+## Dichte bandbrug van de machinehal (oost) over de weg naar de zandfabriek.
+func _hall_crossing() -> void:
+	var a := v(-31, 7.4, -75)
+	var b := v(28, 10.2, -75)
+	_fab_gallery(a, b, 3.6, 3.0, true, "Gallery Run", 700)
+	for x: float in [-10.0, 10.0]:
+		var top := lerpf(a.y, b.y, (x - a.x) / (b.x - a.x)) - 0.15
+		_fab_trestle(v(x, 0, -75), top, 3.0, 3.0)
+		gapr("Trestle Thread", 300, v(x, 1.8, -75), v(2.2, 2.6, 2.0), v(0, 90, 0), true)
+	# Steun binnen in de hal + stortkoker
+	fsolid(L, "box", v(-31, 3.6, -75), v(1.0, 7.2, 1.0), mat(STEEL.darkened(0.2)))
+	fsolid(L, "cone", v(-33, 5.6, -75), v(3.0, 2.4, 0), mat(RUST), v(180, 0, 0))
+	lamp(v(0, 9.5, -75), SODIUM, 1.8, 12.0)
+
+
+# =================================================================== oude fabriek: zandfabriek
+
+## Zandfabriek: betonskelet van vier lagen met bakstenen invulling. De hoek voor-oost is
+## ingestort (vloeren liggen als pannenkoeken schuin op elkaar), open liftschacht met een
+## vastgelopen kooi, trappenhuis, en op het dak zandbunkers op poten.
+func _sand_plant() -> void:
+	var x0 := 22.0
+	var x1 := 82.0
+	var z0 := -50.0
+	var z1 := -110.0
+	var top := 20.0
+	var rows := [[1.2, 3.0], [6.2, 3.0], [11.2, 3.0], [16.2, 3.0]]
+	var mix := BRICKS + [CONCRETES[0]]
+	var collapse := Rect2(70, -62, 12, 12)
+	var core := Rect2(22, -110, 12, 12)
+	var shaft := [Vector2(49, -77), Vector2(55, -77), Vector2(49, -83), Vector2(55, -83)]
+	var conc := mat(CONCRETES[0], 0.9)
+	# --- gevels
+	fab_wall(v(x0, 0, z0), v(x1, 0, z0), top, rows, 6.0, 4.4, mix, 0.55,
+		[[8, 10, -1.0, 21.0, "", false], [2, 2, -1.0, 4.6, "Loading Dock", true], [5, 5, -1.0, 4.6, "Loading Dock", true], [4, 4, 10.5, 14.5, "Blown Wall", false]])
+	fab_wall(v(x1, 0, z0), v(x1, 0, z1), top, rows, 6.0, 4.4, mix, 0.5, [[-1, 1, -1.0, 21.0, "", false], [5, 6, 5.5, 10.0, "Blown Wall", false]])
+	fab_wall(v(x1, 0, z1), v(x0, 0, z1), top, rows, 6.0, 4.4, mix, 0.5, [[3, 3, -1.0, 4.6, "Back Door", true], [6, 7, 13.0, 21.0, "", false]])
+	fab_wall(v(x0, 0, z1), v(x0, 0, z0), top, rows, 6.0, 4.4, mix, 0.5, [[5, 6, 9.0, 14.0, "", true], [3, 3, 4.8, 14.0, "Blown Wall", false]])
+	# --- kolommen (binnen) + stompjes in de ingestorte hoek
+	for i in range(1, 5):
+		for j in range(1, 5):
+			fsolid(L, "box", v(x0 + i * 12.0, top * 0.5, z0 - j * 12.0), v(0.9, top, 0.9), conc)
+	for d: Array in [[v(82, 0, -50), 3.5], [v(82, 0, -62), 6.5], [v(70, 0, -50), 9.0]]:
+		var p: Vector3 = d[0]
+		var hh: float = d[1]
+		fsolid(L, "box", p + v(0, hh * 0.5, 0), v(0.9, hh, 0.9), conc)
+		for k in 4:
+			fdec(L, "cyl", p + v((k % 2 - 0.5) * 0.6, hh + 0.6, (0.3 if k < 2 else -0.3)), v(0.06, 1.4, 0), mat(RUST), v(rng.randf_range(-35, 35), 0, rng.randf_range(-35, 35)))
+	# --- vloeren met gaten + balken eronder
+	for f in 3:
+		var y := 5.0 * (f + 1)
+		_fab_slab(x0, x1, z0, z1, y, 6.0, 0.1 + f * 0.05, CONCRETES, y - 5.0, shaft, [core, collapse], "Between Floors", 300)
+	_fab_slab(x0, x1, z0, z1, top, 6.0, 0.2, CONCRETES, 15.0, shaft, [core, collapse], "Roof Drop", 350)
+	for f in 4:
+		var y := 5.0 * (f + 1) - 0.5
+		for j in range(1, 5):
+			for i in 5:
+				var a := v(x0 + i * 12.0, y, z0 - j * 12.0)
+				var mid := a + v(6, 0, 0)
+				if not collapse.grow(0.5).has_point(Vector2(mid.x, mid.z)) and not core.grow(0.5).has_point(Vector2(mid.x, mid.z)):
+					fsolid(L, "box", mid, v(12, 0.6, 0.5), conc)
+				var b := v(x0 + j * 12.0, y, z0 - i * 12.0 - 6.0)
+				if not collapse.grow(0.5).has_point(Vector2(b.x, b.z)) and not core.grow(0.5).has_point(Vector2(b.x, b.z)):
+					fsolid(L, "box", b, v(0.5, 0.6, 12), conc)
+	# --- ingestorte hoek: vloeren als pannenkoeken schuin op elkaar (vlieg ertussen)
+	var lows := [1.0, 4.2, 7.6, 11.4]
+	var mids: Array[float] = []
+	var angs: Array[float] = []
+	for f in 4:
+		var yh := 5.0 * (f + 1)
+		var yl: float = lows[f]
+		var ang := rad_to_deg(atan2(yl - yh, 12.0))
+		var ln := sqrt(144.0 + (yh - yl) * (yh - yl))
+		fsolid(L, "box", v(76, (yh + yl) * 0.5, -56), v(ln + 0.4, 0.45, 11.6), mat(pick(CONCRETES), 0.9), v(0, rng.randf_range(-3, 3), ang))
+		mids.append((yh + yl) * 0.5)
+		angs.append(ang)
+		for k in 6:
+			fdec(L, "cyl", v(81.5, yl + 0.3, -50.5 - k * 2.0), v(0.06, rng.randf_range(1.0, 2.2), 0), mat(RUST), v(rng.randf_range(-40, 40), 0, rng.randf_range(20, 70)))
+	for f in 3:
+		gapr("Pancake Gap", 500, v(76, (mids[f] + mids[f + 1]) * 0.5, -56), v(7.5, 2.2, 1.5), v(0, 0, (angs[f] + angs[f + 1]) * 0.5), true)
+	_fab_rubble(v(83, 0, -55), 4.5, 40, mix)
+	_fab_rubble(v(76, 0, -47), 3.0, 20, mix)
+	# --- liftschacht: vastgelopen kooi, geleiders, kabels, contragewicht, machinekamer
+	var steel := mat(STEEL.darkened(0.15), 0.5)
+	var cab := v(55.5, 11.6, -76.5)
+	var cabm := mat(Color(0.42, 0.4, 0.36), 0.5)
+	fsolid(L, "box", cab + v(0, -1.3, 0), v(3.4, 0.15, 3.4), cabm)
+	fsolid(L, "box", cab + v(0, 1.3, 0), v(3.4, 0.15, 3.4), cabm)
+	fsolid(L, "box", cab + v(1.65, 0, 0), v(0.08, 2.6, 3.4), cabm)
+	fsolid(L, "box", cab + v(0, 0, 1.65), v(3.4, 2.6, 0.08), cabm)
+	fsolid(L, "box", cab + v(-0.9, 0, -1.65), v(1.6, 2.6, 0.08), cabm)
+	fdec(L, "box", cab + v(0, -1.1, 0), v(2.0, 0.3, 1.0), mat(Color(0.2, 0.2, 0.2)), v(0, 30, 12))
+	for e: float in [-1.0, 1.0]:
+		fsolid(L, "box", v(57.6, 12.2, -76.5 + e * 1.9), v(0.15, 24.4, 0.15), steel)
+		fdec(L, "cyl", v(55.5 + e * 0.4, 18.5, -76.5), v(0.05, 12.0, 0), mat(Color(0.1, 0.1, 0.1)))
+	fsolid(L, "box", v(47.4, 4.0, -84.0), v(1.0, 3.0, 1.8), mat(Color(0.25, 0.25, 0.27)))
+	fdec(L, "cyl", v(47.4, 14.0, -84.0), v(0.05, 17.0, 0), mat(Color(0.1, 0.1, 0.1)))
+	for c: Vector2 in [Vector2(46, -74), Vector2(58, -74), Vector2(46, -86), Vector2(58, -86)]:
+		fsolid(L, "box", v(c.x, top + 2.4, c.y), v(0.5, 4.8, 0.5), steel)
+	for e: float in [-1.0, 1.0]:
+		fsolid(L, "box", v(52, top + 4.8, -80 + e * 6.0), v(12.5, 0.4, 0.4), steel)
+		fsolid(L, "box", v(52 + e * 6.0, top + 4.8, -80), v(0.4, 0.4, 12.5), steel)
+	fsolid(L, "box", v(55.5, top + 4.8, -80), v(0.5, 0.5, 12.0), steel)
+	fdec(L, "torus", v(55.5, top + 4.0, -77), v(1.6, 0, 0.25), mat(RUST), v(0, 0, 90))
+	gapr("Lift Shaft", 900, v(51.5, top - 0.6, -80.5), v(8.0, 8.0, 1.0), v(90, 0, 0), true, true)
+	# --- zandbunkers op het dak (vlieg tussen de poten door)
+	var rust := mat(RUST.darkened(0.1), 0.8)
+	var bin := mat(Color(0.33, 0.33, 0.3), 0.7)
+	for hz: float in [-65.0, -77.0]:
+		var hp := v(31, top + 0.2, hz)
+		for cx: float in [-1.0, 1.0]:
+			for cz: float in [-1.0, 1.0]:
+				fsolid(L, "box", hp + v(cx * 2.6, 3.6, cz * 2.6), v(0.45, 7.2, 0.45), steel)
+			_fab_beam(hp + v(cx * 2.6, 0.3, -2.6), hp + v(cx * 2.6, 4.0, 2.6), 0.12, steel, false)
+		fsolid(L, "cone", hp + v(0, 5.5, 0), v(7.4, 3.0, 0), rust, v(180, 0, 0))
+		fsolid(L, "cyl", hp + v(0, 9.5, 0), v(7.4, 5.0, 0), bin)
+		fdec(L, "cyl", hp + v(0, 3.7, 0), v(0.9, 0.8, 0), rust)
+		for r in 3:
+			fdec(L, "torus", hp + v(0, 7.4 + r * 1.8, 0), v(7.7, 0, 0.18), rust)
+		gapr("Hopper Legs", 400, hp + v(0, 1.7, 0), v(4.0, 2.4, 1.0), Vector3.ZERO, true)
+		gapr("Hopper Legs", 400, hp + v(0, 1.7, 0), v(4.0, 2.4, 1.0), v(0, 90, 0), true)
+	letters(L, v(31, top + 9.8, -61.25), "SAND", 0.5, YELLOW, Vector3.ZERO, [1])
+	# --- dakrand (borstwering met gaten) en dakrommel: ventilatoren, kokers, kasten, onkruid
+	var par := mat(CONCRETES[2], 0.9)
+	for k in 10:
+		var u := 3.0 + k * 6.0
+		var segs := [[v(x0 + u, top + 0.6, z0), v(6.0, 1.0, 0.4)], [v(x0 + u, top + 0.6, z1), v(6.0, 1.0, 0.4)],
+			[v(x0, top + 0.6, z0 - u), v(0.4, 1.0, 6.0)], [v(x1, top + 0.6, z0 - u), v(0.4, 1.0, 6.0)]]
+		for sg: Array in segs:
+			var sp: Vector3 = sg[0]
+			if rng.randf() < 0.15 or collapse.grow(0.5).has_point(Vector2(sp.x, sp.z)) or core.grow(0.5).has_point(Vector2(sp.x, sp.z)):
+				continue
+			fsolid(L, "box", sp, sg[1], par)
+	for p: Vector3 in [v(44, 0, -60), v(66, 0, -72), v(40, 0, -96), v(70, 0, -100), v(62, 0, -90)]:
+		fsolid(L, "cyl", p + v(0, top + 1.0, 0), v(1.0, 1.6, 0), mat(SHEET, 0.7))
+		fdec(L, "cone", p + v(0, top + 2.1, 0), v(1.5, 0.6, 0), mat(RUST))
+	for p: Vector3 in [v(48, 0, -100), v(60, 0, -66), v(74, 0, -96)]:
+		fsolid(L, "box", p + v(0, top + 0.9, 0), v(2.4, 1.4, 1.6), mat(Color(0.4, 0.4, 0.38), 0.6), v(0, rng.randf_range(0, 90), 0))
+		fdec(L, "cyl", p + v(0, top + 1.62, 0), v(1.2, 0.05, 0), mat(BLACK))
+	_fab_beam(v(40, top + 0.5, -96), v(40, top + 0.5, -82), 0.4, mat(RUST), true, "cyl")
+	_fab_weeds(v(70, top + 0.2, -70), 3.5, 12)
+	_fab_puddle(v(64, top + 0.2, -96), 3.0)
+	_fab_puddle(v(42, top + 0.2, -70), 2.0)
+	# Kabelgoten en leidingen onder de plafonds
+	for f in range(1, 4):
+		var yc := 5.0 * f - 1.0
+		for zl: float in [-68.0, -92.0]:
+			fdec(L, "box", v(46, yc, zl), v(46, 0.12, 0.6), mat(STEEL.darkened(0.3), 0.5))
+			for k in 6:
+				fdec(L, "box", v(26 + k * 8.0, yc + 0.4, zl), v(0.06, 0.8, 0.06), mat(STEEL.darkened(0.3), 0.5))
+		fsolid(L, "cyl", v(46, yc + 0.2, -95), v(0.35, 46, 0), mat(Color(0.3, 0.27, 0.24), 0.6), v(0, 0, 90))
+	# --- trappenhuis in de hoek achter-west
+	_fab_stair_core(v(22, 0, -98), 5.0, 4, 24.0, top,
+		[[1, 1, -1.0, 3.2, "", true], [0, 0, 5.0, 8.0, "", true], [1, 1, 10.0, 13.0, "", true], [0, 0, 15.0, 18.0, "", true], [1, 1, 20.0, 23.0, "", true]],
+		[[0, 0, -1.0, 3.0, "", true], [1, 1, 7.5, 10.5, "", true], [0, 0, 11.0, 17.0, "Stair Breach", false]])
+	# --- inrichting: zandmenger, zakken, pallets, vormkasten, kabels
+	var mp := v(40, 0, -68)
+	fsolid(L, "cyl", mp + v(0, 0.7, 0), v(5.0, 1.4, 0), mat(PAINT_G, 0.6))
+	fsolid(L, "cyl", mp + v(0, 2.2, 0), v(0.6, 3.0, 0), steel)
+	fdec(L, "cyl", mp + v(0, 1.0, 0), v(1.6, 4.0, 0), steel, v(0, 0, 90))
+	fdec(L, "cyl", mp + v(0, 1.45, 0), v(4.9, 0.1, 0), mat(SAND, 1.0))
+	for k in 14:
+		var p := v(rng.randf_range(x0 + 3, x1 - 14), 0, rng.randf_range(z1 + 4, z0 - 4))
+		var fl := float(rng.randi_range(0, 3)) * 5.0 + 0.2
+		if collapse.grow(2).has_point(Vector2(p.x, p.z)) or Rect2(44, -88, 16, 16).has_point(Vector2(p.x, p.z)) or core.grow(1).has_point(Vector2(p.x, p.z)):
+			continue
+		match k % 3:
+			0:
+				for lvl in rng.randi_range(1, 4):
+					fsolid(L, "box", p + v(0, fl + 0.1 + lvl * 0.16, 0), v(1.2, 0.14, 1.0), mat(Color(0.4, 0.3, 0.18)), v(0, rng.randf_range(-15, 15), 0))
+			1:
+				for lvl in rng.randi_range(2, 5):
+					fdec(L, "box", p + v(rng.randf_range(-0.2, 0.2), fl + 0.2 + lvl * 0.34, rng.randf_range(-0.2, 0.2)), v(1.0, 0.32, 0.6), mat(SAND.darkened(0.15), 1.0), v(0, rng.randf_range(0, 180), 0))
+				fsolid(L, "box", p + v(0, fl + 0.9, 0), v(1.1, 1.6, 0.8), mat(SAND.darkened(0.15), 1.0))
+			2:
+				fsolid(L, "box", p + v(0, fl + 0.6, 0), v(1.8, 1.2, 1.4), mat(RUST.darkened(0.2)), v(0, rng.randf_range(0, 90), 0))
+	for k in 12:
+		var a := v(rng.randf_range(x0 + 2, x1 - 2), float(rng.randi_range(1, 4)) * 5.0 - 0.3, rng.randf_range(z1 + 2, z0 - 2))
+		if collapse.grow(1).has_point(Vector2(a.x, a.z)):
+			continue
+		_fab_beam(a, a + v(rng.randf_range(-1.5, 1.5), -rng.randf_range(1.0, 3.0), rng.randf_range(-1.5, 1.5)), 0.05, mat(BLACK), false)
+	_fab_weeds(v(76, 0, -60), 4.0, 16)
+	_fab_weeds(v(60, top + 0.2, -100), 3.0, 8)
+	for p: Vector3 in [v(34, 0, -60), v(64, 0, -94), v(40, 5.2, -90), v(70, 10.2, -80)]:
+		_fab_puddle(p, rng.randf_range(1.5, 3.0))
+	for p: Vector3 in [v(40, 2.5, -64), v(66, 2.5, -96), v(42, 7.5, -92), v(66, 7.5, -70), v(66, 12.5, -78), v(36, 12.5, -66), v(38, 17.5, -70), v(66, 17.5, -96)]:
+		lamp(p, pick([SODIUM, Color(0.6, 0.75, 1.0)]), 2.6, 16.0)
+	fsolid(L, "cyl", v(60, 0.55, -60), v(0.8, 1.1, 0), mat(RUST))
+	fire(v(60, 1.15, -60), 1.0)
+
+
+# =================================================================== silo's & jakobsladder
+
+## Drie betonsilo's op poten (onderdoor vliegen). De middelste is opengescheurd: vlieg door
+## de bres naar binnen en boven eruit. Op de daken een loopbrug waar de bandbrug op uitkomt,
+## en aan de westkant een schuine liftbaan met een kiepbak die op en neer rijdt.
+func _silos() -> void:
+	var z := -134.0
+	var cm := [mat(Color(0.5, 0.49, 0.46), 0.95), mat(Color(0.44, 0.43, 0.41), 0.95)]
+	var leg := mat(CONCRETES[0], 0.9)
+	var steel := mat(STEEL.darkened(0.15), 0.5)
+	var stain := mat(Color(0.3, 0.27, 0.22), 0.95)
+	for k in 3:
+		var x := 4.0 + k * 11.5
+		var c := v(x, 0, z)
+		for lx: float in [-1.0, 1.0]:
+			for lz: float in [-1.0, 1.0]:
+				fsolid(L, "box", c + v(lx * 3.0, 4.0, lz * 3.0), v(0.8, 8.0, 0.8), leg)
+			fsolid(L, "box", c + v(lx * 3.0, 8.0, 0), v(0.8, 0.8, 6.8), leg)
+			fsolid(L, "box", c + v(0, 8.0, lx * 3.0), v(6.8, 0.8, 0.8), leg)
+		fsolid(L, "cone", c + v(0, 6.75, 0), v(9.0, 2.5, 0), cm[1], v(180, 0, 0))
+		fdec(L, "cyl", c + v(0, 5.3, 0), v(1.0, 0.8, 0), mat(RUST))
+		if k == 1:
+			# Opengescheurd: losse duigen met een bres aan de voorkant en een open top
+			for ring in 6:
+				var skip: Array = []
+				match ring:
+					2:
+						skip = [4, 5, 6]
+					3:
+						skip = [4, 5, 6, 7]
+					5:
+						skip = [12, 13]
+				for i in 20:
+					if i in skip:
+						continue
+					var a := TAU * i / 20.0
+					var rh := 4.0 if ring < 5 else rng.randf_range(1.5, 4.0)
+					fsolid(L, "box", c + v(cos(a) * 4.3, 8.0 + ring * 4.0 + rh * 0.5, sin(a) * 4.3), v(1.5, rh, 0.4), cm[ring % 2], v(0, -rad_to_deg(a) - 90.0, 0))
+			gapr("Silo Breach", 600, c + v(0, 19.0, 4.3), v(3.0, 5.5, 1.4), Vector3.ZERO, true)
+			gapr("Silo Top", 900, c + v(0, 31.0, 0), v(6.0, 6.0, 1.0), v(90, 0, 0), true, true)
+			_fab_rubble(c + v(0, 0, 7.5), 3.0, 20, [Color(0.5, 0.49, 0.46), Color(0.44, 0.43, 0.41)])
+			fsolid(L, "cone", c + v(0, 8.6, 0), v(8.0, 1.2, 0), mat(SAND, 1.0))
+		else:
+			fsolid(L, "cyl", c + v(0, 20.0, 0), v(9.0, 24.0, 0), cm[k % 2])
+			fsolid(L, "cone", c + v(0, 32.75, 0), v(9.4, 1.5, 0), cm[1])
+			for r in 3:
+				fdec(L, "torus", c + v(0, 12.0 + r * 8.0, 0), v(9.25, 0, 0.12), stain)
+			for st in 4:
+				fdec(L, "box", c + v(rng.randf_range(-3, 3), rng.randf_range(12, 28), 4.52), v(0.5, rng.randf_range(3, 8), 0.02), stain)
+			if k == 2:
+				# Kleinere scheur bovenin
+				fdec(L, "box", c + v(-1.0, 27.0, 4.53), v(1.2, 2.4, 0.02), mat(BLACK), v(0, 0, 25))
+		# Ladder met kooi
+		for r in 22:
+			fdec(L, "box", c + v(-4.75, 9.0 + r * 1.1, 0), v(0.06, 0.06, 0.6), steel)
+		for r in 6:
+			fdec(L, "torus", c + v(-5.0, 14.0 + r * 3.0, 0), v(1.1, 0, 0.06), steel)
+	gapr("Under The Silos", 500, v(15.5, 2.6, z), v(4.6, 3.6, 28.0), v(0, 90, 0), true)
+	# Loopbrug over de daken (boven de kapotte silo afgebroken, één deel hangt erin)
+	var walk := mat(Color(0.3, 0.27, 0.24), 0.7)
+	fsolid(L, "box", v(5.0, 34.0, z), v(12.0, 0.25, 2.4), walk)
+	fsolid(L, "box", v(29.0, 34.0, z), v(14.0, 0.25, 2.4), walk)
+	_fab_beam(v(11.0, 34.0, z), v(14.0, 29.5, z + 0.4), 0.25, walk, true)
+	for x: float in [-1.0, 4.0, 9.0, 23.0, 28.0, 33.0]:
+		for e: float in [-1.0, 1.0]:
+			fdec(L, "box", v(x, 34.6, z + e * 1.15), v(0.06, 1.0, 0.06), steel)
+	for e: float in [-1.0, 1.0]:
+		fdec(L, "box", v(5.0, 35.1, z + e * 1.15), v(12.0, 0.06, 0.06), steel)
+		fdec(L, "box", v(29.0, 35.1, z + e * 1.15), v(14.0, 0.06, 0.06), steel)
+	fsolid(L, "box", v(34.5, 35.4, z), v(3.0, 2.6, 3.0), mat(SHEET, 0.8))
+	lamp(v(15.5, 20.0, z), Color(0.7, 0.8, 1.0), 1.6, 12.0)
+	lamp(v(15.5, 4.0, z), SODIUM, 2.0, 14.0)
+	# Schuine kiepbak-lift (skip hoist) aan de westkant: de bak rijdt op en neer
+	var a := v(-13.0, 0.6, z)
+	var b := v(-1.2, 33.5, z)
+	var rail := mat(RUST.darkened(0.15), 0.6)
+	for e: float in [-1.0, 1.0]:
+		_fab_beam(a + v(0, 0, e * 1.0), b + v(0, 0, e * 1.0), 0.25, rail, true)
+	for k in 6:
+		var p := a.lerp(b, (k + 0.5) / 6.0)
+		fsolid(L, "box", v(p.x, p.y * 0.5, z), v(0.5, p.y, 0.5), rail)
+		_fab_beam(v(p.x, p.y, z - 1.0), v(p.x, p.y, z + 1.0), 0.15, rail, false)
+	var dir := (b - a).normalized()
+	var mid := (a + b) * 0.5
+	var skipb := grp(mid + v(0, 0.3, 0), _fab_along(a, b), {"mode": "bob", "axis": dir, "speed": 0.35, "amount": (b - a).length() * 0.42})
+	part(skipb, "box", v(0, 0.6, 0), v(1.8, 1.2, 2.0), mat(Color(0.5, 0.38, 0.12), 0.6))
+	part(skipb, "box", v(0, 1.3, 0.6), v(1.8, 0.4, 0.8), mat(SAND, 1.0), Vector3.ZERO, false)
+
+
+## Jakobsladder (emmerlift voor zand): open vakwerktoren (duik er van boven doorheen),
+## met de emmerkokers aan de oostkant en een open bandbrug naar de silo-loopbrug.
+func _bucket_elevator(p: Vector3, h: float) -> void:
+	var steel := mat(Color(0.36, 0.3, 0.24), 0.7)
+	var w := 4.4
+	for cx: float in [-1.0, 1.0]:
+		for cz: float in [-1.0, 1.0]:
+			fsolid(L, "box", p + v(cx * w * 0.5, h * 0.5, cz * w * 0.5), v(0.35, h, 0.35), steel)
+	var y := 3.0
+	var k := 0
+	while y < h - 0.5:
+		for side in 4:
+			var a := v(-w * 0.5, 0, -w * 0.5)
+			var b := v(w * 0.5, 0, -w * 0.5)
+			match side:
+				1:
+					a = v(w * 0.5, 0, -w * 0.5)
+					b = v(w * 0.5, 0, w * 0.5)
+				2:
+					a = v(w * 0.5, 0, w * 0.5)
+					b = v(-w * 0.5, 0, w * 0.5)
+				3:
+					a = v(-w * 0.5, 0, w * 0.5)
+					b = v(-w * 0.5, 0, -w * 0.5)
+			_fab_beam(p + a + v(0, y, 0), p + b + v(0, y, 0), 0.16, steel, true)
+			if k % 2 == 0:
+				_fab_beam(p + a + v(0, y, 0), p + b + v(0, y + 3.0, 0), 0.1, steel, false)
+			else:
+				_fab_beam(p + b + v(0, y, 0), p + a + v(0, y + 3.0, 0), 0.1, steel, false)
+		y += 3.0
+		k += 1
+	# Rand bovenop (midden open)
+	for e: float in [-1.0, 1.0]:
+		fsolid(L, "box", p + v(0, h, e * (w * 0.5 + 0.3)), v(w + 1.2, 0.2, 0.6), steel)
+		fsolid(L, "box", p + v(e * (w * 0.5 + 0.3), h, 0), v(0.6, 0.2, w), steel)
+	gapr("Elevator Drop", 1000, p + v(0, h - 1.5, 0), v(3.0, 3.0, 1.0), v(90, 0, 0), false, true)
+	# Emmerkokers + kop + voet
+	var casing := mat(Color(0.42, 0.33, 0.14), 0.7)
+	for e: float in [-1.0, 1.0]:
+		fsolid(L, "box", p + v(w * 0.5 + 0.7, (h + 2.0) * 0.5, e * 0.8), v(0.9, h + 2.0, 0.9), casing)
+	fsolid(L, "box", p + v(w * 0.5 + 0.9, h + 2.6, 0), v(2.6, 2.2, 3.2), casing)
+	fdec(L, "torus", p + v(w * 0.5 + 0.9, h + 2.6, 1.62), v(2.0, 0, 0.3), mat(RUST), v(90, 0, 0))
+	fsolid(L, "box", p + v(w * 0.5 + 0.9, 1.0, 0), v(2.4, 2.0, 3.0), casing)
+	for r in 10:
+		fdec(L, "box", p + v(w * 0.5 + 1.16, 4.0 + r * 4.2, -0.8), v(0.02, 0.5, 0.7), mat(BLACK))
+	part(L, "sphere", p + v(w * 0.5 + 0.9, h + 4.0, 0), v(0.5, 0.5, 0), neon(RED, 5.0), Vector3.ZERO, false)
+	light(p + v(0, h + 3.0, 0), RED, 2.0, 10.0)
+	lamp(p + v(0, 6, 0), SODIUM, 1.8, 12.0)
+	# Open bandbrug naar de silo's, met een hoge bok halverwege
+	var a := p + v(-w * 0.5 - 0.2, h - 2.4, 0)
+	var b := v(36.0, 34.2, -134.0)
+	_fab_gallery(a, b, 2.8, 2.6, false, "Conveyor Run", 800)
+	var m := a.lerp(b, 0.5)
+	_fab_trestle(v(m.x, 0, m.z), m.y - 0.15, 4.0, 3.0)
+	gapr("Trestle Thread", 350, v(m.x, 12.2, m.z), v(3.0, 2.6, 2.0), v(0, 90, 0), true)
+
+
+# =================================================================== zandopslag & pijpenbrug
+
+## Zandbergen met een stortband die er nog steeds zand op laat vallen, een wiellader, en
+## overal gemorst zand.
+func _sand_yard() -> void:
+	var sand := mat(SAND, 1.0)
+	var sand_d := mat(SAND.darkened(0.12), 1.0)
+	fsolid(L, "cone", v(50, 3.0, -118), v(16, 6.0, 0), sand)
+	fsolid(L, "cone", v(68, 2.2, -121), v(11, 4.4, 0), sand_d)
+	fsolid(L, "cone", v(-6, 1.4, -150), v(7, 2.8, 0), sand_d)
+	for k in 14:
+		fdec(L, "box", v(rng.randf_range(30, 78), 0.02, rng.randf_range(-126, -110)), v(rng.randf_range(2, 6), 0.03, rng.randf_range(1, 4)), sand, v(0, rng.randf_range(0, 180), 0))
+	# Stortband (open vakwerk) op een A-bok, met een zandstraal op de top van de berg
+	var a := v(63, 0.8, -111.5)
+	var b := v(51.5, 8.6, -117.4)
+	_fab_gallery(a, b, 1.6, 1.2, false, "")
+	var m := a.lerp(b, 0.55)
+	var leg := mat(Color(0.33, 0.29, 0.25), 0.7)
+	for e: float in [-1.0, 1.0]:
+		_fab_beam(v(m.x + 1.5, 0, m.z + e * 1.5), m + v(0, -0.1, e * 0.7), 0.25, leg, true)
+		_fab_beam(v(m.x - 1.5, 0, m.z + e * 1.5), m + v(0, -0.1, e * 0.7), 0.25, leg, true)
+	particles(b + v(-0.4, -0.2, 0), v(0.25, 0.05, 0.25), 70, 0.8, v(0, -9, 0), Vector2(0.1, 0.5), [SAND, SAND.darkened(0.2), SAND.lightened(0.1)], 0.1, 12.0, Vector3.DOWN)
+	# Wiellader die al jaren met zijn bak in de berg staat
+	var g := sub(L, v(37, 0, -114.5), v(0, 90, 0))
+	var yel := mat(CRANE_Y.darkened(0.1), 0.6)
+	fsolid(g, "box", v(0, 1.4, 0.6), v(2.2, 1.4, 3.6), yel)
+	fsolid(g, "box", v(0, 2.9, -0.2), v(1.8, 1.6, 1.8), mat(Color(0.2, 0.22, 0.22)))
+	fdec(g, "box", v(0, 3.0, 0.72), v(1.6, 1.0, 0.04), glass(Color(0.4, 0.5, 0.5), 0.5))
+	fsolid(g, "box", v(0, 0.9, 3.4), v(2.8, 1.2, 1.2), mat(RUST), v(-20, 0, 0))
+	for wx: float in [-1.15, 1.15]:
+		for wz: float in [-0.6, 1.9]:
+			fsolid(g, "cyl", v(wx, 0.75, wz), v(1.5, 0.6, 0), mat(BLACK), v(0, 0, 90))
+	lamp(v(55, 7, -112), SODIUM, 2.4, 20.0)
+
+
+## Pijpenbrug over de weg: twee lagen leidingen op portalen. Tussen de lagen door is een
+## smalle sleuf; één leiding is gebroken en hangt omlaag.
+func _pipe_rack() -> void:
+	var z := -120.0
+	var steel := mat(Color(0.33, 0.29, 0.25), 0.7)
+	var x0 := -18.0
+	var x1 := 38.0
+	var x := x0
+	while x <= x1 + 0.1:
+		for e: float in [-1.0, 1.0]:
+			fsolid(L, "box", v(x, 4.75, z + e * 1.4), v(0.4, 9.5, 0.4), steel)
+		for y: float in [5.5, 9.0]:
+			fsolid(L, "box", v(x, y, z), v(0.45, 0.45, 3.4), steel)
+		x += 8.0
+	var pipes := [[5.5, -0.9, 0.7, Color(0.34, 0.33, 0.3)], [5.5, 0.1, 0.9, Color(0.3, 0.2, 0.14)], [5.5, 1.0, 0.5, Color(0.25, 0.35, 0.3)],
+		[9.0, -0.8, 0.6, Color(0.4, 0.38, 0.32)], [9.0, 0.5, 1.1, Color(0.34, 0.3, 0.27)]]
+	for pp: Array in pipes:
+		var y: float = float(pp[0]) + 0.22 + float(pp[2]) * 0.5
+		var dz: float = pp[1]
+		var d: float = pp[2]
+		var pm := mat(pp[3], 0.6)
+		if d > 1.0:
+			# Gebroken leiding: een stuk hangt naar beneden
+			_fab_beam(v(x0 - 1, y, z + dz), v(16.0, y, z + dz), d, pm, true, "cyl")
+			_fab_beam(v(18.5, y, z + dz), v(x1 + 1, y, z + dz), d, pm, true, "cyl")
+			_fab_beam(v(16.0, y, z + dz), v(18.0, y - 6.5, z + dz + 1.2), d, pm, true, "cyl")
+			particles(v(18.0, y - 6.6, z + dz + 1.2), v(0.2, 0.05, 0.2), 30, 1.2, v(0, -5, 0), Vector2(0.2, 0.6), [Color(0.5, 0.6, 0.7), Color(0.7, 0.75, 0.8)], 0.06, 20.0, Vector3.DOWN)
+		else:
+			_fab_beam(v(x0 - 1, y, z + dz), v(x1 + 1, y, z + dz), d, pm, true, "cyl")
+		for k in 6:
+			fdec(L, "torus", v(x0 + 4 + k * 9.0, y, z + dz), v(d + 0.15, 0, 0.08), steel, v(0, 0, 90))
+	gapr("Pipe Rack Slot", 450, v(-14, 7.7, z), v(6.0, 1.3, 2.4), Vector3.ZERO, true)
+	gapr("Pipe Rack Slot", 450, v(26, 7.7, z), v(6.0, 1.3, 2.4), Vector3.ZERO, true)
+	gapr("Under The Pipes", 150, v(2, 2.6, z), v(6.0, 4.4, 2.4), Vector3.ZERO, true)
+
+
+# =================================================================== portaalkraan
+
+## Portaalkraan (goliath) over het spoor: twee A-poten, dubbele ligger, loopkat met een
+## container die aan de kabel slingert. Onder het portaal door, of tussen de liggers door.
+func _goliath_crane(p: Vector3) -> void:
+	var yel := mat(CRANE_Y, 0.6)
+	var black := mat(BLACK, 0.6)
+	var hgt := 17.0
+	var span := 48.0
+	_fab_new_body()
+	for e: float in [-1.0, 1.0]:
+		var lx := p.x + e * span * 0.5
+		for f: float in [-1.0, 1.0]:
+			_fab_beam(v(lx, 0.8, p.z + f * 5.0), v(lx, hgt, p.z + f * 1.6), 0.9, yel, true)
+		_fab_beam(v(lx, 6.0, p.z - 3.9), v(lx, 6.0, p.z + 3.9), 0.5, yel, true)
+		_fab_beam(v(lx, 12.0, p.z - 2.8), v(lx, 12.0, p.z + 2.8), 0.5, yel, true)
+		fsolid(L, "box", v(lx, 0.6, p.z), v(1.6, 1.2, 12.0), mat(STEEL.darkened(0.2)))
+		fdec(L, "box", v(lx, 0.06, p.z), v(0.3, 0.12, 30.0), mat(STEEL))
+		for f: float in [-1.0, 1.0]:
+			for e2: float in [-0.9, 0.9]:
+				fdec(L, "cyl", v(lx + e2, 0.5, p.z + f * 5.0), v(1.0, 0.3, 0), black, v(0, 0, 90))
+	for f: float in [-1.0, 1.0]:
+		fsolid(L, "box", v(p.x, hgt + 0.9, p.z + f * 1.6), v(span + 12.0, 1.8, 1.1), yel)
+		for k in 6:
+			fdec(L, "box", v(p.x - span * 0.5 - 5.5 + k * 0.8, hgt + 0.9, p.z + f * 2.17), v(0.4, 1.8, 0.04), black, v(0, 0, 35))
+	var tx := p.x + 6.0
+	fsolid(L, "box", v(tx, hgt + 2.4, p.z), v(4.0, 1.2, 4.6), yel)
+	fsolid(L, "box", v(p.x - span * 0.5 + 3.0, hgt - 1.3, p.z + 2.6), v(2.4, 2.2, 2.0), mat(Color(0.3, 0.32, 0.33)))
+	fdec(L, "box", v(p.x - span * 0.5 + 3.0, hgt - 1.2, p.z + 3.61), v(2.0, 1.0, 0.02), glass(Color(0.5, 0.6, 0.6), 0.5))
+	part(L, "sphere", v(p.x + span * 0.5 + 5.5, hgt + 2.2, p.z), v(0.5, 0.5, 0), neon(RED, 5.0), Vector3.ZERO, false)
+	part(L, "sphere", v(p.x - span * 0.5 - 5.5, hgt + 2.2, p.z), v(0.5, 0.5, 0), neon(RED, 5.0), Vector3.ZERO, false)
+	var hook := grp(v(tx, hgt + 1.8, p.z), Vector3.ZERO, {"mode": "swing", "axis": Vector3.BACK, "speed": 0.7, "amount": 0.12})
+	for e: float in [-0.6, 0.6]:
+		part(hook, "cyl", v(e, -5.4, 0), v(0.08, 10.8, 0), mat(Color(0.12, 0.12, 0.12)), Vector3.ZERO, false)
+	part(hook, "box", v(0, -11.0, 0), v(1.4, 0.9, 0.8), yel)
+	part(hook, "box", v(0, -11.7, 0), v(6.2, 0.35, 2.4), yel)
+	part(hook, "box", v(0, -13.2, 0), v(6.0, 2.6, 2.5), mat(Color(0.15, 0.42, 0.55), 0.7))
+	part(hook, "box", v(0, -13.2, 1.27), v(3.0, 1.4, 0.02), mat(pick(SPRAY), 0.75), Vector3.ZERO, false)
+	gapr("Gantry Gate", 300, v(p.x - 12.0, 7.5, p.z), v(18.0, 13.0, 2.0), Vector3.ZERO, true)
+	gapr("Girder Slot", 750, v(p.x - 12.0, hgt + 0.9, p.z), v(20.0, 1.4, 1.0), v(90, 0, 0), true, true)
+	lamp(v(p.x, hgt - 2.0, p.z), SODIUM, 2.6, 24.0)
 
 
 # =================================================================== schoorstenen
@@ -517,199 +1851,7 @@ func _cooling_tower() -> void:
 	lamp(v(cx, 10, cz), PURPLE, 3.0, 22.0)
 
 
-# =================================================================== winkelcentrum
-
-func _mall() -> void:
-	var x0 := 25.0
-	var x1 := 85.0
-	var z0 := -55.0
-	var z1 := -110.0
-	var fl := 6.0
-	var h := 12.0
-	var wall := mat(Color(0.28, 0.26, 0.3), 0.8)
-	var tile := mat(Color(0.3, 0.29, 0.33), 0.4)
-	# Gevels: voorkant met grote ingang en etalages
-	window_wall(v(x0, 0, z0), v(x1, 0, z0), h, 0.8, 4.5, 6.0, wall, 0.5, [[30.0, 10.0, 5.5]], "Storefront Smash")
-	window_wall(v(x1, 0, z1), v(x0, 0, z1), h, 7.0, 3.5, 6.0, wall, 0.3, [[20.0, 6.0, 4.5]])
-	window_wall(v(x1, 0, z0), v(x1, 0, z1), h, 7.0, 3.5, 5.5, wall, 0.4, [])
-	window_wall(v(x0, 0, z1), v(x0, 0, z0), h, 7.0, 3.5, 5.5, wall, 0.4, [[25.0, 7.0, 5.0]])
-	gapr("Mall Entrance", 200, v(55, 2.7, z0), v(9.0, 5.0, 1.2), Vector3.ZERO, true)
-	# Vloer binnen (glimmende tegels)
-	bx(L, v(55, 0.05, -82.5), v(59, 0.1, 54), tile, Vector3.ZERO, false)
-	# Eerste verdieping met groot atrium-gat in het midden
-	var atrium := Rect2(44, -95, 22, 25)  # x, z, breedte, diepte (z loopt naar -)
-	var t := 5.0
-	for i in 12:
-		for j in 11:
-			var c := v(x0 + (i + 0.5) * t, fl, z0 - (j + 0.5) * t)
-			if c.x > atrium.position.x and c.x < atrium.position.x + atrium.size.x and c.z < atrium.position.y + atrium.size.y and c.z > atrium.position.y:
-				continue
-			if rng.randf() < 0.08:
-				bx(L, v(c.x, 1.0, c.z), v(4.6, 0.35, 4.6), wall, v(rng.randf_range(-30, 30), 0, rng.randf_range(-30, 30)))
-				continue
-			bx(L, c, v(t, 0.4, t), wall)
-	# Balustrade rond het atrium
-	for side in [-1.0, 1.0]:
-		bx(L, v(55, fl + 0.6, -82.5 + side * 12.5), v(22, 0.8, 0.1), glass(Color(0.5, 0.8, 1.0), 0.25))
-	# Roltrappen (schuin)
-	for side in [-1.0, 1.0]:
-		bx(L, v(55 + side * 6, fl * 0.5, -88), v(1.6, 0.4, 10.5), mat(Color(0.5, 0.5, 0.55), 0.3), v(-31 * side, 0, 0))
-	# Dak: plat met gaten, en een kapot glazen koepeldak boven het atrium
-	var roof_holes := holey_slab(x0, x1, z0, z1, h, 5.0, 0.12, wall, fl + 0.3, [], Rect2(45, -95, 20, 25))
-	for c in roof_holes:
-		if c.x > atrium.position.x and c.x < atrium.position.x + atrium.size.x and c.z < atrium.position.y + atrium.size.y and c.z > atrium.position.y:
-			continue
-		gapr("Roof Drop", 300, c + v(0, 0.2, 0), v(4.0, 4.0, 1.0), v(90, 0, 0), true)
-	_skylight(Vector3(55, h, -82.5))
-	# Winkels op de begane grond: rolluiken, neon-borden
-	var names := ["PIZZA", "SHOES", "TECH", "MUSIC", "TOYS", "GAMES"]
-	for k in names.size():
-		var side := -1.0 if k % 2 == 0 else 1.0
-		var sz := -64.0 - (k / 2) * 12.0
-		var sx := 55 + side * 18.0
-		bx(L, v(sx + side * 4.0, 2.6, sz), v(0.3, 5.2, 9.0), wall)
-		var shutter_h := rng.randf_range(1.5, 3.5)
-		bx(L, v(sx, 5.2 - shutter_h * 0.5, sz), v(0.15, shutter_h, 8.0), mat(Color(0.45, 0.45, 0.5), 0.5), Vector3.ZERO)
-		letters(L, v(sx - side * 0.2, 5.6, sz), names[k], 0.22, pick([PINK, BLUE, GREEN, YELLOW, ORANGE]), v(0, -90 * side, 0), [rng.randi_range(0, 4)] if rng.randf() < 0.5 else [])
-		light(v(sx - side * 1.5, 4.0, sz), pick([PINK, BLUE, PURPLE]), 1.5, 7.0)
-	# Fontein met reuze neon-flamingo
-	part(L, "cyl", v(55, 0.4, -82.5), v(8, 0.8, 0), mat(Color(0.4, 0.4, 0.45)))
-	part(L, "cyl", v(55, 0.82, -82.5), v(7.2, 0.05, 0), glass(Color(0.2, 0.5, 1.0), 0.6), Vector3.ZERO, false)
-	particles(v(55, 2.5, -82.5), v(0.3, 0.2, 0.3), 120, 1.4, v(0, -6, 0), Vector2(2.5, 4.0), [BLUE, WHITE], 0.08, 15.0)
-	var fl_g := grp(v(55, 0.8, -82.5), Vector3.ZERO, {"mode": "spin", "speed": 0.3}, false)
-	part(fl_g, "cyl", v(0.3, 1.8, 0), v(0.15, 3.6, 0), neon(PINK, 2.0), v(0, 0, 8), false)
-	part(fl_g, "cyl", v(-0.3, 1.6, 0.1), v(0.15, 3.2, 0), neon(PINK, 2.0), v(0, 0, -6), false)
-	part(fl_g, "sphere", v(0, 4.2, 0), v(2.4, 1.6, 0), neon(PINK, 2.0), Vector3.ZERO, false)
-	part(fl_g, "cyl", v(0.9, 5.6, 0), v(0.25, 2.6, 0), neon(PINK, 2.0), v(0, 0, -25), false)
-	part(fl_g, "sphere", v(1.4, 6.9, 0), v(0.7, 0.7, 0), neon(PINK, 2.0), Vector3.ZERO, false)
-	part(fl_g, "cone", v(1.9, 6.8, 0), v(0.3, 0.7, 0), neon(BLACK, 1.0), v(0, 0, -100), false)
-	# Winkelwagentjes, palmbakken, etalagepoppen
-	for k in 14:
-		var p := v(rng.randf_range(28, 82), 0, rng.randf_range(-38, -108))
-		if p.z > -56 or (absf(p.x - 55) < 5 and absf(p.z + 82.5) < 5):
-			var cg := sub(L, p, v(rng.randf_range(-20, 20) if rng.randf() < 0.3 else 0, rng.randf_range(0, 360), 0))
-			bx(cg, v(0, 0.75, 0), v(0.6, 0.5, 0.9), chrome(), Vector3.ZERO, false)
-			for wx in [-0.25, 0.25]:
-				for wz in [-0.35, 0.35]:
-					part(cg, "sphere", v(wx, 0.08, wz), v(0.14, 0.14, 0), mat(BLACK), Vector3.ZERO, false)
-		else:
-			part(L, "cyl", p + v(0, 0.5, 0), v(1.2, 1.0, 0), mat(Color(0.3, 0.2, 0.15)))
-			part(L, "cyl", p + v(0, 2.5, 0), v(0.25, 3.0, 0), mat(Color(0.35, 0.25, 0.15)), Vector3.ZERO, false)
-			for leaf in 5:
-				var a := leaf * TAU / 5.0
-				bx(L, p + v(cos(a) * 0.8, 3.9, sin(a) * 0.8), v(1.8, 0.05, 0.4), mat(Color(0.12, 0.3, 0.15)), v(0, -rad_to_deg(a), -25), false)
-	# Groot MALL-bord, deels kapot
-	letters(L, v(55, h + 1.0, z0 + 0.6), "MEGA MALL", 0.8, BLUE, Vector3.ZERO, [1, 7])
-	bx(L, v(55, h + 0.6, z0 + 0.6), v(30, 0.2, 0.2), mat(STEEL), Vector3.ZERO, false)
-	lamp(v(55, 9, -82.5), Color(0.6, 0.85, 1.0), 2.5, 30.0)
-	lamp(v(40, 3, -70), PINK, 1.8, 14.0)
-	lamp(v(70, 3, -95), PURPLE, 1.8, 14.0)
-	# Parkeerplaats voor de deur met wrakken
-	for k in 7:
-		var px := 30.0 + k * 8.0 + rng.randf_range(-1, 1)
-		car(v(px, 0, -44 + rng.randf_range(-2, 2)), v(0, rng.randf_range(-20, 20) + (180 if k % 2 else 0), 0), pick(CAR_COLORS), rng.randf() < 0.6)
-		for lz in [-40.0, -48.0]:
-			bx(L, v(px + 4.0, 0.02, lz), v(0.15, 0.02, 4.5), mat(WHITE, 0.6), Vector3.ZERO, false)
-
-
-func _skylight(c: Vector3) -> void:
-	# Glazen koepeldak: ribben + glasruiten, de helft kapot (= gaten om door te duiken)
-	var ribs := mat(STEEL, 0.4)
-	var pane := glass(Color(0.55, 0.8, 1.0), 0.28)
-	var nx := 5
-	var nz := 5
-	var tw := 22.0 / nx
-	var td := 25.0 / nz
-	for i in nx:
-		for j in nz:
-			var p := c + v(-11.0 + (i + 0.5) * tw, 0.5 + sin((i + 0.5) / nx * PI) * 2.0, 12.5 - (j + 0.5) * td)
-			if (i + j) % 2 == 0 or rng.randf() < 0.3 or (i == 2 and j == 2):
-				gapr("Skylight Dive", 500, p, v(tw - 0.6, td - 0.6, 1.0), v(90, 0, 0), true)
-				# Gevallen ruit ligt in stukken in het atrium
-				bx(L, v(p.x + rng.randf_range(-2, 2), 0.2, p.z + rng.randf_range(-2, 2)), v(tw * 0.5, 0.05, td * 0.4), pane, v(0, rng.randf_range(0, 90), 0), false)
-			else:
-				bx(L, p, v(tw - 0.15, 0.06, td - 0.15), pane)
-		bx(L, c + v(-11.0 + i * tw, 0.6 + sin(float(i) / nx * PI) * 2.0, 0), v(0.2, 0.25, 25), ribs, Vector3.ZERO, false)
-	# Rand van het atrium-gat in het dak
-	for side in [-1.0, 1.0]:
-		bx(L, c + v(side * 11.4, 0, 0), v(0.8, 0.5, 25.8), ribs)
-		bx(L, c + v(0, 0, side * 12.9), v(22.8, 0.5, 0.8), ribs)
-
-
-# =================================================================== vliegtuigwrak
-
-func _plane() -> void:
-	var white := mat(Color(0.82, 0.82, 0.85), 0.5)
-	var stripe := neon(BLUE, 1.0)
-	# Voorste romp (open aan de breuk, neus ligt ernaast)
-	tube(L, v(6, 3.0, -68), v(90, 0, 0), 2.6, 16.0, 16, 0.3, white)
-	part(L, "torus", v(6, 3.0, -60.2), v(5.6, 0, 0.35), mat(Color(0.2, 0.2, 0.22)), v(90, 0, 0), false)
-	for k in 10:
-		bx(L, v(6 + 2.58, 3.8, -61.5 - k * 1.4), v(0.05, 0.5, 0.6), neon(YELLOW, 1.5), Vector3.ZERO, false)  # raampjes
-	bx(L, v(6 + 2.6, 2.9, -68), v(0.05, 0.25, 16), stripe, Vector3.ZERO, false)
-	gapr("Fuselage Run", 900, v(6, 3.0, -68), v(3.4, 3.4, 15.0), Vector3.ZERO, true)
-	# Losse cockpit-neus: hol, open aan de breuk, met een kapot cockpitraam om uit te vliegen
-	var nose := sub(L, v(-2, 2.4, -58), v(0, 40, 0))
-	tube(nose, Vector3.ZERO, v(90, 0, 0), 2.3, 3.0, 14, 0.3, white)
-	tube(nose, v(0, -0.2, -2.6), v(90, 0, 0), 1.7, 2.2, 12, 0.3, white, [3, 4])
-	bx(nose, v(0, 1.4, -2.4), v(1.8, 0.5, 0.1), glass(Color(0.3, 0.5, 0.7), 0.6), v(-30, 0, 0), false)
-	gapr("Cockpit", 500, v(-2, 2.4, -58), v(3.0, 3.0, 3.0), v(0, 40, 0), true)
-	# Achterste romp, schuin gedraaid, met staart
-	var rear := sub(L, v(9, 3.4, -91), v(0, 14, 4))
-	tube(rear, Vector3.ZERO, v(90, 0, 0), 2.6, 14.0, 16, 0.3, white)
-	# Staartkegel: smaller, maar open, zodat je er achterin ook weer uit kan
-	tube(rear, v(0, 0.2, -8.5), v(90, 0, 0), 1.9, 3.0, 14, 0.3, white)
-	tube(rear, v(0, 0.5, -11.0), v(90, 0, 0), 1.4, 2.2, 12, 0.3, white)
-	part(rear, "box", v(0, 5.0, -9.0), v(0.4, 6.0, 4.0), white, v(-15, 0, 0))
-	part(rear, "box", v(0, 6.2, -9.5), v(0.45, 2.0, 2.4), neon(RED, 1.5), v(-15, 0, 0), false)
-	gapr("Tail Section", 600, v(9, 3.4, -91), v(3.4, 3.4, 12.0), v(0, 14, 0), true)
-	gapr("Tail Cone", 700, rear.position / s + rear.basis * v(0, 0.5, -11.5), v(2.0, 2.0, 1.5), v(0, 14, 0), true)
-	# Vleugels: één in de grond geboord, één afgebroken
-	bx(L, v(14, 1.6, -70), v(16, 0.5, 4.5), white, v(0, 8, -12))
-	bx(L, v(-6, 0.4, -78), v(13, 0.5, 4.0), white, v(4, -25, 6))
-	# Motoren, één brandt
-	# Motoren: holle mantels (de schoepen zijn eruit), dus je kan erdoor
-	tube(L, v(16, 1.3, -66), v(90, 0, 0), 1.1, 3.5, 12, 0.2, mat(Color(0.4, 0.4, 0.44)))
-	tube(L, v(-9, 1.2, -82), v(80, 30, 0), 1.1, 3.5, 12, 0.2, mat(Color(0.25, 0.25, 0.28)))
-	gapr("Engine Thread", 800, v(16, 1.3, -66), v(1.4, 1.4, 3.0), Vector3.ZERO, true)
-	fire(v(-9, 1.5, -82), 1.6)
-	# Brokstukken en koffers
-	for k in 20:
-		bx(L, v(rng.randf_range(-8, 22), 0.3, rng.randf_range(-58, -100)), v(rng.randf_range(0.4, 1.4), rng.randf_range(0.2, 0.6), rng.randf_range(0.4, 1.0)),
-			mat(pick([Color(0.8, 0.8, 0.82), Color(0.6, 0.15, 0.15), Color(0.15, 0.3, 0.6), Color(0.2, 0.2, 0.22)])), v(rng.randf_range(0, 50), rng.randf_range(0, 360), 0))
-
-
-# =================================================================== autokerkhof & containers
-
-func _car_yard() -> void:
-	var cols := [Color("b0302a"), Color("2a5db0"), Color("d9a520"), Color("3a3a3a"), Color("d8d8d8"), Color("2f7a4a"), Color("7a2f6a")]
-	# Stapels platgeperste auto's in rijen, met gangen ertussen
-	for row in 3:
-		for k in 5:
-			var p := v(-8.0 + k * 7.0, 0, -128.0 - row * 13.0)
-			var n := rng.randi_range(2, 7)
-			for lvl in n:
-				var c: Color = cols[rng.randi_range(0, cols.size() - 1)]
-				bx(L, p + v(rng.randf_range(-0.3, 0.3), 0.3 + lvl * 0.62, rng.randf_range(-0.3, 0.3)), v(4.0, 0.58, 1.9),
-					mat(c.darkened(rng.randf_range(0.1, 0.5)), 0.8), v(rng.randf_range(-3, 3), 90 + rng.randf_range(-8, 8), rng.randf_range(-3, 3)))
-				if rng.randf() < 0.4:
-					bx(L, p + v(0, 0.35 + lvl * 0.62, 1.0), v(1.6, 0.25, 0.02), glass(Color(0.5, 0.7, 0.9), 0.3), v(0, 0, 0), false)
-		gapr("Junkyard Lane", 200, v(5.5, 2.0, -134.5 - row * 13.0), v(30.0, 3.5, 1.0), v(0, -90, 0), true)
-	# Omgevallen stapel en brandende banden
-	for lvl in 6:
-		bx(L, v(28 + lvl * 0.7, 0.3 + lvl * 0.2, -150 + lvl * 0.6), v(4.0, 0.58, 1.9), mat(pick(cols).darkened(0.4)), v(0, 30 + lvl * 9, 70))
-	for k in 12:
-		part(L, "torus", v(-14 + rng.randf_range(-1, 1), 0.3 + k * 0.32, -160 + rng.randf_range(-0.4, 0.4)), v(1.4, 0, 0.35), mat(BLACK), Vector3.ZERO)
-	fire(v(-14, 4.0, -160), 1.3)
-	# Kraan met magneet die een auto vasthoudt (slingert)
-	part(L, "cyl", v(22, 6, -168), v(1.0, 12, 0), mat(Color(0.8, 0.65, 0.1)))
-	bx(L, v(16, 12.2, -168), v(13, 0.8, 0.8), mat(Color(0.8, 0.65, 0.1)), v(0, 0, -8))
-	var mag := grp(v(10, 12.0, -168), Vector3.ZERO, {"mode": "swing", "axis": Vector3.BACK, "speed": 0.8, "amount": 0.25})
-	part(mag, "cyl", v(0, -3, 0), v(0.08, 6, 0), mat(STEEL), Vector3.ZERO, false)
-	part(mag, "cyl", v(0, -6.2, 0), v(1.8, 0.5, 0), mat(Color(0.2, 0.2, 0.22)))
-	part(mag, "box", v(0, -6.9, 0), v(4.0, 1.0, 1.9), mat(Color("b0302a")))
-	lamp(v(5, 8, -145), SODIUM, 3.0, 24.0)
-
+# =================================================================== containers
 
 func _containers() -> void:
 	var cols := [Color(0.6, 0.15, 0.12), Color(0.12, 0.35, 0.55), Color(0.15, 0.45, 0.25), Color(0.65, 0.45, 0.1), Color(0.35, 0.35, 0.4)]
@@ -957,24 +2099,6 @@ func _oil_tank() -> void:
 
 # =================================================================== lucht
 
-func _blimp() -> void:
-	# Zeppelin met neon-reclame die een groot rondje vliegt
-	var pivot := grp(v(0, 0, -80), Vector3.ZERO, {"mode": "spin", "speed": 0.05}, false)
-	var body := sub(pivot, v(70, 48, 0), v(0, 0, 0))
-	part(body, "sphere", Vector3.ZERO, v(9, 26, 0), mat(Color(0.65, 0.66, 0.7), 0.5), v(90, 0, 0), false)
-	part(body, "box", v(0, -5.0, 0), v(2.2, 1.6, 6.0), mat(Color(0.2, 0.2, 0.25)), Vector3.ZERO, false)
-	for k in 4:
-		part(body, "box", v(0, 0, 11), v(0.3, 5.0, 3.5), mat(Color(0.5, 0.15, 0.15)), v(0, 0, k * 45.0), false)
-	letters(body, v(4.6, -0.6, 0), "BANDO", 0.55, YELLOW, v(0, 90, 0))
-	letters(body, v(-4.6, -0.6, 0), "BANDO", 0.55, PINK, v(0, -90, 0))
-	var l := OmniLight3D.new()
-	l.position = v(0, -6.5, 0) * s
-	l.light_color = YELLOW
-	l.light_energy = 3.0
-	l.omni_range = 18.0 * s
-	body.add_child(l)
-
-
 func _searchlights() -> void:
 	for data in [[v(0, 0, -178), 0.25], [v(-88, 0, -60), -0.2], [v(88, 0, -130), 0.32]]:
 		var p: Vector3 = data[0]
@@ -990,15 +2114,15 @@ func _rings() -> void:
 	var route := [
 		[v(0, 3.5, -12), v(90, 0, 0)],
 		[v(0, 4.5, -30), v(90, 0, 0)],
-		[v(-45, 4.5, -48), v(90, 0, 0)],
-		[v(-57.5, 6.0, -75), v(90, 0, 0)],
-		[v(-57.5, 17.0, -82.5), v(0, 0, 0)],
+		[v(-77, 4.0, -44), v(90, 0, 0)],
+		[v(-55, 5.5, -68), v(90, 0, 0)],
+		[v(-55, 24.0, -87), v(0, 0, 0)],
 		[v(-55, 53.0, -110), v(0, 0, 0)],
 		[v(-30, 40.0, -150), v(0, 0, 0)],
-		[v(5.5, 3.0, -147.5), v(90, 90, 0)],
-		[v(42, 7.5, -140), v(90, 90, 0)],
-		[v(55, 15.5, -82.5), v(0, 0, 0)],
-		[v(55, 3.0, -50), v(90, 0, 0)],
+		[v(15.5, 36.5, -134), v(0, 0, 0)],
+		[v(84, 49.0, -150), v(0, 0, 0)],
+		[v(52, 22.5, -80), v(0, 0, 0)],
+		[v(76, 9.0, -44), v(90, 0, 0)],
 		[v(22.5, 11.0, -30), v(90, 90, 0)],
 	]
 	var gold := neon(Color(1.0, 0.8, 0.2), 2.5)
@@ -1061,7 +2185,7 @@ func _birds() -> void:
 		pig.perch_points.append(v(x, 10.2, -25.9) * s)
 	L.add_child(pig)
 	flocks.append(pig)
-	# Duiven op de fabrieksdakrand
+	# Duiven op de dakrand van de machinehal
 	var pig2 := BirdFlock.new()
 	pig2.kind = "pigeon"
 	pig2.center = v(-55, 0, -75) * s
@@ -1073,7 +2197,7 @@ func _birds() -> void:
 	pig2.perched = true
 	pig2.startle_radius = 6.0 * s
 	for k in 12:
-		pig2.perch_points.append(v(-78 + k * 4.0, 14.45, -55.2) * s)
+		pig2.perch_points.append(v((-84.0 + k * 3.0) if k < 6 else (-40.0 + (k - 6) * 3.0), 11.35, -48.0) * s)
 	L.add_child(pig2)
 	flocks.append(pig2)
 
@@ -1108,9 +2232,10 @@ func _scatter() -> void:
 
 ## Ligt dit punt in een gebouw of op een andere grote plek?
 func _busy(p: Vector3) -> bool:
-	var zones := [Rect2(-84, -99, 58, 48), Rect2(21, -114, 68, 78), Rect2(-12, -170, 40, 48), Rect2(33, -168, 45, 46),
-		Rect2(-46, -166, 32, 32), Rect2(-84, -178, 20, 26), Rect2(-12, -102, 36, 46), Rect2(-95, -36, 190, 12),
-		Rect2(-80, -126, 50, 24), Rect2(-6, 2, 12, 10), Rect2(-82, -18, 14, 16), Rect2(68, -18, 14, 16)]
+	var zones := [Rect2(-90, -106, 70, 62), Rect2(18, -114, 70, 68), Rect2(-20, -79, 40, 8), Rect2(-16, -142, 52, 16),
+		Rect2(-20, -128, 82, 16), Rect2(33, -168, 45, 46), Rect2(74, -160, 21, 20), Rect2(54, -147, 10, 10),
+		Rect2(-46, -166, 32, 32), Rect2(-84, -178, 20, 26), Rect2(-26, -116, 24, 8), Rect2(-95, -36, 190, 12),
+		Rect2(-80, -126, 50, 24), Rect2(-6, 2, 12, 10), Rect2(-82, -18, 14, 16), Rect2(68, -18, 14, 16), Rect2(-10, -155, 8, 10)]
 	for r: Rect2 in zones:
 		if p.x > r.position.x and p.x < r.position.x + r.size.x and p.z > r.position.y and p.z < r.position.y + r.size.y:
 			return true

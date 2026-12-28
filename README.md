@@ -119,7 +119,7 @@ Knop **🌍 VRIJ VLIEGEN** in het hoofdmenu. Geen timer, de accu raakt niet leeg
 **Spots** zijn vaste uitdagingen per map, zoals bekende spots die freestylers proberen te halen. Elke spot geeft één keer credits.
 | Map | Spots |
 |---|---|
-| Bando | Chimney Sweep · Power Loop boven de brug · Mind The Gap · Skylight Dive · Matty bij de grote schoorsteen · Kantoortoren Ladder Master · Eén met de zwerm · Tower Dive |
+| Bando | Chimney Sweep · Power Loop boven de brug · Mind The Gap · Skylight Dive · Matty bij de grote schoorsteen · Kantoortoren Ladder Master · Eén met de zwerm · Elevator Dive |
 | School | Gangrace (*Hallway Rush*) · Driepunter (*Nothing But Net*) · Trappenhuis (*Stairwell Drop*) · Ramen-ladder · Barber Pole/Orbit om de vlaggenmast |
 | Huiskamer | Onder de bank (*Couch Dive*) · Open bar (*Bar Hatch*) · Orbit om de plafondventilator · Rondje booglamp · Oranje hoepel · Lamphoepel · Blauwe hoepel · Schuifdeur |
 | Eiland | Scheepsromp (*Hull Breach*) · Door het vliegtuig (*Fuselage Run*) · *Bungalow Run* · De schoorsteen (*Verdant Stack*) · Ziekenhuisgang · Achter de waterval (*Secret Cave*) · Het luik (*Hatch Climb*) · Orbit om de radiomast · Kraterduik |
@@ -457,6 +457,23 @@ Alles wordt in code gemaakt, er zijn geen audiobestanden:
   - een muizengat (*Mouse Hole*) en een kapot gat in de muur (*Plaster Hole*).
   
   Losse, niet-botsende onderdelen worden per materiaal samengevoegd tot één mesh, zodat het aantal nodes laag blijft.
+- **Bando is nu een echt verlaten fabrieksterrein** (`bando_map.gd`). Het oude winkelcentrum, het vliegtuigwrak en het autokerkhof zijn weg. Brug, schoorstenen, koeltoren, containers, kantoortoren, spoor, parkeergarage, torenkraan en graffitipark zijn gebleven.
+  - **Machinehal:**
+    - een glazen zadeldak met kapotte ruiten en sheddaken met gaten;
+    - rijen stalen ramen: heel, half kapot (kleine gaatjes), helemaal weg of dichtgetimmerd;
+    - opengeblazen muren en een halfdichte roldeur;
+    - twee rolbrugkranen, waarvan één ontspoord onder een ingestorte daktravee;
+    - een tussenvloer met gaten, een trappenhuis met open trapgat, een vliegwiel, een pers, ovens en kettingen.
+  - **Zandfabriek:** vier lagen beton en baksteen met ramen en gaten in de vloeren, een ingestorte hoek waar je tussen de schuine vloeren door vliegt, een open liftschacht en zandbunkers op het dak.
+  - **Zandsilo's:** drie silo's op poten, waarvan één opengescheurd.
+  - **Liften en banden:** een kiepbaklift met een bewegende bak, een jakobsladder (emmerlift) van 46 m, lange bandbruggen, zandbergen met een stortband en een wiellader.
+  - **Over het terrein:** een pijpenbrug en een portaalkraan met een slingerende container.
+  - **Nieuwe gaps:**
+    - *Machinehal:* Blown Wall, Clerestory, Shed Window, Collapsed Roof, Gable Gap, Flywheel, Press Gap, Stair Core Drop, Stair Door, Stair Breach.
+    - *Bandbrug en zandfabriek:* Gallery Run, Trestle Thread, Pancake Gap, Lift Shaft, Hopper Legs, Loading Dock.
+    - *Silo's en liften:* Silo Breach, Silo Top, Under The Silos, Elevator Drop, Conveyor Run.
+    - *Pijpenbrug en portaalkraan:* Pipe Rack Slot, Under The Pipes, Gantry Gate, Girder Slot.
+  - Statische botsvormen en decor worden samengevoegd, zodat het ondanks meer detail sneller draait.
 - **Dojo – Endless Gates:** twee extra bouwstenen: twee parallelle gates onder 45° achter elkaar, en een lange U-bocht om een vlag. De bestaande bouwstenen zijn ongewijzigd.
 - **Survival – fase-bazen (golf 20, 30, 40, 50, 60, daarna opnieuw en taaier):** echte baasgevechten zoals de Queen Larva op golf 10, met 3 tot 5 fases. Bij een levensgrens krijgt de baas een schild en moet je eerst objectives slopen: **Artillery Pylons** (schieten terug) of **Shield Generators** (bewaakt door elite-wespen); beide met een gloeiende lijn naar de baas. Daarna zakt het schild en krijgt de baas nieuwe trucs. Elke baas eindigt in een woedefase (sneller, rood, korte cooldowns). Bazen: Iron Colossus (20), Shadow Mouse Queen (30), Squirrel Warlord (40), Plague Colossus (50), Storm Emperor (60).
 - **Survival – raketten:** elke raket kiest zijn eigen doel: 75% kans op de baas, anders een willekeurige vijand in de buurt. De FULL SALVO-stun telt alleen de raketten die op de baas afgingen.
