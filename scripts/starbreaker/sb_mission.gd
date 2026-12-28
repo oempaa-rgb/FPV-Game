@@ -317,6 +317,11 @@ func _boss_dead(e: SwarmEnemy) -> void:
 	hud.show_message("%s DESTROYED!" % e.display_name(), Color(0.5, 1.0, 0.5), 3.0)
 
 
+## Starbreaker: geen afstandsgrens voor het richtvierkant (1 km is verder dan je kunt zien).
+func aim_reach() -> float:
+	return 1000.0
+
+
 func add_shake(v: float) -> void:
 	_shake = maxf(_shake, v)
 

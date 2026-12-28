@@ -2040,6 +2040,12 @@ func _mult_rate() -> float:
 	return (1.0 + 0.12 * int(passives.get("cooling", 0))) * (1.5 if trick_boost > 0.0 else 1.0) * (1.12 if specials.has("myco_cooling") else 1.0)
 
 
+## Vast bereik (m) voor Pulslaser en Sweep Laser; 0 = het normale bereik van het wapen.
+## Starbreaker zet dit op (bijna) oneindig: wat in je richtvierkant staat, wordt beschoten.
+func aim_reach() -> float:
+	return 0.0
+
+
 func _mult_speed() -> float:
 	return 1.0 + 0.2 * int(passives.get("optics", 0))
 
@@ -2067,6 +2073,11 @@ func _weapons(dt: float) -> void:
 	for id: String in weapons:
 		var lv: int = weapons[id]
 		var st := SwarmUpgrades.stats(id, lv)
+		# Starbreaker: Pulslaser en Sweep Laser vuren op alles in het richtvierkant, hoe ver ook
+		if (id == "blaster" or id == "beam") and aim_reach() > 0.0:
+			st.reach = aim_reach()
+			if id == "blaster":
+				st.speed = float(st.speed) * 1.8
 		dmg_src = id
 		var n_proj := proj.size()
 		match id:
