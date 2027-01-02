@@ -222,7 +222,7 @@ func show_training() -> void:
 	var top := _panel(root, 0.04, 0.05, 0.96, 0.2, Color("3fd7ff"))
 	var h := UI.hbox(18)
 	h.add_child(UI.neon_label("SIMULATOR", 44, Color("3fd7ff")))
-	h.add_child(_wrap("Sgt. Brannock's throttle training. Each course is endless: fly as far as you can until you crash. Reach %d m to unlock the next one." % int(SBSave.PASS_DIST), 16, UI.TEXT))
+	h.add_child(_wrap("Sgt. Brannock's flight school. Each module is endless: fly as far as you can. Reach %d m to unlock the next one. Earn medals (250 / 500 / 1000 m) and climb the leaderboard past your squadmates.   🏅 %d / %d" % [int(SBSave.PASS_DIST), SBSave.medal_count(), SBStory.COURSES.size() * 3], 16, UI.TEXT))
 	h.get_child(1).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(h)
 	var grid := HBoxContainer.new()
@@ -266,12 +266,21 @@ func _course_card(i: int) -> Control:
 	sticks.col = col if open else UI.DIM
 	sticks.custom_minimum_size = Vector2(0, 70)
 	vb.add_child(sticks)
-	vb.add_child(_wrap(String(c.desc), 14, UI.TEXT if open else UI.DIM))
+	vb.add_child(_wrap(String(c.get("tag", c.desc)), 13, UI.TEXT if open else UI.DIM))
 	vb.add_child(_fill())
 	var best := SBSave.best_dist(c.id)
 	if best > 0.0:
 		vb.add_child(UI.label("BEST  %d m" % int(best), 20, Color("ffd23f")))
-		vb.add_child(UI.label("score %d" % SBSave.best_score(c.id), 14, UI.DIM))
+		var medals := UI.hbox(4)
+		var mi := SBSave.medal_for(best)
+		for k in SBStory.MEDALS.size():
+			medals.add_child(UI.label("●", 18, Color(SBStory.MEDALS[k][2]) if k <= mi else Color(1, 1, 1, 0.15)))
+		medals.add_child(UI.label("  RANK #%d" % SBSave.rank(c.id), 14, Color(1.0, 0.55, 0.85)))
+		vb.add_child(medals)
+		var nr := SBSave.next_rival(c.id)
+		if not nr.is_empty():
+			vb.add_child(_wrap("Next: %s  %d m" % [String(nr.name), int(nr.dist)], 12, UI.DIM))
+		vb.add_child(UI.label("score %d  ·  %d runs" % [SBSave.best_score(c.id), SBSave.tries(c.id)], 12, UI.DIM))
 		var bar := ProgressBar.new()
 		bar.max_value = SBSave.PASS_DIST
 		bar.value = minf(best, SBSave.PASS_DIST)
@@ -470,7 +479,7 @@ func show_training_result(r: Dictionary) -> void:
 	var c := SBStory.course(String(r.course))
 	var col: Color = c.col
 	var root := _screen(col, false)
-	var p := _panel(root, 0.3, 0.1, 0.7, 0.68, col)
+	var p := _panel(root, 0.3, 0.04, 0.7, 0.96, col)
 	p.add_child(UI.label("SIMULATOR · " + String(c.name), 16, Color(col, 0.85)))
 	var crashed := bool(r.get("crashed", false))
 	p.add_child(UI.neon_label("NEW RECORD!" if r.get("record", false) else ("SIM OVER" if crashed else "RUN ENDED"), 44, Color("ffd23f") if r.get("record", false) else col))
@@ -483,6 +492,13 @@ func show_training_result(r: Dictionary) -> void:
 	h.add_child(_stat("CLOSE CALLS", str(int(r.get("close_calls", 0))), Color("ff5a8a")))
 	p.add_child(h)
 	p.add_child(UI.label("Best: %d m  ·  %d" % [int(SBSave.best_dist(String(r.course))), SBSave.best_score(String(r.course))], 16, UI.DIM))
+	var passed: Array = r.get("passed", [])
+	if not passed.is_empty():
+		p.add_child(UI.label("▲ Passed: " + ", ".join(PackedStringArray(passed)), 15, Color(1.0, 0.55, 0.85)))
+	var mi := SBSave.medal_for(float(r.dist))
+	if mi >= 0:
+		p.add_child(UI.label("🏅 %s MEDAL RUN" % String(SBStory.MEDALS[mi][1]), 16, Color(SBStory.MEDALS[mi][2])))
+	p.add_child(_leaderboard(String(r.course), float(r.dist)))
 	var i := SBStory.course_index(String(r.course))
 	if r.get("unlocked_missions", false):
 		p.add_child(UI.neon_label("🚀 MISSIONS UNLOCKED!", 26, Color("ff4a3d")))
@@ -512,6 +528,33 @@ func show_training_result(r: Dictionary) -> void:
 		ms.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row2.add_child(ms)
 	p.add_child(row2)
+
+
+## Leaderboard van een module: een venster van 7 regels rond jouw beste plek; de run van nu licht op.
+func _leaderboard(course: String, this_run: float) -> Control:
+	var lb := SBSave.leaderboard(course)
+	var mine := -1
+	for k in lb.size():
+		if lb[k].you and (mine < 0 or absf(float(lb[k].dist) - this_run) < 0.05):
+			mine = k
+	var a := clampi(mine - 3, 0, maxi(lb.size() - 7, 0))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1)
+	box.add_child(UI.label("🏆 LEADERBOARD", 15, Color("ffd23f")))
+	for k in range(a, mini(a + 7, lb.size())):
+		var e: Dictionary = lb[k]
+		var now: bool = e.you and absf(float(e.dist) - this_run) < 0.05
+		var col := Color("ffd23f") if now else (Color(0.5, 0.9, 1.0) if e.you else UI.TEXT)
+		var row := UI.hbox(8)
+		var l1 := UI.label("#%d" % (k + 1), 14, col)
+		l1.custom_minimum_size.x = 40
+		row.add_child(l1)
+		var l2 := UI.label(("▶ " if now else "") + String(e.name) + ("  " + String(e.date) if e.you and String(e.date) != "" else ""), 14, col)
+		l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l2)
+		row.add_child(UI.label("%d m" % int(e.dist), 14, col))
+		box.add_child(row)
+	return box
 
 
 func show_mission_result(r: Dictionary) -> void:

@@ -323,6 +323,9 @@ var infinite_battery: bool = false
 ## ""         = gewoon acro (rate mode).
 ## "throttle" = alleen gas: omhoog/omlaag. Koers en snelheid liggen vast (assist_speed).
 ## "yaw"      = yaw + roll (acro): draaien en opzij kantelen/schuiven. Hoogte (assist_alt) en snelheid liggen vast.
+## "pitch"    = alleen pitch (acro): kantel naar voren om te versnellen, terug om te remmen.
+##              Hoogte (assist_alt), koers en zijwaartse positie liggen vast.
+## "pitch_throttle" = gas + pitch (acro): echte stuwkracht langs de gekantelde drone, geen zijwaarts.
 ## "angle"    = gas + yaw + pitch, zelfnivellerend: kantel naar voren om zelf vooruit te vliegen.
 var assist: String = ""
 ## Alleen voor automatische tests: vaste stickwaarden in plaats van de zender.
@@ -355,6 +358,9 @@ var assist_tilt_vis: float = 0.0
 ## Kanteling opzij (graden) in de "yaw"-stand: acro, blijft staan tot je terugrolt.
 var assist_bank: float = 0.0
 var assist_bank_max: float = 60.0
+## Kanteling voor/achter (graden) in de "pitch"-standen: acro, blijft staan tot je terugkantelt.
+var assist_pitch: float = 0.0
+var assist_pitch_max: float = 55.0
 
 
 func _assist(state: PhysicsDirectBodyState3D, dt: float) -> void:
@@ -366,8 +372,9 @@ func _assist(state: PhysicsDirectBodyState3D, dt: float) -> void:
 	state.angular_velocity = Vector3.ZERO
 	if assist_hold or not armed:
 		assist_bank = 0.0
+		assist_pitch = 0.0
 		state.linear_velocity = Vector3.ZERO
-		state.transform = Transform3D(_assist_basis(assist_tilt_vis if assist != "angle" else 0.0, 0.0), pos)
+		state.transform = Transform3D(_assist_basis(assist_tilt_vis if not assist in ["angle", "pitch", "pitch_throttle"] else 0.0, 0.0), pos)
 		return
 	var yaw_in: float = sticks["yaw"]
 	var pitch_in: float = sticks["pitch"]
@@ -381,6 +388,9 @@ func _assist(state: PhysicsDirectBodyState3D, dt: float) -> void:
 		assist_bank = roll_in * assist_max_tilt
 	else:
 		assist_bank = 0.0
+	if assist == "pitch" or assist == "pitch_throttle":
+		var rp: Dictionary = GameState.rate_for("pitch")
+		assist_pitch = clampf(assist_pitch + DroneBuild.actual_rate(pitch_in, rp["center"], rp["max"], rp["expo"]) * dt, -assist_pitch_max * 0.7, assist_pitch_max)
 	var bank_deg := assist_bank
 	var bank := -deg_to_rad(bank_deg)
 	if assist == "yaw" or assist == "angle":
@@ -405,6 +415,22 @@ func _assist(state: PhysicsDirectBodyState3D, dt: float) -> void:
 			side += tan(deg_to_rad(bank_deg)) * gl * dt
 			side -= (side * 1.2 + side * absf(side) * 0.2) * dt
 			v = fwd * assist_speed + right * side + Vector3.UP * vy
+		"pitch":
+			# Hoogte vast; de kanteling bepaalt de versnelling vooruit (tan(hoek) * g), met luchtweerstand.
+			tilt = assist_pitch
+			var vy := clampf((assist_alt - pos.y) * 3.0, -4.0, 4.0)
+			var vf := v.dot(fwd)
+			vf += tan(deg_to_rad(tilt)) * gl * dt
+			vf -= (vf * 0.35 + vf * absf(vf) * 0.03) * dt
+			v = fwd * vf + Vector3.UP * vy
+		"pitch_throttle":
+			# Echte stuwkracht langs de gekantelde drone: hoe schuiner, hoe meer gas nodig.
+			tilt = assist_pitch
+			var b := _assist_basis(tilt, 0.0)
+			var acc := b.y * f - Vector3.UP * gl
+			acc -= v * v.length() * _drag / mass
+			v += acc * dt
+			v -= right * v.dot(right)
 		"angle":
 			tilt = pitch_in * assist_max_tilt
 			var b := _assist_basis(tilt, bank)

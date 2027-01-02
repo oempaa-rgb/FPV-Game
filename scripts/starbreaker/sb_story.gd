@@ -47,7 +47,7 @@ const INTRO := [
 	["reyes", "Our fleet can't get close. But a drone the size of your hand can."],
 	["thomas", "So you want me to fly one of those little interceptors. Into that."],
 	["reyes", "First, Sergeant Brannock wants you in the simulator. Pass his course, and the fight is yours."],
-	["brannock", "Four modules, Thomas. Two hundred and fifty meters in each one unlocks the next. Let's see what you've got."],
+	["brannock", "Six modules, Thomas. Two hundred and fifty meters in each one unlocks the next. Let's see what you've got."],
 ]
 
 # ------------------------------------------------------------------ simulator
@@ -58,13 +58,31 @@ const COURSES := [
 	{id = "throttle", name = "THROTTLE CONTROL", short = "Throttle", col = Color("3fd7ff"), assist = "throttle", auto = true, chase = false,
 		kinds = ["slot_h", "slot_h", "low", "high", "stairs", "slot_hm"],
 		sticks = {throttle = true},
+		tag = "Only the throttle: climb and dive through the gaps.",
 		desc = "The sim flies you forward. You can't steer left or right: only climb and dive with the THROTTLE to thread the gaps. Hover is around 40% throttle.",
 		intro = [["brannock", "Morning, Thomas. Welcome to the simulator. Today you only get the throttle."],
 			["brannock", "The sim flies you forward. You climb and you dive, that's it. Find your hover point: about forty percent."],
 			["brannock", "Throttle all the way down to arm. Then we go."]]},
+	{id = "tilt", name = "TILT & DOORS", short = "Tilt", col = Color("b77dff"), assist = "pitch", auto = false, chase = true,
+		kinds = ["door", "door", "door_lift", "door", "airlock", "door_lift"],
+		sticks = {pitch = true},
+		tag = "Pitch forward to speed up, back to brake. Time the doors.",
+		desc = "Height and direction are locked. PITCH is ACRO: tilt forward and you keep accelerating, tilt back to brake. Time your speed so you slip through the doors while they are open. A slow purge wall keeps you moving.",
+		intro = [["brannock", "Module two, Thomas. You get the pitch stick. Nothing else."],
+			["brannock", "Tilt forward and you speed up. Keep it tilted and you keep speeding up. Tilt back to brake."],
+			["kit", "The doors open and close on a timer. I suggest arriving while they are open."]]},
+	{id = "exam", name = "FLIGHT EXAM", short = "Exam", col = Color("ff9a3d"), assist = "pitch_throttle", auto = false, chase = true,
+		kinds = ["slot_h", "door", "door_lift", "low", "high", "stairs", "door_win", "airlock", "slot_hm"],
+		sticks = {throttle = true, pitch = true},
+		tag = "Throttle + pitch together. The first real exam.",
+		desc = "The exam: throttle AND pitch, no steering. Real physics: the more you tilt, the more throttle you need to hold your height. Climb, dive, speed up and brake through slots and timed doors.",
+		intro = [["brannock", "Exam time. Throttle and pitch together, real physics."],
+			["brannock", "Tilt forward and you lose lift, so add throttle. Tilt back, take some off. Feel it."],
+			["kit", "Sergeant Brannock's exam pass rate is thirty-one percent. No pressure."]]},
 	{id = "yaw", name = "YAW & ROLL", short = "Yaw & Roll", col = Color("ffd23f"), assist = "yaw", auto = true, chase = false,
 		kinds = ["slot_v", "slot_v", "pillars", "side", "slalom", "slot_vm"],
 		sticks = {yaw = true, roll = true},
+		tag = "Sideways: yaw to turn, roll to slide.",
 		desc = "Height is locked and the sim flies you forward. YAW turns your nose. ROLL is ACRO: it tilts the drone and it STAYS tilted, sliding you sideways, until you roll back level yourself.",
 		intro = [["brannock", "Height is locked this time. You get yaw and roll. And roll is acro, Thomas: no self-leveling."],
 			["brannock", "Roll right and you stay tilted, sliding right, until you roll back. Small inputs. Always bring it back level."],
@@ -72,6 +90,7 @@ const COURSES := [
 	{id = "combined", name = "FULL ACRO", short = "Acro", col = Color("7dff7a"), assist = "", auto = false, chase = true,
 		kinds = ["slot_h", "slot_v", "window", "window", "pillars", "low", "high", "side", "stairs"],
 		sticks = {throttle = true, yaw = true, pitch = true, roll = true},
+		tag = "All four sticks, real acro.",
 		desc = "Now you combine them in real ACRO: all four sticks, nothing levels itself. Pitch forward to fly, throttle to hold your height, roll and yaw to dodge. A slow purge wall chases you: keep moving!",
 		intro = [["brannock", "Now you put it all together. Full acro, all four sticks. Nothing levels itself anymore."],
 			["brannock", "Tilt forward a little with pitch, then hold your height with the throttle. The more you tilt, the more throttle you need."],
@@ -79,10 +98,22 @@ const COURSES := [
 	{id = "ace", name = "ACE EXAM", short = "Ace", col = Color("ff5a8a"), assist = "", auto = false, chase = true,
 		kinds = ["slot_h", "slot_v", "window", "window", "pillars", "low", "high", "side", "stairs", "slot_hm", "slot_vm", "window_m"],
 		sticks = {throttle = true, yaw = true, pitch = true, roll = true},
+		tag = "Moving obstacles, fast wall. No safety net.",
 		desc = "The exam, exactly like the real interceptor: full acro, moving obstacles and a fast purge wall. No safety net.",
 		intro = [["brannock", "The ace exam. Moving obstacles, a fast wall, no safety net."],
 			["brannock", "This is how the real interceptors fly. Show me."]]},
 ]
+
+## Rivalen op het leaderboard van elk simulator-module: (naam, afstand bij module-factor 1).
+## De afstand wordt per module met "f" vermenigvuldigd (zie RIVAL_F).
+const RIVALS := [
+	["SGT. BRANNOCK", 1600.0], ["KIT (SIM AI)", 1250.0], ["ACE VEGA", 950.0], ["OKAFOR", 720.0],
+	["LINDQVIST", 540.0], ["MOREAU", 400.0], ["TANAKA", 300.0], ["RUIZ", 210.0], ["CADET PIP", 120.0],
+]
+const RIVAL_F := {throttle = 1.0, tilt = 0.8, exam = 0.75, yaw = 0.9, combined = 0.7, ace = 0.6}
+
+## Medailles per module (afstand in meters): brons = geslaagd.
+const MEDALS := [[250.0, "BRONZE", Color("d08a4a")], [500.0, "SILVER", Color("cfd8e6")], [1000.0, "GOLD", Color("ffd23f")]]
 
 const CRASH_QUIPS := [
 	["brannock", "Again, Thomas."],

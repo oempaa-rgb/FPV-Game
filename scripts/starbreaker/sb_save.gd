@@ -58,6 +58,14 @@ static func record_training(course: String, dist: float, score: int) -> bool:
 		cur.dist = dist
 	if score > int(cur.get("score", 0)):
 		cur.score = score
+	# Leaderboard: de 10 beste runs (op afstand) blijven bewaard, met datum.
+	var runs: Array = cur.get("runs", [])
+	if dist >= 5.0:
+		runs.append({dist = snappedf(dist, 0.1), score = score, date = Time.get_date_string_from_system(), tries = int(cur.get("tries", 0)) + 1})
+		runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.dist) > float(b.dist))
+		runs.resize(mini(runs.size(), 10))
+	cur.runs = runs
+	cur.tries = int(cur.get("tries", 0)) + 1
 	training[course] = cur
 	save()
 	return rec
@@ -67,12 +75,87 @@ static func course_unlocked(i: int) -> bool:
 	ensure()
 	if i <= 0:
 		return true
-	return best_dist(SBStory.COURSES[i - 1].id) >= PASS_DIST
+	if i >= SBStory.COURSES.size():
+		return false
+	if best_dist(SBStory.COURSES[i - 1].id) >= PASS_DIST:
+		return true
+	# Oude saves: een module die je al eens gevlogen hebt (of een latere) blijft open,
+	# ook al zijn er nieuwe modules tussen gekomen.
+	for k in range(i, SBStory.COURSES.size()):
+		if best_dist(SBStory.COURSES[k].id) > 0.0:
+			return true
+	return false
 
 
-## Missies gaan open als de eerste drie oefenparcoursen gehaald zijn.
+## Je eigen runs van een module (beste eerst), elk {dist, score, date, tries}.
+static func runs(course: String) -> Array:
+	ensure()
+	return (training.get(course, {}) as Dictionary).get("runs", [])
+
+
+static func tries(course: String) -> int:
+	ensure()
+	return int((training.get(course, {}) as Dictionary).get("tries", 0))
+
+
+## Leaderboard van een module: rivalen plus jouw 5 beste runs, gesorteerd op afstand.
+## Elk item: {name, dist, you, date}.
+static func leaderboard(course: String) -> Array:
+	var f: float = SBStory.RIVAL_F.get(course, 1.0)
+	var out: Array = []
+	for r: Array in SBStory.RIVALS:
+		out.append({name = r[0], dist = float(r[1]) * f, you = false, date = ""})
+	var mine := runs(course)
+	if mine.is_empty() and best_dist(course) > 0.0:
+		mine = [{dist = best_dist(course), date = ""}]
+	for k in mini(mine.size(), 5):
+		out.append({name = "YOU", dist = float(mine[k].dist), you = true, date = String(mine[k].get("date", ""))})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.dist) > float(b.dist))
+	return out
+
+
+## Plek van je beste run op het leaderboard (1 = bovenaan), 0 als je nog niet gevlogen hebt.
+static func rank(course: String) -> int:
+	var lb := leaderboard(course)
+	for k in lb.size():
+		if lb[k].you:
+			return k + 1
+	return 0
+
+
+## Eerstvolgende rivaal boven je beste run: {name, dist} of leeg.
+static func next_rival(course: String) -> Dictionary:
+	var best := best_dist(course)
+	var f: float = SBStory.RIVAL_F.get(course, 1.0)
+	var nxt := {}
+	for r: Array in SBStory.RIVALS:
+		var d := float(r[1]) * f
+		if d > best and (nxt.is_empty() or d < float(nxt.dist)):
+			nxt = {name = r[0], dist = d}
+	return nxt
+
+
+## Hoogste medaille (index in SBStory.MEDALS) voor een afstand, -1 = geen.
+static func medal_for(dist: float) -> int:
+	var m := -1
+	for k in SBStory.MEDALS.size():
+		if dist >= float(SBStory.MEDALS[k][0]):
+			m = k
+	return m
+
+
+## Totaal aantal medailles (brons+zilver+goud telt als 3) over alle modules.
+static func medal_count() -> int:
+	var n := 0
+	for c: Dictionary in SBStory.COURSES:
+		n += medal_for(best_dist(c.id)) + 1
+	return n
+
+
+## Missies gaan open als Full Acro gehaald is.
 static func missions_unlocked() -> bool:
-	return course_unlocked(3)
+	ensure()
+	return best_dist("combined") >= PASS_DIST
 
 
 static func mission_done(id: String) -> bool:

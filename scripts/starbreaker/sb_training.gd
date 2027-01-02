@@ -62,6 +62,11 @@ var _fences: Array[MeshInstance3D] = []
 var _fortress: MeshInstance3D
 var _wall_mi: MeshInstance3D
 var _markers: Array = []
+## Rivalen van het leaderboard: [{name, dist}] oplopend; vlaggen in de baan en "ingehaald"-meldingen.
+var rivals: Array = []
+var _rival_flag_i := 0
+var _rival_pass_i := 0
+var passed_rivals: Array = []
 var voice: SBVoice
 var ui: TrainHUD
 
@@ -134,9 +139,61 @@ func _ready() -> void:
 	ui = TrainHUD.new()
 	ui.g = self
 	add_child(ui)
+	_setup_rivals()
 	for k in 14:
 		_spawn_row()
 	_update_world()
+
+
+func _setup_rivals() -> void:
+	rivals.clear()
+	var f: float = SBStory.RIVAL_F.get(course.id, 1.0)
+	for r: Array in SBStory.RIVALS:
+		rivals.append({name = String(r[0]), dist = float(r[1]) * f})
+	rivals.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.dist) < float(b.dist))
+	_rival_flag_i = 0
+	_rival_pass_i = 0
+	passed_rivals.clear()
+
+
+## Plek op het leaderboard als je nu zou stoppen (alleen rivalen, 1 = bovenaan).
+func live_rank() -> int:
+	return rivals.size() - _rival_pass_i + 1
+
+
+## Vlag van een rivaal in de baan, op zijn afstand.
+func _rival_flag(r: Dictionary) -> void:
+	var n := Node3D.new()
+	(session.level.get_parent() as Node3D).add_child(n)
+	var z := -float(r.dist) * s
+	var col := Color(1.0, 0.55, 0.85)
+	for k in 2:
+		var mi := _holo(n, col, 0.5, 2.2)
+		mi.position = Vector3((-1.0 if k == 0 else 1.0) * (W * 0.5 - 0.4) * s, H * 0.5 * s, z)
+		mi.scale = Vector3(0.12, H, 0.12) * s
+	var lb := Label3D.new()
+	lb.text = "%s  ·  %d M" % [String(r.name), int(r.dist)]
+	lb.font_size = 72
+	lb.pixel_size = 0.011 * s
+	lb.modulate = col
+	lb.shaded = false
+	lb.position = Vector3(0, (H - 1.2) * s, z)
+	n.add_child(lb)
+	_markers.append({z = z, node = n})
+	_markers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.z) > float(b.z))
+
+
+func _update_rivals() -> void:
+	while _rival_flag_i < rivals.size() and float(rivals[_rival_flag_i].dist) * s < -drone.global_position.z + 150.0 * s:
+		_rival_flag(rivals[_rival_flag_i])
+		_rival_flag_i += 1
+	while _rival_pass_i < rivals.size() and dist >= float(rivals[_rival_pass_i].dist):
+		var r: Dictionary = rivals[_rival_pass_i]
+		_rival_pass_i += 1
+		passed_rivals.append(String(r.name))
+		bonus += 250 * mult()
+		ui.flash("▲ PASSED %s  ·  RANK #%d" % [String(r.name), live_rank()], Color(1.0, 0.55, 0.85), 1.6)
+		Sound.play("gap", 1.5)
 
 
 func _wire_plane(world: Node3D, size: Vector2, col: Color, strength: float, density_per: float) -> MeshInstance3D:
@@ -201,6 +258,7 @@ func _physics_process(dt: float) -> void:
 			# De muur blijft nooit al te ver achter (anders kun je eindeloos treuzelen)
 			wall_z = minf(wall_z, p.z + 16.0 * s)
 		_update_rows(dt)
+		_update_rivals()
 		_check_crash(p)
 	_update_world()
 	score = int(dist * 10.0) + bonus
@@ -350,6 +408,34 @@ func _spawn_row() -> void:
 				_piece(row, Vector3(ss * (hw - w * 0.5), H * 0.5, z - gap * k), Vector3(w, H, 0.5), Color(1.0, 0.75, 0.2))
 			_prev_x = sx * (hw - W * 0.22)
 			extra = gap
+		"door", "door_lift", "door_win":
+			# Deur in een volle wand: open en dicht op een timer. Hoogte: in "tilt" ligt de hoogte
+			# vast, dus de opening loopt van de vloer tot hoog genoeg; anders een raam op wisselende hoogte.
+			var ow := lerpf(4.2, 3.0, d)
+			var y0 := 0.0
+			var y1 := H - 1.6
+			if kind == "door_win" or course.id != "tilt":
+				var sh := lerpf(3.4, 2.6, d)
+				var y := clampf(_prev_y + _rng.randf_range(-1.0, 1.0) * 2.5, 0.8 + sh * 0.5, H - 0.8 - sh * 0.5)
+				_prev_y = y
+				y0 = y - sh * 0.5
+				y1 = y + sh * 0.5
+			_door(row, z, y0, y1, ow, kind == "door_lift", lerpf(3.8, 2.6, d), _rng.randf() * TAU)
+		"airlock":
+			# Twee deuren vlak na elkaar, in tegenfase: rem tussen de twee af of wacht op het goede moment.
+			var ow := lerpf(4.2, 3.2, d)
+			var y0 := 0.0
+			var y1 := H - 1.6
+			if course.id != "tilt":
+				var y := clampf(_prev_y, 2.5, H - 2.5)
+				y0 = y - 1.6
+				y1 = y + 1.6
+			var gap := lerpf(7.0, 5.5, d)
+			var per := lerpf(4.0, 3.0, d)
+			var ph := _rng.randf() * TAU
+			_door(row, z, y0, y1, ow, false, per, ph)
+			_door(row, z - gap, y0, y1, ow, true, per, ph + PI * 0.75)
+			extra = gap
 		_:  # window
 			var ws := lerpf(3.1, 2.2, d)
 			var x := clampf(_prev_x + _rng.randf_range(-1.0, 1.0) * 4.0, -hw + 0.7 + ws * 0.5, hw - 0.7 - ws * 0.5)
@@ -392,6 +478,42 @@ func _slot_v(row: Dictionary, z: float, x: float, sw: float, col: Color, amp: fl
 	_piece(row, Vector3(x + sw * 0.5 + rw * 0.5, H * 0.5, z), Vector3(rw, H, 0.5), col, mv, sp, ph)
 
 
+## Een deur: vaste omlijsting + schuivende panelen (of één paneel dat omhoog gaat).
+## Opening x in [-ow/2, ow/2] (midden van de baan), y in [y0, y1]. Boven de deur een lampje: groen = open.
+func _door(row: Dictionary, z: float, y0: float, y1: float, ow: float, lift: bool, period: float, ph: float) -> void:
+	var hw := W * 0.5
+	var col := Color(0.75, 0.45, 1.0) if course.id == "tilt" else Color(1.0, 0.6, 0.2)
+	var fc := Color(0.35, 0.55, 1.0)
+	_piece(row, Vector3((-hw - ow * 0.5) * 0.5, H * 0.5, z), Vector3(hw - ow * 0.5, H, 0.5), fc)
+	_piece(row, Vector3((hw + ow * 0.5) * 0.5, H * 0.5, z), Vector3(hw - ow * 0.5, H, 0.5), fc)
+	_piece(row, Vector3(0, y0 * 0.5, z), Vector3(ow, y0, 0.5), fc)
+	_piece(row, Vector3(0, (y1 + H) * 0.5, z), Vector3(ow, H - y1, 0.5), fc)
+	var sp := TAU / period
+	var dh := y1 - y0
+	if lift:
+		_piece(row, Vector3(0, (y0 + y1) * 0.5, z), Vector3(ow, dh, 0.3), col, Vector3(0, dh + 0.2, 0), sp, ph)
+		(row.pieces as Array).back().door = true
+	else:
+		for sx: float in [-1.0, 1.0]:
+			_piece(row, Vector3(sx * ow * 0.25, (y0 + y1) * 0.5, z), Vector3(ow * 0.5, dh, 0.3), col, Vector3(sx * (ow * 0.5 + 0.1), 0, 0), sp, ph)
+			(row.pieces as Array).back().door = true
+	# Lampjes boven de deur (geen botsing)
+	var lamps := {}
+	for k: String in ["go", "stop"]:
+		var mi := _holo(row.node, UI.GOOD if k == "go" else Color(1.0, 0.2, 0.15), 0.9, 3.0)
+		mi.position = Vector3(0, minf(y1 + 0.35, H - 0.2), z + 0.3) * s
+		mi.scale = Vector3(ow * 0.6, 0.18, 0.12) * s
+		lamps[k] = mi
+	if not row.has("lamps"):
+		row.lamps = []
+	(row.lamps as Array).append({go = lamps.go, stop = lamps.stop, sp = sp, ph = ph})
+
+
+## Hoe ver een deur open staat (0 dicht .. 1 open): blijft een tijdje helemaal open en helemaal dicht.
+static func door_open(t: float, sp: float, ph: float) -> float:
+	return clampf(0.5 + 0.9 * sin(t * sp + ph), 0.0, 1.0)
+
+
 func _piece(row: Dictionary, c: Vector3, size: Vector3, col: Color, mv: Vector3 = Vector3.ZERO, sp: float = 0.0, ph: float = 0.0) -> void:
 	if size.x <= 0.02 or size.y <= 0.02 or size.z <= 0.02:
 		return
@@ -432,9 +554,16 @@ func _update_rows(dt: float) -> void:
 	var t := run_t
 	for row: Dictionary in rows:
 		for pc: Dictionary in row.pieces:
-			if (pc.mv as Vector3) != Vector3.ZERO:
+			if pc.get("door", false):
+				pc.c = (pc.base as Vector3) + (pc.mv as Vector3) * door_open(t, float(pc.sp), float(pc.ph))
+				(pc.mi as MeshInstance3D).position = pc.c
+			elif (pc.mv as Vector3) != Vector3.ZERO:
 				pc.c = (pc.base as Vector3) + (pc.mv as Vector3) * sin(t * float(pc.sp) + float(pc.ph))
 				(pc.mi as MeshInstance3D).position = pc.c
+		for lp: Dictionary in row.get("lamps", []):
+			var op := door_open(t, float(lp.sp), float(lp.ph)) > 0.75
+			(lp.go as MeshInstance3D).visible = op
+			(lp.stop as MeshInstance3D).visible = not op
 		# Langs deze rij: krapste afstand bijhouden, en punten als je erdoor bent
 		if not row.passed:
 			if p.z < float(row.z_front) + 1.0 * s:
@@ -525,7 +654,7 @@ func _crash(reason: String) -> void:
 	score = int(dist * 10.0) + bonus
 	record = dist > best
 	_new_module = unlocked_now and best < SBSave.PASS_DIST and SBStory.course_index(String(course.id)) + 1 < SBStory.COURSES.size()
-	if persist_retries and not _new_module and (record or score > SBSave.best_score(course.id)):
+	if persist_retries and not _new_module:
 		SBSave.record_training(course.id, dist, score)
 	voice.clear()
 	ui.crash()
@@ -545,6 +674,7 @@ func _retry_run() -> void:
 	_milestones_done.clear()
 	_next_z = START_Z
 	_next_marker = 50.0
+	_setup_rivals()
 	_prev_y = 3.0
 	_prev_x = 0.0
 	best = maxf(best, dist)
@@ -588,7 +718,8 @@ func _retry_run() -> void:
 
 func make_result() -> Dictionary:
 	return {sb = "training", course = course.id, dist = dist, sb_score = score, crashed = over,
-		reason = crash_reason, close_calls = close_calls, rows = rows_passed, record = dist > best}
+		reason = crash_reason, close_calls = close_calls, rows = rows_passed, record = dist > best,
+		passed = passed_rivals.duplicate()}
 
 
 # ================================================================== HUD
@@ -654,6 +785,12 @@ class TrainHUD:
 			_c.draw_rect(br, Color(0, 0, 0, 0.6))
 			_c.draw_rect(Rect2(br.position, Vector2(br.size.x * f, br.size.y)), UI.GOOD if f >= 1.0 else col)
 			_text(Vector2(cx, 164), "PASS AT %d m" % int(SBSave.PASS_DIST) if f < 1.0 else "MODULE PASSED", 14, UI.GOOD if f >= 1.0 else UI.DIM)
+		# Volgende rivaal op het leaderboard
+		if g._rival_pass_i < g.rivals.size():
+			var r: Dictionary = g.rivals[g._rival_pass_i]
+			_text(Vector2(cx, 194), "NEXT: %s  %d m   ·   RANK #%d" % [String(r.name), int(r.dist), g.live_rank()], 15, Color(1.0, 0.55, 0.85))
+		else:
+			_text(Vector2(cx, 194), "👑 TOP OF THE LEADERBOARD", 16, Color("ffd23f"))
 		# Snelheid
 		_text(Vector2(cx + 300, 60), "%.1f m/s" % (g.drone.linear_velocity.length() / g.s), 18, Color(1, 1, 1, 0.8))
 		# Purge wall
